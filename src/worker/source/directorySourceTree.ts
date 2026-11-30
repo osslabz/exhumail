@@ -49,7 +49,7 @@ export function directorySourceTree(
         }
       }
     } catch (error) {
-      // A root that is gone or unreadable is no archive to scan, not a skipped subfolder.
+      // A gone or unreadable root is not a skippable subfolder.
       if (prefix === '') throw error;
       options.onUnreadableDirectory?.(prefix.slice(0, -1), error);
     }

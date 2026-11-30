@@ -70,6 +70,56 @@ test.describe('remembered by name', () => {
   });
 });
 
+test.describe('without a working IndexedDB', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'indexedDB', {
+        value: {
+          open: () => {
+            throw new DOMException('storage disabled', 'SecurityError');
+          },
+        },
+      });
+    });
+  });
+
+  test('still opens a folder and closes back to the start screen', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, FIXTURE_DIRS.thunderbird);
+
+    expect(await readFolderOutline(page)).toEqual(
+      EXPECTED_OUTLINES.thunderbird,
+    );
+    expect(archiveParam(page)).toBeNull();
+
+    await page.getByTestId('close-archive').click();
+    await expect(page.getByTestId('open-folder')).toBeVisible();
+    await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
+  });
+});
+
+test('Reopen without a stored handle asks for the folder again', async ({
+  page,
+  appUrl,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
+  });
+  await page.goto(appUrl);
+  await openAndClose(page, FIXTURE_DIRS.thunderbird);
+
+  const chooser = page.waitForEvent('filechooser');
+  await page
+    .getByRole('button', { name: 'Reopen thunderbird-profile' })
+    .click();
+  await (await chooser).setFiles(FIXTURE_DIRS.thunderbird);
+
+  expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thunderbird);
+});
+
 test.describe('remembered with a directory handle', () => {
   // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
   test.skip(
@@ -148,6 +198,43 @@ test.describe('remembered with a directory handle', () => {
   // The handle survives in IndexedDB and still reports 'granted', so startup opens it.
   // The worker's scan then rejects with NotFoundError, which openFolder returns as the
   // 'unreadable' outcome. App turns that into the "Exhumail can't read <name>: ..." notice.
+  test('Reopen asks for permission and opens the folder', async ({
+    page,
+    appUrl,
+  }) => {
+    await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+
+    await page.goto(`${appUrl}?archive=unknown`);
+    await page
+      .getByRole('button', { name: 'Reopen thunderbird-profile' })
+      .click();
+
+    expect(await readFolderOutline(page)).toEqual(
+      EXPECTED_OUTLINES.thunderbird,
+    );
+  });
+
+  test('Reopen shows a notice when permission is not granted', async ({
+    page,
+    appUrl,
+  }) => {
+    await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await page.goto(`${appUrl}?archive=unknown`);
+    // Stands in for the user declining the browser's permission prompt.
+    await page.evaluate(() => {
+      FileSystemHandle.prototype.requestPermission = () =>
+        Promise.resolve('denied');
+    });
+    await page
+      .getByRole('button', { name: 'Reopen thunderbird-profile' })
+      .click();
+
+    await expect(page.getByTestId('start-notice')).toHaveText(
+      'Exhumail has no permission to read thunderbird-profile.',
+    );
+    await expect(page.getByTestId('folder-tree')).toHaveCount(0);
+  });
+
   test('a remembered folder that is gone shows a notice', async ({
     page,
     appUrl,

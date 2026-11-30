@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import type * as Comlink from 'comlink';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ScanResult } from '../../../../src/core/archive/model.ts';
 import { listArchives } from '../../../../src/ui/archives/archiveStore.ts';
 import { openFolder } from '../../../../src/ui/archives/openFolder.ts';
@@ -110,5 +110,32 @@ describe('openFolder', () => {
     );
 
     expect(outcome).toMatchObject({ kind: 'unreadable', rootName: 'picked' });
+  });
+
+  describe('with a failing IndexedDB', () => {
+    const working = globalThis.indexedDB;
+
+    beforeEach(() => {
+      globalThis.indexedDB = {
+        open: () => {
+          throw new DOMException('storage disabled', 'SecurityError');
+        },
+      } as unknown as IDBFactory;
+    });
+
+    afterEach(() => {
+      globalThis.indexedDB = working;
+    });
+
+    it('still opens a readable folder, without a record', async () => {
+      const scan = scanWith(2);
+
+      const outcome = await openFolder(
+        workerReturning(() => Promise.resolve(scan)),
+        source,
+      );
+
+      expect(outcome).toEqual({ kind: 'opened', scan });
+    });
   });
 });

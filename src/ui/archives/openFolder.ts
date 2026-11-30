@@ -6,7 +6,7 @@ import type { AppWorkerApi, FolderSource } from '../../worker/api';
 import { listArchives, saveArchive, type ArchiveRecord } from './archiveStore';
 
 export type OpenOutcome =
-  | { kind: 'opened'; scan: ScanResult; record: ArchiveRecord }
+  | { kind: 'opened'; scan: ScanResult; record?: ArchiveRecord }
   | { kind: 'no-archive'; scan: ScanResult }
   | { kind: 'unreadable'; rootName: string; reason: string };
 
@@ -40,6 +40,18 @@ async function remember(
   return record;
 }
 
+// Remembering is a convenience: a failing database must not block a readable folder.
+async function tryRemember(
+  source: FolderSource,
+  rootName: string,
+): Promise<ArchiveRecord | undefined> {
+  try {
+    return await remember(source, rootName);
+  } catch {
+    return undefined;
+  }
+}
+
 export async function openFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
@@ -50,7 +62,7 @@ export async function openFolder(
     return {
       kind: 'opened',
       scan,
-      record: await remember(source, scan.rootName),
+      record: await tryRemember(source, scan.rootName),
     };
   } catch (error) {
     return {

@@ -37,7 +37,7 @@
         return;
       }
       storage = status;
-      remembered = await listArchives();
+      remembered = await listArchivesOrEmpty();
       const choice = await chooseStartup(
         remembered,
         readArchiveParam(new URL(location.href)),
@@ -51,6 +51,15 @@
       view = { kind: 'startup-error', reason: describeError(error) };
     }
   });
+
+  // Remembered archives are a convenience: without IndexedDB the start screen still works.
+  async function listArchivesOrEmpty(): Promise<ArchiveRecord[]> {
+    try {
+      return await listArchives();
+    } catch {
+      return [];
+    }
+  }
 
   function showNotice(notice: StartNotice) {
     view = { kind: 'start', notice };
@@ -66,7 +75,7 @@
 
   async function close() {
     showArchiveParam(null);
-    remembered = await listArchives();
+    remembered = await listArchivesOrEmpty();
     view = { kind: 'start' };
   }
 
@@ -76,7 +85,7 @@
     const outcome = await openFolder(worker, source);
     switch (outcome.kind) {
       case 'opened':
-        showArchiveParam(outcome.record.id);
+        if (outcome.record) showArchiveParam(outcome.record.id);
         view = {
           kind: 'archive',
           scan: outcome.scan,

@@ -8,7 +8,13 @@ import {
   type MboxSeparatorDialect,
 } from './mbox.ts';
 import { MBOX_CASES } from './mboxCases.ts';
-import { tbbFile, tbiFile, type TbbMessage } from './tbb.ts';
+import {
+  CORRUPT_BASES,
+  TBB_BASES,
+  tbbFile,
+  tbiFile,
+  type TbbMessage,
+} from './tbb.ts';
 import type { FixtureTree } from './writeFixtureTree.ts';
 
 const encoder = new TextEncoder();
@@ -98,6 +104,26 @@ const theBatMail: FixtureTree = new Map([
   ['catch@example.org/Inbox/0C19C81E.TBB', tbb(1)],
 ]);
 
+const theBatCases: FixtureTree = new Map([
+  ['valid/MESSAGES.v20180429-1a2b3c4d.tbb', TBB_BASES.valid().bytes],
+  ['valid/MESSAGES.v20180429-5e6f7a8b.tbi', tbiFile(8)],
+  ...(
+    [
+      'nul-in-message',
+      'magic-in-message',
+      'record-header-0x40',
+      'empty',
+    ] as const
+  ).map((name): [string, Uint8Array] => [
+    `${name}/MESSAGES.tbb`,
+    TBB_BASES[name]().bytes,
+  ]),
+  ...CORRUPT_BASES.map((name): [string, Uint8Array] => [
+    `corrupt/${name}/MESSAGES.tbb`,
+    TBB_BASES[name]().bytes,
+  ]),
+]);
+
 const noArchive: FixtureTree = new Map([
   ['readme.txt', text('Nothing to see here.\n')],
   ['data.json', text('{"synthetic":true}\n')],
@@ -111,4 +137,5 @@ export const FIXTURE_SETS: Readonly<Record<string, FixtureTree>> = {
   'thebat-mail': theBatMail,
   'no-archive': noArchive,
   'mbox-cases': MBOX_CASES,
+  'thebat-cases': theBatCases,
 };

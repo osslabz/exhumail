@@ -14,6 +14,7 @@
     "build:single": "EXHUMAIL_ENTRY=index vite build --mode single && EXHUMAIL_ENTRY=probe vite build --mode single",
     "preview": "vite preview",
     "lint": "eslint .",
+    "format:check": "prettier --check .",
     "format": "prettier --write .",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc -p src/core",
     "test": "vitest run",

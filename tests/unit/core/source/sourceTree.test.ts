@@ -3,19 +3,13 @@ import {
   listSourceTree,
   readHead,
   type ListedFile,
-  type SourceEntry,
 } from '../../../../src/core/source/sourceTree.ts';
+import { collect } from '../../helpers/collect.ts';
 
 const listed = (path: string, content = 'x', lastModified = 1): ListedFile => ({
   path,
   file: new File([content], path.split('/').pop()!, { lastModified }),
 });
-
-const collect = async (entries: AsyncIterable<SourceEntry>) => {
-  const out: SourceEntry[] = [];
-  for await (const entry of entries) out.push(entry);
-  return out;
-};
 
 describe('listSourceTree', () => {
   it('yields one entry per file with its path, size and lastModified', async () => {

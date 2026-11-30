@@ -14,6 +14,7 @@ export interface SourceEntry {
 
 export interface SourceTreeOptions {
   skipDirectory?: (name: string) => boolean;
+  onUnreadableDirectory?: (path: string, error: unknown) => void;
 }
 
 export interface SourceTree {

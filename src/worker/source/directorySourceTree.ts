@@ -4,30 +4,52 @@ import type {
   SourceTreeOptions,
 } from '../../core/source/sourceTree.ts';
 
+// A failing getFile() is deferred to blob() so the scan counts the file as unreadable and the walk goes on.
+async function fileEntry(
+  path: string,
+  handle: FileSystemFileHandle,
+): Promise<SourceEntry> {
+  try {
+    const file = await handle.getFile();
+    return {
+      path,
+      size: file.size,
+      lastModified: file.lastModified,
+      blob: () => Promise.resolve(file),
+    };
+  } catch (error) {
+    return {
+      path,
+      size: 0,
+      lastModified: 0,
+      blob: () =>
+        Promise.reject(
+          error instanceof Error ? error : new Error(String(error)),
+        ),
+    };
+  }
+}
+
 export function directorySourceTree(
   handle: FileSystemDirectoryHandle,
 ): SourceTree {
   async function* walk(
     directory: FileSystemDirectoryHandle,
     prefix: string,
-    { skipDirectory }: SourceTreeOptions,
+    options: SourceTreeOptions,
   ): AsyncGenerator<SourceEntry> {
-    for await (const [name, child] of directory.entries()) {
-      const path = prefix + name;
-      if (child.kind === 'directory') {
-        if (skipDirectory?.(name)) continue;
-        yield* walk(child, `${path}/`, {
-          skipDirectory,
-        });
-      } else {
-        const file = await child.getFile();
-        yield {
-          path,
-          size: file.size,
-          lastModified: file.lastModified,
-          blob: () => Promise.resolve(file),
-        };
+    try {
+      for await (const [name, child] of directory.entries()) {
+        const path = prefix + name;
+        if (child.kind === 'directory') {
+          if (options.skipDirectory?.(name)) continue;
+          yield* walk(child, `${path}/`, options);
+        } else {
+          yield await fileEntry(path, child);
+        }
       }
+    } catch (error) {
+      options.onUnreadableDirectory?.(prefix.slice(0, -1), error);
     }
   }
 

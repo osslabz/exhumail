@@ -10,3 +10,5 @@ export function describeError(error: unknown): string {
     ? `${error.name}: ${error.message}`
     : String(error);
 }
+
+export class MessageParseError extends ExhumailError {}

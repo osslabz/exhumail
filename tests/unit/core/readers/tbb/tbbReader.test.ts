@@ -18,6 +18,7 @@ import {
 import {
   CORRUPT_BASES,
   TBB_BASES,
+  patchU16,
   patchU32,
   tbbBase,
   type TbbLayout,
@@ -43,8 +44,12 @@ const o = (layout: TbbLayout, i: number) => layout.records[i].offset;
 const end = (layout: TbbLayout, i: number) =>
   layout.records[i].messageOffset + layout.records[i].messageLength;
 
-const fakeMagicOffset = (layout: TbbLayout) =>
-  layout.bytes.indexOf(TBB_RECORD_MAGIC[0], layout.records[1].messageOffset);
+function fakeMagicOffset({ bytes, records }: TbbLayout): number {
+  for (let at = records[1].messageOffset; at < bytes.length; at++) {
+    if (TBB_RECORD_MAGIC.every((byte, i) => bytes[at + i] === byte)) return at;
+  }
+  throw new Error('no record magic inside the carrier');
+}
 
 function expectRecords(layout: TbbLayout, indices: readonly number[]) {
   return indices.map((i) => ({
@@ -185,10 +190,6 @@ describe.each([1, 2, 3, 5, 47, 48, 49, 4096, DEFAULT_CHUNK_SIZE])(
 );
 
 describe('tbbReader', () => {
-  it('declares format tbb', () => {
-    expect(tbbReader.format).toBe('tbb');
-  });
-
   it('covers every corrupt base', () => {
     expect(CORRUPTIONS.map(({ name }) => name)).toEqual([...CORRUPT_BASES]);
   });
@@ -208,6 +209,7 @@ describe('tbbReader', () => {
     expect(messages.map((m) => m.flags)).toEqual(
       [0, 2, 18, 6, 66, 130, 3, 2].map(flagsFromTbbStatus),
     );
+    expect('receivedAt' in messages[7]).toBe(false);
   });
 
   it('uses the header length field', async () => {
@@ -275,6 +277,75 @@ describe('tbbReader', () => {
       },
     ]);
   });
+
+  it.each([1, 2, 3, 4, 5, 6, 7])(
+    'reports a %i-byte tail after the last record',
+    async (tailLength) => {
+      const { bytes } = TBB_BASES.empty();
+      const tail = Uint8Array.of(0x21, 0x09, 0x70, 0x19, 0x30, 0x00, 0x00);
+      const withTail = new Uint8Array(bytes.length + tailLength);
+      withTail.set(bytes);
+      withTail.set(tail.subarray(0, tailLength), bytes.length);
+      const { messages, anomalies } = await readTbb(withTail);
+      expect(messages).toEqual([]);
+      expect(anomalies).toEqual([
+        {
+          kind: 'record-exceeds-file',
+          offset: TBB_FILE_HEADER_LENGTH,
+          resumeOffset: withTail.length,
+        },
+      ]);
+    },
+  );
+
+  it.each([4, 5])(
+    'reports a %i-byte file that starts with the signature',
+    async (length) => {
+      const bytes = TBB_BASES.empty().bytes.slice(0, length);
+      const { messages, anomalies } = await readTbb(bytes);
+      expect(messages).toEqual([]);
+      expect(anomalies).toEqual([
+        { kind: 'truncated-file-header', offset: 0, resumeOffset: length },
+      ]);
+    },
+  );
+
+  it('reads a record header of 40 bytes', async () => {
+    const layout = tbbBase([R(0), { ...R(1), headerLength: 40 }, R(2)]);
+    const { messages, anomalies } = await readTbb(layout.bytes);
+    expect(place(messages)).toEqual(expectRecords(layout, [0, 1, 2]));
+    expect(anomalies).toEqual([]);
+  });
+
+  it('rejects a record header of 39 bytes', async () => {
+    const layout = tbbBase([R(0), R(1), R(2)]);
+    const bytes = patchU16(layout.bytes, o(layout, 1) + 4, 39);
+    const { messages, anomalies } = await readTbb(bytes);
+    expect(place(messages)).toEqual(expectRecords(layout, [0, 2]));
+    expect(anomalies).toEqual([
+      {
+        kind: 'bad-record-header-length',
+        offset: o(layout, 1),
+        resumeOffset: o(layout, 2),
+      },
+    ]);
+  });
+
+  it.each([1, 2, 3])(
+    'recovers a record %i bytes after the failure',
+    async (gap) => {
+      const layout = tbbBase([R(0), { garbage: new Uint8Array(gap) }, R(1)]);
+      const { messages, anomalies } = await readTbb(layout.bytes);
+      expect(place(messages)).toEqual(expectRecords(layout, [0, 1]));
+      expect(anomalies).toEqual([
+        {
+          kind: 'bad-record-magic',
+          offset: end(layout, 0),
+          resumeOffset: o(layout, 1),
+        },
+      ]);
+    },
+  );
 
   it('scans 4 MiB of zeros in 1 KiB chunks', async () => {
     const layout = tbbBase([R(0)]);

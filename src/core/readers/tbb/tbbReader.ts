@@ -33,7 +33,7 @@ async function* readTbb(
   const cursor = new ByteCursor(source, { chunkSize, signal });
   const size = source.size;
 
-  // Moves to the next record magic after `from`. Reports the anomaly with where reading resumes.
+  // Moves to the next record magic at or after `from`. Reports the anomaly with where reading resumes.
   async function resync(
     kind: ReaderAnomalyKind,
     offset: number,

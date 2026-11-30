@@ -45,6 +45,9 @@ export async function openIndexDatabase(
     // Temp tables must not take pool slots.
     db.exec('PRAGMA temp_store = MEMORY');
     db.exec('PRAGMA synchronous = NORMAL');
+    // The 100k working set exceeds the 16 MiB default cache; the pool holds exclusive handles anyway.
+    db.exec('PRAGMA cache_size = -65536');
+    db.exec('PRAGMA locking_mode = EXCLUSIVE');
   } catch (error) {
     db.close();
     throw error;

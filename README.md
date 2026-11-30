@@ -21,6 +21,7 @@ Needs Node 24. Install with `npm ci`.
 | `npm run test:e2e`     | Browser tests with Playwright                                                                  |
 | `npm run probe`        | Builds both flavors, runs the capability probe, updates the table in `docs/browser-support.md` |
 | `npm run probe:render` | Rewrites that table from `test-results/probe/` and any files you pass                          |
+| `npm run fixtures`     | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
 
 Port 8086 is reserved for a local server that serves `dist/` under a subpath.
 

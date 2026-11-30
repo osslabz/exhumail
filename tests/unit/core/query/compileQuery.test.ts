@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { QueryAst } from '../../../../src/core/query/ast';
 import {
   compileQuery,
+  hasRankedTerms,
   type CompileOptions,
 } from '../../../../src/core/query/compileQuery';
 import { parseQuery } from '../../../../src/core/query/parseQuery';
@@ -14,7 +15,11 @@ import { queryAstArbitrary, queryTextArbitrary } from './queryArbitraries';
 const runs = { numRuns: 300, seed: 20261130 };
 
 const optionsArbitrary: fc.Arbitrary<CompileOptions> = fc.record({
-  sort: fc.constantFrom('relevance' as const, 'newest' as const),
+  sort: fc.constantFrom(
+    'relevance' as const,
+    'newest' as const,
+    'oldest' as const,
+  ),
   includeDeleted: fc.boolean(),
   limit: fc.integer({ min: 1, max: 500 }),
   offset: fc.integer({ min: 0, max: 1000 }),
@@ -50,6 +55,17 @@ describe('compileQuery properties', () => {
   afterAll(() => {
     db.close();
   });
+
+  it.each(['newest', 'oldest'] as const)(
+    'walks the date index for the unfiltered %s list',
+    (sort) => {
+      const compiled = compile('', { sort });
+      const plan = db
+        .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)
+        .map((row) => row[3]);
+      expect(plan).toEqual(['SCAN m USING INDEX message_date']);
+    },
+  );
 
   it('emits one placeholder per parameter', () => {
     fc.assert(
@@ -223,6 +239,28 @@ describe('compileQuery', () => {
     );
     expect(compile('abc', { sort: 'relevance' }).sql).toMatch(
       /ORDER BY r\.score IS NULL, r\.score, m\.date DESC, m\.id DESC\s+LIMIT \? OFFSET \?$/,
+    );
+  });
+
+  it('does not rank when sorting oldest first', () => {
+    expect(compile('abc', { sort: 'oldest' }).sql).not.toContain('bm25');
+  });
+
+  it.each([
+    ['rechnung', true],
+    ['a OR from:b', true],
+    ['from:ada', false],
+    ['-rechnung', false],
+    ['subject:x', false],
+    ['!!!', false],
+    ['', false],
+  ])('tells whether %j has ranked terms', (query, expected) => {
+    expect(hasRankedTerms(parseQuery(query).ast)).toBe(expected);
+  });
+
+  it('orders oldest first, undated last, ties by id', () => {
+    expect(compile('abc', { sort: 'oldest' }).sql).toMatch(
+      /ORDER BY m\.date ASC NULLS LAST, m\.id ASC\s+LIMIT \? OFFSET \?$/,
     );
   });
 

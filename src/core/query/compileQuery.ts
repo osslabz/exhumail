@@ -2,7 +2,7 @@ import { foldCase } from '../foldCase';
 import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, Term } from './ast';
 
-export type SearchSort = 'relevance' | 'newest';
+export type SearchSort = 'relevance' | 'newest' | 'oldest';
 export type SqlParam = string | number;
 
 export interface CompileOptions {
@@ -43,6 +43,8 @@ const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
 const ALL_MESSAGES = 'SELECT id FROM message';
 // SQLite sorts NULL last under DESC, so undated messages follow the dated ones.
 const NEWEST_FIRST = 'm.date DESC, m.id DESC';
+// NULLS LAST keeps undated messages last and still lets SQLite walk the message_date index.
+const OLDEST_FIRST = 'm.date ASC NULLS LAST, m.id ASC';
 const FLAG_COLUMNS = {
   attachment: 'has_attachment',
   unread: 'is_unread',
@@ -205,6 +207,11 @@ function rankedTextAtoms(ast: QueryAst): TextAtom[] {
     );
 }
 
+/** True exactly when sorting by relevance would rank the hits. */
+export function hasRankedTerms(ast: QueryAst): boolean {
+  return rankedTextAtoms(ast).length > 0;
+}
+
 function asksForDeleted(ast: QueryAst): boolean {
   return ast.clauses
     .flat()
@@ -245,10 +252,9 @@ export function compileQuery(
     ranked.length === 0
       ? []
       : [ranked.map((atom) => ftsPhrase(atom, false)).join(' OR ')];
+  const dateOrder = options.sort === 'oldest' ? OLDEST_FIRST : NEWEST_FIRST;
   const order =
-    ranked.length === 0
-      ? NEWEST_FIRST
-      : `r.score IS NULL, r.score, ${NEWEST_FIRST}`;
+    ranked.length === 0 ? dateOrder : `r.score IS NULL, r.score, ${dateOrder}`;
 
   return {
     sql: `${rankSet}

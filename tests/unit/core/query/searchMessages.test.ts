@@ -112,6 +112,48 @@ describe('searchMessages on the corpus', () => {
     expect(keys('termin', { includeDeleted: true })).toEqual(['M4']);
   });
 
+  describe('oldest first', () => {
+    it('sorts oldest first with undated messages last', () => {
+      expect(keys('', { sort: 'oldest' })).toEqual([
+        'M7',
+        'M1',
+        'M2',
+        'M3',
+        'M8',
+        'M5',
+        'M6',
+      ]);
+    });
+
+    it('includes deleted messages in date order', () => {
+      expect(keys('', { sort: 'oldest', includeDeleted: true })).toEqual([
+        'M7',
+        'M1',
+        'M2',
+        'M3',
+        'M8',
+        'M5',
+        'M4',
+        'M6',
+      ]);
+    });
+
+    it('sorts search hits by date, ignoring rank', () => {
+      const newest = keys('report', { sort: 'newest' });
+      expect(newest.length).toBeGreaterThan(1);
+      expect(keys('report', { sort: 'oldest' })).toEqual(newest.reverse());
+    });
+
+    it('combines the oldest sort with a folder', () => {
+      expect(
+        keys('', {
+          sort: 'oldest',
+          folderPath: 'Mail/Local Folders/Inbox/Archiv',
+        }),
+      ).toEqual(['M7', 'M2', 'M3']);
+    });
+  });
+
   it('ranks the bm25 hit before the trigram-only hit', () => {
     expect(keys('rechnung', { sort: 'relevance' })).toEqual(['M1', 'M7']);
   });

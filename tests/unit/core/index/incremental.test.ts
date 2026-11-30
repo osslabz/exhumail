@@ -101,8 +101,6 @@ describe('incremental indexing', () => {
       [memorySource('a.mbox', mbox(simple('a'), simple('b')))],
       testDeps(db),
     );
-    const idOfA = messageId('a');
-
     await indexArchive(
       [
         memorySource('a.mbox', mbox(simple('a'), simple('c')), {
@@ -120,11 +118,10 @@ describe('incremental indexing', () => {
     expect(matchIds('fts_tri', '"to-b@example.com"')).toEqual([]);
     expect(matchIds('fts', 'wordc')).toEqual([messageId('c')]);
     expect(matchIds('fts_tri', '"to-c@example.com"')).toEqual([messageId('c')]);
-    expect(matchIds('fts', 'worda')).toEqual([idOfA]);
-    expect(messageId('a')).toBe(idOfA);
+    expect(matchIds('fts', 'worda')).toEqual([messageId('a')]);
   });
 
-  it('keeps no stale FTS rows when a message id is reused', async () => {
+  it('keeps no stale FTS rows when a source is replaced', async () => {
     await indexArchive(
       [memorySource('a.mbox', mbox(simple('old')))],
       testDeps(db),
@@ -139,6 +136,22 @@ describe('incremental indexing', () => {
     expect(matchIds('fts', 'wordnew')).toEqual([messageId('new')]);
     expect(count('fts_docsize')).toBe(1);
     expect(count('fts_tri_docsize')).toBe(1);
+  });
+
+  it('never hands out the id of a cleared message again', async () => {
+    const a = memorySource('a.mbox', mbox(simple('a')));
+    await indexArchive(
+      [a, memorySource('b.mbox', mbox(simple('b')))],
+      testDeps(db),
+    );
+    const idOfB = messageId('b');
+
+    await indexArchive(
+      [a, memorySource('b.mbox', mbox(simple('c')), { lastModified: 2 })],
+      testDeps(db),
+    );
+
+    expect(messageId('c')).toBeGreaterThan(idOfB!);
   });
 
   it('re-reads an incomplete source', async () => {

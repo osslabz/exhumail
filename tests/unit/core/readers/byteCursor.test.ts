@@ -91,6 +91,23 @@ describe('ByteCursor', () => {
     await expect(c.read(1)).rejects.toBeInstanceOf(RangeError);
   });
 
+  it.each([-1, 1.5, Number.NaN])(
+    'rejects a length of %s with RangeError',
+    async (length) => {
+      const c = cursorOver(ALPHABET, 4);
+      await expect(c.peek(length)).rejects.toBeInstanceOf(RangeError);
+      await expect(c.read(length)).rejects.toBeInstanceOf(RangeError);
+      await expect(c.skip(length)).rejects.toBeInstanceOf(RangeError);
+      expect(c.position).toBe(0);
+    },
+  );
+
+  it('rejects an empty seek pattern with RangeError', async () => {
+    const c = cursorOver(ALPHABET, 4);
+    await expect(c.seek(new Uint8Array(0))).rejects.toBeInstanceOf(RangeError);
+    expect(c.position).toBe(0);
+  });
+
   it('rejects with the abort reason before the next chunk', async () => {
     const reason = new Error('stop');
     const controller = new AbortController();

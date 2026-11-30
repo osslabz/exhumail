@@ -42,6 +42,7 @@ export class ByteCursor {
   }
 
   async seek(pattern: Uint8Array): Promise<number | undefined> {
+    if (pattern.length === 0) throw new RangeError('seek pattern is empty');
     for (;;) {
       const found = this.indexOf(pattern);
       if (found !== -1) {
@@ -72,6 +73,9 @@ export class ByteCursor {
   }
 
   private assertAvailable(length: number): void {
+    if (!Number.isInteger(length) || length < 0) {
+      throw new RangeError(`length must be a non-negative integer: ${length}`);
+    }
     if (this.offset + length > this.size) {
       throw new RangeError(
         `read of ${length} bytes at ${this.offset} passes the end at ${this.size}`,

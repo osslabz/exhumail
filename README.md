@@ -23,7 +23,22 @@ Needs Node 24. Install with `npm ci`.
 | `npm run probe:render` | Rewrites that table from `test-results/probe/` and any files you pass                          |
 | `npm run fixtures`     | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
 
+`fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it.
+
+Checks that no automated test covers are listed in [docs/manual-checks.md](docs/manual-checks.md).
+
 Port 8086 is reserved for a local server that serves `dist/` under a subpath.
+
+## Opening a folder
+
+Pick a folder with the folder dialog or drop it onto the start screen. Exhumail only reads it.
+
+- Mailboxes are found by content: the first bytes of each file decide whether it is mbox or The Bat! `.tbb`. File extensions are only used to skip files that are known not to be mailboxes (`.msf`, `.json`, `.sqlite` and similar), and directories such as `cache2` and `extensions` are not entered.
+- A folder that holds only `.tbi` index files has no mailboxes. It is skipped and counted in the scan summary.
+- An archive is identified by the name of its root folder, for example `?archive=mail`. A different folder with the same name gets a suffix (`mail-2`).
+- Archives are remembered in IndexedDB. If IndexedDB fails, the folder still opens and nothing is remembered.
+- If the app is already open in another tab, it shows "Exhumail is already open in another tab." The storage pool allows one tab at a time.
+- When the index has to live in memory and the mailboxes add up to more than 1 GB, the app warns before going on.
 
 ## License
 

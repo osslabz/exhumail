@@ -40,6 +40,21 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
+    files: ['src/core/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { patterns: ['**/ui/**', '**/worker/**', '**/probe/**'] },
+      ],
+    },
+  },
+  {
+    files: ['src/worker/**'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['**/ui/**'] }],
+    },
+  },
+  {
     files: ['**/*.svelte'],
     languageOptions: {
       parserOptions: { parser: tseslint.parser },

@@ -1,0 +1,94 @@
+import type { ByteSource } from '../../source/sourceTree';
+import { scanLines } from '../lineScanner';
+import {
+  DEFAULT_CHUNK_SIZE,
+  type MailboxReader,
+  type RawMessage,
+  type ReadOptions,
+} from '../types';
+import { flagsFromMozillaStatus } from './mozillaStatus';
+import { isMboxSeparatorBytes } from './separator';
+
+const LF = 0x0a;
+const CR = 0x0d;
+const MOZILLA_STATUS_NAME = 'x-mozilla-status:';
+
+const isBlankLine = (line: Uint8Array) =>
+  (line.length === 1 && line[0] === LF) ||
+  (line.length === 2 && line[0] === CR && line[1] === LF);
+
+function mozillaStatusValue(line: Uint8Array): string | undefined {
+  if (line.length < MOZILLA_STATUS_NAME.length) return undefined;
+  for (let index = 0; index < MOZILLA_STATUS_NAME.length; index += 1) {
+    if ((line[index] | 0x20) !== MOZILLA_STATUS_NAME.charCodeAt(index)) {
+      return undefined;
+    }
+  }
+  return new TextDecoder('latin1').decode(
+    line.subarray(MOZILLA_STATUS_NAME.length),
+  );
+}
+
+class PendingMessage {
+  private readonly lines: Uint8Array[] = [];
+  private length = 0;
+  private inHeaders = true;
+  private status: string | undefined;
+
+  constructor(private readonly offset: number) {}
+
+  add(line: Uint8Array): void {
+    this.lines.push(line);
+    this.length += line.length;
+    if (!this.inHeaders) return;
+    if (isBlankLine(line)) this.inHeaders = false;
+    else this.status ??= mozillaStatusValue(line);
+  }
+
+  // One allocation per message; the line views would otherwise pin their chunks.
+  finish(): RawMessage {
+    const bytes = new Uint8Array(this.length);
+    let at = 0;
+    for (const line of this.lines) {
+      bytes.set(line, at);
+      at += line.length;
+    }
+    return {
+      offset: this.offset,
+      length: this.length,
+      bytes,
+      flags: flagsFromMozillaStatus(this.status),
+    };
+  }
+}
+
+async function* readMbox(
+  source: ByteSource,
+  { chunkSize = DEFAULT_CHUNK_SIZE, signal, onAnomaly }: ReadOptions = {},
+): AsyncGenerator<RawMessage> {
+  let pending: PendingMessage | undefined;
+  let seenLine = false;
+  for await (const { offset, bytes } of scanLines(source, {
+    chunkSize,
+    signal,
+  })) {
+    if (isMboxSeparatorBytes(bytes)) {
+      if (pending) {
+        yield pending.finish();
+        signal?.throwIfAborted();
+      }
+      pending = new PendingMessage(offset + bytes.length);
+    } else if (pending) {
+      pending.add(bytes);
+    } else if (!seenLine) {
+      onAnomaly?.({ offset: 0, kind: 'missing-leading-separator' });
+    }
+    seenLine = true;
+  }
+  if (pending) yield pending.finish();
+}
+
+export const mboxReader: MailboxReader = {
+  format: 'mbox',
+  read: readMbox,
+};

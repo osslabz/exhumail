@@ -1,3 +1,5 @@
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { ExhumailError } from '../src/core/errors.ts';
 import {
   CHECK_IDS,
@@ -14,6 +16,13 @@ export interface ProbeRun {
 
 export const START_MARKER = '<!-- probe-results:start -->';
 export const END_MARKER = '<!-- probe-results:end -->';
+
+export function listProbeFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((name) => name.endsWith('.json'))
+    .map((name) => join(dir, name));
+}
 
 export class MissingMarkerError extends ExhumailError {}
 

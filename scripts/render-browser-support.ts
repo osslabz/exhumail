@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { ProbeReport } from '../src/probe/report.ts';
 import {
+  listProbeFiles,
   renderSupportTable,
   replaceBetweenMarkers,
   type ProbeRun,
@@ -22,10 +23,9 @@ function readRun(path: string): ProbeRun {
   return { engine: match[1], origin: match[2] as ProbeRun['origin'], report };
 }
 
-const probeFiles = readdirSync(PROBE_DIR)
-  .filter((name) => name.endsWith('.json'))
-  .map((name) => join(PROBE_DIR, name));
-const runs = [...probeFiles, ...process.argv.slice(2)].map(readRun);
+const runs = [...listProbeFiles(PROBE_DIR), ...process.argv.slice(2)].map(
+  readRun,
+);
 
 const doc = readFileSync(DOC_PATH, 'utf8');
 writeFileSync(DOC_PATH, replaceBetweenMarkers(doc, renderSupportTable(runs)));

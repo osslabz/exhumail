@@ -23,6 +23,8 @@ Open `probe.html` in the browser (hosted URL or the single-file build). Copy the
 npm run probe:render -- path/to/safari-macos-file.json
 ```
 
+The table is rebuilt from `test-results/probe/` plus the files you pass. `npm run probe` clears that folder first, so run `npm run probe` and then `npm run probe:render -- <your files>` to keep the manual columns.
+
 For the persistence check, open `probe.html?phase=1` first, then `probe.html?phase=2`, and copy the second report.
 
 ## Results

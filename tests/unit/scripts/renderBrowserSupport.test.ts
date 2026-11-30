@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type {
   CheckId,
@@ -5,6 +8,7 @@ import type {
   ProbeReport,
 } from '../../../src/probe/report';
 import {
+  listProbeFiles,
   MissingMarkerError,
   replaceBetweenMarkers,
   renderSupportTable,
@@ -152,5 +156,22 @@ describe('replaceBetweenMarkers', () => {
     ['end', `${start}\ntext\n`],
   ])('throws MissingMarkerError when the %s marker is absent', (_, doc) => {
     expect(() => replaceBetweenMarkers(doc, 'x')).toThrow(MissingMarkerError);
+  });
+});
+
+describe('listProbeFiles', () => {
+  it('returns an empty list when the directory does not exist', () => {
+    expect(listProbeFiles(join(tmpdir(), 'exhumail-no-such-dir'))).toEqual([]);
+  });
+
+  it('lists only the json files', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exhumail-probe-'));
+    try {
+      writeFileSync(join(dir, 'chromium-http.json'), '{}');
+      writeFileSync(join(dir, 'notes.txt'), '');
+      expect(listProbeFiles(dir)).toEqual([join(dir, 'chromium-http.json')]);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 });

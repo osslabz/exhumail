@@ -130,6 +130,29 @@ describe('compiled query semantics', () => {
     );
   });
 
+  it('lists deleted messages and live matches for is:deleted OR terms', () => {
+    const deletedFlag = {
+      negated: false,
+      atom: { kind: 'flag', flag: 'deleted' },
+    } as const;
+    const liveTerm = fc
+      .record({ negated: fc.boolean(), atom })
+      .filter(({ atom }) => !(atom.kind === 'flag' && atom.flag === 'deleted'));
+    fc.assert(
+      fc.property(
+        fc.array(liveTerm, { minLength: 1, maxLength: 3 }),
+        (terms) => {
+          const deleted = ids({ clauses: [[deletedFlag]] }, false);
+          const live = ids({ clauses: [terms] }, false);
+          expect(
+            [...ids({ clauses: [[deletedFlag, ...terms]] }, false)].sort(),
+          ).toEqual([...new Set([...deleted, ...live])].sort());
+        },
+      ),
+      runs,
+    );
+  });
+
   it('keeps AND above OR in the pinned queries', () => {
     const text = (value: string): Atom => ({
       kind: 'text',

@@ -43,6 +43,27 @@ describe('htmlToText', () => {
     expect(htmlToText("<a title='a>b'>x</a>")).toBe('x');
   });
 
+  it('treats a quote as an attribute value only after =', () => {
+    expect(htmlToText("<a b=don't>x</a> y")).toBe('x y');
+    expect(htmlToText('<a it\'s title = "a>b">x</a>')).toBe('x');
+  });
+
+  it('does not drop text after an unclosed quote in a tag', () => {
+    expect(htmlToText('<a title="oops>x</a> rest')).toBe('x rest');
+    expect(htmlToText("<a title='oops>x</a> rest")).toBe('x rest');
+  });
+
+  it('keeps an unterminated tag as text', () => {
+    expect(htmlToText('a <b c')).toBe('a <b c');
+    expect(htmlToText('<p>a</p> <b c')).toBe('a\n<b c');
+  });
+
+  it('drops everything after an unterminated comment, script or style', () => {
+    expect(htmlToText('a<!-- b')).toBe('a');
+    expect(htmlToText('a<script>b')).toBe('a');
+    expect(htmlToText('a<style>b')).toBe('a');
+  });
+
   it('keeps a stray < as text', () => {
     expect(htmlToText('1 < 2 and 3 <4')).toBe('1 < 2 and 3 <4');
   });
@@ -75,6 +96,8 @@ describe('htmlToText', () => {
     ['an unterminated comment', '<!--' + 'a'.repeat(1_000_000)],
     ['unterminated tags', '<a '.repeat(300_000)],
     ['unterminated quotes', '<a "'.repeat(300_000)],
+    ['unclosed quoted values', '<a b="'.repeat(200_000) + '>'],
+    ['quoted greater-than signs', "<a x='>' ".repeat(100_000)],
     ['unterminated scripts', '<script>'.repeat(120_000)],
     ['unterminated heads', '<head>'.repeat(150_000)],
     ['ampersands', '&#'.repeat(500_000)],

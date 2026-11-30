@@ -47,7 +47,7 @@ const BLOCK_TAGS = new Set([
 const REPLACEMENT_CHARACTER = '�';
 const MAX_ENTITY_LENGTH = 32;
 const TAG_NAME = /\/?([a-zA-Z][a-zA-Z0-9]*)/y;
-const QUOTE_OR_TAG_END = /[>"']/g;
+const OPENING_QUOTE_OR_TAG_END = /=\s*["']|>/g;
 const NUMERIC_ENTITY = /^#(?:(\d+)|x([0-9a-f]+))$/i;
 
 const CLOSING_TAG_FINDERS: ReadonlyMap<string, RegExp> = new Map([
@@ -101,16 +101,17 @@ function decodeEntities(text: string): string {
   return result + text.slice(copiedUpTo);
 }
 
-/** Index of the `>` closing the tag that starts at `start`, or -1 if it never closes. */
-function findTagEnd(html: string, start: number): number {
-  QUOTE_OR_TAG_END.lastIndex = start + 1;
+/** Index of the `>` ending the tag at `start`, honouring quoted attribute values, or -1. */
+function findQuotedTagEnd(html: string, start: number): number {
+  OPENING_QUOTE_OR_TAG_END.lastIndex = start + 1;
   for (;;) {
-    const match = QUOTE_OR_TAG_END.exec(html);
+    const match = OPENING_QUOTE_OR_TAG_END.exec(html);
     if (!match) return -1;
     if (match[0] === '>') return match.index;
-    const closingQuote = html.indexOf(match[0], match.index + 1);
+    const quote = match[0].slice(-1);
+    const closingQuote = html.indexOf(quote, match.index + match[0].length);
     if (closingQuote === -1) return -1;
-    QUOTE_OR_TAG_END.lastIndex = closingQuote + 1;
+    OPENING_QUOTE_OR_TAG_END.lastIndex = closingQuote + 1;
   }
 }
 
@@ -134,6 +135,19 @@ export function htmlToText(html: string): string {
   const parts: string[] = [];
   let atLineStart = true;
   let headIsUnclosed = false;
+  const lastTagEnd = html.lastIndexOf('>');
+  // One failed quote-aware scan costs O(n); after it, plain scanning keeps the total linear.
+  let honourQuotes = true;
+
+  const findTagEnd = (start: number): number => {
+    if (start >= lastTagEnd) return -1;
+    if (honourQuotes) {
+      const end = findQuotedTagEnd(html, start);
+      if (end !== -1) return end;
+      honourQuotes = false;
+    }
+    return html.indexOf('>', start + 1);
+  };
 
   const addText = (raw: string) => {
     let text = decodeEntities(raw).replace(/\s+/g, ' ');
@@ -167,8 +181,12 @@ export function htmlToText(html: string): string {
       position = tagStart + 1;
       continue;
     }
-    const tagEnd = findTagEnd(html, tagStart);
-    if (tagEnd === -1) break;
+    const tagEnd = findTagEnd(tagStart);
+    if (tagEnd === -1) {
+      addText('<');
+      position = tagStart + 1;
+      continue;
+    }
     position = tagEnd + 1;
 
     TAG_NAME.lastIndex = tagStart + 1;

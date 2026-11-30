@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import type { SourceEntry } from '../../../src/core/source/sourceTree.ts';
+import { directorySourceTree } from '../../../src/worker/source/directorySourceTree.ts';
+import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
+
+const collect = async (entries: AsyncIterable<SourceEntry>) => {
+  const out: SourceEntry[] = [];
+  for await (const entry of entries) out.push(entry);
+  return out;
+};
+
+describe('directorySourceTree', () => {
+  it("yields nested files with '/'-joined paths relative to the root", async () => {
+    const handle = fakeDirectoryHandle('root', {
+      'a.txt': '1',
+      'dir/b.txt': '2',
+      'dir/sub/c.txt': '3',
+    });
+    const entries = await collect(directorySourceTree(handle).entries());
+    expect(entries.map((e) => e.path).sort()).toEqual([
+      'a.txt',
+      'dir/b.txt',
+      'dir/sub/c.txt',
+    ]);
+  });
+
+  it('takes the root name from the handle', () => {
+    expect(
+      directorySourceTree(fakeDirectoryHandle('Profiles', {})).rootName,
+    ).toBe('Profiles');
+  });
+
+  it('reports size and lastModified from the file', async () => {
+    const handle = fakeDirectoryHandle('root', { 'a.txt': 'hello' }, 1234);
+    const [entry] = await collect(directorySourceTree(handle).entries());
+    expect(entry).toMatchObject({ path: 'a.txt', size: 5, lastModified: 1234 });
+    expect((await entry.blob()).size).toBe(5);
+  });
+
+  it('never opens a skipped directory', async () => {
+    const handle = fakeDirectoryHandle('root', {
+      'keep/a': '1',
+      'cache2/b': '2',
+      'cache2/deep/c': '3',
+    });
+    const entries = await collect(
+      directorySourceTree(handle).entries({
+        skipDirectory: (n) => n === 'cache2',
+      }),
+    );
+    expect(entries.map((e) => e.path)).toEqual(['keep/a']);
+    expect(handle.entriesCalls.get('cache2')).toBeUndefined();
+    expect(handle.entriesCalls.get('keep')).toBe(1);
+  });
+});

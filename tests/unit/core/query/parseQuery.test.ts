@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { parseQuery } from '../../../../src/core/query/parseQuery';
+import type { Atom, QueryWarning, Term } from '../../../../src/core/query/ast';
+
+const term = (atom: Atom, negated = false): Term => ({ negated, atom });
+const t = (value: string, prefix = false, negated = false): Term =>
+  term({ kind: 'text', field: 'any', value, prefix }, negated);
+const subject = (value: string, prefix = false): Term =>
+  term({ kind: 'text', field: 'subject', value, prefix });
+const sub = (
+  field: 'from' | 'to' | 'cc' | 'folder',
+  value: string,
+  negated = false,
+): Term => term({ kind: 'substring', field, value }, negated);
+const flag = (
+  name: 'attachment' | 'unread' | 'flagged' | 'deleted',
+  negated = false,
+): Term => term({ kind: 'flag', flag: name }, negated);
+const date = (
+  bound: 'before' | 'after',
+  year: number,
+  month?: number,
+  day?: number,
+): Term => {
+  const atom: Atom = { kind: 'date', bound, year };
+  if (month !== undefined) atom.month = month;
+  if (day !== undefined) atom.day = day;
+  return term(atom);
+};
+const w = (kind: QueryWarning['kind'], token: string): QueryWarning => ({
+  kind,
+  token,
+});
+
+type Row = [input: string, clauses: Term[][], warnings?: QueryWarning[]];
+
+const rows: Record<string, Row[]> = {
+  'plain text': [
+    ['', []],
+    ['   ', []],
+    ['foo bar', [[t('foo')], [t('bar')]]],
+    ['"quarterly report"', [[t('quarterly report')]]],
+    ['a b', [[t('a')], [t('b')]]],
+  ],
+  'prefix stars': [
+    ['rech*', [[t('rech', true)]]],
+    ['rech**', [[t('rech', true)]]],
+    ['"a b"*', [[t('a b', true)]]],
+    ['subject:rech*', [[subject('rech', true)]]],
+    ['from:ali*', [[sub('from', 'ali')]]],
+  ],
+  operators: [
+    [
+      'FROM:Alice to:"Bob Builder" cc:carol subject:report folder:archiv',
+      [
+        [sub('from', 'Alice')],
+        [sub('to', 'Bob Builder')],
+        [sub('cc', 'carol')],
+        [subject('report')],
+        [sub('folder', 'archiv')],
+      ],
+    ],
+    [
+      'has:attachment is:UNREAD is:flagged is:deleted',
+      [
+        [flag('attachment')],
+        [flag('unread')],
+        [flag('flagged')],
+        [flag('deleted')],
+      ],
+    ],
+    [
+      'before:2020 after:2020-03 before:2020-02-29',
+      [
+        [date('before', 2020)],
+        [date('after', 2020, 3)],
+        [date('before', 2020, 2, 29)],
+      ],
+    ],
+  ],
+  negation: [
+    [
+      '-foo -from:x -"a b" -is:unread --foo -OR "OR"',
+      [
+        [t('foo', false, true)],
+        [sub('from', 'x', true)],
+        [t('a b', false, true)],
+        [flag('unread', true)],
+        [t('-foo', false, true)],
+        [t('OR', false, true)],
+        [t('OR')],
+      ],
+    ],
+  ],
+  OR: [
+    ['a OR b c', [[t('a'), t('b')], [t('c')]]],
+    ['a OR b OR c', [[t('a'), t('b'), t('c')]]],
+    ['a or b', [[t('a')], [t('or')], [t('b')]]],
+    ['OR* a', [[t('OR', true)], [t('a')]]],
+  ],
+  'unknown fields and quote splitting': [
+    ['re:hello http://x.y', [[t('re:hello')], [t('http://x.y')]]],
+    ['ab"cd"', [[t('ab')], [t('cd')]]],
+  ],
+  'degrade to text': [
+    [
+      'before:2020-13',
+      [[t('before:2020-13')]],
+      [w('invalid-date', 'before:2020-13')],
+    ],
+    [
+      'after:2021-02-29',
+      [[t('after:2021-02-29')]],
+      [w('invalid-date', 'after:2021-02-29')],
+    ],
+    ['before:20', [[t('before:20')]], [w('invalid-date', 'before:20')]],
+    ['after:0999', [[t('after:0999')]], [w('invalid-date', 'after:0999')]],
+    ['is:foo', [[t('is:foo')]], [w('invalid-value', 'is:foo')]],
+    ['has:pdf', [[t('has:pdf')]], [w('invalid-value', 'has:pdf')]],
+    ['-is:foo', [[t('is:foo', false, true)]], [w('invalid-value', '-is:foo')]],
+    [
+      'Before:"2020-13"',
+      [[t('Before:2020-13')]],
+      [w('invalid-date', 'Before:"2020-13"')],
+    ],
+  ],
+  'drop with warning': [
+    ['from:', [], [w('empty-value', 'from:')]],
+    ['from:""', [], [w('empty-value', 'from:""')]],
+    ['-', [], [w('empty-term', '-')]],
+    ['*', [], [w('empty-term', '*')]],
+    ['""', [], [w('empty-term', '""')]],
+    ['"open', [[t('open')]], [w('unterminated-quote', '"open')]],
+    ['foo "', [[t('foo')]], [w('unterminated-quote', '"')]],
+    ['OR a', [[t('a')]], [w('dangling-or', 'OR')]],
+    ['a OR', [[t('a')]], [w('dangling-or', 'OR')]],
+    ['a OR OR b', [[t('a'), t('b')]], [w('dangling-or', 'OR')]],
+  ],
+};
+
+describe('parseQuery', () => {
+  for (const [group, groupRows] of Object.entries(rows)) {
+    describe(group, () => {
+      it.each(groupRows)('parses %j', (input, clauses, warnings = []) => {
+        expect(parseQuery(input)).toEqual({ ast: { clauses }, warnings });
+      });
+    });
+  }
+
+  it('parses 50 000 terms in linear time', () => {
+    const { ast } = parseQuery('a OR '.repeat(50_000));
+    expect(ast.clauses).toHaveLength(1);
+    expect(ast.clauses[0]).toHaveLength(50_000);
+  });
+
+  it.each(['"', ':', '-', 'OR ', 'from:"', '*', 'a"'])(
+    'parses a long run of %j in linear time',
+    (unit) => {
+      const { ast, warnings } = parseQuery(unit.repeat(100_000));
+      expect(ast.clauses.length + warnings.length).toBeGreaterThan(0);
+    },
+  );
+});

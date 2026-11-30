@@ -10,6 +10,8 @@ export interface CompileOptions {
   includeDeleted: boolean;
   limit: number;
   offset: number;
+  /** Exact `source.folder_path`, as the folder tree reports it. */
+  folderPath?: string;
 }
 
 export interface CompiledQuery {
@@ -17,6 +19,8 @@ export interface CompiledQuery {
   params: SqlParam[];
   countSql: string;
   countParams: SqlParam[];
+  /** Counts the same hits among the deleted messages; undefined when deleted messages are shown. */
+  hiddenDeletedCountSql: string | undefined;
 }
 
 interface Fragment {
@@ -81,12 +85,18 @@ function textLeaf(atom: TextAtom): Fragment {
   };
 }
 
+/** The messages with a location in a source that satisfies the condition on `source`. */
+function messagesInSources(condition: string): string {
+  return `SELECT message_id AS id FROM message_location WHERE source_id IN (SELECT id FROM source WHERE ${condition})`;
+}
+
 function substringLeaf({ field, value }: SubstringAtom): Fragment {
   const nfc = cleaned(value);
   if (field === 'folder') {
     return {
-      sql: `SELECT ml.message_id AS id FROM message_location ml JOIN source s ON s.id = ml.source_id
-        WHERE s.folder_path LIKE ? ESCAPE '\\' OR s.folder_path LIKE ? ESCAPE '\\'`,
+      sql: messagesInSources(
+        `folder_path LIKE ? ESCAPE '\\' OR folder_path LIKE ? ESCAPE '\\'`,
+      ),
       params: [likePattern(nfc), likePattern(nfc.normalize('NFD'))],
     };
   }
@@ -209,15 +219,21 @@ export function compileQuery(
   options: CompileOptions,
 ): CompiledQuery {
   const hits = hitSet(compileTerms(ast.clauses));
-  const conditions = [
-    ...(hits === null ? [] : [`m.id IN (${hits.sql})`]),
-    ...(options.includeDeleted || asksForDeleted(ast)
-      ? []
-      : ['m.is_deleted = 0']),
-  ];
-  const where =
-    conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`;
-  const hitParams = hits?.params ?? [];
+  const hidesDeleted = !options.includeDeleted && !asksForDeleted(ast);
+  const folderParams =
+    options.folderPath === undefined ? [] : [options.folderPath];
+  const whereWith = (deletedCondition: string | undefined) => {
+    const conditions = [
+      ...(hits === null ? [] : [`m.id IN (${hits.sql})`]),
+      ...(options.folderPath === undefined
+        ? []
+        : [`m.id IN (${messagesInSources('folder_path = ?')})`]),
+      ...(deletedCondition === undefined ? [] : [deletedCondition]),
+    ];
+    return conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`;
+  };
+  const where = whereWith(hidesDeleted ? 'm.is_deleted = 0' : undefined);
+  const hitParams = [...(hits?.params ?? []), ...folderParams];
 
   const ranked = options.sort === 'relevance' ? rankedTextAtoms(ast) : [];
   const rankSet =
@@ -245,5 +261,8 @@ LIMIT ? OFFSET ?`,
     params: [...rankParams, ...hitParams, options.limit, options.offset],
     countSql: `SELECT count(*) FROM message m ${where}`,
     countParams: hitParams,
+    hiddenDeletedCountSql: hidesDeleted
+      ? `SELECT count(*) FROM message m ${whereWith('m.is_deleted = 1')}`
+      : undefined,
   };
 }

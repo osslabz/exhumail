@@ -73,6 +73,41 @@ describe('searchMessages on the corpus', () => {
     expect(keys(query)).toEqual(expected);
   });
 
+  describe('folder filter', () => {
+    it('filters by an exact folder path', () => {
+      const folderPath = 'Mail/Local Folders/Inbox/Archiv';
+      expect(keys('', { folderPath })).toEqual(['M3', 'M2', 'M7']);
+      expect(keys('quarterly', { folderPath })).toEqual(['M2']);
+    });
+
+    it('does not include subfolders', () => {
+      expect(keys('', { folderPath: 'Mail/Local Folders/Inbox' })).toEqual([
+        'M8',
+        'M2',
+        'M1',
+      ]);
+    });
+
+    it('matches the raw NFD folder path', () => {
+      const folderPath = 'ImapMail/imap.example.com/Büro'.normalize('NFD');
+      expect(keys('', { folderPath })).toEqual(['M5', 'M6']);
+      expect(keys('', { folderPath: 'nope' })).toEqual([]);
+    });
+
+    it('counts the deleted messages the view hides', () => {
+      const hidden = (query: string, overrides: Partial<SearchRequest> = {}) =>
+        searchMessages(db, { ...defaults, query, ...overrides }).hiddenDeleted;
+      expect(hidden('')).toBe(1);
+      expect(hidden('', { includeDeleted: true })).toBeUndefined();
+      expect(hidden('is:deleted')).toBeUndefined();
+      expect(hidden('', { withTotal: false })).toBeUndefined();
+      expect(hidden('', { folderPath: 'Mail/Local Folders/Inbox' })).toBe(1);
+      expect(
+        hidden('', { folderPath: 'Mail/Local Folders/Inbox/Archiv' }),
+      ).toBe(0);
+    });
+  });
+
   it('shows deleted messages when asked', () => {
     expect(keys('termin', { includeDeleted: true })).toEqual(['M4']);
   });

@@ -18,6 +18,7 @@ const optionsArbitrary: fc.Arbitrary<CompileOptions> = fc.record({
   includeDeleted: fc.boolean(),
   limit: fc.integer({ min: 1, max: 500 }),
   offset: fc.integer({ min: 0, max: 1000 }),
+  folderPath: fc.option(fc.string(), { nil: undefined }),
 });
 
 const parsedAstArbitrary: fc.Arbitrary<QueryAst> = queryTextArbitrary.map(
@@ -105,8 +106,11 @@ describe('compileQuery properties', () => {
       { minLength: 1, maxLength: 3 },
     );
     fc.assert(
-      fc.property(ast, optionsArbitrary, (clauses, opts) => {
-        const compiled = compileQuery({ clauses }, opts);
+      fc.property(ast, optionsArbitrary, word, (clauses, opts, folder) => {
+        const compiled = compileQuery(
+          { clauses },
+          { ...opts, folderPath: folder },
+        );
         expect(compiled.sql).not.toContain('zq');
         expect(compiled.countSql).not.toContain('zq');
         expect(compiled.params.some((p) => String(p).includes('zq'))).toBe(
@@ -169,6 +173,25 @@ describe('compileQuery', () => {
     );
     expect(compile('is:deleted').sql).not.toContain('is_deleted = 0');
     expect(compile('-is:deleted').sql).toContain('is_deleted = 0');
+  });
+
+  it('binds the folder path in both statements', () => {
+    const compiled = compile('abc', { folderPath: 'Mail/Inbox' });
+    expect(compiled.sql).toContain('folder_path = ?');
+    expect(compiled.params).toContain('Mail/Inbox');
+    expect(compiled.countParams).toContain('Mail/Inbox');
+    expect(compiled.countSql).toContain('folder_path = ?');
+  });
+
+  it('counts the hidden deleted messages with the same parameters', () => {
+    const compiled = compile('abc', { folderPath: 'Mail/Inbox' });
+    expect(compiled.hiddenDeletedCountSql).toBe(
+      compiled.countSql.replace('m.is_deleted = 0', 'm.is_deleted = 1'),
+    );
+    expect(compile('', { includeDeleted: true }).hiddenDeletedCountSql).toBe(
+      undefined,
+    );
+    expect(compile('is:deleted').hiddenDeletedCountSql).toBe(undefined);
   });
 
   it('adds the rank join only for relevance with free text', () => {

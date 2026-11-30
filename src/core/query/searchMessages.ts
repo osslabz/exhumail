@@ -13,6 +13,8 @@ export interface SearchRequest {
   includeDeleted: boolean;
   /** The total is a second query; ask for it on the first page only. */
   withTotal?: boolean;
+  /** Limits hits to messages with a location in the folder with exactly this path. */
+  folderPath?: string;
 }
 
 export interface MessageRow {
@@ -32,6 +34,8 @@ export interface SearchResponse {
   rows: MessageRow[];
   /** Present only when the request set `withTotal`. */
   total?: number;
+  /** Present only with `total`, and only while deleted messages are hidden: the hits that hides. */
+  hiddenDeleted?: number;
   warnings: QueryWarning[];
 }
 
@@ -83,10 +87,20 @@ export function searchMessages(
       }),
     );
   if (!request.withTotal) return { rows, warnings };
-  // selectValue throws on an empty bind array.
-  const total = db.selectValue(
-    compiled.countSql,
-    compiled.countParams.length === 0 ? undefined : compiled.countParams,
-  ) as number;
-  return { rows, total, warnings };
+  const count = (sql: string) =>
+    // selectValue throws on an empty bind array.
+    db.selectValue(
+      sql,
+      compiled.countParams.length === 0 ? undefined : compiled.countParams,
+    ) as number;
+  const total = count(compiled.countSql);
+  if (compiled.hiddenDeletedCountSql === undefined) {
+    return { rows, total, warnings };
+  }
+  return {
+    rows,
+    total,
+    hiddenDeleted: count(compiled.hiddenDeletedCountSql),
+    warnings,
+  };
 }

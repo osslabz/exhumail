@@ -1,0 +1,19 @@
+From - Fri Mar 13 07:00:00 2020
+From: Ada Example <ada@example.com>
+To: Bob Example <bob@example.com>
+Subject: Shared message
+Date: Fri, 13 Mar 2020 07:00:00 +0000
+Message-ID: <shared-message@example.com>
+
+Shared text.
+
+From - Wed Jan  1 12:00:00 2020
+From: Carol Example <carol@example.com>
+To: Bob Example <bob@example.com>
+Subject: Archived only
+Date: Wed, 01 Jan 2020 12:00:00 +0000
+Message-ID: <archived-only@example.com>
+X-Mozilla-Status: 0005
+
+Archived text.
+

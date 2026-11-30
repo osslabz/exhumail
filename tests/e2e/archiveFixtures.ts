@@ -8,6 +8,7 @@ export const FIXTURE_DIRS = {
   thunderbird: fixtureDir('thunderbird-profile'),
   thebat: fixtureDir('thebat-mail'),
   noArchive: fixtureDir('no-archive'),
+  readerCases: fixtureDir('reader-cases'),
 } as const;
 
 export const EXPECTED_OUTLINES: Record<'thunderbird' | 'thebat', string[]> = {

@@ -1,0 +1,76 @@
+From - Tue Mar 10 09:30:00 2020
+From: Ada Example <ada@example.com>
+To: Bob Example <bob@example.com>
+Cc: carol@example.com
+Subject: HTML showcase
+Date: Tue, 10 Mar 2020 09:30:00 +0000
+Message-ID: <html-showcase@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer-boundary"
+
+--outer-boundary
+Content-Type: multipart/related; boundary="related-boundary"
+
+--related-boundary
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>@import url("https://remote.exhumail.test/import.css"); .styled { color: rgb(1, 2, 3); }</style></head><body>
+<p class="styled" id="styled">Styled paragraph about the Stromrechnung</p>
+<p id="inline" style="color: rgb(4, 5, 6); background-image: url('https://remote.exhumail.test/bg.png')">Inline style</p>
+<img id="cid-image" alt="cid image" src="cid:pixel@example.com">
+<img id="remote-image" alt="remote image" src="https://remote.exhumail.test/pixel.png">
+<a id="link" href="https://example.com/page">A link</a>
+<script>document.title = 'scripted'</script>
+<img id="onerror" alt="" src="data:," onerror="document.title = 'onerror'">
+<iframe id="nested" src="https://remote.exhumail.test/frame.html"></iframe>
+<link rel="stylesheet" href="https://remote.exhumail.test/link.css">
+<base href="https://remote.exhumail.test/">
+</body></html>
+--related-boundary
+Content-Type: image/png
+Content-Transfer-Encoding: base64
+Content-ID: <pixel@example.com>
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6
+kgAAAABJRU5ErkJggg==
+--related-boundary--
+--outer-boundary
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--outer-boundary--
+
+From - Wed Mar 11 10:00:00 2020
+From: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <juergen@example.com>
+To: Bob Example <bob@example.com>
+Subject: Plain text note
+Date: Wed, 11 Mar 2020 10:00:00 +0000
+Message-ID: <plain-text-note@example.com>
+X-Mozilla-Status: 0000
+Content-Type: text/plain; charset=utf-8
+
+Die Stromrechnung für März ist da.
+<b>not bold</b>
+>From the archive
+
+From - Thu Mar 12 08:00:00 2020
+From: Ada Example <ada@example.com>
+To: Bob Example <bob@example.com>
+Subject: Deleted draft
+Date: Thu, 12 Mar 2020 08:00:00 +0000
+Message-ID: <deleted-draft@example.com>
+X-Mozilla-Status: 0009
+
+Draft text.
+
+From - Fri Mar 13 07:00:00 2020
+From: Ada Example <ada@example.com>
+To: Bob Example <bob@example.com>
+Subject: Shared message
+Date: Fri, 13 Mar 2020 07:00:00 +0000
+Message-ID: <shared-message@example.com>
+
+Shared text.
+

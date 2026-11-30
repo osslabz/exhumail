@@ -24,7 +24,7 @@ Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 | `npm run bench`        | Benchmarks indexing and search on a generated archive; not part of `npm test`                  |
 | `npm run fixtures`     | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
 
-`fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it. `thebat-cases` holds intact and corrupt The Bat! bases for the reader tests.
+`fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it. `thebat-cases` holds intact and corrupt The Bat! bases for the reader tests. `reader-cases` holds the messages the reader and list tests open.
 
 Checks that no automated test covers are listed in [docs/manual-checks.md](docs/manual-checks.md).
 

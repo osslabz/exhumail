@@ -8,6 +8,7 @@ import {
   type MboxSeparatorDialect,
 } from './mbox.ts';
 import { MBOX_CASES } from './mboxCases.ts';
+import { READER_CASES } from './readerCases.ts';
 import {
   CORRUPT_BASES,
   TBB_BASES,
@@ -138,4 +139,5 @@ export const FIXTURE_SETS: Readonly<Record<string, FixtureTree>> = {
   'no-archive': noArchive,
   'mbox-cases': MBOX_CASES,
   'thebat-cases': theBatCases,
+  'reader-cases': READER_CASES,
 };

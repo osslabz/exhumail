@@ -10,13 +10,14 @@ import {
   type SubstringField,
   type Term,
 } from './ast';
+import { capture } from '../indexedAccess';
 
 const WHITESPACE = /\s/;
 const FIELD_PREFIX = /([a-z]+):/iy;
 const DATE_VALUE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
 
 const SUBSTRING_FIELDS: readonly string[] = ['from', 'to', 'cc', 'folder'];
-const FLAGS_BY_OPERATOR: Readonly<Record<string, readonly FlagName[]>> = {
+const FLAGS_BY_OPERATOR: Readonly<Record<'has' | 'is', readonly FlagName[]>> = {
   has: ['attachment'],
   is: ['unread', 'flagged', 'deleted'],
 };
@@ -57,7 +58,7 @@ function dateAtom(bound: 'before' | 'after', value: string): Atom | null {
   return atom;
 }
 
-function flagAtom(operator: string, value: string): Atom | null {
+function flagAtom(operator: 'has' | 'is', value: string): Atom | null {
   const lower = value.toLowerCase();
   const flag = FLAGS_BY_OPERATOR[operator].find(
     (candidate) => candidate === lower,
@@ -79,9 +80,9 @@ function buildAtom(
       atom: { kind: 'substring', field: name as SubstringField, value },
     };
   }
-  const isFlag = name === 'has' || name === 'is';
-  const atom = isFlag
-    ? flagAtom(name, value)
+  const flagOperator = name === 'has' || name === 'is' ? name : undefined;
+  const atom = flagOperator
+    ? flagAtom(flagOperator, value)
     : dateAtom(name as 'before' | 'after', value);
   if (atom) return { atom };
   return {
@@ -91,7 +92,7 @@ function buildAtom(
       value: `${field.written}:${value}`,
       prefix: false,
     },
-    warning: isFlag ? 'invalid-value' : 'invalid-date',
+    warning: flagOperator ? 'invalid-value' : 'invalid-date',
   };
 }
 
@@ -121,14 +122,16 @@ export function parseQuery(text: string): ParsedQuery {
   const isOrKeyword = () =>
     text[pos] === 'O' &&
     text[pos + 1] === 'R' &&
-    (pos + 2 === text.length || WHITESPACE.test(text[pos + 2]));
+    (pos + 2 === text.length || WHITESPACE.test(text.charAt(pos + 2)));
 
   const readField = (): Field | null => {
     FIELD_PREFIX.lastIndex = pos;
     const match = FIELD_PREFIX.exec(text);
-    if (!match || !isOperatorField(match[1].toLowerCase())) return null;
+    if (!match) return null;
+    const written = capture(match, 1);
+    if (!isOperatorField(written.toLowerCase())) return null;
     pos += match[0].length;
-    return { name: match[1].toLowerCase() as OperatorField, written: match[1] };
+    return { name: written.toLowerCase() as OperatorField, written };
   };
 
   const readQuoted = () => {
@@ -149,7 +152,7 @@ export function parseQuery(text: string): ParsedQuery {
     while (
       pos < text.length &&
       text[pos] !== '"' &&
-      !WHITESPACE.test(text[pos])
+      !WHITESPACE.test(text.charAt(pos))
     )
       pos++;
     let end = pos;
@@ -162,7 +165,7 @@ export function parseQuery(text: string): ParsedQuery {
   };
 
   while (pos < text.length) {
-    if (WHITESPACE.test(text[pos])) {
+    if (WHITESPACE.test(text.charAt(pos))) {
       pos++;
       continue;
     }

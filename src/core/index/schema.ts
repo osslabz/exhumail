@@ -1,4 +1,5 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
+import { elementAt } from '../indexedAccess';
 import { InvalidSchemaVersionError, SchemaVersionError } from '../errors';
 import { LOCATION_FLAG } from './locationFlags';
 
@@ -80,7 +81,7 @@ export function migrate(db: Database): void {
   if (found === SCHEMA_VERSION) return;
   db.transaction(() => {
     for (let version = found; version < SCHEMA_VERSION; version++) {
-      db.exec(MIGRATIONS[version]);
+      db.exec(elementAt(MIGRATIONS, version));
     }
     db.exec({
       sql: `INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)`,

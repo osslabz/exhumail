@@ -1,3 +1,4 @@
+import { elementAt } from '../indexedAccess';
 import type { ByteSource } from '../source/sourceTree';
 import { readChunks, type ScanOptions } from './chunks';
 
@@ -10,7 +11,7 @@ export interface ScannedLine {
 }
 
 function concat(pieces: Uint8Array[]): Uint8Array {
-  if (pieces.length === 1) return pieces[0];
+  if (pieces.length === 1) return elementAt(pieces, 0);
   const joined = new Uint8Array(pieces.reduce((n, p) => n + p.byteLength, 0));
   let at = 0;
   for (const piece of pieces) {

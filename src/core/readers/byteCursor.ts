@@ -1,3 +1,4 @@
+import { elementAt } from '../indexedAccess';
 import type { ByteSource } from '../source/sourceTree';
 import { readChunks, type ScanOptions } from './chunks';
 
@@ -63,10 +64,11 @@ export class ByteCursor {
   private indexOf(pattern: Uint8Array): number {
     const window = this.gather(this.buffered);
     const last = window.byteLength - pattern.length;
+    const first = elementAt(pattern, 0);
     for (
-      let at = window.indexOf(pattern[0]);
+      let at = window.indexOf(first);
       at !== -1 && at <= last;
-      at = window.indexOf(pattern[0], at + 1)
+      at = window.indexOf(first, at + 1)
     ) {
       if (pattern.every((byte, i) => window[at + i] === byte)) return at;
     }
@@ -99,8 +101,10 @@ export class ByteCursor {
 
   /** A view when the bytes sit in one piece. Otherwise the pieces are joined and kept as one. */
   private gather(length: number): Uint8Array {
-    if (this.pieces.length === 0) return new Uint8Array(0);
-    if (this.pieces[0].byteLength - this.consumed < length) {
+    const first = this.pieces[0];
+    if (first === undefined) return new Uint8Array(0);
+    let head = first;
+    if (first.byteLength - this.consumed < length) {
       const joined = new Uint8Array(this.buffered);
       let at = 0;
       for (const [i, piece] of this.pieces.entries()) {
@@ -110,19 +114,21 @@ export class ByteCursor {
       }
       this.pieces = [joined];
       this.consumed = 0;
+      head = joined;
     }
-    return this.pieces[0].subarray(this.consumed, this.consumed + length);
+    return head.subarray(this.consumed, this.consumed + length);
   }
 
   private advance(length: number): void {
     this.offset += length;
     this.buffered -= length;
     this.consumed += length;
-    while (
-      this.pieces.length > 0 &&
-      this.consumed >= this.pieces[0].byteLength
+    for (
+      let head = this.pieces[0];
+      head !== undefined && this.consumed >= head.byteLength;
+      head = this.pieces[0]
     ) {
-      this.consumed -= this.pieces[0].byteLength;
+      this.consumed -= head.byteLength;
       this.pieces.shift();
     }
   }

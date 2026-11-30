@@ -1,4 +1,5 @@
 import { foldCase } from '../foldCase';
+import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, Term } from './ast';
 
 export type SearchSort = 'relevance' | 'newest';
@@ -157,7 +158,7 @@ function termFragment({ negated, leaf }: CompiledTerm): Fragment {
 }
 
 function isExclusion(clause: CompiledTerm[]): boolean {
-  return clause.length === 1 && clause[0].negated;
+  return clause.length === 1 && elementAt(clause, 0).negated;
 }
 
 function hitSet(clauses: CompiledTerm[][]): Fragment | null {
@@ -173,9 +174,10 @@ function hitSet(clauses: CompiledTerm[][]): Fragment | null {
           }),
           'INTERSECT',
         );
-  const exclusions = clauses
-    .filter(isExclusion)
-    .map(([{ leaf }]) => ({ sql: selectIds(leaf.sql), params: leaf.params }));
+  const exclusions = clauses.filter(isExclusion).map((clause) => {
+    const { leaf } = elementAt(clause, 0);
+    return { sql: selectIds(leaf.sql), params: leaf.params };
+  });
   return joinFragments([base, ...exclusions], 'EXCEPT');
 }
 

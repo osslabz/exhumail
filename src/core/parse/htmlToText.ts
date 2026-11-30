@@ -1,3 +1,5 @@
+import { capture } from '../indexedAccess';
+
 const LATIN1_ENTITY_NAMES =
   'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(
     ' ',
@@ -74,9 +76,8 @@ function decodeEntity(body: string): string | undefined {
   const numeric = NUMERIC_ENTITY.exec(body);
   if (numeric) {
     const [, decimal, hex] = numeric;
-    return decimal !== undefined
-      ? decodeCodePoint(decimal, 10)
-      : decodeCodePoint(hex, 16);
+    if (decimal !== undefined) return decodeCodePoint(decimal, 10);
+    if (hex !== undefined) return decodeCodePoint(hex, 16);
   }
   return NAMED_ENTITIES.get(body);
 }
@@ -227,7 +228,7 @@ export function htmlToText(html: string): string {
     TAG_NAME.lastIndex = tagStart + 1;
     const nameMatch = TAG_NAME.exec(html);
     if (!nameMatch) continue;
-    const name = nameMatch[1].toLowerCase();
+    const name = capture(nameMatch, 1).toLowerCase();
     const isClosing = nameMatch[0].startsWith('/');
 
     if (name === 'br') {

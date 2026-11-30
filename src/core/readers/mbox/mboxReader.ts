@@ -1,3 +1,4 @@
+import { elementAt } from '../../indexedAccess';
 import type { ByteSource } from '../../source/sourceTree';
 import { scanLines } from '../lineScanner';
 import {
@@ -20,7 +21,10 @@ const isBlankLine = (line: Uint8Array) =>
 function mozillaStatusValue(line: Uint8Array): string | undefined {
   if (line.length < MOZILLA_STATUS_NAME.length) return undefined;
   for (let index = 0; index < MOZILLA_STATUS_NAME.length; index += 1) {
-    if ((line[index] | 0x20) !== MOZILLA_STATUS_NAME.charCodeAt(index)) {
+    if (
+      (elementAt(line, index) | 0x20) !==
+      MOZILLA_STATUS_NAME.charCodeAt(index)
+    ) {
       return undefined;
     }
   }

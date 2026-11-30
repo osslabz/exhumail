@@ -38,7 +38,7 @@ Cells read `yes`, `no` or `error`. The notes under the table hold the detail for
 | `worker.blob` | yes | error [4] | yes | error [5] | yes | error [6] |
 | `wasm.instantiate` | yes | error [7] | yes | error [8] | yes | error [9] |
 | `idb.readWrite` | yes | yes | yes | yes | yes | yes |
-| `idb.storeDirectoryHandle` | error [10] | yes | yes | yes | error [11] | error [12] |
+| `idb.storeDirectoryHandle` | no [10] | yes | yes | yes | no [11] | no [12] |
 | `api.showDirectoryPicker` | yes | yes | no [13] | no [14] | no [15] | no [16] |
 | `api.handlePermissions` | yes | yes | no [17] | no [18] | no [19] | no [20] |
 | `api.webkitdirectory` | yes | yes | yes | yes | yes | yes |
@@ -63,9 +63,9 @@ Cells read `yes`, `no` or `error`. The notes under the table hold the detail for
 7. chromium http, `wasm.instantiate`: CompileError: WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'".
 8. firefox http, `wasm.instantiate`: CompileError: call to WebAssembly.instantiate() blocked by CSP
 9. webkit http, `wasm.instantiate`: CompileError: Refused to create a WebAssembly object because 'unsafe-eval' or 'wasm-unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'". (evaluating 'WebAssembly.instantiate(s)')
-10. chromium file, `idb.storeDirectoryHandle`: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.
-11. webkit file, `idb.storeDirectoryHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
-12. webkit http, `idb.storeDirectoryHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+10. chromium file, `idb.storeDirectoryHandle`: not testable: no directory handle available (OPFS unavailable: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.)
+11. webkit file, `idb.storeDirectoryHandle`: not testable: no directory handle available (OPFS unavailable: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).)
+12. webkit http, `idb.storeDirectoryHandle`: not testable: no directory handle available (OPFS unavailable: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).)
 13. firefox file, `api.showDirectoryPicker`
 14. firefox http, `api.showDirectoryPicker`
 15. webkit file, `api.showDirectoryPicker`
@@ -103,7 +103,7 @@ Reading the table:
 Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firefox persists.
 
 - Chromium over `http`: everything works, including `opfs-sahpool` and persistence across a reload.
-- Chromium from `file://`: the worker, WASM and FTS5 (unicode61, trigram, contentless delete) work. OPFS fails with a `SecurityError`, so SQLite falls back to memory and the data is gone after a reload. IndexedDB works, but storing a directory handle in it fails.
+- Chromium from `file://`: the worker, WASM and FTS5 (unicode61, trigram, contentless delete) work. OPFS fails with a `SecurityError`, so SQLite falls back to memory and the data is gone after a reload. IndexedDB works. Storing a directory handle in it was not tested, because the probe uses the OPFS root as stand-in and OPFS is unavailable.
 - Firefox, both origins: everything works, including `opfs-sahpool` and persistence across a reload, from `file://` as well. I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
 - Playwright WebKit on Linux, both origins: the worker, WASM and FTS5 work. OPFS fails with an `UnknownError`, also over `http`, so storage is memory only. I can't tell whether real Safari behaves the same.
 

@@ -1,6 +1,6 @@
 import { createPingWorker, PING_WORKER_KIND } from '#create-probe-worker';
 import type { CheckResult } from './report';
-import { runCheck, UnsupportedError } from './runCheck';
+import { describeError, runCheck, UnsupportedError } from './runCheck';
 
 const EMPTY_WASM_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const IDB_NAME = 'exhumail-probe';
@@ -91,7 +91,14 @@ async function checkIdbReadWrite(): Promise<boolean> {
 }
 
 async function checkIdbStoreDirectoryHandle(): Promise<string> {
-  const handle = await opfsRoot();
+  let handle: FileSystemDirectoryHandle;
+  try {
+    handle = await opfsRoot();
+  } catch (error) {
+    throw new UnsupportedError(
+      `not testable: no directory handle available (OPFS unavailable: ${describeError(error)})`,
+    );
+  }
   await withProbeStore((store) => request(store.put(handle, 'handle')));
   return 'OPFS root handle stored, used as stand-in for a picked directory handle';
 }

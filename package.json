@@ -4,6 +4,14 @@
   "version": "0.0.0",
   "description": "Open, browse and search old email archives in the browser.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/osslabz/exhumail.git"
+  },
+  "homepage": "https://github.com/osslabz/exhumail",
+  "bugs": {
+    "url": "https://github.com/osslabz/exhumail/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=24"

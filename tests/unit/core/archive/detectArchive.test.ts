@@ -114,15 +114,15 @@ describe('detectArchive', () => {
 
   it('reports the paths it could not read', async () => {
     const inner = listSourceTree('root', [
-      listed('a'),
-      listed('b'),
       listed('c'),
+      listed('b'),
+      listed('a'),
     ]);
     const failing: SourceTree = {
       rootName: inner.rootName,
       async *entries(options) {
         for await (const entry of inner.entries(options)) {
-          yield entry.path === 'c' || entry.path === 'b'
+          yield entry.path === 'c' || entry.path === 'a'
             ? {
                 ...entry,
                 blob: () =>
@@ -135,7 +135,7 @@ describe('detectArchive', () => {
 
     const { unreadablePaths, counts } = await detectArchive(failing);
 
-    expect(unreadablePaths).toEqual(['b', 'c']);
+    expect(unreadablePaths).toEqual(['a', 'c']);
     expect(counts.unreadable).toBe(2);
   });
 

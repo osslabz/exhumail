@@ -79,9 +79,21 @@ interface RunningIndex {
   settled: Promise<void>;
 }
 
-// The sqlite-wasm class is only reachable through an initialised module, which the session never holds.
-function isSqliteError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'SQLite3Error';
+// Result codes (sqlite.org/rescode.html); the low byte of an extended code is its primary code.
+const SQLITE_IOERR = 10;
+const SQLITE_NOMEM = 7;
+const SQLITE_FULL = 13;
+const PRIMARY_CODE_MASK = 0xff;
+
+// The sqlite-wasm error classes are only reachable through an initialised module, which the session never holds.
+function isWriteFailure(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'WasmAllocError') return true;
+  if (error.name !== 'SQLite3Error') return false;
+  const { resultCode } = error as Error & { resultCode: number };
+  return [SQLITE_FULL, SQLITE_IOERR, SQLITE_NOMEM].includes(
+    resultCode & PRIMARY_CODE_MASK,
+  );
 }
 
 function describeLocations(
@@ -230,7 +242,7 @@ export class IndexSession {
       const summary = await this.run(index, folder, abort.signal, onProgress);
       return { kind: 'finished', summary };
     } catch (error) {
-      if (isSqliteError(error)) {
+      if (isWriteFailure(error)) {
         return { kind: 'write-failed', reason: describeError(error) };
       }
       throw error;

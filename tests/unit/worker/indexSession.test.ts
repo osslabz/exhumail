@@ -847,4 +847,60 @@ describe('IndexSession', () => {
       session.startIndex(unconfirmed, silent),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
+
+  describe('an error thrown during the run', () => {
+    async function startWithParseFailing(
+      error: Error,
+    ): Promise<{ session: IndexSession; outcome: Promise<unknown> }> {
+      const session = new IndexSession({
+        openDatabase: () => Promise.resolve(memoryDatabase()),
+        indexer: {
+          readers: { mbox: mboxReader },
+          parse: () => Promise.reject(error),
+          hash: sha256,
+        },
+      });
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan, 'archive');
+      return { session, outcome: session.startIndex(unconfirmed, silent) };
+    }
+
+    const sqliteError = (resultCode: number) =>
+      Object.assign(new Error(`result ${resultCode}`), {
+        name: 'SQLite3Error',
+        resultCode,
+      });
+
+    it.each([
+      ['SQLITE_FULL', () => sqlite3.capi.SQLITE_FULL],
+      ['SQLITE_IOERR', () => sqlite3.capi.SQLITE_IOERR],
+      ['SQLITE_IOERR_WRITE', () => sqlite3.capi.SQLITE_IOERR_WRITE],
+      ['SQLITE_NOMEM', () => sqlite3.capi.SQLITE_NOMEM],
+    ])('reports %s as write-failed', async (_name, code) => {
+      const { outcome } = await startWithParseFailing(sqliteError(code()));
+
+      await expect(outcome).resolves.toMatchObject({ kind: 'write-failed' });
+    });
+
+    it('reports a wasm allocation failure as write-failed', async () => {
+      const failure = Object.assign(new Error('alloc'), {
+        name: 'WasmAllocError',
+      });
+      const { outcome } = await startWithParseFailing(failure);
+
+      await expect(outcome).resolves.toMatchObject({ kind: 'write-failed' });
+    });
+
+    it('rejects on any other SQLite error and lets the next run start', async () => {
+      const { session, outcome } = await startWithParseFailing(
+        sqliteError(sqlite3.capi.SQLITE_CONSTRAINT),
+      );
+
+      await expect(outcome).rejects.toThrow('result 19');
+      await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+        'result 19',
+      );
+    });
+  });
 });

@@ -1,0 +1,161 @@
+<script module lang="ts">
+  import type { ScanCounts } from '../../core/archive/model';
+
+  export interface NoArchiveResult {
+    rootName: string;
+    counts: ScanCounts;
+  }
+</script>
+
+<script lang="ts">
+  import { describeError } from '../../core/errors';
+  import type { FolderSource } from '../../worker/api';
+  import { describeScan } from '../archive/describeScan';
+  import {
+    pickDirectory,
+    supportsDirectoryPicker,
+  } from '../folderAccess/directoryPicker';
+  import {
+    entriesFromDrop,
+    readDroppedFolder,
+  } from '../folderAccess/droppedFolder';
+  import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
+  import { describeStartNotice, type StartNotice } from './startNotice';
+
+  interface Props {
+    notice?: StartNotice;
+    noArchive?: NoArchiveResult;
+    scanningName?: string;
+    onopen: (source: FolderSource) => void;
+    onnotice: (notice: StartNotice) => void;
+  }
+
+  const { notice, noArchive, scanningName, onopen, onnotice }: Props = $props();
+
+  const NO_FOLDER_NAME = 'the selected folder';
+
+  let input: HTMLInputElement;
+
+  // Reading a folder can fail on a revoked permission or a vanished entry.
+  async function reading(rootName: string, read: () => Promise<void>) {
+    try {
+      await read();
+    } catch (error) {
+      onnotice({ kind: 'unreadable', rootName, reason: describeError(error) });
+    }
+  }
+
+  function choose() {
+    if (!supportsDirectoryPicker()) {
+      input.click();
+      return;
+    }
+    void reading(NO_FOLDER_NAME, async () => {
+      const handle = await pickDirectory(
+        window.showDirectoryPicker!.bind(window),
+      );
+      if (handle) onopen({ kind: 'handle', handle });
+    });
+  }
+
+  function chosen() {
+    const folder = pickedFolderFromFiles(input.files ?? []);
+    // Clearing lets the user pick the same folder again.
+    input.value = '';
+    onopen({
+      kind: 'files',
+      ...(folder ?? { rootName: NO_FOLDER_NAME, files: [] }),
+    });
+  }
+
+  function dropped(event: DragEvent) {
+    event.preventDefault();
+    if (scanningName !== undefined || !event.dataTransfer) return;
+    const entries = entriesFromDrop(event.dataTransfer.items);
+    void reading(NO_FOLDER_NAME, async () => {
+      const folder = await readDroppedFolder(entries);
+      if (folder) onopen({ kind: 'files', ...folder });
+      else onnotice({ kind: 'not-a-single-folder' });
+    });
+  }
+</script>
+
+<main>
+  <h1>Exhumail</h1>
+
+  {#if notice}
+    <p data-testid="start-notice" class="notice">
+      {describeStartNotice(notice)}
+    </p>
+  {/if}
+
+  {#if noArchive}
+    <p data-testid="no-archive">
+      No mail archive found in {noArchive.rootName.normalize('NFC')}.
+    </p>
+    <p data-testid="scan-summary">{describeScan(noArchive.counts)}</p>
+  {/if}
+
+  {#if scanningName !== undefined}
+    <p data-testid="scanning">Scanning {scanningName.normalize('NFC')}…</p>
+  {/if}
+
+  <button
+    type="button"
+    data-testid="open-folder"
+    disabled={scanningName !== undefined}
+    onclick={choose}
+  >
+    Open folder
+  </button>
+  <input
+    type="file"
+    webkitdirectory
+    data-testid="folder-input"
+    class="visually-hidden"
+    disabled={scanningName !== undefined}
+    bind:this={input}
+    onchange={chosen}
+  />
+
+  <div
+    role="presentation"
+    class="drop-zone"
+    data-testid="drop-zone"
+    ondragover={(event) => event.preventDefault()}
+    ondrop={dropped}
+  >
+    Or drop a folder here.
+  </div>
+</main>
+
+<style>
+  main {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+  }
+
+  .notice {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid currentcolor;
+    border-radius: 0.25rem;
+  }
+
+  .drop-zone {
+    margin-top: 1.5rem;
+    padding: 2rem;
+    border: 2px dashed currentcolor;
+    border-radius: 0.5rem;
+    text-align: center;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+</style>

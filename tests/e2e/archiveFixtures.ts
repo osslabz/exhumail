@@ -1,0 +1,52 @@
+import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
+
+const fixtureDir = (name: string) =>
+  fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
+
+export const FIXTURE_DIRS = {
+  thunderbird: fixtureDir('thunderbird-profile'),
+  thebat: fixtureDir('thebat-mail'),
+  noArchive: fixtureDir('no-archive'),
+} as const;
+
+export const EXPECTED_OUTLINES: Record<'thunderbird' | 'thebat', string[]> = {
+  thunderbird: [
+    'thunderbird-profile',
+    '  ImapMail',
+    '    imap.example.org',
+    '      INBOX',
+    '      INBOX.v20160713-49736ce7',
+    '  Mail',
+    '    Local Folders',
+    '      Inbox',
+    '        Archiv',
+    '        web.de',
+    '      Unsent Messages',
+  ],
+  thebat: [
+    'thebat-mail',
+    '  catch@example.org',
+    '    Inbox',
+    '  info@example.org',
+    '    Inbox',
+    '      Kunden',
+  ],
+};
+
+export async function openViaInput(page: Page, dir: string): Promise<void> {
+  await page.getByTestId('folder-input').setInputFiles(dir);
+}
+
+export async function readFolderOutline(page: Page): Promise<string[]> {
+  await page.getByTestId('folder-tree').waitFor();
+  return page
+    .getByTestId('folder')
+    .evaluateAll((folders) =>
+      folders.map(
+        (folder) =>
+          '  '.repeat(Number((folder as HTMLElement).dataset.depth)) +
+          folder.querySelector('[data-testid="folder-name"]')?.textContent,
+      ),
+    );
+}

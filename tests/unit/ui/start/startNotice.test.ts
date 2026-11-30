@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { describeStartNotice } from '../../../../src/ui/start/startNotice.ts';
+
+describe('describeStartNotice', () => {
+  it('names the folder and the reason it cannot be read', () => {
+    expect(
+      describeStartNotice({
+        kind: 'unreadable',
+        rootName: 'mail',
+        reason: 'NotFoundError: gone',
+      }),
+    ).toBe("Exhumail can't read mail: NotFoundError: gone");
+  });
+
+  it('names an archive id that is not remembered', () => {
+    expect(
+      describeStartNotice({ kind: 'unknown-archive', archiveId: 'unknown' }),
+    ).toBe('No remembered archive "unknown".');
+  });
+
+  it('asks for a single folder', () => {
+    expect(describeStartNotice({ kind: 'not-a-single-folder' })).toBe(
+      'Drop a single folder.',
+    );
+  });
+
+  it('names the folder it has no permission to read', () => {
+    expect(
+      describeStartNotice({ kind: 'no-permission', rootName: 'mail' }),
+    ).toBe('Exhumail has no permission to read mail.');
+  });
+
+  it('shows folder names in NFC', () => {
+    const nfd = 'München'.normalize('NFD');
+
+    expect(describeStartNotice({ kind: 'no-permission', rootName: nfd })).toBe(
+      'Exhumail has no permission to read München.',
+    );
+  });
+});

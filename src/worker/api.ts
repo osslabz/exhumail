@@ -1,11 +1,5 @@
-import type { FtsSelfTestResult } from '../core/search/ftsSelfTest';
-import type { StorageMode } from './openDatabase';
-
-export interface AppSelfTestReport {
-  storage: StorageMode;
-  fallbackReason?: string;
-  fts: FtsSelfTestResult;
-}
+import type { ScanResult } from '../core/archive/model';
+import type { StorageStatus } from './storagePool';
 
 export interface PickedFile {
   path: string;
@@ -17,6 +11,11 @@ export interface PickedFolder {
   files: PickedFile[];
 }
 
+export type FolderSource =
+  | { kind: 'handle'; handle: FileSystemDirectoryHandle }
+  | ({ kind: 'files' } & PickedFolder);
+
 export interface AppWorkerApi {
-  selfTest(): Promise<AppSelfTestReport>;
+  initStorage(): Promise<StorageStatus>;
+  scanFolder(source: FolderSource): Promise<ScanResult>;
 }

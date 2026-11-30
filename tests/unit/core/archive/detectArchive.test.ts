@@ -3,7 +3,6 @@ import { detectArchive } from '../../../../src/core/archive/detectArchive.ts';
 import {
   exceedsMemoryModeLimit,
   MEMORY_MODE_LIMIT_BYTES,
-  type ScanCounts,
 } from '../../../../src/core/archive/model.ts';
 import { TBB_FILE_MAGIC } from '../../../../src/core/readers/tbb/magic.ts';
 import {
@@ -11,6 +10,7 @@ import {
   type ListedFile,
   type SourceTree,
 } from '../../../../src/core/source/sourceTree.ts';
+import { counts } from '../../helpers/counts.ts';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree.ts';
 
 const MBOX =
@@ -236,15 +236,7 @@ describe('detectArchive', () => {
 });
 
 describe('exceedsMemoryModeLimit', () => {
-  const withBytes = (mailboxBytes: number): ScanCounts => ({
-    files: 0,
-    skippedByExtension: 0,
-    sniffed: 0,
-    unreadable: 0,
-    mailboxes: 0,
-    mailboxBytes,
-    indexOnlyFolders: 0,
-  });
+  const withBytes = (mailboxBytes: number) => counts({ mailboxBytes });
 
   it('is false at exactly 1 GB and true one byte above', () => {
     expect(exceedsMemoryModeLimit(withBytes(MEMORY_MODE_LIMIT_BYTES))).toBe(

@@ -1,37 +1,55 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { collectCspViolations } from './cspViolations';
 
-test('chromium over http uses opfs-sahpool and finds FTS hits', async ({
+const POOL_DIRECTORY = '.exhumail-sahpool';
+
+const countPoolEntries = (page: Page) =>
+  page.evaluate(async (name) => {
+    const directory = await (
+      await navigator.storage.getDirectory()
+    ).getDirectoryHandle(name);
+    let count = 0;
+    for await (const entry of directory.keys()) {
+      void entry;
+      count++;
+    }
+    return count;
+  }, POOL_DIRECTORY);
+
+test('chromium over http uses opfs-sahpool', async ({
   page,
   browserName,
   origin,
 }) => {
   test.skip(browserName !== 'chromium' || origin !== 'http');
   await page.goto('/');
-  await expect(page.getByTestId('storage')).toHaveText('opfs-sahpool');
-  await expect(page.getByTestId('fts-unicode61')).toHaveText('ok');
-  await expect(page.getByTestId('fts-trigram')).toHaveText('ok');
+  await expect(page.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
 });
 
-test('second tab is refused the pool with NoModificationAllowedError while the first holds it', async ({
+test('a second tab stops with a message while the first holds the pool', async ({
   context,
   browserName,
   origin,
 }) => {
-  test.skip(browserName !== 'chromium' || origin !== 'http');
+  test.skip(
+    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
+  );
   const pageA = await context.newPage();
   await pageA.goto('/');
-  await expect(pageA.getByTestId('storage')).toHaveText('opfs-sahpool');
+  await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  const entriesBefore = await countPoolEntries(pageA);
 
   const pageB = await context.newPage();
   await pageB.goto('/');
-  await expect(pageB.getByTestId('storage')).toHaveText('memory');
-  await expect(pageB.getByTestId('fallback-reason')).toContainText(
-    'NoModificationAllowedError',
+  await expect(pageB.getByTestId('storage-locked')).toHaveText(
+    'Exhumail is already open in another tab.',
   );
+  await expect(pageB.getByTestId('open-folder')).toHaveCount(0);
+  expect(await countPoolEntries(pageA)).toBe(entriesBefore);
 });
 
-test('shows an error when the SQLite WASM cannot load', async ({
+test('shows a startup error when the SQLite WASM cannot load', async ({
   page,
   origin,
 }) => {
@@ -42,10 +60,10 @@ test('shows an error when the SQLite WASM cannot load', async ({
   });
   await page.route('**/sqlite3*.wasm', (route) => route.abort());
   await page.goto('/');
-  const error = page.getByTestId('selftest-error');
+  const error = page.getByTestId('startup-error');
   await expect(error).toBeVisible({ timeout: 10_000 });
-  await expect(error).not.toBeEmpty();
-  await expect(page.getByText('Loading')).toBeHidden();
+  await expect(error).toContainText('Exhumail could not start:');
+  await expect(page.getByText('Starting')).toBeHidden();
   expect(consoleErrors.join('\n')).toMatch(
     /sqlite3.*\.wasm|wasm|Failed to fetch|NetworkError|aborted/i,
   );
@@ -55,7 +73,9 @@ test('shows an error when the SQLite WASM cannot load', async ({
 test('the page itself has no CSP violations', async ({ page, appUrl }) => {
   const readViolations = await collectCspViolations(page);
   await page.goto(appUrl);
-  await expect(page.getByTestId('fts-unicode61')).toBeVisible();
+  await expect(
+    page.getByTestId('storage-mode').or(page.getByTestId('startup-error')),
+  ).toBeVisible({ timeout: 15_000 });
   expect(await readViolations()).toEqual([]);
 });
 
@@ -84,16 +104,11 @@ test('single-file build loads and reports a storage mode', async ({
 }, testInfo) => {
   test.skip(origin !== 'file');
   await page.goto(appUrl);
-  const storage = page.getByTestId('storage');
-  const error = page.getByTestId('selftest-error');
+  const storage = page.getByTestId('storage-mode');
+  const error = page.getByTestId('startup-error');
   await expect(storage.or(error)).toBeVisible({ timeout: 15_000 });
   const outcome = (await storage.isVisible())
-    ? {
-        storage: await storage.textContent(),
-        fallbackReason:
-          (await page.getByTestId('fallback-reason').allTextContents())[0] ??
-          null,
-      }
+    ? { storage: await storage.textContent() }
     : { error: await error.textContent() };
   await testInfo.attach('file-origin-outcome', {
     body: JSON.stringify(outcome, null, 2),

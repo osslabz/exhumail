@@ -116,19 +116,44 @@ describe('htmlToText', () => {
     expect(htmlToText(`x<img src="data:image/png;base64,${src}">y`)).toBe('xy');
   });
 
+  // Linear work grows 4x when the input does and quadratic work 16x, so a ratio under 8 separates them without a wall-clock budget.
+  const bestOf = (runs: number, html: string) => {
+    let best = Infinity;
+    for (let run = 0; run < runs; run++) {
+      const started = performance.now();
+      htmlToText(html);
+      best = Math.min(best, performance.now() - started);
+    }
+    return best;
+  };
+  const MIN_MEASURABLE_MS = 1;
+
   it.each([
-    ['<<<<', '<'.repeat(1_000_000)],
-    ['an unterminated comment', '<!--' + 'a'.repeat(1_000_000)],
-    ['unterminated tags', '<a '.repeat(300_000)],
-    ['unterminated quotes', '<a "'.repeat(300_000)],
-    ['unclosed quoted values', '<a b="'.repeat(200_000) + '>'],
-    ['quoted greater-than signs', "<a x='>' ".repeat(100_000)],
-    ['unterminated scripts', '<script>'.repeat(120_000)],
-    ['unterminated heads', '<head>'.repeat(150_000)],
-    ['ampersands', '&#'.repeat(500_000)],
-  ])('runs in linear time on %s', (_name, html) => {
-    const started = performance.now();
-    htmlToText(html);
-    expect(performance.now() - started).toBeLessThan(1000);
+    ['<<<<', (n: number) => '<'.repeat(n), 1_000_000],
+    [
+      'an unterminated comment',
+      (n: number) => '<!--' + 'a'.repeat(n),
+      1_000_000,
+    ],
+    ['unterminated tags', (n: number) => '<a '.repeat(n), 300_000],
+    ['unterminated quotes', (n: number) => '<a "'.repeat(n), 300_000],
+    [
+      'unclosed quoted values',
+      (n: number) => '<a b="'.repeat(n) + '>',
+      200_000,
+    ],
+    [
+      'quoted greater-than signs',
+      (n: number) => "<a x='>' ".repeat(n),
+      100_000,
+    ],
+    ['unterminated scripts', (n: number) => '<script>'.repeat(n), 120_000],
+    ['unterminated heads', (n: number) => '<head>'.repeat(n), 150_000],
+    ['ampersands', (n: number) => '&#'.repeat(n), 500_000],
+  ])('runs in linear time on %s', (_name, build, size) => {
+    htmlToText(build(size / 4));
+    const small = bestOf(3, build(size / 4));
+    const large = bestOf(3, build(size));
+    expect(large / Math.max(small, MIN_MEASURABLE_MS)).toBeLessThan(8);
   });
 });

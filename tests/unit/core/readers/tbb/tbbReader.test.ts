@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FormatError } from '../../../../../src/core/errors';
 import { tbbReader } from '../../../../../src/core/readers/tbb/tbbReader';
 import { flagsFromTbbStatus } from '../../../../../src/core/readers/tbb/status';
@@ -25,6 +25,7 @@ import {
   type TbbRecordSpec,
 } from '../../../../../scripts/fixtures/tbb';
 import { collect } from '../../../helpers/collect';
+import { countCopiedBytes } from '../../../helpers/copyCounter';
 import { readAllWith, toBlob } from '../../../helpers/readAll';
 import { spySource } from '../../../helpers/spySource';
 
@@ -374,19 +375,48 @@ describe('tbbReader', () => {
     },
   );
 
-  it('scans 4 MiB of zeros in 1 KiB chunks', async () => {
-    const layout = tbbBase([R(0)]);
-    const bytes = new Uint8Array(layout.bytes.length + 4 * 1024 * 1024);
-    bytes.set(layout.bytes);
-    const { messages, anomalies } = await readTbb(bytes, { chunkSize: 1024 });
-    expect(messages).toHaveLength(1);
-    expect(anomalies).toEqual([
-      {
-        kind: 'bad-record-magic',
-        offset: end(layout, 0),
-        resumeOffset: bytes.length,
-      },
-    ]);
+  describe('scanning zeros after the last record', () => {
+    const ZEROS = 256 * 1024;
+    const CHUNK = 1024;
+    afterEach(() => vi.restoreAllMocks());
+
+    const withZeros = () => {
+      const layout = tbbBase([R(0)]);
+      const bytes = new Uint8Array(layout.bytes.length + ZEROS);
+      bytes.set(layout.bytes);
+      return { layout, bytes };
+    };
+
+    it('reports one anomaly', async () => {
+      const { layout, bytes } = withZeros();
+      const { messages, anomalies } = await readTbb(bytes, {
+        chunkSize: CHUNK,
+      });
+      expect(messages).toHaveLength(1);
+      expect(anomalies).toEqual([
+        {
+          kind: 'bad-record-magic',
+          offset: end(layout, 0),
+          resumeOffset: bytes.length,
+        },
+      ]);
+    });
+
+    it('reads each chunk once', async () => {
+      const { bytes } = withZeros();
+      const { source, slices } = spySource(bytes);
+      await collect(tbbReader.read(source, { chunkSize: CHUNK }));
+      expect(slices.length).toBeLessThanOrEqual(
+        Math.ceil(bytes.length / CHUNK),
+      );
+    });
+
+    it('copies each byte a bounded number of times', async () => {
+      const { bytes } = withZeros();
+      const copied = countCopiedBytes();
+      await readTbb(bytes, { chunkSize: CHUNK });
+      expect(copied.bytes).toBeLessThanOrEqual(2 * bytes.length);
+    });
   });
 
   it('never slices past the file or the chunk size', async () => {

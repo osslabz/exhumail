@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ByteCursor } from '../../../../src/core/readers/byteCursor.ts';
 import { DEFAULT_CHUNK_SIZE } from '../../../../src/core/readers/types.ts';
+import { countCopiedBytes } from '../../helpers/copyCounter.ts';
 import { spySource } from '../../helpers/spySource.ts';
 
 const encode = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
@@ -168,9 +169,26 @@ describe('ByteCursor', () => {
     },
   );
 
-  it('seeks through 4 MiB without the pattern in 1 KiB chunks', async () => {
-    const c = cursorOver(new Uint8Array(4 * 1024 * 1024), 1024);
-    expect(await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19))).toBeUndefined();
-    expect(c.position).toBe(4 * 1024 * 1024);
+  describe('seeking through data without the pattern', () => {
+    const SIZE = 256 * 1024;
+    const CHUNK = 1024;
+    afterEach(() => vi.restoreAllMocks());
+
+    it('reads each chunk once', async () => {
+      const { source, slices } = spySource(new Uint8Array(SIZE));
+      const c = new ByteCursor(source, { chunkSize: CHUNK });
+      expect(await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19))).toBe(
+        undefined,
+      );
+      expect(c.position).toBe(SIZE);
+      expect(slices).toHaveLength(SIZE / CHUNK);
+    });
+
+    it('copies each byte a bounded number of times', async () => {
+      const copied = countCopiedBytes();
+      const c = cursorOver(new Uint8Array(SIZE), CHUNK);
+      await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19));
+      expect(copied.bytes).toBeLessThanOrEqual(2 * SIZE);
+    });
   });
 });

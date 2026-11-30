@@ -1,5 +1,6 @@
 import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
 import type {
+  MailboxReader,
   RawMessage,
   ReadOptions,
   ReaderAnomaly,
@@ -11,16 +12,20 @@ export function toBlob(bytes: Uint8Array): Blob {
   return new Blob([bytes.slice()]);
 }
 
-export async function readAll(
+export async function readAllWith(
+  reader: MailboxReader,
   bytes: Uint8Array,
   options: ReadOptions = {},
 ): Promise<{ messages: RawMessage[]; anomalies: ReaderAnomaly[] }> {
   const anomalies: ReaderAnomaly[] = [];
   const messages = await collect(
-    mboxReader.read(toBlob(bytes), {
+    reader.read(toBlob(bytes), {
       ...options,
       onAnomaly: (anomaly) => anomalies.push(anomaly),
     }),
   );
   return { messages, anomalies };
 }
+
+export const readAll = (bytes: Uint8Array, options: ReadOptions = {}) =>
+  readAllWith(mboxReader, bytes, options);

@@ -5,6 +5,7 @@ import type { ScanResult } from '../../../src/core/archive/model';
 import { readIndexReport } from '../../../src/core/index/indexReport';
 import { readMessageLocations } from '../../../src/core/message/messageLocations';
 import { RAW_SOURCE_LIMIT } from '../../../src/core/parse/decodeRawMessage';
+import type { MessageOutcome } from '../../../src/worker/api';
 import type { IndexProgress } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
@@ -535,6 +536,16 @@ describe('IndexSession', () => {
 
     let db: Database;
 
+    /** Same sizes, one byte of the first message differs. */
+    function mailboxesWithChangedInbox() {
+      return queryCorpusMailboxes().map((mailbox) => {
+        if (mailbox.path !== INBOX) return mailbox;
+        const bytes = mailbox.bytes.slice();
+        bytes[Buffer.from(bytes).indexOf('Die Rechnung')] = 'X'.charCodeAt(0);
+        return { ...mailbox, bytes };
+      });
+    }
+
     async function indexedSession(
       mailboxes: { path: string; bytes: Uint8Array }[] = queryCorpusMailboxes(),
     ): Promise<IndexSession> {
@@ -641,13 +652,7 @@ describe('IndexSession', () => {
     it('reports stale when the mailbox changed after indexing', async () => {
       const session = await indexedSession();
       const id = idOf(session, 'from:müller');
-      const changed = queryCorpusMailboxes().map((mailbox) => {
-        if (mailbox.path !== INBOX) return mailbox;
-        const bytes = mailbox.bytes.slice();
-        bytes[Buffer.from(bytes).indexOf('Die Rechnung')] = 'X'.charCodeAt(0);
-        return { ...mailbox, bytes };
-      });
-      const tree = treeOf(changed);
+      const tree = treeOf(mailboxesWithChangedInbox());
       session.useScan(tree, await detectArchive(tree), 'archive');
 
       await expect(session.getMessage(id)).resolves.toMatchObject({
@@ -693,23 +698,6 @@ describe('IndexSession', () => {
     });
 
     it('forgets the folder on close', async () => {
-      const session = await indexedSession();
-      const id = idOf(session, 'from:müller');
-      await session.close();
-      const filled = await buildQueryCorpus();
-      databases.push(filled);
-      const reopened = newSession(() =>
-        Promise.resolve({ kind: 'opened', db: filled, storage: 'memory' }),
-      );
-      await reopened.open('archive');
-
-      await expect(session.getMessage(id)).rejects.toThrow('No index is open');
-      await expect(reopened.getMessage(id)).resolves.toMatchObject({
-        kind: 'files-unavailable',
-      });
-    });
-
-    it('forgets the folder when the same session closes and reopens', async () => {
       const filled = await Promise.all([
         buildQueryCorpus(),
         buildQueryCorpus(),
@@ -729,10 +717,87 @@ describe('IndexSession', () => {
         kind: 'loaded',
       });
       await session.close();
+      await expect(session.getMessage(1)).rejects.toThrow('No index is open');
       await session.open('archive');
 
       await expect(session.getMessage(1)).resolves.toMatchObject({
         kind: 'files-unavailable',
+      });
+    });
+
+    it('reads while an index runs, from the sources of that run', async () => {
+      const session = newSession();
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan, 'archive');
+      const reads: Promise<MessageOutcome>[] = [];
+
+      await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
+        if (total.sourcesDone === 0) return;
+        reads.push(session.getMessage(1));
+      });
+
+      expect(reads.length).toBeGreaterThan(0);
+      for (const read of reads) {
+        await expect(read).resolves.toMatchObject({ kind: 'loaded' });
+      }
+    });
+
+    it('reads from the folder scanned last when a scan lands during the walk', async () => {
+      const session = newSession();
+      const { tree: original, scan } = await corpusScan();
+      const changed = treeOf(mailboxesWithChangedInbox());
+      const changedScan = await detectArchive(changed);
+      const racing: SourceTree = {
+        rootName: original.rootName,
+        async *entries(options) {
+          session.useScan(changed, changedScan, 'archive');
+          yield* original.entries(options);
+        },
+      };
+      await session.open('archive');
+      session.useScan(racing, scan, 'archive');
+      await session.startIndex(unconfirmed, silent);
+      const [{ id }] = session.search({ ...search, query: 'from:müller' }).rows;
+
+      await expect(session.getMessage(id)).resolves.toMatchObject({
+        kind: 'stale',
+      });
+    });
+
+    it('finishes a read that started before a new scan', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'from:müller');
+      const changed = treeOf(mailboxesWithChangedInbox());
+
+      const read = session.getMessage(id);
+      session.useScan(changed, await detectArchive(changed), 'archive');
+
+      await expect(read).resolves.toMatchObject({ kind: 'loaded' });
+      await expect(session.getMessage(id)).resolves.toMatchObject({
+        kind: 'stale',
+      });
+    });
+
+    it('finishes a read that started before another archive opens', async () => {
+      const filled = await buildQueryCorpus();
+      databases.push(filled);
+      const queue: OpenedIndexDatabase[] = [
+        { kind: 'opened', db: filled, storage: 'memory' },
+        memoryDatabase(),
+      ];
+      const session = newSession(() => Promise.resolve(queue.shift()!));
+      const tree = treeOf(queryCorpusMailboxes());
+      await session.open('a');
+      session.useScan(tree, await detectArchive(tree), 'a');
+
+      const read = session.getMessage(1);
+      const reopened = session.open('b');
+
+      await expect(read).resolves.toMatchObject({ kind: 'loaded' });
+      await reopened;
+      await expect(session.getMessage(1)).resolves.toEqual({
+        kind: 'not-found',
       });
     });
 

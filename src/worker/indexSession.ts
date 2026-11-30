@@ -332,12 +332,15 @@ export class IndexSession {
   private collectedSources(): Promise<Map<string, IndexSource>> | undefined {
     const folder = this.folder;
     if (folder === undefined) return undefined;
-    this.sources ??= collectFrom(folder)
-      .then(({ sources }) => sourceMapOf(sources))
-      .catch((error: unknown) => {
-        this.sources = undefined;
-        throw error;
-      });
+    if (this.sources === undefined) {
+      const collecting = collectFrom(folder)
+        .then(({ sources }) => sourceMapOf(sources))
+        .catch((error: unknown) => {
+          if (this.sources === collecting) this.sources = undefined;
+          throw error;
+        });
+      this.sources = collecting;
+    }
     return this.sources;
   }
 
@@ -349,7 +352,10 @@ export class IndexSession {
   ): Promise<IndexRunSummary> {
     try {
       const { sources, walk } = await collectFrom(folder);
-      this.sources = Promise.resolve(sourceMapOf(sources));
+      // A scan that landed during the walk replaced this folder, and its sources win.
+      if (this.folder === folder) {
+        this.sources = Promise.resolve(sourceMapOf(sources));
+      }
       return await indexArchive(
         sources,
         { db: index.db, ...this.deps.indexer },

@@ -1,14 +1,33 @@
 <script lang="ts">
-  import type { ScanResult } from '../../core/archive/model';
+  import {
+    exceedsMemoryModeLimit,
+    type ScanResult,
+  } from '../../core/archive/model';
   import { describeScan } from './describeScan';
+  import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
 
   interface Props {
     scan: ScanResult;
+    storageMode: 'opfs-sahpool' | 'memory';
+    indexInMemoryConfirmed: boolean;
+    onconfirmmemory: () => void;
     onclose: () => void;
   }
 
-  const { scan, onclose }: Props = $props();
+  const {
+    scan,
+    storageMode,
+    indexInMemoryConfirmed,
+    onconfirmmemory,
+    onclose,
+  }: Props = $props();
+
+  const showMemoryWarning = $derived(
+    storageMode === 'memory' &&
+      !indexInMemoryConfirmed &&
+      exceedsMemoryModeLimit(scan.counts),
+  );
 </script>
 
 <div class="archive">
@@ -19,6 +38,15 @@
       Close
     </button>
   </header>
+  {#if showMemoryWarning}
+    <p class="memory-warning" data-testid="memory-warning" role="alert">
+      This archive has {formatBytes(scan.counts.mailboxBytes)} of mailboxes. This
+      browser keeps the index in memory, and an archive this large may not fit.
+      <button type="button" onclick={onconfirmmemory}>
+        Index in memory anyway
+      </button>
+    </p>
+  {/if}
   <nav aria-label="Folders"><FolderTree root={scan.tree} /></nav>
   <section data-testid="message-list-placeholder">
     Messages appear here once the archive is indexed.
@@ -46,6 +74,13 @@
 
   header button {
     margin-left: auto;
+  }
+
+  .memory-warning {
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid currentcolor;
   }
 
   nav,

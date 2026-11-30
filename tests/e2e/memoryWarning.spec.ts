@@ -1,0 +1,70 @@
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
+import { expect, test } from './fixtures';
+
+const LARGE_MAILBOX_BYTES = 1_100_000_000;
+
+let tempDir: string;
+let largeArchiveDir: string;
+
+test.beforeAll(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
+  largeArchiveDir = join(tempDir, 'large-archive');
+  mkdirSync(largeArchiveDir);
+  const inbox = join(largeArchiveDir, 'Inbox');
+  writeFileSync(
+    inbox,
+    'From - Mon Jan  1 00:00:00 2024\nFrom: a@example.org\n\nx\n',
+  );
+  truncateSync(inbox, LARGE_MAILBOX_BYTES);
+});
+
+test.afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+test.beforeEach(({ browserName, origin }) => {
+  test.skip(origin === 'file' && browserName !== 'chromium');
+});
+
+test('warns before indexing a large archive in memory mode', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, largeArchiveDir);
+  await expect(page.getByTestId('archive-name')).toBeVisible();
+
+  const mode = await page.getByTestId('storage-mode').textContent();
+  test
+    .info()
+    .annotations.push({ type: 'storage-mode', description: mode ?? '' });
+
+  const warning = page.getByTestId('memory-warning');
+  if (mode === 'memory') {
+    await expect(warning).toContainText('1.1 GB');
+    await page.getByRole('button', { name: 'Index in memory anyway' }).click();
+    await expect(warning).toHaveCount(0);
+  } else {
+    expect(mode).toBe('opfs-sahpool');
+    await expect(warning).toHaveCount(0);
+  }
+});
+
+test('does not warn for a small archive in memory mode', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.thunderbird);
+  await expect(page.getByTestId('archive-name')).toBeVisible();
+  await expect(page.getByTestId('memory-warning')).toHaveCount(0);
+});

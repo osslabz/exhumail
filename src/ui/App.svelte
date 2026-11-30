@@ -18,7 +18,7 @@
     | { kind: 'startup-error'; reason: string }
     | { kind: 'start'; notice?: StartNotice; noArchive?: NoArchiveResult }
     | { kind: 'scanning'; rootName: string }
-    | { kind: 'archive'; scan: ScanResult };
+    | { kind: 'archive'; scan: ScanResult; indexInMemoryConfirmed: boolean };
 
   const worker = createWorkerClient();
 
@@ -49,7 +49,11 @@
     const outcome = await openFolder(worker, source);
     switch (outcome.kind) {
       case 'opened':
-        view = { kind: 'archive', scan: outcome.scan };
+        view = {
+          kind: 'archive',
+          scan: outcome.scan,
+          indexInMemoryConfirmed: false,
+        };
         break;
       case 'no-archive':
         view = {
@@ -79,9 +83,14 @@
   </p>
 {:else}
   <div class="shell">
-    {#if view.kind === 'archive'}
+    {#if view.kind === 'archive' && storage}
       <ArchiveView
         scan={view.scan}
+        storageMode={storage.mode}
+        indexInMemoryConfirmed={view.indexInMemoryConfirmed}
+        onconfirmmemory={() => {
+          if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
+        }}
         onclose={() => (view = { kind: 'start' })}
       />
     {:else}

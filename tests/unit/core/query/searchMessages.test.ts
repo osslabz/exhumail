@@ -1,0 +1,221 @@
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { indexArchive } from '../../../../src/core/index/indexer';
+import {
+  MAX_PAGE_SIZE,
+  searchMessages,
+  type SearchRequest,
+} from '../../../../src/core/query/searchMessages';
+import {
+  corpusMessage,
+  mbox,
+  memorySource,
+  testDeps,
+} from '../../helpers/corpusMessage';
+import { openTestDatabase } from '../../helpers/indexTestDb';
+import { buildQueryCorpus, subjectKeys } from '../../helpers/queryCorpus';
+
+const defaults: SearchRequest = {
+  query: '',
+  sort: 'newest',
+  offset: 0,
+  limit: 50,
+  includeDeleted: false,
+};
+
+describe('searchMessages on the corpus', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await buildQueryCorpus();
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function keys(query: string, overrides: Partial<SearchRequest> = {}) {
+    const response = searchMessages(db, { ...defaults, query, ...overrides });
+    const found = subjectKeys(response.rows);
+    expect(response.total).toBe(found.length);
+    return found;
+  }
+
+  it.each([
+    ['', ['M5', 'M8', 'M3', 'M2', 'M1', 'M7', 'M6']],
+    ['muller', ['M1']],
+    ['"quarterly report"', ['M2']],
+    ['rech*', ['M1', 'M7', 'M6']],
+    ['from:alice', ['M8', 'M3', 'M2', 'M6']],
+    ['from:müller', ['M1']],
+    ['to:builder', ['M8']],
+    ['cc:carol', ['M2']],
+    ['subject:report', ['M8', 'M2']],
+    ['folder:archiv', ['M3', 'M2', 'M7']],
+    ['has:attachment', ['M5', 'M2']],
+    ['is:unread', ['M8', 'M6']],
+    ['is:flagged', ['M3']],
+    ['is:deleted', ['M4']],
+    ['termin', []],
+    ['invoice -urgent', ['M7']],
+    ['-from:alice', ['M5', 'M1', 'M7']],
+    ['meeting OR termin', ['M3']],
+    ['-is:unread', ['M5', 'M3', 'M2', 'M1', 'M7']],
+    ['report has:attachment', ['M2']],
+    ['from:alice is:unread after:2020', ['M8']],
+  ])('finds %j', (query, expected) => {
+    expect(keys(query)).toEqual(expected);
+  });
+
+  it('shows deleted messages when asked', () => {
+    expect(keys('termin', { includeDeleted: true })).toEqual(['M4']);
+  });
+
+  it('ranks the bm25 hit before the trigram-only hit', () => {
+    expect(keys('rechnung', { sort: 'relevance' })).toEqual(['M1', 'M7']);
+  });
+
+  it('falls back to date order without free text under relevance', () => {
+    expect(keys('from:alice', { sort: 'relevance' })).toEqual([
+      'M8',
+      'M3',
+      'M2',
+      'M6',
+    ]);
+  });
+
+  it('finds every hit of an OR under relevance', () => {
+    expect(keys('quarterly OR invoice', { sort: 'relevance' }).sort()).toEqual([
+      'M2',
+      'M5',
+      'M7',
+      'M8',
+    ]);
+  });
+
+  it('folder: matches NFD paths with NFC input', () => {
+    expect(keys('folder:büro'.normalize('NFC'))).toEqual(['M5', 'M6']);
+  });
+
+  it('matches an NFD query against an NFC-indexed subject', () => {
+    expect(keys('subject:märz'.normalize('NFD'))).toEqual(['M1']);
+  });
+
+  it('from: does not fold the case of non-ASCII letters (known limitation)', () => {
+    expect(keys('from:MÜLLER')).toEqual([]);
+  });
+
+  it.each([
+    "'); DROP TABLE message; --",
+    'NEAR(a b)',
+    'a AND b',
+    '^x',
+    'subject:(a',
+  ])('treats SQL and FTS5 syntax as text: %j', (query) => {
+    expect(() => keys(query)).not.toThrow();
+    expect(db.selectValue('SELECT count(*) FROM message')).toBe(8);
+  });
+
+  it.each(['   ', '"  "', '...', '"-"', 'subject:"!!"', '-"  "'])(
+    'skips text with no word characters: %j',
+    (query) => {
+      expect(keys(query)).toEqual(keys(''));
+    },
+  );
+
+  it('drops a text atom with no word characters from its clause', () => {
+    expect(keys('meeting OR "..."')).toEqual(keys('meeting'));
+    expect(keys('meeting "..."')).toEqual(keys('meeting'));
+  });
+
+  it('searches quotes, asterisks and colons inside a phrase as text', () => {
+    expect(() => keys('"a*b:c-d NEAR e"')).not.toThrow();
+    expect(() => keys('x"y')).not.toThrow();
+  });
+
+  it('reports warnings', () => {
+    expect(
+      searchMessages(db, { ...defaults, query: 'is:foo' }).warnings,
+    ).toEqual([{ kind: 'invalid-value', token: 'is:foo' }]);
+  });
+
+  describe('date bounds', () => {
+    it('includes the first second of the day for after: and excludes it for before:', () => {
+      expect(keys('after:2020-01-11')).toEqual(['M5', 'M8']);
+      expect(keys('before:2020-01-11')).toEqual(['M3', 'M2', 'M1', 'M7']);
+    });
+
+    it('keeps the last second of a day inside the day', () => {
+      expect(keys('after:2020-01-10 before:2020-01-11')).toEqual(['M3', 'M2']);
+      expect(keys('after:2018-12-31 before:2019-01-01')).toEqual(['M7']);
+    });
+
+    it('rolls month and year over', () => {
+      expect(keys('after:2020-01 before:2020-02')).toEqual(['M8', 'M3', 'M2']);
+      expect(keys('after:2020-02 before:2020-03')).toEqual(['M5']);
+      expect(keys('before:2019')).toEqual(['M7']);
+      expect(keys('after:2019 before:2020')).toEqual(['M1']);
+      expect(keys('after:2020 before:2021')).toEqual(['M5', 'M8', 'M3', 'M2']);
+      expect(keys('after:2021')).toEqual([]);
+      expect(keys('after:2021', { includeDeleted: true })).toEqual(['M4']);
+    });
+
+    it('takes a leap day as a day', () => {
+      expect(keys('after:2020-02-29')).toEqual(['M5']);
+      expect(keys('before:2020-02-29')).toEqual(['M8', 'M3', 'M2', 'M1', 'M7']);
+    });
+
+    it('matches neither bound for undated messages', () => {
+      expect(keys('before:2100')).not.toContain('M6');
+      expect(keys('after:1970')).not.toContain('M6');
+    });
+  });
+
+  it('rejects an invalid page', () => {
+    for (const page of [
+      { limit: 0 },
+      { limit: MAX_PAGE_SIZE + 1 },
+      { limit: 1.5 },
+      { offset: -1 },
+      { offset: 0.5 },
+    ]) {
+      expect(() => searchMessages(db, { ...defaults, ...page })).toThrow(
+        RangeError,
+      );
+    }
+  });
+});
+
+describe('searchMessages paging', () => {
+  it('pages are stable when dates tie or are missing', async () => {
+    const db = await openTestDatabase();
+    try {
+      const messages = Array.from({ length: 30 }, (_, index) =>
+        corpusMessage({
+          from: 'a@example.com',
+          to: ['b@example.com'],
+          subject: `note ${index}`,
+          body: `body ${index}`,
+          messageId: `<n${index}@example.com>`,
+          date: index < 25 ? 'Fri, 10 Jan 2020 10:00:00 +0000' : undefined,
+        }),
+      );
+      await indexArchive(
+        [memorySource('Inbox', mbox(...messages))],
+        testDeps(db),
+      );
+      const ids = (offset: number, limit: number) =>
+        searchMessages(db, { ...defaults, offset, limit }).rows.map(
+          ({ id }) => id,
+        );
+      const single = searchMessages(db, { ...defaults, limit: 30 }).rows;
+      const paged = [0, 7, 14, 21, 28].flatMap((offset) => ids(offset, 7));
+      expect(paged).toEqual(single.map(({ id }) => id));
+      expect(new Set(paged).size).toBe(30);
+      expect(single.slice(25).every(({ date }) => date === null)).toBe(true);
+      expect(single.slice(0, 25).every(({ date }) => date !== null)).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+});

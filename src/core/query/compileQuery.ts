@@ -1,0 +1,241 @@
+import type { Atom, QueryAst, Term } from './ast';
+
+export type SearchSort = 'relevance' | 'newest';
+export type SqlParam = string | number;
+
+export interface CompileOptions {
+  sort: SearchSort;
+  includeDeleted: boolean;
+  limit: number;
+  offset: number;
+}
+
+export interface CompiledQuery {
+  sql: string;
+  params: SqlParam[];
+  countSql: string;
+  countParams: SqlParam[];
+}
+
+interface Fragment {
+  sql: string;
+  params: SqlParam[];
+}
+
+type TextAtom = Extract<Atom, { kind: 'text' }>;
+type SubstringAtom = Extract<Atom, { kind: 'substring' }>;
+type DateAtom = Extract<Atom, { kind: 'date' }>;
+
+interface CompiledTerm {
+  negated: boolean;
+  leaf: Fragment;
+}
+
+const TRIGRAM_MIN_LENGTH = 3;
+// What FTS5's unicode61 tokenizer keeps as token characters.
+const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
+const ALL_MESSAGES = 'SELECT id FROM message';
+const NEWEST_FIRST = 'm.date IS NULL, m.date DESC, m.id DESC';
+const FLAG_COLUMNS = {
+  attachment: 'has_attachment',
+  unread: 'is_unread',
+  flagged: 'is_flagged',
+  deleted: 'is_deleted',
+} as const;
+
+function selectIds(fragment: string): string {
+  return `SELECT id FROM (${fragment})`;
+}
+
+/** NFC, without NUL: FTS5 reads a bound string up to its first NUL and then fails on the unterminated phrase. */
+function cleaned(value: string): string {
+  return value.normalize('NFC').replaceAll('\0', '');
+}
+
+function hasWordCharacter(value: string): boolean {
+  return WORD_CHARACTER.test(value);
+}
+
+function likePattern(value: string): string {
+  return `%${value.replaceAll(/[\\%_]/g, '\\$&')}%`;
+}
+
+function ftsPhrase(atom: TextAtom, trigram: boolean): string {
+  const phrase = `"${cleaned(atom.value).replaceAll('"', '""')}"`;
+  const column = atom.field === 'subject' ? 'subject : ' : '';
+  return `${column}${phrase}${atom.prefix && !trigram ? '*' : ''}`;
+}
+
+function textLeaf(atom: TextAtom): Fragment {
+  const fts: Fragment = {
+    sql: 'SELECT rowid AS id FROM fts WHERE fts MATCH ?',
+    params: [ftsPhrase(atom, false)],
+  };
+  if ([...cleaned(atom.value)].length < TRIGRAM_MIN_LENGTH) return fts;
+  return {
+    sql: `${fts.sql} UNION SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ?`,
+    params: [...fts.params, ftsPhrase(atom, true)],
+  };
+}
+
+function substringLeaf({ field, value }: SubstringAtom): Fragment {
+  const nfc = cleaned(value);
+  if (field === 'folder') {
+    return {
+      sql: `SELECT ml.message_id AS id FROM message_location ml JOIN source s ON s.id = ml.source_id
+        WHERE s.folder_path LIKE ? ESCAPE '\\' OR s.folder_path LIKE ? ESCAPE '\\'`,
+      params: [likePattern(nfc), likePattern(nfc.normalize('NFD'))],
+    };
+  }
+  const pattern = likePattern(nfc);
+  return {
+    sql: `SELECT message_id AS id FROM address WHERE role = ?
+      AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')`,
+    params: [field, pattern, pattern],
+  };
+}
+
+/** First second of the year, month or day, in UTC; `Date.UTC` would map years below 100 into the 1900s. */
+function startOfPeriod({ year, month, day }: DateAtom): number {
+  const start = new Date(0);
+  start.setUTCFullYear(year, (month ?? 1) - 1, day ?? 1);
+  return start.getTime() / 1000;
+}
+
+function dateLeaf(atom: DateAtom): Fragment {
+  const comparison = atom.bound === 'after' ? '>=' : '<';
+  return {
+    sql: `SELECT id FROM message WHERE date ${comparison} ?`,
+    params: [startOfPeriod(atom)],
+  };
+}
+
+/** Text without word characters would reach FTS5 as an empty phrase, so it is left out. */
+function leafOf(atom: Atom): Fragment | null {
+  switch (atom.kind) {
+    case 'text':
+      return hasWordCharacter(cleaned(atom.value)) ? textLeaf(atom) : null;
+    case 'substring':
+      return substringLeaf(atom);
+    case 'flag':
+      return {
+        sql: `SELECT id FROM message WHERE ${FLAG_COLUMNS[atom.flag]} = 1`,
+        params: [],
+      };
+    case 'date':
+      return dateLeaf(atom);
+  }
+}
+
+function compileTerms(clauses: readonly (readonly Term[])[]): CompiledTerm[][] {
+  return clauses
+    .map((clause) =>
+      clause.flatMap(({ negated, atom }) => {
+        const leaf = leafOf(atom);
+        return leaf === null ? [] : [{ negated, leaf }];
+      }),
+    )
+    .filter((clause) => clause.length > 0);
+}
+
+function joinFragments(fragments: Fragment[], operator: string): Fragment {
+  return {
+    sql: fragments.map(({ sql }) => sql).join(` ${operator} `),
+    params: fragments.flatMap(({ params }) => params),
+  };
+}
+
+function termFragment({ negated, leaf }: CompiledTerm): Fragment {
+  return {
+    sql: selectIds(
+      negated ? `${ALL_MESSAGES} EXCEPT ${selectIds(leaf.sql)}` : leaf.sql,
+    ),
+    params: leaf.params,
+  };
+}
+
+function isExclusion(clause: CompiledTerm[]): boolean {
+  return clause.length === 1 && clause[0].negated;
+}
+
+function hitSet(clauses: CompiledTerm[][]): Fragment | null {
+  if (clauses.length === 0) return null;
+  const positive = clauses.filter((clause) => !isExclusion(clause));
+  const base: Fragment =
+    positive.length === 0
+      ? { sql: ALL_MESSAGES, params: [] }
+      : joinFragments(
+          positive.map((clause) =>
+            joinFragments(clause.map(termFragment), 'UNION'),
+          ),
+          'INTERSECT',
+        );
+  const exclusions = clauses
+    .filter(isExclusion)
+    .map(([{ leaf }]) => ({ sql: selectIds(leaf.sql), params: leaf.params }));
+  return joinFragments([base, ...exclusions], 'EXCEPT');
+}
+
+function rankedTextAtoms(ast: QueryAst): TextAtom[] {
+  return ast.clauses
+    .flat()
+    .flatMap(({ negated, atom }) =>
+      !negated &&
+      atom.kind === 'text' &&
+      atom.field === 'any' &&
+      hasWordCharacter(cleaned(atom.value))
+        ? [atom]
+        : [],
+    );
+}
+
+function asksForDeleted(ast: QueryAst): boolean {
+  return ast.clauses
+    .flat()
+    .some(
+      ({ negated, atom }) =>
+        !negated && atom.kind === 'flag' && atom.flag === 'deleted',
+    );
+}
+
+export function compileQuery(
+  ast: QueryAst,
+  options: CompileOptions,
+): CompiledQuery {
+  const hits = hitSet(compileTerms(ast.clauses));
+  const conditions = [
+    ...(hits === null ? [] : [`m.id IN (${hits.sql})`]),
+    ...(options.includeDeleted || asksForDeleted(ast)
+      ? []
+      : ['m.is_deleted = 0']),
+  ];
+  const where =
+    conditions.length === 0 ? '' : `WHERE ${conditions.join(' AND ')}`;
+  const hitParams = hits?.params ?? [];
+
+  const ranked = options.sort === 'relevance' ? rankedTextAtoms(ast) : [];
+  const rankJoin =
+    ranked.length === 0
+      ? ''
+      : 'LEFT JOIN (SELECT rowid AS id, bm25(fts) AS score FROM fts WHERE fts MATCH ?) r ON r.id = m.id';
+  const rankParams =
+    ranked.length === 0
+      ? []
+      : [ranked.map((atom) => ftsPhrase(atom, false)).join(' OR ')];
+  const order =
+    ranked.length === 0
+      ? NEWEST_FIRST
+      : `r.score IS NULL, r.score, ${NEWEST_FIRST}`;
+
+  return {
+    sql: `SELECT m.id, m.date, m.subject, m.from_name, m.from_email, m.has_attachment,
+  m.is_unread, m.is_flagged, m.is_deleted, m.location_count
+FROM message m ${rankJoin}
+${where}
+ORDER BY ${order}
+LIMIT ? OFFSET ?`,
+    params: [...rankParams, ...hitParams, options.limit, options.offset],
+    countSql: `SELECT count(*) FROM message m ${where}`,
+    countParams: hitParams,
+  };
+}

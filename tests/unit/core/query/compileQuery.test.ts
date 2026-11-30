@@ -1,0 +1,225 @@
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import fc from 'fast-check';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { QueryAst } from '../../../../src/core/query/ast';
+import {
+  compileQuery,
+  type CompileOptions,
+} from '../../../../src/core/query/compileQuery';
+import { parseQuery } from '../../../../src/core/query/parseQuery';
+import { buildQueryCorpus } from '../../helpers/queryCorpus';
+import { queryAstArbitrary, queryTextArbitrary } from './queryArbitraries';
+
+// A fixed seed keeps CI deterministic; a counterexample reproduces on every run.
+const runs = { numRuns: 300, seed: 20261130 };
+
+const optionsArbitrary: fc.Arbitrary<CompileOptions> = fc.record({
+  sort: fc.constantFrom('relevance' as const, 'newest' as const),
+  includeDeleted: fc.boolean(),
+  limit: fc.integer({ min: 1, max: 500 }),
+  offset: fc.integer({ min: 0, max: 1000 }),
+});
+
+const parsedAstArbitrary: fc.Arbitrary<QueryAst> = queryTextArbitrary.map(
+  (text) => parseQuery(text).ast,
+);
+
+const anyAst = fc.oneof(queryAstArbitrary, parsedAstArbitrary);
+
+const placeholders = (sql: string) => (sql.match(/\?/g) ?? []).length;
+
+const options: CompileOptions = {
+  sort: 'newest',
+  includeDeleted: false,
+  limit: 10,
+  offset: 0,
+};
+
+function compile(query: string, overrides: Partial<CompileOptions> = {}) {
+  return compileQuery(parseQuery(query).ast, { ...options, ...overrides });
+}
+
+describe('compileQuery properties', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await buildQueryCorpus();
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  it('emits one placeholder per parameter', () => {
+    fc.assert(
+      fc.property(anyAst, optionsArbitrary, (ast, opts) => {
+        const compiled = compileQuery(ast, opts);
+        expect(placeholders(compiled.sql)).toBe(compiled.params.length);
+        expect(placeholders(compiled.countSql)).toBe(
+          compiled.countParams.length,
+        );
+      }),
+      runs,
+    );
+  });
+
+  it('compiled SQL runs on the corpus', () => {
+    fc.assert(
+      fc.property(anyAst, optionsArbitrary, (ast, opts) => {
+        const compiled = compileQuery(ast, opts);
+        db.selectArrays(compiled.sql, compiled.params);
+        db.selectArrays(
+          compiled.countSql,
+          compiled.countParams.length === 0 ? undefined : compiled.countParams,
+        );
+      }),
+      runs,
+    );
+  });
+
+  it('keeps user text out of the SQL', () => {
+    const word = fc.stringMatching(/^zq[a-z]{4,8}$/);
+    const atom = fc.oneof(
+      fc.record({
+        kind: fc.constant('text' as const),
+        field: fc.constantFrom('any' as const, 'subject' as const),
+        value: word,
+        prefix: fc.boolean(),
+      }),
+      fc.record({
+        kind: fc.constant('substring' as const),
+        field: fc.constantFrom(
+          'from' as const,
+          'to' as const,
+          'cc' as const,
+          'folder' as const,
+        ),
+        value: word,
+      }),
+    );
+    const ast = fc.array(
+      fc.array(fc.record({ negated: fc.boolean(), atom }), {
+        minLength: 1,
+        maxLength: 3,
+      }),
+      { minLength: 1, maxLength: 3 },
+    );
+    fc.assert(
+      fc.property(ast, optionsArbitrary, (clauses, opts) => {
+        const compiled = compileQuery({ clauses }, opts);
+        expect(compiled.sql).not.toContain('zq');
+        expect(compiled.countSql).not.toContain('zq');
+        expect(compiled.params.some((p) => String(p).includes('zq'))).toBe(
+          true,
+        );
+      }),
+      runs,
+    );
+  });
+});
+
+describe('compileQuery', () => {
+  it('quotes a phrase with doubled quotes and adds the prefix star', () => {
+    const { params } = compile('subject:ab*');
+    expect(params).toContain('subject : "ab"*');
+    const quoted = compileQuery(
+      {
+        clauses: [
+          [
+            {
+              negated: false,
+              atom: { kind: 'text', field: 'any', value: 'a"b', prefix: false },
+            },
+          ],
+        ],
+      },
+      options,
+    );
+    expect(quoted.params).toContain('"a""b"');
+  });
+
+  it('searches the trigram table only for values of three code points or more', () => {
+    expect(compile('ab').sql).not.toContain('fts_tri');
+    expect(compile('abc').sql).toContain('fts_tri');
+    expect(compile('𝒜𝒜').sql).not.toContain('fts_tri');
+    expect(compile('𝒜𝒜𝒜').sql).toContain('fts_tri');
+  });
+
+  it('normalises values to NFC', () => {
+    expect(compile('Büro').params).toContain('"Büro"');
+  });
+
+  it('skips text atoms without word characters', () => {
+    for (const query of ['"  "', '"..."', '-"..."', 'subject:"!"']) {
+      const compiled = compile(query);
+      expect(compiled.sql).not.toContain('MATCH');
+      expect(compiled.params).toEqual([10, 0]);
+    }
+    expect(compile('a OR "..."').params).toEqual(compile('a').params);
+  });
+
+  it('escapes LIKE wildcards', () => {
+    expect(compile('from:100%_\\x').params).toContain('%100\\%\\_\\\\x%');
+  });
+
+  it('hides deleted messages unless asked or searched for', () => {
+    expect(compile('').sql).toContain('is_deleted = 0');
+    expect(compile('', { includeDeleted: true }).sql).not.toContain(
+      'is_deleted = 0',
+    );
+    expect(compile('is:deleted').sql).not.toContain('is_deleted = 0');
+    expect(compile('-is:deleted').sql).toContain('is_deleted = 0');
+  });
+
+  it('adds the rank join only for relevance with free text', () => {
+    expect(compile('abc', { sort: 'relevance' }).sql).toContain('bm25');
+    expect(compile('abc').sql).not.toContain('bm25');
+    expect(compile('-abc', { sort: 'relevance' }).sql).not.toContain('bm25');
+    expect(compile('subject:abc', { sort: 'relevance' }).sql).not.toContain(
+      'bm25',
+    );
+    expect(compile('from:abc', { sort: 'relevance' }).sql).not.toContain(
+      'bm25',
+    );
+  });
+
+  it('ends every order with the date and id tie-breakers', () => {
+    for (const sort of ['relevance', 'newest'] as const) {
+      expect(compile('abc', { sort }).sql).toMatch(
+        /m\.date IS NULL, m\.date DESC, m\.id DESC\s+LIMIT \? OFFSET \?$/,
+      );
+    }
+  });
+
+  it.each([
+    ['after:2020', Date.UTC(2020, 0, 1)],
+    ['after:2020-03', Date.UTC(2020, 2, 1)],
+    ['after:2020-03-15', Date.UTC(2020, 2, 15)],
+    ['after:2020-12-31', Date.UTC(2020, 11, 31)],
+  ])('starts the day, month or year of %s at 00:00:00 UTC', (query, ms) => {
+    expect(compile(query).params[0]).toBe(ms / 1000);
+  });
+
+  it('does not map years below 100 into the 1900s', () => {
+    const firstDayOfYear50 = new Date(0);
+    firstDayOfYear50.setUTCFullYear(50, 0, 1);
+    const { params } = compileQuery(
+      {
+        clauses: [
+          [
+            {
+              negated: false,
+              atom: { kind: 'date', bound: 'after', year: 50 },
+            },
+          ],
+        ],
+      },
+      options,
+    );
+    expect(params[0]).toBe(firstDayOfYear50.getTime() / 1000);
+  });
+
+  it('drops NUL from user text', () => {
+    expect(compile('ab\u0000c').params).toContain('"abc"');
+  });
+});

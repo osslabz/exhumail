@@ -1,0 +1,88 @@
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import type { QueryWarning } from './ast';
+import { compileQuery, type SearchSort } from './compileQuery';
+import { parseQuery } from './parseQuery';
+
+export const MAX_PAGE_SIZE = 500;
+
+export interface SearchRequest {
+  query: string;
+  sort: SearchSort;
+  offset: number;
+  limit: number;
+  includeDeleted: boolean;
+}
+
+export interface MessageRow {
+  id: number;
+  date: number | null;
+  subject: string;
+  fromName: string;
+  fromEmail: string;
+  hasAttachment: boolean;
+  isUnread: boolean;
+  isFlagged: boolean;
+  isDeleted: boolean;
+  locationCount: number;
+}
+
+export interface SearchResponse {
+  rows: MessageRow[];
+  total: number;
+  warnings: QueryWarning[];
+}
+
+function assertValidPage({ limit, offset }: SearchRequest): void {
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
+    throw new RangeError(
+      `limit must be an integer from 1 to ${MAX_PAGE_SIZE}, got ${limit}`,
+    );
+  }
+  if (!Number.isInteger(offset) || offset < 0) {
+    throw new RangeError(
+      `offset must be a non-negative integer, got ${offset}`,
+    );
+  }
+}
+
+export function searchMessages(
+  db: Database,
+  request: SearchRequest,
+): SearchResponse {
+  assertValidPage(request);
+  const { ast, warnings } = parseQuery(request.query);
+  const compiled = compileQuery(ast, request);
+  const rows = db
+    .selectArrays(compiled.sql, compiled.params)
+    .map(
+      ([
+        id,
+        date,
+        subject,
+        fromName,
+        fromEmail,
+        hasAttachment,
+        isUnread,
+        isFlagged,
+        isDeleted,
+        locationCount,
+      ]): MessageRow => ({
+        id: id as number,
+        date: date as number | null,
+        subject: subject as string,
+        fromName: fromName as string,
+        fromEmail: fromEmail as string,
+        hasAttachment: hasAttachment === 1,
+        isUnread: isUnread === 1,
+        isFlagged: isFlagged === 1,
+        isDeleted: isDeleted === 1,
+        locationCount: locationCount as number,
+      }),
+    );
+  // sqlite-wasm refuses an empty bind array for a statement without placeholders.
+  const total = db.selectValue(
+    compiled.countSql,
+    compiled.countParams.length === 0 ? undefined : compiled.countParams,
+  ) as number;
+  return { rows, total, warnings };
+}

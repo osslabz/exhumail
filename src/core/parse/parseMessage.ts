@@ -34,7 +34,7 @@ export interface ParsedMessage {
   addresses: ParsedAddress[];
   bodyText: string;
   attachments: AttachmentInfo[];
-  /** Some attachment is not referenced from the HTML body. */
+  /** Some attachment is not a related inline resource. */
   hasAttachment: boolean;
 }
 

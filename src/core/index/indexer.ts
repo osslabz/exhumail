@@ -133,7 +133,7 @@ class ProgressTracker {
 
   private emit(): void {
     this.onProgress?.({
-      source: this.current,
+      source: this.current && { ...this.current },
       total: {
         bytesRead: this.bytesRead,
         bytesTotal: this.bytesTotal,

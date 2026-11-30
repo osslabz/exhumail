@@ -399,6 +399,24 @@ describe('indexArchive', () => {
     expect(inDatabase).toEqual(events.map(({ total }) => total.messages));
   });
 
+  it('hands each progress event over as a snapshot', async () => {
+    const file = mbox(...['a', 'b', 'c'].map((name) => simple(name)));
+    const events: IndexProgress[] = [];
+    const messagesWhenReceived: (number | undefined)[] = [];
+
+    await indexArchive([memorySource('a.mbox', file)], testDeps(db), {
+      batchSize: 1,
+      onProgress: (progress) => {
+        events.push(progress);
+        messagesWhenReceived.push(progress.source?.messages);
+      },
+    });
+
+    expect(events.map(({ source }) => source?.messages)).toEqual(
+      messagesWhenReceived,
+    );
+  });
+
   it('reports bytes per source and in total', async () => {
     const first = memorySource('a.mbox', mbox(simple('a'), simple('b')));
     const second = memorySource('b.mbox', mbox(simple('c')));

@@ -14,6 +14,7 @@ const scanWith = (mailboxes: number): ScanResult => ({
   mailboxes: [],
   tree: { name: 'mail', path: '', mailboxes: [], children: [] },
   counts: counts({ mailboxes }),
+  unreadablePaths: [],
 });
 
 const workerReturning = (

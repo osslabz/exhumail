@@ -112,6 +112,33 @@ describe('detectArchive', () => {
     expect(counts).toMatchObject({ files: 3, unreadable: 1, sniffed: 2 });
   });
 
+  it('reports the paths it could not read', async () => {
+    const inner = listSourceTree('root', [
+      listed('a'),
+      listed('b'),
+      listed('c'),
+    ]);
+    const failing: SourceTree = {
+      rootName: inner.rootName,
+      async *entries(options) {
+        for await (const entry of inner.entries(options)) {
+          yield entry.path === 'c' || entry.path === 'b'
+            ? {
+                ...entry,
+                blob: () =>
+                  Promise.reject(new DOMException('gone', 'NotFoundError')),
+              }
+            : entry;
+        }
+      },
+    };
+
+    const { unreadablePaths, counts } = await detectArchive(failing);
+
+    expect(unreadablePaths).toEqual(['b', 'c']);
+    expect(counts.unreadable).toBe(2);
+  });
+
   it('a file whose read fails during sniffing is counted as unreadable', async () => {
     const unreadableBytes = {
       size: 10,

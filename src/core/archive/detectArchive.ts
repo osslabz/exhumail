@@ -30,6 +30,7 @@ export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
   let skippedByExtension = 0;
   let sniffed = 0;
   let unreadable = unreadableDirectories;
+  const unreadablePaths: string[] = [];
   const found: { entry: SourceEntry; format: MailboxFormat }[] = [];
   const indexDirectories = new Set<string>();
 
@@ -55,6 +56,7 @@ export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
       if (format) found.push({ entry, format });
     } catch {
       unreadable++;
+      unreadablePaths.push(entry.path);
     }
   }
 
@@ -90,5 +92,6 @@ export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
       mailboxBytes: mailboxes.reduce((sum, mailbox) => sum + mailbox.size, 0),
       indexOnlyFolders,
     },
+    unreadablePaths: unreadablePaths.sort(),
   };
 }

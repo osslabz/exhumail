@@ -52,7 +52,11 @@ describe('indexing The Bat! message bases', () => {
     db = await openTestDatabase();
     const tree = await nodeSourceTree(CASES_DIR);
     const scan = await detectArchive(tree);
-    const { sources, walk } = await collectIndexSources(tree, scan.mailboxes);
+    const { sources, walk } = await collectIndexSources(
+      tree,
+      scan.mailboxes,
+      scan.unreadablePaths,
+    );
     detectedPaths = sources.map(({ path }) => path);
     // Sniffing needs all six magic bytes, so the damaged file header is not detected.
     const damaged = TBB_BASES['bad-file-header-length']().bytes;

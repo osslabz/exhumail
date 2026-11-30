@@ -104,7 +104,11 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     migrate(db);
     const tree = listSourceTree(folder.rootName, folder.files);
     const scan = await detectArchive(tree);
-    const { sources } = await collectIndexSources(tree, scan.mailboxes);
+    const { sources } = await collectIndexSources(
+      tree,
+      scan.mailboxes,
+      scan.unreadablePaths,
+    );
 
     const reading = new Stopwatch();
     const parsing = new Stopwatch();

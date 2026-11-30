@@ -30,6 +30,8 @@ export interface ScanResult {
   mailboxes: DetectedMailbox[];
   tree: FolderNode;
   counts: ScanCounts;
+  /** Files that could not be opened or sniffed, sorted. */
+  unreadablePaths: string[];
 }
 
 export const MEMORY_MODE_LIMIT_BYTES = 1_000_000_000;

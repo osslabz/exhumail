@@ -2,6 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
+import { readIndexReport } from '../../../../src/core/index/indexReport';
 import type { IndexSource, TreeWalk } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
@@ -322,8 +323,10 @@ describe('incremental indexing', () => {
     const walkOf = (
       files: string[],
       unlistedDirectories: string[] = [],
+      unreadable: string[] = [],
     ): TreeWalk => ({
       hasFile: (path) => files.includes(path),
+      isUnreadable: (path) => unreadable.includes(path),
       isUnlisted: (path) =>
         unlistedDirectories.some((directory) =>
           path.startsWith(`${directory}/`),
@@ -336,7 +339,7 @@ describe('incremental indexing', () => {
       const ids = [messageId('a'), messageId('b')];
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf(['a.mbox']),
+        walk: walkOf(['a.mbox'], [], ['a.mbox']),
       });
 
       expect(summary.sources).toEqual([
@@ -392,7 +395,7 @@ describe('incremental indexing', () => {
       );
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf(['a.mbox']),
+        walk: walkOf(['a.mbox'], [], ['a.mbox']),
       });
 
       expect(outcomes(summary)).toEqual([
@@ -403,14 +406,52 @@ describe('incremental indexing', () => {
       expect(matchIds('fts', 'worda')).toHaveLength(1);
     });
 
+    it('leaves unverified sources out of bytesTotal', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(simple('a')))],
+        testDeps(db),
+      );
+      const totals: number[] = [];
+
+      await indexArchive(
+        [memorySource('b.mbox', utf8('0123456789'))],
+        testDeps(db),
+        {
+          walk: walkOf(['a.mbox', 'b.mbox'], [], ['a.mbox']),
+          onProgress: ({ total }) => totals.push(total.bytesTotal),
+        },
+      );
+
+      expect(new Set(totals)).toEqual(new Set([10]));
+    });
+
+    it('removes a stored mailbox that no longer sniffs', async () => {
+      await indexArchive(
+        [memorySource('Trash', new Uint8Array(0))],
+        testDeps(db),
+      );
+      expect(readIndexReport(db).sources).toHaveLength(1);
+
+      const summary = await indexArchive([], testDeps(db), {
+        walk: walkOf(['Trash']),
+      });
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'Trash', outcome: 'removed' },
+      ]);
+      expect(readIndexReport(db).sources).toEqual([]);
+    });
+
     it('drops the read error once the unchanged file can be read again', async () => {
       const source = memorySource('a.mbox', mbox(simple('a')));
       await indexArchive([source], testDeps(db));
-      await indexArchive([], testDeps(db), { walk: walkOf(['a.mbox']) });
+      await indexArchive([], testDeps(db), {
+        walk: walkOf(['a.mbox'], [], ['a.mbox']),
+      });
       expect(count('index_issue')).toBe(1);
 
       const summary = await indexArchive([source], testDeps(db), {
-        walk: walkOf(['a.mbox']),
+        walk: walkOf(['a.mbox'], [], ['a.mbox']),
       });
 
       expect(outcomes(summary)).toEqual([

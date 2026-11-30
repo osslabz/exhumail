@@ -77,7 +77,7 @@ function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
 
 /** A stored source the walk could not rule out: it is tried again and fails, so its data stays. */
 function unverifiedSource(row: StoredSource, walk: TreeWalk): IndexSource {
-  const reason = walk.hasFile(row.path)
+  const reason = walk.isUnreadable(row.path)
     ? 'File could not be read'
     : 'Folder could not be listed';
   return {
@@ -102,7 +102,7 @@ function reconcileStored(
   const removed: StoredSource[] = [];
   for (const row of stored) {
     if (present.has(row.path)) continue;
-    if (walk && (walk.hasFile(row.path) || walk.isUnlisted(row.path))) {
+    if (walk && (walk.isUnreadable(row.path) || walk.isUnlisted(row.path))) {
       all.push(unverifiedSource(row, walk));
     } else {
       removed.push(row);
@@ -410,7 +410,8 @@ export async function indexArchive(
       return !unchanged;
     });
     const tracker = new ProgressTracker(
-      toRead.reduce((sum, { size }) => sum + size, 0),
+      // An unverified source has size -1 and reads nothing.
+      toRead.reduce((sum, { size }) => sum + Math.max(size, 0), 0),
       toRead.length,
       options.onProgress,
     );

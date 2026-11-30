@@ -20,6 +20,7 @@ export interface CollectedIndexSources {
 export async function collectIndexSources(
   tree: SourceTree,
   mailboxes: readonly DetectedMailbox[],
+  unreadablePaths: readonly string[],
 ): Promise<CollectedIndexSources> {
   const entries = new Map<string, SourceEntry>();
   const unlistedDirectories: string[] = [];
@@ -40,8 +41,10 @@ export async function collectIndexSources(
           blob: () => entry.blob(),
         };
   });
+  const unreadable = new Set(unreadablePaths);
   const walk: TreeWalk = {
     hasFile: (path) => entries.has(path),
+    isUnreadable: (path) => unreadable.has(path),
     isUnlisted: (path) =>
       unlistedDirectories.some((directory) => path.startsWith(`${directory}/`)),
   };

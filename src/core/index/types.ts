@@ -11,6 +11,8 @@ export interface TreeWalk {
   hasFile(path: string): boolean;
   /** True for a path below a folder whose listing failed. */
   isUnlisted(path: string): boolean;
+  /** True for a file the scan could not open or sniff. */
+  isUnreadable(path: string): boolean;
 }
 
 export interface ProgressCounts {

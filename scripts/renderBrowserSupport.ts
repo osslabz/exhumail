@@ -14,8 +14,15 @@ export interface ProbeRun {
   report: ProbeReport;
 }
 
-export const START_MARKER = '<!-- probe-results:start -->';
-export const END_MARKER = '<!-- probe-results:end -->';
+export interface Markers {
+  start: string;
+  end: string;
+}
+
+export const PROBE_MARKERS: Markers = {
+  start: '<!-- probe-results:start -->',
+  end: '<!-- probe-results:end -->',
+};
 
 export function listProbeFiles(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -103,13 +110,17 @@ export function renderSupportTable(runs: ProbeRun[]): string {
   return [...lines, ...(notes.length > 0 ? ['', ...notes] : [])].join('\n');
 }
 
-export function replaceBetweenMarkers(doc: string, content: string): string {
-  const start = doc.indexOf(START_MARKER);
-  const end = doc.indexOf(END_MARKER);
+export function replaceBetweenMarkers(
+  doc: string,
+  content: string,
+  markers: Markers = PROBE_MARKERS,
+): string {
+  const start = doc.indexOf(markers.start);
+  const end = doc.indexOf(markers.end);
   if (start === -1 || end === -1 || end < start) {
     throw new MissingMarkerError(
-      `Expected ${START_MARKER} followed by ${END_MARKER}`,
+      `Expected ${markers.start} followed by ${markers.end}`,
     );
   }
-  return `${doc.slice(0, start + START_MARKER.length)}\n${content}\n${doc.slice(end)}`;
+  return `${doc.slice(0, start + markers.start.length)}\n${content}\n${doc.slice(end)}`;
 }

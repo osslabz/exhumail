@@ -151,6 +151,18 @@ describe('replaceBetweenMarkers', () => {
     expect(result).toBe(`${before}${start}\nnew\n${end}${after}`);
   });
 
+  it('replaces the block between the given markers', () => {
+    const markers = { start: '<!-- a:start -->', end: '<!-- a:end -->' };
+    const result = replaceBetweenMarkers(
+      `${start}\nkeep\n${end}\n${markers.start}\nold\n${markers.end}\n`,
+      'new',
+      markers,
+    );
+    expect(result).toBe(
+      `${start}\nkeep\n${end}\n${markers.start}\nnew\n${markers.end}\n`,
+    );
+  });
+
   it.each([
     ['start', `text\n${end}\n`],
     ['end', `${start}\ntext\n`],

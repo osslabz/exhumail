@@ -34,7 +34,7 @@ export const MORK_HEADER = encoder.encode(
   '// <!-- <mdb:mork:z v="1.4"/> -->\n',
 );
 
-export function concat(parts: readonly Uint8Array[]): Uint8Array {
+export function concat(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
   const result = new Uint8Array(
     parts.reduce((sum, part) => sum + part.length, 0),
   );

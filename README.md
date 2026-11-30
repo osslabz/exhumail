@@ -21,6 +21,7 @@ Needs Node 24. Install with `npm ci`.
 | `npm run test:e2e`     | Browser tests with Playwright                                                                  |
 | `npm run probe`        | Builds both flavors, runs the capability probe, updates the table in `docs/browser-support.md` |
 | `npm run probe:render` | Rewrites that table from `test-results/probe/` and any files you pass                          |
+| `npm run bench`        | Benchmarks indexing and search on a generated archive; not part of `npm test`                  |
 | `npm run fixtures`     | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
 
 `fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it.

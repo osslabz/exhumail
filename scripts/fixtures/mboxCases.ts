@@ -54,7 +54,7 @@ const LINE_BREAK: Record<Eol, string> = { lf: '\n', crlf: '\r\n' };
 
 const encoder = new TextEncoder();
 
-export function utf8(text: string): Uint8Array {
+export function utf8(text: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(text);
 }
 
@@ -72,7 +72,10 @@ export function latin1(text: string): Uint8Array {
 }
 
 /** Every line plus `eol`. String lines are UTF-8, byte lines are copied raw. */
-export function messageBytes(lines: readonly Line[], eol: Eol): Uint8Array {
+export function messageBytes(
+  lines: readonly Line[],
+  eol: Eol,
+): Uint8Array<ArrayBuffer> {
   const lineBreak = utf8(LINE_BREAK[eol]);
   return concat(
     lines.flatMap((line) => [
@@ -82,7 +85,9 @@ export function messageBytes(lines: readonly Line[], eol: Eol): Uint8Array {
   );
 }
 
-export function rawMboxFile(entries: readonly RawMboxEntry[]): Uint8Array {
+export function rawMboxFile(
+  entries: readonly RawMboxEntry[],
+): Uint8Array<ArrayBuffer> {
   return concat(
     entries.map(
       ({ separator, message, eol = 'lf', endsWithBlankLine = true }) => {

@@ -20,7 +20,8 @@
     "test:e2e": "playwright test",
     "probe": "rm -rf test-results/probe && npm run build && npm run build:single && playwright test tests/e2e/probe.spec.ts && npm run probe:render",
     "probe:render": "node scripts/render-browser-support.ts",
-    "fixtures": "node scripts/generate-fixtures.ts"
+    "fixtures": "node scripts/generate-fixtures.ts",
+    "bench": "node scripts/bench.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

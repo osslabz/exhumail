@@ -1,39 +1,50 @@
 import { createPingWorker, PING_WORKER_KIND } from '#create-probe-worker';
 import type { CheckResult } from './report';
-import { runCheck } from './runCheck';
+import { runCheck, UnsupportedError } from './runCheck';
 
 const EMPTY_WASM_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const IDB_NAME = 'exhumail-probe';
 const IDB_STORE = 'probe';
 const OPFS_FILE = 'exhumail-probe-main';
 
-function expectPing(worker: Worker): Promise<void> {
-  return new Promise((resolve, reject) => {
-    worker.addEventListener('message', () => resolve(), { once: true });
-    worker.addEventListener(
-      'error',
-      (event) => reject(new Error(event.message || 'worker failed to start')),
-      { once: true },
-    );
-  });
+function checkWorker(
+  create: () => Worker,
+  kind: string,
+  signal: AbortSignal,
+): Promise<string> {
+  let worker: Worker | undefined;
+  return (async () => {
+    try {
+      worker = create();
+      const started = worker;
+      await new Promise<void>((resolve, reject) => {
+        started.addEventListener('message', () => resolve(), { once: true });
+        started.addEventListener(
+          'error',
+          (event) =>
+            reject(new Error(event.message || 'worker failed to start')),
+          { once: true },
+        );
+        signal.addEventListener('abort', () => reject(signal.reason as Error), {
+          once: true,
+        });
+      });
+      return kind;
+    } finally {
+      worker?.terminate();
+    }
+  })();
 }
 
-async function checkWorker(worker: Worker, kind: string): Promise<string> {
-  try {
-    await expectPing(worker);
-    return kind;
-  } finally {
-    worker.terminate();
-  }
-}
-
-function checkBlobWorker(): Promise<string> {
+function checkBlobWorker(signal: AbortSignal): Promise<string> {
   const url = URL.createObjectURL(
     new Blob(["postMessage('ping')"], { type: 'text/javascript' }),
   );
-  return checkWorker(new Worker(url), 'classic worker from a blob URL').finally(
-    () => URL.revokeObjectURL(url),
-  );
+  return checkWorker(
+    () => new Worker(url),
+    'classic worker from a blob URL',
+    signal,
+  ).finally(() => URL.revokeObjectURL(url));
 }
 
 function request<T>(request: IDBRequest<T>): Promise<T> {
@@ -44,9 +55,22 @@ function request<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+function requireApi(present: boolean, name: string): void {
+  if (!present) throw new UnsupportedError(`${name} is missing`);
+}
+
+async function opfsRoot(): Promise<FileSystemDirectoryHandle> {
+  requireApi(
+    typeof navigator.storage?.getDirectory === 'function',
+    'navigator.storage.getDirectory',
+  );
+  return navigator.storage.getDirectory();
+}
+
 async function withProbeStore<T>(
   use: (store: IDBObjectStore) => Promise<T>,
 ): Promise<T> {
+  requireApi(typeof indexedDB !== 'undefined', 'indexedDB');
   const opening = indexedDB.open(IDB_NAME, 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore(IDB_STORE);
   const db = await request(opening);
@@ -67,15 +91,19 @@ async function checkIdbReadWrite(): Promise<boolean> {
 }
 
 async function checkIdbStoreDirectoryHandle(): Promise<string> {
-  const handle = await navigator.storage.getDirectory();
+  const handle = await opfsRoot();
   await withProbeStore((store) => request(store.put(handle, 'handle')));
   return 'OPFS root handle stored, used as stand-in for a picked directory handle';
 }
 
 async function checkOpfsMainThread(): Promise<boolean> {
-  const root = await navigator.storage.getDirectory();
+  const root = await opfsRoot();
   const file = await root.getFileHandle(OPFS_FILE, { create: true });
   try {
+    requireApi(
+      typeof file.createWritable === 'function',
+      'FileSystemFileHandle.createWritable',
+    );
     const writable = await file.createWritable();
     await writable.write('probe');
     await writable.close();
@@ -86,23 +114,32 @@ async function checkOpfsMainThread(): Promise<boolean> {
 }
 
 async function checkStoragePersist(): Promise<string> {
+  requireApi(
+    typeof navigator.storage?.persist === 'function',
+    'navigator.storage.persist',
+  );
   const before = await navigator.storage.persisted();
   const granted = await navigator.storage.persist();
   return `persisted before: ${before}, persist() granted: ${granted}`;
 }
 
 async function checkStorageEstimate(): Promise<string> {
+  requireApi(
+    typeof navigator.storage?.estimate === 'function',
+    'navigator.storage.estimate',
+  );
   const { usage, quota } = await navigator.storage.estimate();
   return `usage: ${usage}, quota: ${quota}`;
 }
 
 export async function runMainThreadChecks(): Promise<CheckResult[]> {
   return [
-    await runCheck('worker.module', () =>
-      checkWorker(createPingWorker(), PING_WORKER_KIND),
+    await runCheck('worker.module', (signal) =>
+      checkWorker(createPingWorker, PING_WORKER_KIND, signal),
     ),
-    await runCheck('worker.blob', async () => checkBlobWorker()),
+    await runCheck('worker.blob', checkBlobWorker),
     await runCheck('wasm.instantiate', async () => {
+      requireApi(typeof WebAssembly !== 'undefined', 'WebAssembly');
       await WebAssembly.instantiate(EMPTY_WASM_MODULE);
       return true;
     }),
@@ -121,7 +158,10 @@ export async function runMainThreadChecks(): Promise<CheckResult[]> {
       Promise.resolve('webkitdirectory' in document.createElement('input')),
     ),
     await runCheck('api.webkitGetAsEntry', () =>
-      Promise.resolve('webkitGetAsEntry' in DataTransferItem.prototype),
+      Promise.resolve(
+        typeof DataTransferItem !== 'undefined' &&
+          'webkitGetAsEntry' in DataTransferItem.prototype,
+      ),
     ),
     await runCheck('opfs.mainThread', checkOpfsMainThread),
     await runCheck('storage.persist', checkStoragePersist),

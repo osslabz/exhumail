@@ -7,7 +7,7 @@ import {
 import { initSqlite } from '../worker/initSqlite';
 import { openDatabase, type OpenedDatabase } from '../worker/openDatabase';
 import type { CheckResult } from './report';
-import { runCheck } from './runCheck';
+import { runCheck, UnsupportedError } from './runCheck';
 
 const DATABASE_FILE = '/exhumail-probe.sqlite3';
 const MARKER_KEY = 'exhumail-probe-marker';
@@ -100,7 +100,11 @@ async function runWorkerChecks(phase: 1 | 2): Promise<ProbeWorkerResult> {
       'sqlite.opfsSahpool',
       async () => {
         const { storage, fallbackReason } = await openOnce();
-        if (storage !== 'opfs-sahpool') throw new Error(fallbackReason);
+        if (storage !== 'opfs-sahpool') {
+          throw new UnsupportedError(
+            `fell back to ${storage}: ${fallbackReason}`,
+          );
+        }
         return `storage=${storage}`;
       },
       SQLITE_TIMEOUT_MS,
@@ -121,8 +125,14 @@ async function runWorkerChecks(phase: 1 | 2): Promise<ProbeWorkerResult> {
       writeMarker(database);
       return false;
     }
-    if (database.storage !== 'opfs-sahpool') return false;
-    return readMarker(database) ?? false;
+    if (database.storage !== 'opfs-sahpool') {
+      throw new UnsupportedError('phase 2: storage fell back to memory');
+    }
+    const marker = readMarker(database);
+    if (marker === undefined) {
+      throw new UnsupportedError('phase 2: marker missing after reload');
+    }
+    return marker;
   });
   checks.push(
     phase === 1 && persistence.status === 'unsupported'

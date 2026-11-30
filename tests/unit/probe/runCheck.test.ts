@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runCheck } from '../../../src/probe/runCheck';
+import { runCheck, UnsupportedError } from '../../../src/probe/runCheck';
 
 describe('runCheck', () => {
   it('reports true as supported', async () => {
@@ -59,5 +59,38 @@ describe('runCheck', () => {
       status: 'error',
       detail: 'RangeError: sync',
     });
+  });
+
+  it('reports an UnsupportedError as unsupported with its message', async () => {
+    const result = await runCheck('api.webkitGetAsEntry', () =>
+      Promise.reject(new UnsupportedError('DataTransferItem is missing')),
+    );
+    expect(result).toEqual({
+      id: 'api.webkitGetAsEntry',
+      status: 'unsupported',
+      detail: 'DataTransferItem is missing',
+    });
+  });
+
+  it('aborts the signal handed to a check that times out', async () => {
+    let signal: AbortSignal | undefined;
+    await runCheck(
+      'worker.module',
+      (received) => {
+        signal = received;
+        return new Promise(() => {});
+      },
+      20,
+    );
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('leaves the signal alone when the check settles in time', async () => {
+    let signal: AbortSignal | undefined;
+    await runCheck('worker.module', (received) => {
+      signal = received;
+      return Promise.resolve(true);
+    });
+    expect(signal?.aborted).toBe(false);
   });
 });

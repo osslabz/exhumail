@@ -4,3 +4,9 @@ export class ExhumailError extends Error {
     this.name = new.target.name;
   }
 }
+
+export function describeError(error: unknown): string {
+  return error instanceof Error
+    ? `${error.name}: ${error.message}`
+    : String(error);
+}

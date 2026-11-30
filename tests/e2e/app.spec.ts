@@ -13,7 +13,7 @@ test('chromium over http uses opfs-sahpool and finds FTS hits', async ({
   await expect(page.getByTestId('fts-trigram')).toHaveText('ok');
 });
 
-test('second tab falls back to memory while the first holds the pool', async ({
+test('second tab is refused the pool with NoModificationAllowedError while the first holds it', async ({
   context,
   browserName,
   origin,
@@ -26,7 +26,9 @@ test('second tab falls back to memory while the first holds the pool', async ({
   const pageB = await context.newPage();
   await pageB.goto('/');
   await expect(pageB.getByTestId('storage')).toHaveText('memory');
-  await expect(pageB.getByTestId('fallback-reason')).not.toBeEmpty();
+  await expect(pageB.getByTestId('fallback-reason')).toContainText(
+    'NoModificationAllowedError',
+  );
 });
 
 test('shows an error when the SQLite WASM cannot load', async ({

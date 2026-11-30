@@ -320,12 +320,13 @@ describe('incremental indexing', () => {
   });
 
   describe('a stored source that is not among the sources', () => {
-    const walkOf = (
-      files: string[],
-      unlistedDirectories: string[] = [],
-      unreadable: string[] = [],
-    ): TreeWalk => ({
-      hasFile: (path) => files.includes(path),
+    const walkOf = ({
+      unlistedDirectories = [],
+      unreadable = [],
+    }: {
+      unlistedDirectories?: string[];
+      unreadable?: string[];
+    } = {}): TreeWalk => ({
       isUnreadable: (path) => unreadable.includes(path),
       isUnlisted: (path) =>
         unlistedDirectories.some((directory) =>
@@ -333,13 +334,13 @@ describe('incremental indexing', () => {
         ),
     });
 
-    it('keeps its data when the walk still sees the file', async () => {
+    it('keeps its data when the scan could not read the file', async () => {
       const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
       await indexArchive([source], testDeps(db));
       const ids = [messageId('a'), messageId('b')];
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf(['a.mbox'], [], ['a.mbox']),
+        walk: walkOf({ unreadable: ['a.mbox'] }),
       });
 
       expect(summary.sources).toEqual([
@@ -368,7 +369,7 @@ describe('incremental indexing', () => {
       );
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf([], ['Mail/Sub']),
+        walk: walkOf({ unlistedDirectories: ['Mail/Sub'] }),
       });
 
       expect(outcomes(summary)).toEqual([
@@ -385,7 +386,7 @@ describe('incremental indexing', () => {
       expect(matchIds('fts', 'wordc')).toEqual([]);
     });
 
-    it('clears a source the walk saw as absent', async () => {
+    it('clears a source that is neither unreadable nor unlisted', async () => {
       await indexArchive(
         [
           memorySource('a.mbox', mbox(simple('a'))),
@@ -395,7 +396,7 @@ describe('incremental indexing', () => {
       );
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf(['a.mbox'], [], ['a.mbox']),
+        walk: walkOf({ unreadable: ['a.mbox'] }),
       });
 
       expect(outcomes(summary)).toEqual([
@@ -417,7 +418,7 @@ describe('incremental indexing', () => {
         [memorySource('b.mbox', utf8('0123456789'))],
         testDeps(db),
         {
-          walk: walkOf(['a.mbox', 'b.mbox'], [], ['a.mbox']),
+          walk: walkOf({ unreadable: ['a.mbox'] }),
           onProgress: ({ total }) => totals.push(total.bytesTotal),
         },
       );
@@ -433,7 +434,7 @@ describe('incremental indexing', () => {
       expect(readIndexReport(db).sources).toHaveLength(1);
 
       const summary = await indexArchive([], testDeps(db), {
-        walk: walkOf(['Trash']),
+        walk: walkOf(),
       });
 
       expect(outcomes(summary)).toEqual([
@@ -446,12 +447,12 @@ describe('incremental indexing', () => {
       const source = memorySource('a.mbox', mbox(simple('a')));
       await indexArchive([source], testDeps(db));
       await indexArchive([], testDeps(db), {
-        walk: walkOf(['a.mbox'], [], ['a.mbox']),
+        walk: walkOf({ unreadable: ['a.mbox'] }),
       });
       expect(count('index_issue')).toBe(1);
 
       const summary = await indexArchive([source], testDeps(db), {
-        walk: walkOf(['a.mbox'], [], ['a.mbox']),
+        walk: walkOf({ unreadable: ['a.mbox'] }),
       });
 
       expect(outcomes(summary)).toEqual([

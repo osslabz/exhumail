@@ -56,6 +56,7 @@ describe('indexing The Bat! message bases', () => {
       tree,
       scan.mailboxes,
       scan.unreadablePaths,
+      scan.unlistedPaths,
     );
     detectedPaths = sources.map(({ path }) => path);
     // Sniffing needs all six magic bytes, so the damaged file header is not detected.

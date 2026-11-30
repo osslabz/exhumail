@@ -108,6 +108,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
       tree,
       scan.mailboxes,
       scan.unreadablePaths,
+      scan.unlistedPaths,
     );
 
     const reading = new Stopwatch();

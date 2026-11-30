@@ -32,6 +32,8 @@ export interface ScanResult {
   counts: ScanCounts;
   /** Files that could not be opened or sniffed, sorted. */
   unreadablePaths: string[];
+  /** Directories whose listing failed, sorted. */
+  unlistedPaths: string[];
 }
 
 export const MEMORY_MODE_LIMIT_BYTES = 1_000_000_000;

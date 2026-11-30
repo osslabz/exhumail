@@ -167,6 +167,7 @@ export class IndexSession {
         tree,
         scan.mailboxes,
         scan.unreadablePaths,
+        scan.unlistedPaths,
       );
       return await indexArchive(
         sources,

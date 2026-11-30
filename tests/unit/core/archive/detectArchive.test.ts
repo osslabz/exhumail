@@ -176,9 +176,10 @@ describe('detectArchive', () => {
         return inner.entries(options);
       },
     };
-    const { mailboxes, counts } = await detectArchive(failing);
+    const { mailboxes, counts, unlistedPaths } = await detectArchive(failing);
     expect(mailboxes).toHaveLength(1);
     expect(counts).toMatchObject({ files: 1, unreadable: 1 });
+    expect(unlistedPaths).toEqual(['locked']);
   });
 
   it('mailboxes are sorted by path and carry their folder path', async () => {

@@ -403,6 +403,65 @@ describe('IndexSession', () => {
     expect(session.search(search).total).toBe(before);
   });
 
+  describe('a directory whose listing fails on some walks only', () => {
+    const DIRECTORY = 'Mail/Local Folders/Inbox.sbd';
+
+    /** The directory lists on every walk except the numbered ones (1 is the scan). */
+    function failingOnWalks(failing: number[]): SourceTree {
+      const files = queryCorpusMailboxes().map(({ path, bytes }) => ({
+        path,
+        file: new File([bytes.slice()], path, { lastModified: 1 }),
+      }));
+      let walks = 0;
+      return {
+        rootName: 'archive',
+        async *entries(options) {
+          walks++;
+          if (!failing.includes(walks)) {
+            yield* listSourceTree('archive', files).entries(options);
+            return;
+          }
+          options?.onUnreadableDirectory?.(DIRECTORY, new Error('denied'));
+          yield* listSourceTree(
+            'archive',
+            files.filter(({ path }) => !path.startsWith(`${DIRECTORY}/`)),
+          ).entries(options);
+        },
+      };
+    }
+
+    async function indexedTotal(session: IndexSession): Promise<number> {
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan);
+      await session.startIndex(unconfirmed, silent);
+      return session.search(search).total ?? -1;
+    }
+
+    it('keeps the index when only the scan could not list it', async () => {
+      const session = newSession();
+      const before = await indexedTotal(session);
+
+      const tree = failingOnWalks([1]);
+      session.useScan(tree, await detectArchive(tree));
+      await session.startIndex(unconfirmed, silent);
+
+      expect(session.search(search).total).toBe(before);
+    });
+
+    it('keeps the index when resuming after a scan that could not list it', async () => {
+      const session = newSession();
+      const before = await indexedTotal(session);
+
+      const tree = failingOnWalks([1, 2]);
+      session.useScan(tree, await detectArchive(tree));
+      await session.startIndex(unconfirmed, silent);
+      await session.startIndex(unconfirmed, silent);
+
+      expect(session.search(search).total).toBe(before);
+    });
+  });
+
   it('returns folder counts a caller can change without touching the cache', async () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();

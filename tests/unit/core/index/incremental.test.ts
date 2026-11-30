@@ -426,6 +426,24 @@ describe('incremental indexing', () => {
       expect(new Set(totals)).toEqual(new Set([10]));
     });
 
+    it('reports no negative size for an unverified source', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(simple('a')))],
+        testDeps(db),
+      );
+      const sourceTotals: number[] = [];
+
+      await indexArchive([], testDeps(db), {
+        walk: walkOf({ unreadable: ['a.mbox'] }),
+        onProgress: ({ source }) => {
+          if (source) sourceTotals.push(source.bytesTotal);
+        },
+      });
+
+      expect(sourceTotals).not.toEqual([]);
+      expect(sourceTotals.every((total) => total === 0)).toBe(true);
+    });
+
     it('removes a stored mailbox that no longer sniffs', async () => {
       await indexArchive(
         [memorySource('Trash', new Uint8Array(0))],

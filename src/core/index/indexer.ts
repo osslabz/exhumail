@@ -248,7 +248,8 @@ class SourceIndexing {
 
   async run(): Promise<SourceReport> {
     const { deps, tracker } = this.context;
-    tracker.startSource(this.source.path, this.source.size);
+    // An unverified source has size -1 and reads nothing.
+    tracker.startSource(this.source.path, Math.max(this.source.size, 0));
     const reader = deps.readers[this.source.format];
     if (reader === undefined) {
       this.sourceId = this.keepSource();

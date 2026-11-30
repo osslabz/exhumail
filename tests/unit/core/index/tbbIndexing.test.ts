@@ -145,7 +145,22 @@ describe('indexing The Bat! message bases', () => {
 
   it('falls back to the record time without a Date header', () => {
     expect(messageBySubject('magic inside').date).toBe(1000000300);
-    expect(messageBySubject('Record 0').date).toBe(1502702625);
+    expect(messageBySubject('Bat answered').date).toBe(1502702625);
+  });
+
+  it('stores a message held by several bases once, with each location', () => {
+    const BASES_STARTING_WITH_RECORD_0 = 10;
+    expect(
+      db.selectObjects(
+        `SELECT count(*) AS rows, max(location_count) AS locations FROM message WHERE subject = 'Record 0'`,
+      ),
+    ).toEqual([{ rows: 1, locations: BASES_STARTING_WITH_RECORD_0 }]);
+    expect(
+      db.selectValue(
+        `SELECT count(DISTINCT l.source_id) FROM message_location l
+         JOIN message m ON m.id = l.message_id WHERE m.subject = 'Record 0'`,
+      ),
+    ).toBe(BASES_STARTING_WITH_RECORD_0);
   });
 
   it('reports the anomalies of a corrupt base', () => {

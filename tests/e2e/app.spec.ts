@@ -34,16 +34,34 @@ test('shows an error when the SQLite WASM cannot load', async ({ page }) => {
   });
   await page.route('**/sqlite3*.wasm', (route) => route.abort());
   await page.goto('/');
-  await expect(page.getByTestId('selftest-error')).toBeVisible({
-    timeout: 10_000,
-  });
+  const error = page.getByTestId('selftest-error');
+  await expect(error).toBeVisible({ timeout: 10_000 });
+  await expect(error).not.toBeEmpty();
   await expect(page.getByText('Loading')).toBeHidden();
-  expect(consoleErrors.length).toBeGreaterThan(0);
+  expect(consoleErrors.join('\n')).toMatch(
+    /sqlite3.*\.wasm|wasm|Failed to fetch|NetworkError|aborted/i,
+  );
 });
 
-test('no CSP violations', async ({ page }) => {
+// The hosted worker script has no CSP of its own, so only page-level violations are observable here.
+test('the page itself has no CSP violations', async ({ page }) => {
   const readViolations = await collectCspViolations(page);
   await page.goto('/');
   await expect(page.getByTestId('fts-unicode61')).toBeVisible();
   expect(await readViolations()).toEqual([]);
+});
+
+test('the CSP violation collector records a blocked inline script', async ({
+  page,
+}) => {
+  const readViolations = await collectCspViolations(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.injected = true';
+    document.head.append(script);
+  });
+  await expect
+    .poll(async () => (await readViolations()).length)
+    .toBeGreaterThan(0);
 });

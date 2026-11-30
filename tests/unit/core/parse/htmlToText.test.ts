@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { htmlToText } from '../../../../src/core/parse/htmlToText.ts';
+
+describe('htmlToText', () => {
+  it('strips tags', () => {
+    expect(htmlToText('<p>Hello <b>world</b></p>')).toBe('Hello world');
+  });
+
+  it('drops script, style, head and comments', () => {
+    const html =
+      '<html><head><title>T</title><style>p{}</style></head><body><p>Hello &amp; <b>world</b></p><script>x()</script></body></html>';
+    expect(htmlToText(html)).toBe('Hello & world');
+    expect(htmlToText('<!-- x -->a')).toBe('a');
+    expect(htmlToText('<!--[if mso]><p>old</p><![endif]-->a')).toBe('a');
+    expect(htmlToText('<STYLE>a>b{}</STYLE>a<Script>if(a<b){}</SCRIPT>b')).toBe(
+      'ab',
+    );
+  });
+
+  it('keeps the body of an unclosed head', () => {
+    expect(htmlToText('<head><meta charset="utf-8"><body>text')).toBe('text');
+  });
+
+  it('does not mistake header for head', () => {
+    expect(htmlToText('<header>x</header>')).toBe('x');
+  });
+
+  it('breaks lines at block elements', () => {
+    expect(htmlToText('<p>a</p><p>b</p>')).toBe('a\nb');
+    expect(htmlToText('a<br>b<BR/>c')).toBe('a\nb\nc');
+    expect(htmlToText('<ul><li>x</li><li>y</li></ul>')).toBe('x\ny');
+  });
+
+  it('collapses whitespace like a browser', () => {
+    expect(htmlToText('<p>a \n\t b</p>')).toBe('a b');
+    expect(htmlToText('a<p></p><p></p><p></p>b')).toBe('a\nb');
+    expect(htmlToText('a<br><br><br><br>b')).toBe('a\n\nb');
+    expect(htmlToText('  <p> a </p>  ')).toBe('a');
+  });
+
+  it('ignores > inside quoted attributes', () => {
+    expect(htmlToText('<a title="a>b">x</a>')).toBe('x');
+    expect(htmlToText("<a title='a>b'>x</a>")).toBe('x');
+  });
+
+  it('keeps a stray < as text', () => {
+    expect(htmlToText('1 < 2 and 3 <4')).toBe('1 < 2 and 3 <4');
+  });
+
+  it('decodes named and numeric entities', () => {
+    expect(htmlToText('&amp;&lt;&gt;&quot;&apos;')).toBe('&<>"\'');
+    expect(htmlToText('a&nbsp;b')).toBe('a b');
+    expect(htmlToText('&eacute;&uuml;&szlig;&euro;')).toBe('éüß€');
+    expect(htmlToText('&iexcl;&yuml;&hellip;&mdash;')).toBe('¡ÿ…—');
+    expect(htmlToText('&#8364;&#x41;')).toBe('€A');
+  });
+
+  it('keeps unknown or unterminated entities', () => {
+    expect(htmlToText('&foo; &amp')).toBe('&foo; &amp');
+    expect(htmlToText('&#; &#x; &#12')).toBe('&#; &#x; &#12');
+  });
+
+  it('replaces out-of-range code points', () => {
+    expect(htmlToText('&#x110000;')).toBe('�');
+    expect(htmlToText('&#0;&#xD800;')).toBe('��');
+  });
+
+  it('skips a huge inline base64 attribute', () => {
+    const src = 'A'.repeat(5_000_000);
+    expect(htmlToText(`x<img src="data:image/png;base64,${src}">y`)).toBe('xy');
+  });
+
+  it.each([
+    ['<<<<', '<'.repeat(1_000_000)],
+    ['an unterminated comment', '<!--' + 'a'.repeat(1_000_000)],
+    ['unterminated tags', '<a '.repeat(300_000)],
+    ['unterminated quotes', '<a "'.repeat(300_000)],
+    ['unterminated scripts', '<script>'.repeat(120_000)],
+    ['unterminated heads', '<head>'.repeat(150_000)],
+    ['ampersands', '&#'.repeat(500_000)],
+  ])('runs in linear time on %s', (_name, html) => {
+    const started = performance.now();
+    htmlToText(html);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});

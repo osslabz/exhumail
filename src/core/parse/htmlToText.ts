@@ -1,0 +1,200 @@
+const LATIN1_ENTITY_NAMES =
+  'nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml'.split(
+    ' ',
+  );
+
+const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map([
+  ['amp', '&'],
+  ['lt', '<'],
+  ['gt', '>'],
+  ['quot', '"'],
+  ['apos', "'"],
+  ['euro', '€'],
+  ['hellip', '…'],
+  ['mdash', '—'],
+  ['ndash', '–'],
+  ['lsquo', '‘'],
+  ['rsquo', '’'],
+  ['ldquo', '“'],
+  ['rdquo', '”'],
+  ['bull', '•'],
+  ['trade', '™'],
+  ...LATIN1_ENTITY_NAMES.map((name, index): [string, string] => [
+    name,
+    String.fromCharCode(0xa0 + index),
+  ]),
+  ['nbsp', ' '],
+]);
+
+const BLOCK_TAGS = new Set([
+  'p',
+  'div',
+  'li',
+  'tr',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'blockquote',
+  'pre',
+  'table',
+  'ul',
+  'ol',
+]);
+
+const REPLACEMENT_CHARACTER = '�';
+const MAX_ENTITY_LENGTH = 32;
+const TAG_NAME = /\/?([a-zA-Z][a-zA-Z0-9]*)/y;
+const QUOTE_OR_TAG_END = /[>"']/g;
+const NUMERIC_ENTITY = /^#(?:(\d+)|x([0-9a-f]+))$/i;
+
+const CLOSING_TAG_FINDERS: ReadonlyMap<string, RegExp> = new Map([
+  ['script', /<\/script/gi],
+  ['style', /<\/style/gi],
+  ['head', /<\/head/gi],
+]);
+
+function decodeCodePoint(digits: string, radix: number): string {
+  const codePoint = parseInt(digits, radix);
+  const isScalarValue =
+    codePoint > 0 &&
+    codePoint <= 0x10ffff &&
+    !(codePoint >= 0xd800 && codePoint <= 0xdfff);
+  return isScalarValue
+    ? String.fromCodePoint(codePoint)
+    : REPLACEMENT_CHARACTER;
+}
+
+function decodeEntity(body: string): string | undefined {
+  const numeric = NUMERIC_ENTITY.exec(body);
+  if (numeric) {
+    const [, decimal, hex] = numeric;
+    return decimal !== undefined
+      ? decodeCodePoint(decimal, 10)
+      : decodeCodePoint(hex, 16);
+  }
+  return NAMED_ENTITIES.get(body);
+}
+
+function decodeEntities(text: string): string {
+  let result = '';
+  let copiedUpTo = 0;
+  let ampersand = text.indexOf('&');
+  while (ampersand !== -1) {
+    const limit = Math.min(text.length, ampersand + 1 + MAX_ENTITY_LENGTH);
+    let semicolon = ampersand + 1;
+    while (semicolon < limit && text[semicolon] !== ';') semicolon++;
+    const decoded =
+      semicolon < limit
+        ? decodeEntity(text.slice(ampersand + 1, semicolon))
+        : undefined;
+    if (decoded === undefined) {
+      ampersand = text.indexOf('&', ampersand + 1);
+      continue;
+    }
+    result += text.slice(copiedUpTo, ampersand) + decoded;
+    copiedUpTo = semicolon + 1;
+    ampersand = text.indexOf('&', copiedUpTo);
+  }
+  return result + text.slice(copiedUpTo);
+}
+
+/** Index of the `>` closing the tag that starts at `start`, or -1 if it never closes. */
+function findTagEnd(html: string, start: number): number {
+  QUOTE_OR_TAG_END.lastIndex = start + 1;
+  for (;;) {
+    const match = QUOTE_OR_TAG_END.exec(html);
+    if (!match) return -1;
+    if (match[0] === '>') return match.index;
+    const closingQuote = html.indexOf(match[0], match.index + 1);
+    if (closingQuote === -1) return -1;
+    QUOTE_OR_TAG_END.lastIndex = closingQuote + 1;
+  }
+}
+
+function isTagStart(html: string, index: number): boolean {
+  return /[a-zA-Z/!?]/.test(html[index + 1] ?? '');
+}
+
+function tidyLines(text: string): string {
+  const lines: string[] = [];
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (line !== '' || (lines.length > 0 && lines[lines.length - 1] !== '')) {
+      lines.push(line);
+    }
+  }
+  return lines.join('\n').trim();
+}
+
+/** Single linear pass, no DOM: mail bodies are large and hostile. */
+export function htmlToText(html: string): string {
+  const parts: string[] = [];
+  let atLineStart = true;
+  let headIsUnclosed = false;
+
+  const addText = (raw: string) => {
+    let text = decodeEntities(raw).replace(/\s+/g, ' ');
+    if (atLineStart) text = text.trimStart();
+    if (text === '') return;
+    parts.push(text);
+    atLineStart = false;
+  };
+  const addLineBreak = () => {
+    parts.push('\n');
+    atLineStart = true;
+  };
+
+  let position = 0;
+  while (position < html.length) {
+    const tagStart = html.indexOf('<', position);
+    if (tagStart === -1) {
+      addText(html.slice(position));
+      break;
+    }
+    addText(html.slice(position, tagStart));
+
+    if (html.startsWith('<!--', tagStart)) {
+      const commentEnd = html.indexOf('-->', tagStart + 4);
+      if (commentEnd === -1) break;
+      position = commentEnd + 3;
+      continue;
+    }
+    if (!isTagStart(html, tagStart)) {
+      addText('<');
+      position = tagStart + 1;
+      continue;
+    }
+    const tagEnd = findTagEnd(html, tagStart);
+    if (tagEnd === -1) break;
+    position = tagEnd + 1;
+
+    TAG_NAME.lastIndex = tagStart + 1;
+    const nameMatch = TAG_NAME.exec(html);
+    if (!nameMatch) continue;
+    const name = nameMatch[1].toLowerCase();
+    const isClosing = nameMatch[0].startsWith('/');
+
+    if (name === 'br') {
+      addLineBreak();
+    } else if (BLOCK_TAGS.has(name)) {
+      if (!atLineStart) addLineBreak();
+    } else if (!isClosing && CLOSING_TAG_FINDERS.has(name)) {
+      if (name === 'head' && headIsUnclosed) continue;
+      const finder = CLOSING_TAG_FINDERS.get(name)!;
+      finder.lastIndex = position;
+      const closing = finder.exec(html);
+      const closingEnd = closing ? html.indexOf('>', closing.index) : -1;
+      if (closingEnd !== -1) {
+        position = closingEnd + 1;
+      } else if (name === 'head') {
+        headIsUnclosed = true;
+      } else {
+        break;
+      }
+    }
+  }
+  return tidyLines(parts.join(''));
+}

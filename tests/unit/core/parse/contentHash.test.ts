@@ -3,14 +3,13 @@ import { describe, expect, it } from 'vitest';
 import {
   contentHash,
   normalisedHashInput,
-  type HashFunction,
 } from '../../../../src/core/parse/contentHash.ts';
 import {
   FIXTURE_MESSAGES,
   plainMessage,
 } from '../../../../scripts/fixtures/mboxCases';
+import { sha256 } from '../../helpers/sha256';
 
-const sha256: HashFunction = (data) => crypto.subtle.digest('SHA-256', data);
 const utf8 = (text: string) => new TextEncoder().encode(text);
 const normalisedText = (text: string) =>
   new TextDecoder().decode(normalisedHashInput(utf8(text)));

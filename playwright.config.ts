@@ -8,8 +8,9 @@ const engines = {
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
-  use: { baseURL: 'http://localhost:8088' },
+  use: { baseURL: 'http://localhost:8088', trace: 'retain-on-failure' },
   projects: [
     ...Object.entries(engines).map(([name, device]) => ({
       name,

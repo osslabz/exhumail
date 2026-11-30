@@ -4,5 +4,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/unit/**/*.test.ts'],
+    restoreMocks: true,
+    unstubGlobals: true,
   },
 });

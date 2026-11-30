@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   isMboxSeparator,
   isMboxSeparatorBytes,
@@ -98,5 +98,43 @@ describe('isMboxSeparatorBytes', () => {
       ...bytes(' Mon Aug 14 11:23:45 2017'),
     ]);
     expect(isMboxSeparatorBytes(line)).toBe(true);
+  });
+
+  it('accepts a line that still ends in LF', () => {
+    expect(
+      isMboxSeparatorBytes(bytes('From - Mon Aug 14 11:23:45 2017\n')),
+    ).toBe(true);
+    expect(isMboxSeparatorBytes(bytes('From \n'))).toBe(true);
+  });
+
+  it('accepts a line that still ends in CRLF', () => {
+    expect(
+      isMboxSeparatorBytes(bytes('From - Mon Aug 14 11:23:45 2017\r\n')),
+    ).toBe(true);
+    expect(isMboxSeparatorBytes(bytes('From \r\n'))).toBe(true);
+  });
+
+  it('still rejects a non-separator line that ends in a line break', () => {
+    expect(isMboxSeparatorBytes(bytes('From the start\r\n'))).toBe(false);
+    expect(isMboxSeparatorBytes(bytes('\r\n'))).toBe(false);
+  });
+
+  it.each(['', 'From', 'Fro', 'from ', ' From ', '>From '])(
+    'rejects %j for lacking the From prefix',
+    (line) => {
+      expect(isMboxSeparatorBytes(bytes(line))).toBe(false);
+    },
+  );
+
+  it('rejects a line without the From prefix before building a string', () => {
+    const fromCharCode = vi.spyOn(String, 'fromCharCode');
+    try {
+      expect(isMboxSeparatorBytes(bytes('Subject: hello\r\n'))).toBe(false);
+      expect(isMboxSeparatorBytes(bytes('From:\n'))).toBe(false);
+      expect(isMboxSeparatorBytes(bytes('>From x\n'))).toBe(false);
+      expect(fromCharCode).not.toHaveBeenCalled();
+    } finally {
+      fromCharCode.mockRestore();
+    }
   });
 });

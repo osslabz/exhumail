@@ -1,10 +1,13 @@
 // Node type stripping can't resolve extensionless imports, so this only works while magic.ts has no imports.
-import { TBB_FILE_MAGIC } from '../../src/core/readers/tbb/magic.ts';
+import {
+  TBB_FILE_HEADER_LENGTH,
+  TBB_FILE_MAGIC,
+  TBB_RECORD_MAGIC,
+} from '../../src/core/readers/tbb/magic.ts';
 
-export const TBB_FILE_HEADER_LENGTH = 0x0c08;
+export { TBB_FILE_HEADER_LENGTH };
 export const TBB_RECORD_HEADER_LENGTH = 0x30;
 
-const RECORD_MAGIC = Uint8Array.of(0x21, 0x09, 0x70, 0x19);
 const TBI_MAGIC = Uint8Array.of(
   0x01,
   0x01,
@@ -38,7 +41,7 @@ const encoder = new TextEncoder();
 function recordHeader(message: TbbMessage, messageLength: number): Uint8Array {
   const header = new Uint8Array(TBB_RECORD_HEADER_LENGTH);
   const view = new DataView(header.buffer);
-  header.set(RECORD_MAGIC, 0);
+  header.set(TBB_RECORD_MAGIC, 0);
   view.setUint16(HEADER_LENGTH_OFFSET, TBB_RECORD_HEADER_LENGTH, true);
   view.setUint32(RECEIVED_AT_OFFSET, message.receivedAt, true);
   view.setUint32(FLAGS_OFFSET, message.flags, true);

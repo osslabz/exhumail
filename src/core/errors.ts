@@ -13,6 +13,8 @@ export function describeError(error: unknown): string {
 
 export class MessageParseError extends ExhumailError {}
 
+export class FormatError extends ExhumailError {}
+
 export class SchemaVersionError extends ExhumailError {
   readonly found: number;
   readonly supported: number;

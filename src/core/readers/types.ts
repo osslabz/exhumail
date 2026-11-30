@@ -20,11 +20,19 @@ export interface RawMessage {
   receivedAt?: number;
 }
 
-export type ReaderAnomalyKind = 'missing-leading-separator';
+export type ReaderAnomalyKind =
+  | 'missing-leading-separator'
+  | 'bad-file-header-length'
+  | 'truncated-file-header'
+  | 'bad-record-magic'
+  | 'bad-record-header-length'
+  | 'record-exceeds-file';
 
 export interface ReaderAnomaly {
   offset: number;
   kind: ReaderAnomalyKind;
+  /** Where reading resumed: the next record magic, or the source size when none followed. */
+  resumeOffset?: number;
 }
 
 export interface ReadOptions {

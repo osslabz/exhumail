@@ -8,7 +8,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
-import { expect, test } from './fixtures';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 const LARGE_MAILBOX_BYTES = 1_100_000_000;
 
@@ -31,9 +31,7 @@ test.afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
 
-test.beforeEach(({ browserName, origin }) => {
-  test.skip(origin === 'file' && browserName !== 'chromium');
-});
+skipFileOriginOutsideChromium();
 
 test('warns before indexing a large archive in memory mode', async ({
   page,

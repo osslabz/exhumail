@@ -80,4 +80,11 @@ describe('directorySourceTree', () => {
       { path: 'dir/bad', message: 'cannot list dir/bad' },
     ]);
   });
+
+  it('rejects when the root itself cannot be listed', async () => {
+    const handle = fakeDirectoryHandle('root', { a: '1' }, 1, ['']);
+    await expect(
+      collect(directorySourceTree(handle).entries()),
+    ).rejects.toThrow('cannot list');
+  });
 });

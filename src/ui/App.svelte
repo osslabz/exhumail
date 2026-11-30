@@ -5,7 +5,10 @@
   import type { FolderSource } from '../worker/api';
   import type { StorageStatus } from '../worker/storagePool';
   import ArchiveView from './archive/ArchiveView.svelte';
+  import { listArchives, type ArchiveRecord } from './archives/archiveStore';
+  import { readArchiveParam, withArchiveParam } from './archives/archiveUrl';
   import { openFolder, rootNameOf } from './archives/openFolder';
+  import { chooseStartup } from './archives/startup';
   import StartScreen, {
     type NoArchiveResult,
   } from './start/StartScreen.svelte';
@@ -24,6 +27,7 @@
 
   let view = $state<View>({ kind: 'starting' });
   let storage = $state<Exclude<StorageStatus, { mode: 'locked' }>>();
+  let remembered = $state<ArchiveRecord[]>([]);
 
   onMount(async () => {
     try {
@@ -33,7 +37,16 @@
         return;
       }
       storage = status;
-      view = { kind: 'start' };
+      remembered = await listArchives();
+      const choice = await chooseStartup(
+        remembered,
+        readArchiveParam(new URL(location.href)),
+      );
+      if (choice.kind === 'open') {
+        await open({ kind: 'handle', handle: choice.handle });
+      } else {
+        view = { kind: 'start', notice: choice.notice };
+      }
     } catch (error) {
       view = { kind: 'startup-error', reason: describeError(error) };
     }
@@ -43,12 +56,27 @@
     view = { kind: 'start', notice };
   }
 
+  function showArchiveParam(archiveId: string | null) {
+    history.replaceState(
+      null,
+      '',
+      withArchiveParam(new URL(location.href), archiveId),
+    );
+  }
+
+  async function close() {
+    showArchiveParam(null);
+    remembered = await listArchives();
+    view = { kind: 'start' };
+  }
+
   async function open(source: FolderSource) {
     if (view.kind === 'scanning') return;
     view = { kind: 'scanning', rootName: rootNameOf(source) };
     const outcome = await openFolder(worker, source);
     switch (outcome.kind) {
       case 'opened':
+        showArchiveParam(outcome.record.id);
         view = {
           kind: 'archive',
           scan: outcome.scan,
@@ -91,10 +119,11 @@
         onconfirmmemory={() => {
           if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
         }}
-        onclose={() => (view = { kind: 'start' })}
+        onclose={close}
       />
     {:else}
       <StartScreen
+        {remembered}
         notice={view.kind === 'start' ? view.notice : undefined}
         noArchive={view.kind === 'start' ? view.noArchive : undefined}
         scanningName={view.kind === 'scanning' ? view.rootName : undefined}

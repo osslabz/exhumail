@@ -10,6 +10,7 @@
 <script lang="ts">
   import { describeError } from '../../core/errors';
   import type { FolderSource } from '../../worker/api';
+  import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from '../archive/describeScan';
   import {
     pickDirectory,
@@ -23,6 +24,7 @@
   import { describeStartNotice, type StartNotice } from './startNotice';
 
   interface Props {
+    remembered: readonly ArchiveRecord[];
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
     scanningName?: string;
@@ -30,7 +32,14 @@
     onnotice: (notice: StartNotice) => void;
   }
 
-  const { notice, noArchive, scanningName, onopen, onnotice }: Props = $props();
+  const {
+    remembered,
+    notice,
+    noArchive,
+    scanningName,
+    onopen,
+    onnotice,
+  }: Props = $props();
 
   const NO_FOLDER_NAME = 'the selected folder';
 
@@ -55,6 +64,20 @@
         window.showDirectoryPicker!.bind(window),
       );
       if (handle) onopen({ kind: 'handle', handle });
+    });
+  }
+
+  function reopen(record: ArchiveRecord) {
+    const { handle } = record;
+    if (!handle) {
+      choose();
+      return;
+    }
+    void reading(record.rootName, async () => {
+      const permission =
+        (await handle.requestPermission?.({ mode: 'read' })) ?? 'granted';
+      if (permission === 'granted') onopen({ kind: 'handle', handle });
+      else onnotice({ kind: 'no-permission', rootName: record.rootName });
     });
   }
 
@@ -122,6 +145,26 @@
     bind:this={input}
     onchange={chosen}
   />
+
+  {#if remembered.length > 0}
+    <h2>Remembered archives</h2>
+    <ul data-testid="remembered-archives">
+      {#each remembered as record (record.id)}
+        <li data-testid="remembered-archive">
+          <button
+            type="button"
+            disabled={scanningName !== undefined}
+            onclick={() => reopen(record)}
+          >
+            Reopen {record.rootName.normalize('NFC')}
+          </button>
+          {#if !record.handle}
+            <span>Choose the folder again.</span>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
 
   <div
     role="presentation"

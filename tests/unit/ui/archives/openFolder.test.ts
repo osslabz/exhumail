@@ -1,6 +1,8 @@
+import 'fake-indexeddb/auto';
 import type * as Comlink from 'comlink';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { ScanResult } from '../../../../src/core/archive/model.ts';
+import { listArchives } from '../../../../src/ui/archives/archiveStore.ts';
 import { openFolder } from '../../../../src/ui/archives/openFolder.ts';
 import type { AppWorkerApi, FolderSource } from '../../../../src/worker/api.ts';
 import { counts } from '../../helpers/counts.ts';
@@ -19,8 +21,18 @@ const workerReturning = (
 ): Comlink.Remote<AppWorkerApi> =>
   ({ scanFolder }) as unknown as Comlink.Remote<AppWorkerApi>;
 
+function deleteDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('exhumail');
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error('delete failed'));
+  });
+}
+
 describe('openFolder', () => {
-  it('opens a folder with mailboxes', async () => {
+  beforeEach(deleteDatabase);
+
+  it('opens a folder with mailboxes and remembers it', async () => {
     const scan = scanWith(2);
 
     const outcome = await openFolder(
@@ -28,7 +40,38 @@ describe('openFolder', () => {
       source,
     );
 
-    expect(outcome).toEqual({ kind: 'opened', scan });
+    expect(outcome).toMatchObject({
+      kind: 'opened',
+      scan,
+      record: { id: 'mail', rootName: 'mail' },
+    });
+    const remembered = await listArchives();
+    expect(remembered).toHaveLength(1);
+    expect(outcome).toHaveProperty('record', remembered[0]);
+  });
+
+  it('keeps one record when the same folder is opened again', async () => {
+    const worker = workerReturning(() => Promise.resolve(scanWith(2)));
+
+    await openFolder(worker, source);
+    await openFolder(worker, source);
+
+    expect(await listArchives()).toHaveLength(1);
+  });
+
+  it('gives a folder with a different name but the same slug its own id', async () => {
+    const worker = workerReturning(() => Promise.resolve(scanWith(2)));
+    await openFolder(worker, source);
+
+    const other = workerReturning(() =>
+      Promise.resolve({ ...scanWith(2), rootName: 'Mail' }),
+    );
+    await openFolder(other, { ...source, rootName: 'Mail' });
+
+    expect((await listArchives()).map((r) => r.id).sort()).toEqual([
+      'mail',
+      'mail-2',
+    ]);
   });
 
   it('reports no archive for a folder without mailboxes', async () => {
@@ -40,6 +83,7 @@ describe('openFolder', () => {
     );
 
     expect(outcome).toEqual({ kind: 'no-archive', scan });
+    expect(await listArchives()).toEqual([]);
   });
 
   it('reports a rejected scan as unreadable, named after the source', async () => {

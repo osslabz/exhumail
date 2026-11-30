@@ -1,15 +1,44 @@
 import type * as Comlink from 'comlink';
 import type { ScanResult } from '../../core/archive/model';
+import { resolveArchiveId } from '../../core/archive/archiveIdentity';
 import { describeError } from '../../core/errors';
 import type { AppWorkerApi, FolderSource } from '../../worker/api';
+import { listArchives, saveArchive, type ArchiveRecord } from './archiveStore';
 
 export type OpenOutcome =
-  | { kind: 'opened'; scan: ScanResult }
+  | { kind: 'opened'; scan: ScanResult; record: ArchiveRecord }
   | { kind: 'no-archive'; scan: ScanResult }
   | { kind: 'unreadable'; rootName: string; reason: string };
 
 export const rootNameOf = (source: FolderSource): string =>
   source.kind === 'handle' ? source.handle.name : source.rootName;
+
+// Without a stored handle, only the folder name can tell two picks apart.
+const sameFolderAs =
+  (source: FolderSource, rootName: string) =>
+  (record: ArchiveRecord): Promise<boolean> =>
+    source.kind === 'handle' && record.handle
+      ? source.handle.isSameEntry(record.handle)
+      : Promise.resolve(record.rootName === rootName);
+
+async function remember(
+  source: FolderSource,
+  rootName: string,
+): Promise<ArchiveRecord> {
+  const { id } = await resolveArchiveId(
+    rootName,
+    await listArchives(),
+    sameFolderAs(source, rootName),
+  );
+  const record: ArchiveRecord = {
+    id,
+    rootName,
+    ...(source.kind === 'handle' && { handle: source.handle }),
+    lastOpenedAt: Date.now(),
+  };
+  await saveArchive(record);
+  return record;
+}
 
 export async function openFolder(
   worker: Comlink.Remote<AppWorkerApi>,
@@ -17,7 +46,12 @@ export async function openFolder(
 ): Promise<OpenOutcome> {
   try {
     const scan = await worker.scanFolder(source);
-    return { kind: scan.counts.mailboxes > 0 ? 'opened' : 'no-archive', scan };
+    if (scan.counts.mailboxes === 0) return { kind: 'no-archive', scan };
+    return {
+      kind: 'opened',
+      scan,
+      record: await remember(source, scan.rootName),
+    };
   } catch (error) {
     return {
       kind: 'unreadable',

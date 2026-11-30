@@ -5,11 +5,9 @@ import {
   readFolderOutline,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
-import { expect, test } from './fixtures';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
-test.beforeEach(({ browserName, origin }) => {
-  test.skip(origin === 'file' && browserName !== 'chromium');
-});
+skipFileOriginOutsideChromium();
 
 test('opens the Thunderbird-like fixture and shows its folder tree', async ({
   page,

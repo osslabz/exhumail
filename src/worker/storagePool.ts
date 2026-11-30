@@ -11,8 +11,14 @@ export const STORAGE_POOL_NAME = 'exhumail-sahpool';
 const LOCKED_ERROR_NAME = 'NoModificationAllowedError';
 
 function holdsLockedError(error: unknown): boolean {
-  for (let current = error; current instanceof Error; current = current.cause) {
+  const seen = new Set<unknown>();
+  for (
+    let current = error;
+    current instanceof Error && !seen.has(current);
+    current = current.cause
+  ) {
     if (current.name === LOCKED_ERROR_NAME) return true;
+    seen.add(current);
   }
   return false;
 }

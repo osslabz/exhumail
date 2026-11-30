@@ -1,4 +1,4 @@
-import sqlite3InitModule, { type Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import {
   afterEach,
   beforeAll,
@@ -10,6 +10,7 @@ import {
 } from 'vitest';
 import { ExhumailError } from '../../../src/core/errors';
 import { runFtsSelfTest } from '../../../src/core/search/ftsSelfTest';
+import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 
 describe('runFtsSelfTest', () => {
   let sqlite3: Sqlite3Static;
@@ -17,12 +18,7 @@ describe('runFtsSelfTest', () => {
   const output = vi.fn();
 
   beforeAll(async () => {
-    // The typings declare no arguments, but init forwards these Emscripten hooks.
-    const init = sqlite3InitModule as (hooks: {
-      print: typeof output;
-      printErr: typeof output;
-    }) => Promise<Sqlite3Static>;
-    sqlite3 = await init({ print: output, printErr: output });
+    sqlite3 = await initSqliteModule({ print: output, printErr: output });
   });
 
   beforeEach(() => {

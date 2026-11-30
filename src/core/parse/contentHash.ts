@@ -13,6 +13,7 @@ const DROPPED_FIELD_NAMES = new Set([
   'x-status',
   'x-keywords',
   'x-uid',
+  'x-uidl',
   'x-account-key',
 ]);
 const HEADER_NAME_DECODER = new TextDecoder('latin1');

@@ -23,6 +23,7 @@ const BOOKKEEPING_HEADERS = [
   'X-Keywords: $label1,',
   '\tjunk',
   'x-uid: 42',
+  'X-UIDL: 4711.abc',
   'X-Account-Key: account3',
 ];
 
@@ -93,6 +94,12 @@ describe('contentHash', () => {
     ).toBe('Subject: s\n\nbody\nStatus: RO\nX-Mozilla-Status: 0009');
   });
 
+  it('hashes a POP copy with X-UIDL like an IMAP copy without it', async () => {
+    const hashOf = (extraHeaders: string[]) =>
+      contentHash(plainMessage({ subject: 's', extraHeaders }), sha256);
+    expect(await hashOf(['X-UIDL: 4711.abc'])).toBe(await hashOf([]));
+  });
+
   it('keeps other headers and the body', async () => {
     const hashOf = (
       subject: string,
@@ -102,7 +109,6 @@ describe('contentHash', () => {
     const plain = await hashOf('s');
     expect(await hashOf('other')).not.toBe(plain);
     expect(await hashOf('s', [], ['different'])).not.toBe(plain);
-    expect(await hashOf('s', ['X-UIDL: 42'])).not.toBe(plain);
     expect(await hashOf('s', ['X-UID-Other: 42'])).not.toBe(plain);
   });
 

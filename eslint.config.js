@@ -10,6 +10,7 @@ export default defineConfig(
       'dist/',
       'dist-single/',
       'test-results/',
+      'coverage/',
       'playwright-report/',
       'fixtures/',
     ],

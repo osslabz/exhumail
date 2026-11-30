@@ -1,0 +1,186 @@
+import type { SearchSort } from '../../core/query/compileQuery';
+import type { QueryWarning } from '../../core/query/ast';
+import type {
+  MessageRow,
+  SearchResponse,
+} from '../../core/query/searchMessages';
+import { describeError } from '../../core/errors';
+import type { RowRange } from './visibleRange';
+
+export const PAGE_SIZE = 100;
+export const MAX_CACHED_PAGES = 20;
+export const LIST_REFRESH_MS = 2000;
+
+export interface ListFilter {
+  query: string;
+  folderPath: string | null;
+  includeDeleted: boolean;
+  sort: SearchSort;
+}
+
+export type PageFetcher = (
+  filter: ListFilter,
+  offset: number,
+  limit: number,
+  withTotal: boolean,
+) => Promise<SearchResponse>;
+
+/** The pages of one filter. A response only counts while its generation is current or pending. */
+interface Generation {
+  filter: ListFilter;
+  pages: Map<number, MessageRow[]>;
+  inFlight: Map<number, Promise<void>>;
+  total: number | undefined;
+  hiddenDeleted: number | undefined;
+  warnings: QueryWarning[];
+  totalRequested: boolean;
+  failure: string | undefined;
+}
+
+const pageOf = (index: number) => Math.floor(index / PAGE_SIZE);
+
+function pagesCovering({ start, end }: RowRange): number[] {
+  if (end <= start) return [];
+  return Array.from(
+    { length: pageOf(end - 1) - pageOf(start) + 1 },
+    (_, i) => pageOf(start) + i,
+  );
+}
+
+export class MessageListModel {
+  error: string | undefined;
+
+  private current: Generation | undefined;
+  private pending: Generation | undefined;
+  private lastRange: RowRange = { start: 0, end: 0 };
+
+  constructor(
+    private readonly fetchPage: PageFetcher,
+    private readonly onChange: () => void,
+  ) {}
+
+  get filter(): ListFilter | undefined {
+    return this.current?.filter;
+  }
+
+  get total(): number | undefined {
+    return this.current?.total;
+  }
+
+  get hiddenDeleted(): number | undefined {
+    return this.current?.hiddenDeleted;
+  }
+
+  get warnings(): QueryWarning[] {
+    return this.current?.warnings ?? [];
+  }
+
+  rowAt(index: number): MessageRow | undefined {
+    return this.current?.pages.get(pageOf(index))?.[index % PAGE_SIZE];
+  }
+
+  setFilter(filter: ListFilter, visible: RowRange): Promise<void> {
+    return this.startGeneration(filter, visible);
+  }
+
+  async refresh(visible: RowRange): Promise<void> {
+    const filter = this.pending?.filter ?? this.current?.filter;
+    if (filter) await this.startGeneration(filter, visible);
+  }
+
+  async load(visible: RowRange): Promise<void> {
+    const generation = this.current;
+    if (!generation) return;
+    this.lastRange = visible;
+    generation.failure = undefined;
+    const known = generation.total;
+    const range =
+      known === undefined
+        ? visible
+        : { start: visible.start, end: Math.min(visible.end, known) };
+    const pages = pagesCovering(range);
+    if (pages.length === 0 && generation.total === undefined) pages.push(0);
+    await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
+    if (generation !== this.current) return;
+    this.error = generation.failure;
+    this.evict(generation);
+    this.onChange();
+  }
+
+  private async startGeneration(
+    filter: ListFilter,
+    visible: RowRange,
+  ): Promise<void> {
+    const generation: Generation = {
+      filter,
+      pages: new Map(),
+      inFlight: new Map(),
+      total: undefined,
+      hiddenDeleted: undefined,
+      warnings: [],
+      totalRequested: false,
+      failure: undefined,
+    };
+    this.pending = generation;
+    this.lastRange = visible;
+    const pages = pagesCovering(visible);
+    if (pages.length === 0) pages.push(0);
+    await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
+    if (generation !== this.pending) return;
+    this.pending = undefined;
+    this.current = generation;
+    this.error = generation.failure;
+    this.evict(generation);
+    this.onChange();
+  }
+
+  private isLive(generation: Generation): boolean {
+    return generation === this.current || generation === this.pending;
+  }
+
+  private ensurePage(generation: Generation, page: number): Promise<void> {
+    if (generation.pages.has(page)) return Promise.resolve();
+    const inFlight = generation.inFlight.get(page);
+    if (inFlight) return inFlight;
+
+    const withTotal = !generation.totalRequested;
+    generation.totalRequested = true;
+    const request = this.fetchPage(
+      generation.filter,
+      page * PAGE_SIZE,
+      PAGE_SIZE,
+      withTotal,
+    ).then(
+      (response) => {
+        if (!this.isLive(generation)) return;
+        generation.pages.set(page, response.rows);
+        if (withTotal) {
+          generation.total = response.total;
+          generation.hiddenDeleted = response.hiddenDeleted;
+          generation.warnings = response.warnings;
+        }
+      },
+      (error: unknown) => {
+        if (withTotal) generation.totalRequested = false;
+        generation.failure ??= describeError(error);
+      },
+    );
+    const tracked = request.finally(() => generation.inFlight.delete(page));
+    generation.inFlight.set(page, tracked);
+    return tracked;
+  }
+
+  private evict(generation: Generation): void {
+    const excess = generation.pages.size - MAX_CACHED_PAGES;
+    if (excess <= 0) return;
+    const keep = pagesCovering(this.lastRange);
+    const first = keep[0] ?? 0;
+    const last = keep[keep.length - 1] ?? first;
+    const distance = (page: number) =>
+      page < first ? first - page : Math.max(0, page - last);
+    [...generation.pages.keys()]
+      .sort((a, b) => distance(b) - distance(a))
+      .slice(0, excess)
+      .forEach((page) => generation.pages.delete(page));
+  }
+}

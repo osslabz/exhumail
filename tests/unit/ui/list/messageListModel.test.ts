@@ -1,0 +1,344 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { QueryWarning } from '../../../../src/core/query/ast.ts';
+import type {
+  MessageRow,
+  SearchResponse,
+} from '../../../../src/core/query/searchMessages.ts';
+import {
+  type ListFilter,
+  MAX_CACHED_PAGES,
+  MessageListModel,
+  PAGE_SIZE,
+} from '../../../../src/ui/list/messageListModel.ts';
+
+const filterOf = (overrides: Partial<ListFilter> = {}): ListFilter => ({
+  query: '',
+  folderPath: null,
+  includeDeleted: false,
+  sort: 'newest',
+  ...overrides,
+});
+
+const rowWith = (id: number): MessageRow => ({
+  id,
+  date: null,
+  subject: `subject ${id}`,
+  fromName: '',
+  fromEmail: '',
+  hasAttachment: false,
+  isUnread: false,
+  isFlagged: false,
+  isDeleted: false,
+  locationCount: 1,
+});
+
+interface PendingFetch {
+  filter: ListFilter;
+  offset: number;
+  limit: number;
+  withTotal: boolean;
+  resolve(response?: Partial<SearchResponse>): void;
+  reject(error: unknown): void;
+}
+
+/** Fetcher whose calls the test settles by hand; `idBase` tells filters apart. */
+function deferredFetcher(totalHits = 1000) {
+  const calls: PendingFetch[] = [];
+  const fetchPage = (
+    filter: ListFilter,
+    offset: number,
+    limit: number,
+    withTotal: boolean,
+  ) =>
+    new Promise<SearchResponse>((resolve, reject) => {
+      const idBase = filter.query === 'b' ? 100_000 : 0;
+      calls.push({
+        filter,
+        offset,
+        limit,
+        withTotal,
+        resolve: (overrides = {}) => {
+          const rows = Array.from(
+            { length: Math.max(0, Math.min(limit, totalHits - offset)) },
+            (_, i) => rowWith(idBase + offset + i),
+          );
+          resolve({
+            rows,
+            warnings: [],
+            ...(withTotal && { total: totalHits, hiddenDeleted: 3 }),
+            ...overrides,
+          });
+        },
+        reject,
+      });
+    });
+  return { calls, fetchPage };
+}
+
+describe('MessageListModel', () => {
+  it('loads the pages covering the visible range', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const done = model.setFilter(filterOf(), { start: 0, end: 150 });
+    expect(calls.map((c) => [c.offset, c.limit])).toEqual([
+      [0, PAGE_SIZE],
+      [PAGE_SIZE, PAGE_SIZE],
+    ]);
+    calls.forEach((c) => c.resolve());
+    await done;
+    expect(model.rowAt(120)?.id).toBe(120);
+    expect(model.rowAt(0)?.id).toBe(0);
+    expect(model.rowAt(200)).toBeUndefined();
+  });
+
+  it('fetches page 0 for an empty visible range to learn the total', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const done = model.setFilter(filterOf(), { start: 0, end: 0 });
+    expect(calls.map((c) => [c.offset, c.withTotal])).toEqual([[0, true]]);
+    calls[0]?.resolve();
+    await done;
+    expect(model.total).toBe(1000);
+  });
+
+  it('fetches each page once while it is in flight', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 50 });
+    calls[0]?.resolve();
+    await first;
+    const a = model.load({ start: 90, end: 150 });
+    const b = model.load({ start: 100, end: 150 });
+    expect(calls).toHaveLength(2);
+    calls[1]?.resolve();
+    await Promise.all([a, b]);
+    await model.load({ start: 100, end: 150 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('passes the filter to the fetcher', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const filter = filterOf({
+      query: 'from:ann',
+      folderPath: 'Inbox/Work',
+      includeDeleted: true,
+      sort: 'oldest',
+    });
+    const done = model.setFilter(filter, { start: 0, end: 10 });
+    expect(calls[0]?.filter).toEqual(filter);
+    calls[0]?.resolve();
+    await done;
+    expect(model.filter).toEqual(filter);
+  });
+
+  it('asks for the total once per generation', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 50 });
+    expect(calls.map((c) => c.withTotal)).toEqual([true]);
+    calls[0]?.resolve();
+    await first;
+    expect([model.total, model.hiddenDeleted]).toEqual([1000, 3]);
+
+    const second = model.load({ start: 100, end: 150 });
+    expect(calls.map((c) => c.withTotal)).toEqual([true, false]);
+    calls[1]?.resolve();
+    await second;
+    expect([model.total, model.hiddenDeleted]).toEqual([1000, 3]);
+
+    const refreshed = model.refresh({ start: 0, end: 50 });
+    expect(calls[2]?.withTotal).toBe(true);
+    calls[2]?.resolve({ total: 1001, hiddenDeleted: 4 });
+    await refreshed;
+    expect([model.total, model.hiddenDeleted]).toEqual([1001, 4]);
+  });
+
+  it('marks only the first fetch of a multi-page range for the total', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const done = model.setFilter(filterOf(), { start: 0, end: 250 });
+    expect(calls.map((c) => c.withTotal)).toEqual([true, false, false]);
+    calls.forEach((c) => c.resolve());
+    await done;
+  });
+
+  it('keeps the old rows until the new filter has its visible pages', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    onChange.mockClear();
+
+    const next = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    expect(model.rowAt(0)?.id).toBe(0);
+    expect(model.filter?.query).toBe('');
+    expect(onChange).not.toHaveBeenCalled();
+    calls[1]?.resolve();
+    await next;
+    expect(model.rowAt(0)?.id).toBe(100_000);
+    expect(model.filter?.query).toBe('b');
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('ignores responses of a superseded filter', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const warning: QueryWarning = { kind: 'empty-term', token: 'x' };
+    const slow = model.setFilter(filterOf({ query: 'a' }), {
+      start: 0,
+      end: 10,
+    });
+    const fast = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[1]?.resolve({ total: 7, warnings: [] });
+    await fast;
+    calls[0]?.resolve({ total: 999, warnings: [warning] });
+    await slow;
+    expect(model.rowAt(0)?.id).toBe(100_000);
+    expect(model.total).toBe(7);
+    expect(model.warnings).toEqual([]);
+    expect(model.filter?.query).toBe('b');
+  });
+
+  it('keeps the warnings of the first fetch of the generation', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const warning: QueryWarning = { kind: 'empty-term', token: 'x' };
+    const done = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve({ warnings: [warning] });
+    await done;
+    expect(model.warnings).toEqual([warning]);
+  });
+
+  it('refresh refetches the visible pages with the same filter', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const filter = filterOf({ query: 'b', sort: 'oldest' });
+    const first = model.setFilter(filter, { start: 0, end: 150 });
+    calls.forEach((c) => c.resolve());
+    await first;
+    const refreshed = model.refresh({ start: 100, end: 150 });
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.offset).toBe(100);
+    expect(calls[2]?.filter).toEqual(filter);
+    calls[2]?.resolve();
+    await refreshed;
+    expect(model.rowAt(100)?.id).toBe(100_100);
+  });
+
+  it('refresh without a filter does nothing', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    await model.refresh({ start: 0, end: 10 });
+    expect(calls).toHaveLength(0);
+  });
+
+  it('does not fetch pages beyond the known total', async () => {
+    const { calls, fetchPage } = deferredFetcher(120);
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const loading = model.load({ start: 100, end: 400 });
+    expect(calls.map((c) => c.offset)).toEqual([0, 100]);
+    calls[1]?.resolve();
+    await loading;
+    expect(model.rowAt(119)?.id).toBe(119);
+    expect(model.rowAt(120)).toBeUndefined();
+  });
+
+  it('evicts the farthest pages beyond the cache limit', async () => {
+    const { calls, fetchPage } = deferredFetcher(1_000_000);
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    for (let page = 1; page < 25; page++) {
+      const loading = model.load({
+        start: page * PAGE_SIZE,
+        end: page * PAGE_SIZE + 10,
+      });
+      calls[page]?.resolve();
+      await loading;
+    }
+    const cached = Array.from({ length: 25 }, (_, page) =>
+      model.rowAt(page * PAGE_SIZE) === undefined ? 0 : 1,
+    ).reduce<number>((sum, hit) => sum + hit, 0);
+    expect(cached).toBe(MAX_CACHED_PAGES);
+    for (let page = 0; page < 5; page++) {
+      expect(model.rowAt(page * PAGE_SIZE)).toBeUndefined();
+    }
+    expect(model.rowAt(24 * PAGE_SIZE)).toBeDefined();
+    expect(model.rowAt(5 * PAGE_SIZE)).toBeDefined();
+  });
+
+  it('records a failed fetch as an error', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    const done = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.reject(new Error('boom'));
+    await done;
+    expect(model.error).toBe('Error: boom');
+    expect(model.filter).toEqual(filterOf());
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it('asks for the total again after the total fetch failed', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const failed = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.reject(new Error('boom'));
+    await failed;
+    const retry = model.load({ start: 0, end: 10 });
+    expect(calls[1]?.withTotal).toBe(true);
+    calls[1]?.resolve();
+    await retry;
+    expect(model.error).toBeUndefined();
+    expect(model.total).toBe(1000);
+  });
+
+  it('shows the error and no rows when the new filter fails to load', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const next = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[1]?.reject(new Error('boom'));
+    await next;
+    expect(model.error).toBe('Error: boom');
+    expect(model.filter?.query).toBe('b');
+    expect(model.rowAt(0)).toBeUndefined();
+  });
+
+  it('ignores a failure of a superseded filter', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const slow = model.setFilter(filterOf({ query: 'a' }), {
+      start: 0,
+      end: 10,
+    });
+    const fast = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[1]?.resolve();
+    await fast;
+    calls[0]?.reject(new Error('late'));
+    await slow;
+    expect(model.error).toBeUndefined();
+    expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+});

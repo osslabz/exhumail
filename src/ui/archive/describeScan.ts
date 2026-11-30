@@ -1,20 +1,20 @@
 import type { ScanCounts } from '../../core/archive/model';
-
-const count = (n: number, singular: string, plural = `${singular}s`) =>
-  `${n} ${n === 1 ? singular : plural}`;
+import { countLabel } from '../text/countLabel';
 
 export function describeScan(counts: ScanCounts): string {
   const parts = [
-    `${count(counts.mailboxes, 'mailbox', 'mailboxes')} found`,
-    `${count(counts.files, 'file')} scanned`,
+    `${countLabel(counts.mailboxes, 'mailbox', 'mailboxes')} found`,
+    `${countLabel(counts.files, 'file', 'files')} scanned`,
   ];
   if (counts.indexOnlyFolders > 0) {
     parts.push(
-      `${count(counts.indexOnlyFolders, 'folder')} skipped (index only)`,
+      `${countLabel(counts.indexOnlyFolders, 'folder', 'folders')} skipped (index only)`,
     );
   }
   if (counts.unreadable > 0) {
-    parts.push(count(counts.unreadable, 'unreadable item'));
+    parts.push(
+      countLabel(counts.unreadable, 'unreadable item', 'unreadable items'),
+    );
   }
   return `${parts.join(', ')}.`;
 }

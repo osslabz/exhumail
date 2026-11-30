@@ -8,7 +8,10 @@ import {
   it,
   vi,
 } from 'vitest';
-import { SchemaVersionError } from '../../../../src/core/errors';
+import {
+  InvalidSchemaVersionError,
+  SchemaVersionError,
+} from '../../../../src/core/errors';
 import { SCHEMA_VERSION, migrate } from '../../../../src/core/index/schema';
 import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
 
@@ -62,6 +65,18 @@ describe('migrate', () => {
       INSERT INTO fts(rowid, subject, sender, recipients, body, attachment_names) VALUES (1, 'sub', 'snd', 'rcp', 'bod', 'att');
       INSERT INTO fts_tri(rowid, subject, sender, recipients) VALUES (1, 'sub', 'snd', 'rcp');
     `);
+    const indexes = db.selectValues(
+      `SELECT name FROM sqlite_schema WHERE type = 'index' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+    );
+    expect(indexes).toEqual([
+      'address_email_role',
+      'address_message',
+      'attachment_message',
+      'message_date',
+      'message_location_message',
+      'message_location_source',
+      'message_message_id',
+    ]);
     expect(matchCount('fts', 'bod')).toBe(1);
     expect(matchCount('fts_tri', '"sub"')).toBe(1);
   });
@@ -93,6 +108,16 @@ describe('migrate', () => {
     });
   });
 
+  it('refuses a non-numeric stored version', () => {
+    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO meta VALUES ('schema_version', 'abc')`);
+
+    expect(() => migrate(db)).toThrow(InvalidSchemaVersionError);
+    expect(() => migrate(db)).toThrow(
+      'Index schema version "abc" is not a number',
+    );
+  });
+
   it('keeps location aggregates current', () => {
     migrate(db);
     insertMessage();
@@ -117,6 +142,55 @@ describe('migrate', () => {
 
     db.exec(`DELETE FROM message_location`);
     expect(aggregates()).toMatchObject({ location_count: 0 });
+  });
+
+  it('derives is_unread only from known, unread locations', () => {
+    migrate(db);
+    insertMessage();
+
+    insertLocation(3);
+    expect(aggregates()).toMatchObject({ is_unread: 0 });
+  });
+
+  it('clears is_flagged and is_deleted when the causing location goes', () => {
+    migrate(db);
+    insertMessage();
+    insertLocation(9);
+    insertLocation(17);
+    expect(aggregates()).toMatchObject({ is_flagged: 1, is_deleted: 0 });
+
+    db.exec(`DELETE FROM message_location WHERE flags = 9`);
+    expect(aggregates()).toMatchObject({ is_flagged: 0, is_deleted: 1 });
+
+    insertLocation(1);
+    expect(aggregates()).toMatchObject({ is_deleted: 0 });
+  });
+
+  it('keeps aggregates of different messages apart', () => {
+    migrate(db);
+    insertMessage();
+    db.exec(`INSERT INTO message(id, content_hash, size) VALUES (2, 'h2', 10)`);
+    insertLocation(8);
+    db.exec(
+      `INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (2, 1, 20, 10, 17)`,
+    );
+
+    expect(aggregates()).toEqual({
+      location_count: 1,
+      is_deleted: 0,
+      is_unread: 0,
+      is_flagged: 1,
+    });
+    expect(
+      db.selectObject(
+        `SELECT location_count, is_deleted, is_unread, is_flagged FROM message WHERE id = 2`,
+      ),
+    ).toEqual({
+      location_count: 1,
+      is_deleted: 1,
+      is_unread: 1,
+      is_flagged: 0,
+    });
   });
 
   it('folds diacritics in fts and fts_tri', () => {

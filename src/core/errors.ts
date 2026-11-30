@@ -25,3 +25,9 @@ export class SchemaVersionError extends ExhumailError {
     this.supported = supported;
   }
 }
+
+export class InvalidSchemaVersionError extends ExhumailError {
+  constructor(value: string) {
+    super(`Index schema version "${value}" is not a number`);
+  }
+}

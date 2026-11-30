@@ -7,12 +7,15 @@ export const LOCATION_FLAG = {
   flagged: 8,
   deleted: 16,
   forwarded: 32,
-} as const;
+} as const satisfies Record<keyof MessageFlags, number>;
 
 export function encodeLocationFlags(flags: MessageFlags): number {
-  let bits = 0;
-  for (const name of Object.keys(LOCATION_FLAG) as (keyof MessageFlags)[]) {
-    if (flags[name]) bits |= LOCATION_FLAG[name];
-  }
-  return bits;
+  return (
+    (flags.known ? LOCATION_FLAG.known : 0) |
+    (flags.read ? LOCATION_FLAG.read : 0) |
+    (flags.answered ? LOCATION_FLAG.answered : 0) |
+    (flags.flagged ? LOCATION_FLAG.flagged : 0) |
+    (flags.deleted ? LOCATION_FLAG.deleted : 0) |
+    (flags.forwarded ? LOCATION_FLAG.forwarded : 0)
+  );
 }

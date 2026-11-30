@@ -1,5 +1,5 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
-import { SchemaVersionError } from '../errors';
+import { InvalidSchemaVersionError, SchemaVersionError } from '../errors';
 import { LOCATION_FLAG } from './locationFlags';
 
 export const SCHEMA_VERSION = 1;
@@ -44,6 +44,8 @@ CREATE INDEX message_date ON message(date);
 CREATE INDEX message_message_id ON message(message_id);
 CREATE INDEX message_location_source ON message_location(source_id);
 CREATE INDEX message_location_message ON message_location(message_id);
+CREATE INDEX address_message ON address(message_id);
+CREATE INDEX attachment_message ON attachment(message_id);
 CREATE VIRTUAL TABLE fts USING fts5(subject, sender, recipients, body, attachment_names,
   content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
 CREATE VIRTUAL TABLE fts_tri USING fts5(subject, sender, recipients,
@@ -59,9 +61,14 @@ function storedVersion(db: Database): number {
   );
   if (!metaExists) return 0;
   const value = db.selectValue(
-    `SELECT value FROM meta WHERE key = 'schema_version'`,
-  );
-  return value === undefined ? 0 : Number(value);
+    `SELECT CAST(value AS TEXT) FROM meta WHERE key = 'schema_version'`,
+  ) as string | undefined;
+  if (value === undefined) return 0;
+  const version = Number(value);
+  if (!Number.isInteger(version)) {
+    throw new InvalidSchemaVersionError(value);
+  }
+  return version;
 }
 
 export function migrate(db: Database): void {

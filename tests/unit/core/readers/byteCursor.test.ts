@@ -57,6 +57,24 @@ describe.each([1, 2, 3, 5, 64, DEFAULT_CHUNK_SIZE])(
       expect(await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19))).toBe(3);
     });
 
+    it('skips and reads on after a peek that joined chunks', async () => {
+      const c = cursor();
+      expect(latin1(await c.peek(10))).toBe('abcdefghij');
+      await c.skip(3);
+      expect(c.position).toBe(3);
+      expect(latin1(await c.read(5))).toBe('defgh');
+      expect(latin1(await c.peek(4))).toBe('ijkl');
+    });
+
+    it('seeks after a peek that joined chunks', async () => {
+      const c = cursor();
+      await c.peek(10);
+      await c.skip(2);
+      expect(await c.seek(encode('klmn'))).toBe(10);
+      expect(latin1(await c.read(4))).toBe('klmn');
+      expect(await c.seek(encode('xyz'))).toBe(23);
+    });
+
     it('moves to the end when the pattern is absent', async () => {
       const c = cursor();
       expect(await c.seek(encode('zz'))).toBeUndefined();

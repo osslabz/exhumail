@@ -44,7 +44,10 @@ async function run(): Promise<PageBenchResult> {
   if (storage.mode !== 'opfs-sahpool') {
     throw new Error(`Storage is ${JSON.stringify(storage)}, not opfs-sahpool`);
   }
-  const scan = await worker.scanFolder({ kind: 'files', ...pickedFolder() });
+  const scan = await worker.scanFolder(
+    { kind: 'files', ...pickedFolder() },
+    ARCHIVE_ID,
+  );
   const opened = await worker.openIndex(ARCHIVE_ID);
   if (opened.kind !== 'opened') {
     throw new Error(`Index did not open: ${JSON.stringify(opened)}`);
@@ -52,7 +55,7 @@ async function run(): Promise<PageBenchResult> {
 
   const start = performance.now();
   const outcome = await worker.startIndex(
-    { archiveId: ARCHIVE_ID, indexInMemoryConfirmed: false },
+    { indexInMemoryConfirmed: false },
     Comlink.proxy(() => undefined),
   );
   const indexSeconds = (performance.now() - start) / 1000;

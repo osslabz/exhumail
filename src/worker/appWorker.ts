@@ -48,10 +48,10 @@ const api: AppWorkerApi = {
     storage ??= startStorage();
     return (await storage).status;
   },
-  async scanFolder(source) {
+  async scanFolder(source, archiveId) {
     const tree = sourceTreeOf(source);
     const result = await detectArchive(tree);
-    session.useScan(tree, result);
+    session.useScan(tree, result, archiveId);
     return result;
   },
   openIndex: (archiveId) => session.open(archiveId),

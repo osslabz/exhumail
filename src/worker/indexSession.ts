@@ -45,8 +45,6 @@ export type OpenIndexOutcome =
   | { kind: 'newer-schema'; found: number; supported: number };
 
 export interface StartIndexOptions {
-  /** The archive the UI believes is open. */
-  archiveId: string;
   indexInMemoryConfirmed: boolean;
 }
 
@@ -70,6 +68,8 @@ interface OpenIndex {
 }
 
 interface ScannedFolder {
+  /** The archive the scan was made for. */
+  archiveId: string;
   tree: SourceTree;
   scan: ScanResult;
 }
@@ -189,8 +189,8 @@ export class IndexSession {
     };
   }
 
-  useScan(tree: SourceTree, scan: ScanResult): void {
-    this.folder = { tree, scan };
+  useScan(tree: SourceTree, scan: ScanResult, archiveId: string): void {
+    this.folder = { archiveId, tree, scan };
     this.folderIsFresh = true;
     this.sources = undefined;
   }
@@ -200,11 +200,11 @@ export class IndexSession {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexOutcome> {
     const index = this.requireIndex();
-    if (options.archiveId !== index.archiveId) {
-      throw new Error('The scan belongs to another archive');
-    }
     const folder = this.folder;
     if (folder === undefined) throw new Error('No folder has been scanned');
+    if (folder.archiveId !== index.archiveId) {
+      throw new Error('The scan belongs to another archive');
+    }
     if (this.running) return { kind: 'already-running' };
     const { mailboxBytes } = folder.scan.counts;
     if (

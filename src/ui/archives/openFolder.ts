@@ -62,7 +62,7 @@ export async function openFolder(
   source: FolderSource,
 ): Promise<OpenOutcome> {
   try {
-    const scan = await worker.scanFolder(source);
+    const scan = await worker.scanFolder(source, rootNameOf(source));
     if (scan.counts.mailboxes === 0) return { kind: 'no-archive', scan };
     return {
       kind: 'opened',

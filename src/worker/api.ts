@@ -54,7 +54,8 @@ export type RawMessageOutcome =
 
 export interface AppWorkerApi {
   initStorage(): Promise<StorageStatus>;
-  scanFolder(source: FolderSource): Promise<ScanResult>;
+  /** `archiveId` is the archive the folder belongs to; `startIndex` refuses the scan for any other open index. */
+  scanFolder(source: FolderSource, archiveId: string): Promise<ScanResult>;
   openIndex(archiveId: string): Promise<OpenIndexOutcome>;
   /** The UI passes `Comlink.proxy(onProgress)`; the worker releases it after the run. */
   startIndex(

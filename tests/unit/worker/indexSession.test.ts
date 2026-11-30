@@ -39,11 +39,7 @@ const search: SearchRequest = {
   withTotal: true,
 };
 
-const unconfirmedFor = (archiveId: string): StartIndexOptions => ({
-  archiveId,
-  indexInMemoryConfirmed: false,
-});
-const unconfirmed = unconfirmedFor('archive');
+const unconfirmed: StartIndexOptions = { indexInMemoryConfirmed: false };
 
 async function corpusScan(): Promise<{ tree: SourceTree; scan: ScanResult }> {
   const tree = listSourceTree(
@@ -131,7 +127,7 @@ describe('IndexSession', () => {
   it('rejects the calls that need an index when none is open', async () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
 
     await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
       'No index is open',
@@ -145,7 +141,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
 
     const outcome = await session.startIndex(unconfirmed, silent);
 
@@ -193,14 +189,14 @@ describe('IndexSession', () => {
   it('does not index a scan made before the last open into another archive', async () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'a');
     await session.open('a');
-    await session.startIndex(unconfirmedFor('a'), silent);
+    await session.startIndex(unconfirmed, silent);
     await session.open('b');
 
-    await expect(
-      session.startIndex(unconfirmedFor('b'), silent),
-    ).rejects.toThrow('No folder has been scanned');
+    await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+      'No folder has been scanned',
+    );
     expect(session.search(search).total).toBe(0);
   });
 
@@ -208,10 +204,10 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('a');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'a');
 
     await expect(
-      session.startIndex(unconfirmedFor('a'), silent),
+      session.startIndex(unconfirmed, silent),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
@@ -219,10 +215,14 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, {
-      ...scan,
-      counts: { ...scan.counts, mailboxBytes: 1_000_000_001 },
-    });
+    session.useScan(
+      tree,
+      {
+        ...scan,
+        counts: { ...scan.counts, mailboxBytes: 1_000_000_001 },
+      },
+      'archive',
+    );
 
     await expect(session.startIndex(unconfirmed, silent)).resolves.toEqual({
       kind: 'needs-memory-confirmation',
@@ -243,10 +243,14 @@ describe('IndexSession', () => {
     );
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, {
-      ...scan,
-      counts: { ...scan.counts, mailboxBytes: 1_000_000_001 },
-    });
+    session.useScan(
+      tree,
+      {
+        ...scan,
+        counts: { ...scan.counts, mailboxBytes: 1_000_000_001 },
+      },
+      'archive',
+    );
 
     await expect(
       session.startIndex(unconfirmed, silent),
@@ -257,7 +261,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
 
     const first = session.startIndex(unconfirmed, silent);
     const second = session.startIndex(unconfirmed, silent);
@@ -273,7 +277,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
     const settled: string[] = [];
     let cancelled: Promise<void> | undefined;
 
@@ -305,7 +309,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
     const totals: number[] = [];
 
     await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
@@ -323,10 +327,10 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('a');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'a');
     let reopened: Promise<unknown> | undefined;
 
-    const outcome = await session.startIndex(unconfirmedFor('a'), () => {
+    const outcome = await session.startIndex(unconfirmed, () => {
       reopened ??= session.open('b');
     });
     await reopened;
@@ -387,11 +391,11 @@ describe('IndexSession', () => {
     const session = newSession(() => Promise.resolve(memoryDatabase()));
     const { tree, scan } = await corpusScan();
     await session.open('a');
-    session.useScan(tree, scan);
-    await session.startIndex(unconfirmedFor('a'), silent);
+    session.useScan(tree, scan, 'a');
+    await session.startIndex(unconfirmed, silent);
 
     await expect(
-      session.startIndex(unconfirmedFor('a'), silent),
+      session.startIndex(unconfirmed, silent),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
@@ -408,7 +412,7 @@ describe('IndexSession', () => {
       }));
     const first = listSourceTree('archive', filesOf());
     await session.open('archive');
-    session.useScan(first, await detectArchive(first));
+    session.useScan(first, await detectArchive(first), 'archive');
     await session.startIndex(unconfirmed, silent);
     const before = session.search(search).total;
 
@@ -417,7 +421,7 @@ describe('IndexSession', () => {
       filesOf(mailboxes[0].path).slice(0, 2),
       [mailboxes[2].path.slice(0, mailboxes[2].path.lastIndexOf('/'))],
     );
-    session.useScan(unreadable, await detectArchive(unreadable));
+    session.useScan(unreadable, await detectArchive(unreadable), 'archive');
     await session.startIndex(unconfirmed, silent);
 
     expect(session.search(search).total).toBe(before);
@@ -453,7 +457,7 @@ describe('IndexSession', () => {
     async function indexedTotal(session: IndexSession): Promise<number> {
       const { tree, scan } = await corpusScan();
       await session.open('archive');
-      session.useScan(tree, scan);
+      session.useScan(tree, scan, 'archive');
       await session.startIndex(unconfirmed, silent);
       return session.search(search).total ?? -1;
     }
@@ -463,7 +467,7 @@ describe('IndexSession', () => {
       const before = await indexedTotal(session);
 
       const tree = failingOnWalks([1]);
-      session.useScan(tree, await detectArchive(tree));
+      session.useScan(tree, await detectArchive(tree), 'archive');
       await session.startIndex(unconfirmed, silent);
 
       expect(session.search(search).total).toBe(before);
@@ -474,7 +478,7 @@ describe('IndexSession', () => {
       const before = await indexedTotal(session);
 
       const tree = failingOnWalks([1, 2]);
-      session.useScan(tree, await detectArchive(tree));
+      session.useScan(tree, await detectArchive(tree), 'archive');
       await session.startIndex(unconfirmed, silent);
       await session.startIndex(unconfirmed, silent);
 
@@ -486,7 +490,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
     await session.startIndex(unconfirmed, silent);
 
     const counts = session.listFolders({ includeDeleted: false });
@@ -503,7 +507,7 @@ describe('IndexSession', () => {
     const session = newSession(() => Promise.resolve(opened));
     const { tree, scan } = await corpusScan();
     await session.open('archive');
-    session.useScan(tree, scan);
+    session.useScan(tree, scan, 'archive');
     await session.startIndex(unconfirmed, silent);
     const folders = () => session.listFolders({ includeDeleted: false });
     const before = folders();
@@ -540,7 +544,7 @@ describe('IndexSession', () => {
       const session = newSession(() => Promise.resolve(opened));
       const tree = treeOf(mailboxes);
       await session.open('archive');
-      session.useScan(tree, await detectArchive(tree));
+      session.useScan(tree, await detectArchive(tree), 'archive');
       await session.startIndex(unconfirmed, silent);
       return session;
     }
@@ -644,7 +648,7 @@ describe('IndexSession', () => {
         return { ...mailbox, bytes };
       });
       const tree = treeOf(changed);
-      session.useScan(tree, await detectArchive(tree));
+      session.useScan(tree, await detectArchive(tree), 'archive');
 
       await expect(session.getMessage(id)).resolves.toMatchObject({
         kind: 'stale',
@@ -703,7 +707,7 @@ describe('IndexSession', () => {
       );
       const tree = treeOf(queryCorpusMailboxes());
       await session.open('archive');
-      session.useScan(tree, await detectArchive(tree));
+      session.useScan(tree, await detectArchive(tree), 'archive');
       await expect(session.getMessage(1)).resolves.toMatchObject({
         kind: 'loaded',
       });
@@ -719,7 +723,7 @@ describe('IndexSession', () => {
       const session = newSession();
       const { tree, scan } = await corpusScan();
       await session.open('archive');
-      session.useScan(tree, scan);
+      session.useScan(tree, scan, 'archive');
       let closed: Promise<void> | undefined;
 
       const outcome = await session.startIndex(unconfirmed, () => {
@@ -762,16 +766,27 @@ describe('IndexSession', () => {
     });
   });
 
-  it('refuses to index into another archive', async () => {
+  it('refuses to index a scan of another archive', async () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();
-    await session.open('a');
-    session.useScan(tree, scan);
+    await session.open('b');
+    session.useScan(tree, scan, 'a');
 
-    await expect(
-      session.startIndex(unconfirmedFor('b'), silent),
-    ).rejects.toThrow('The scan belongs to another archive');
+    await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+      'The scan belongs to another archive',
+    );
     expect(session.search(search).total).toBe(0);
+  });
+
+  it('refuses a scan made before opening another archive', async () => {
+    const session = newSession();
+    const { tree, scan } = await corpusScan();
+    session.useScan(tree, scan, 'a');
+    await session.open('b');
+
+    await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+      'The scan belongs to another archive',
+    );
   });
 
   it('reports write-failed when the database is full', async () => {
@@ -791,7 +806,7 @@ describe('IndexSession', () => {
       },
     ]);
     await session.open('archive');
-    session.useScan(tree, await detectArchive(tree));
+    session.useScan(tree, await detectArchive(tree), 'archive');
     const pages = opened.db.selectValue('PRAGMA page_count') as number;
     opened.db.exec(`PRAGMA max_page_count = ${pages}`);
 

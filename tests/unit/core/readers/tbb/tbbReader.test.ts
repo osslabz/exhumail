@@ -228,6 +228,17 @@ describe('tbbReader', () => {
     expect(anomalies).toEqual([]);
   });
 
+  it('yields an empty message at the end of the file', async () => {
+    const layout = tbbBase([R(0), { message: new Uint8Array(0) }]);
+    const { messages, anomalies } = await readTbb(layout.bytes);
+    expect(messages.map((m) => m.length)).toEqual([
+      layout.records[0].messageLength,
+      0,
+    ]);
+    expect(messages[1].offset).toBe(layout.bytes.length);
+    expect(anomalies).toEqual([]);
+  });
+
   it('recovers after a too-long length inside the file', async () => {
     const layout = tbbBase([R(0), R(1), R(2), R(3)]);
     const bytes = patchU32(
@@ -297,6 +308,22 @@ describe('tbbReader', () => {
       ]);
     },
   );
+
+  it('reports a 4-byte tail that is not the record magic', async () => {
+    const { bytes } = TBB_BASES.empty();
+    const withTail = new Uint8Array(bytes.length + 4);
+    withTail.set(bytes);
+    withTail.set([0x00, 0x01, 0x02, 0x03], bytes.length);
+    const { messages, anomalies } = await readTbb(withTail);
+    expect(messages).toEqual([]);
+    expect(anomalies).toEqual([
+      {
+        kind: 'bad-record-magic',
+        offset: TBB_FILE_HEADER_LENGTH,
+        resumeOffset: withTail.length,
+      },
+    ]);
+  });
 
   it.each([4, 5])(
     'reports a %i-byte file that starts with the signature',

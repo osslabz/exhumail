@@ -10,12 +10,19 @@ export default tseslint.config(
   ...svelte.configs.recommended,
   {
     languageOptions: {
-      globals: { ...globals.browser, ...globals.node },
       parserOptions: {
         projectService: { allowDefaultProject: ['*.js'] },
         extraFileExtensions: ['.svelte'],
       },
     },
+  },
+  {
+    files: ['src/ui/**', 'src/worker/**'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['*.{js,ts}', 'scripts/**', 'tests/**'],
+    languageOptions: { globals: globals.node },
   },
   {
     files: ['**/*.svelte'],

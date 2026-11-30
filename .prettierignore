@@ -5,6 +5,7 @@ test-results/
 playwright-report/
 package-lock.json
 data/
+docs/briefing.md
 local-samples/
 docs/plans/
 docs/superpowers/

@@ -106,7 +106,7 @@ Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firef
 
 - Chromium over `http`: everything works, including `opfs-sahpool` and persistence across a reload.
 - Chromium from `file://`: the worker, WASM and FTS5 (unicode61, trigram, contentless delete) work. OPFS fails with a `SecurityError`, so SQLite falls back to memory and the data is gone after a reload. IndexedDB works. Storing a directory handle in it was not tested, because the probe uses the OPFS root as stand-in and OPFS is unavailable.
-- Firefox, both origins: everything works, including `opfs-sahpool` and persistence across a reload, from `file://` as well. I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
+- Firefox, both origins: the worker, WASM, FTS5, `opfs-sahpool` and persistence across a reload work, from `file://` as well. It has no `showDirectoryPicker` or permission API, and `storage.persist` timed out in the automated run (see the notes above). I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
 - Playwright WebKit on Linux, both origins: the worker, WASM and FTS5 work. OPFS fails with an `UnknownError`, also over `http`, so storage is memory only. I can't tell whether real Safari behaves the same.
 
 The single-file build is viable as a way to run the app. SQLite and FTS5 work in all three engines. It persists the index only in Firefox. In Chromium, and in WebKit as far as this run shows, the user would have to re-index the archive each session.

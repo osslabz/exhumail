@@ -54,7 +54,9 @@ async function inBenchPage<T>(
     return { result, browserVersion: await chromiumVersion(page) };
   } finally {
     await context?.close().catch(() => undefined);
-    await rm(profileDir, { recursive: true, force: true });
+    await rm(profileDir, { recursive: true, force: true }).catch((error) =>
+      console.warn(`Could not remove ${profileDir}: ${String(error)}`),
+    );
   }
 }
 

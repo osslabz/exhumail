@@ -35,7 +35,7 @@ import {
   type SearchRequest,
   type SearchResponse,
 } from '../core/query/searchMessages';
-import type { SourceTree } from '../core/source/sourceTree';
+import type { ByteSource, SourceTree } from '../core/source/sourceTree';
 import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
 import type { OpenedIndexDatabase } from './indexDatabase';
 
@@ -99,6 +99,13 @@ type LoadedLocation = Extract<
   LoadedMessageBytes,
   { kind: 'loaded' }
 >['location'];
+
+// A mailbox the scan no longer holds reads as shrunk, which `loadMessageBytes` reports as stale.
+const LOST_MAILBOX: ByteSource = {
+  size: 0,
+  slice: () => LOST_MAILBOX,
+  arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+};
 
 function sourceMapOf(sources: IndexSource[]): Map<string, IndexSource> {
   return new Map(sources.map((source) => [source.path, source]));
@@ -304,8 +311,11 @@ export class IndexSession {
     return { stored, loaded };
   }
 
-  private readonly openSource: OpenSource = async (path) =>
-    (await this.collectedSources())?.get(path)?.blob();
+  private readonly openSource: OpenSource = async (path) => {
+    const sources = await this.collectedSources();
+    if (sources === undefined) return undefined;
+    return sources.get(path)?.blob() ?? LOST_MAILBOX;
+  };
 
   private collectedSources(): Promise<Map<string, IndexSource>> | undefined {
     const folder = this.folder;

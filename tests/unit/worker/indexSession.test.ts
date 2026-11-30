@@ -659,6 +659,23 @@ describe('IndexSession', () => {
       });
     });
 
+    it('reports stale for a mailbox the current scan no longer holds', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'subject:meeting');
+      const remaining = queryCorpusMailboxes().filter(
+        ({ path }) => path !== `${INBOX}.sbd/Archiv`,
+      );
+      const tree = treeOf(remaining);
+      session.useScan(tree, await detectArchive(tree), 'archive');
+
+      await expect(session.getMessage(id)).resolves.toMatchObject({
+        kind: 'stale',
+      });
+      await expect(session.getRawMessage(id)).resolves.toEqual({
+        kind: 'stale',
+      });
+    });
+
     it('reports files-unavailable for an index opened without a folder', async () => {
       const db = await buildQueryCorpus();
       databases.push(db);

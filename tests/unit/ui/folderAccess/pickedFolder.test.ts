@@ -39,7 +39,7 @@ describe('pickedFolderFromFiles', () => {
   });
 
   it('yields the same paths as the directory handle tree, NFD preserved', async () => {
-    const nfd = 'café.txt';
+    const nfd = 'cafe\u0301.txt';
     const shape = { 'a.txt': 'a', [`dir/${nfd}`]: 'b', 'dir/sub/c.txt': 'c' };
     const picked = pickedFolderFromFiles(
       Object.keys(shape).map((path) => fileAt(`root/${path}`)),
@@ -52,5 +52,16 @@ describe('pickedFolderFromFiles', () => {
 
     expect(fromList.rootName).toBe(fromHandle.rootName);
     expect(await paths(fromList)).toEqual(await paths(fromHandle));
+    expect(await paths(fromList)).toContain(`dir/${nfd}`);
+    expect(nfd).not.toBe(nfd.normalize('NFC'));
+  });
+
+  it('skips a file without a folder segment', () => {
+    const picked = pickedFolderFromFiles([
+      fileAt('stray.txt'),
+      fileAt('root/a.txt'),
+    ]);
+
+    expect(picked?.files.map((f) => f.path)).toEqual(['a.txt']);
   });
 });

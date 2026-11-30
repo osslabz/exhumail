@@ -14,28 +14,24 @@ export async function readDroppedFolder(
 ): Promise<PickedFolder | null> {
   const [root] = entries;
   if (entries.length !== 1 || !root?.isDirectory) return null;
-  return {
-    rootName: root.name,
-    files: await readDirectory(root as FileSystemDirectoryEntry, ''),
-  };
+  const files: PickedFile[] = [];
+  await collectFiles(root as FileSystemDirectoryEntry, '', files);
+  return { rootName: root.name, files };
 }
 
-async function readDirectory(
+async function collectFiles(
   directory: FileSystemDirectoryEntry,
   prefix: string,
-): Promise<PickedFile[]> {
-  const files: PickedFile[] = [];
+  into: PickedFile[],
+): Promise<void> {
   for (const child of await readAllEntries(directory)) {
     const path = prefix + child.name;
     if (child.isDirectory) {
-      files.push(
-        ...(await readDirectory(child as FileSystemDirectoryEntry, `${path}/`)),
-      );
+      await collectFiles(child as FileSystemDirectoryEntry, `${path}/`, into);
     } else {
-      files.push({ path, file: await fileOf(child as FileSystemFileEntry) });
+      into.push({ path, file: await fileOf(child as FileSystemFileEntry) });
     }
   }
-  return files;
 }
 
 async function readAllEntries(

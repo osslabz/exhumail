@@ -9,7 +9,7 @@ import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
 
 describe('file list and directory handle trees', () => {
   it('list the same relative paths, NFD preserved', async () => {
-    const nfd = 'café.txt';
+    const nfd = 'cafe\u0301.txt';
     const shape = { 'a.txt': 'a', [`dir/${nfd}`]: 'b', 'dir/sub/c.txt': 'c' };
     const fromList = listSourceTree(
       'root',

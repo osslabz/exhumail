@@ -1,9 +1,39 @@
 import { describe, expect, it } from 'vitest';
-import { readDroppedFolder } from '../../../../src/ui/folderAccess/droppedFolder.ts';
+import {
+  entriesFromDrop,
+  readDroppedFolder,
+} from '../../../../src/ui/folderAccess/droppedFolder.ts';
 import {
   fakeDirectoryEntry,
   fakeFileEntry,
 } from '../../helpers/fakeFileSystemEntry.ts';
+
+describe('entriesFromDrop', () => {
+  const itemsOf = (entries: (FileSystemEntry | null)[]) =>
+    entries.map((entry) => ({
+      webkitGetAsEntry: () => entry,
+    })) as unknown as DataTransferItemList;
+
+  it('keeps the order and filters out null items', () => {
+    const first = fakeFileEntry('a.txt', 'a');
+    const second = fakeFileEntry('b.txt', 'b');
+
+    expect(entriesFromDrop(itemsOf([first, null, second]))).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it('leaves a folder plus a null item as one folder', async () => {
+    const folder = fakeDirectoryEntry('Root', { 'a.txt': 'a' });
+
+    const picked = await readDroppedFolder(
+      entriesFromDrop(itemsOf([folder, null])),
+    );
+
+    expect(picked?.rootName).toBe('Root');
+  });
+});
 
 describe('readDroppedFolder', () => {
   it('collects nested files with paths relative to the dropped folder', async () => {
@@ -32,6 +62,37 @@ describe('readDroppedFolder', () => {
     ]);
 
     expect(picked?.files).toHaveLength(5);
+  });
+
+  it('reads on when the child count is a multiple of the batch size', async () => {
+    const children = Object.fromEntries(
+      [1, 2, 3, 4].map((n) => [`f${n}.txt`, String(n)]),
+    );
+
+    const picked = await readDroppedFolder([
+      fakeDirectoryEntry('Root', children, 2),
+    ]);
+
+    expect(picked?.files).toHaveLength(4);
+  });
+
+  it('keeps reading after a short batch', async () => {
+    const entries = [1, 2, 3].map((n) => fakeFileEntry(`f${n}.txt`, 'x'));
+    const batches = [[entries[0]], [entries[1], entries[2]], []];
+    const root = {
+      isFile: false,
+      isDirectory: true,
+      name: 'Root',
+      createReader: () => ({
+        readEntries: (success: FileSystemEntriesCallback) => {
+          success(batches.shift() ?? []);
+        },
+      }),
+    } as unknown as FileSystemDirectoryEntry;
+
+    const picked = await readDroppedFolder([root]);
+
+    expect(picked?.files).toHaveLength(3);
   });
 
   it('returns null for a dropped file', async () => {

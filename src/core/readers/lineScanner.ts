@@ -1,4 +1,5 @@
 import type { ByteSource } from '../source/sourceTree';
+import { readChunks, type ScanOptions } from './chunks';
 
 const LF = 0x0a;
 
@@ -6,11 +7,6 @@ export interface ScannedLine {
   offset: number;
   /** Includes the line's EOL; may be a view into a chunk, which is never reused. */
   bytes: Uint8Array;
-}
-
-export interface ScanOptions {
-  chunkSize: number;
-  signal?: AbortSignal;
 }
 
 function concat(pieces: Uint8Array[]): Uint8Array {
@@ -26,19 +22,12 @@ function concat(pieces: Uint8Array[]): Uint8Array {
 
 export async function* scanLines(
   source: ByteSource,
-  { chunkSize, signal }: ScanOptions,
+  options: ScanOptions,
 ): AsyncGenerator<ScannedLine> {
-  if (!Number.isInteger(chunkSize) || chunkSize < 1) {
-    throw new RangeError(`chunkSize must be a positive integer: ${chunkSize}`);
-  }
   let carry: Uint8Array[] = [];
   let lineOffset = 0;
   let lineLength = 0;
-  for (let pos = 0; pos < source.size; pos += chunkSize) {
-    signal?.throwIfAborted();
-    const chunk = new Uint8Array(
-      await source.slice(pos, pos + chunkSize).arrayBuffer(),
-    );
+  for await (const chunk of readChunks(source, options)) {
     let start = 0;
     for (
       let eol = chunk.indexOf(LF, start);

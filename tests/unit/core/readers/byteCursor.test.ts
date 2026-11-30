@@ -1,0 +1,119 @@
+import { describe, expect, it } from 'vitest';
+import { ByteCursor } from '../../../../src/core/readers/byteCursor.ts';
+import { DEFAULT_CHUNK_SIZE } from '../../../../src/core/readers/types.ts';
+import { spySource } from '../../helpers/spySource.ts';
+
+const encode = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
+const latin1 = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes);
+const ALPHABET = encode('abcdefghijklmnopqrstuvwxyz');
+
+const cursorOver = (bytes: Uint8Array<ArrayBuffer>, chunkSize: number) =>
+  new ByteCursor(new Blob([bytes]), { chunkSize });
+
+describe.each([1, 2, 3, 5, 64, DEFAULT_CHUNK_SIZE])(
+  'ByteCursor with chunkSize %i',
+  (chunkSize) => {
+    const cursor = (bytes = ALPHABET) => cursorOver(bytes, chunkSize);
+
+    it('peeks without advancing', async () => {
+      const c = cursor();
+      expect(latin1(await c.peek(3))).toBe('abc');
+      expect(latin1(await c.peek(3))).toBe('abc');
+      expect(c.position).toBe(0);
+    });
+
+    it('reads a fresh copy and advances', async () => {
+      const c = cursor();
+      await c.skip(2);
+      const bytes = await c.read(10);
+      expect(latin1(bytes)).toBe('cdefghijkl');
+      expect(bytes.buffer.byteLength).toBe(10);
+      expect(c.position).toBe(12);
+    });
+
+    it('reads to the exact end', async () => {
+      const c = cursor();
+      expect(latin1(await c.read(26))).toBe('abcdefghijklmnopqrstuvwxyz');
+      expect(c.position).toBe(26);
+      expect((await c.read(0)).byteLength).toBe(0);
+    });
+
+    it('seeks a pattern at every offset', async () => {
+      for (let k = 0; k <= 22; k++) {
+        const c = cursor();
+        expect(await c.seek(ALPHABET.slice(k, k + 4))).toBe(k);
+        expect(c.position).toBe(k);
+      }
+    });
+
+    it('seeks from the current position', async () => {
+      const c = cursor(encode('abcabc'));
+      await c.skip(1);
+      expect(await c.seek(encode('abc'))).toBe(3);
+    });
+
+    it('seeks past a partial match', async () => {
+      const c = cursor(Uint8Array.of(0x21, 0x09, 0x70, 0x21, 0x09, 0x70, 0x19));
+      expect(await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19))).toBe(3);
+    });
+
+    it('moves to the end when the pattern is absent', async () => {
+      const c = cursor();
+      expect(await c.seek(encode('zz'))).toBeUndefined();
+      expect(c.position).toBe(26);
+    });
+
+    it('reads each byte from the source once', async () => {
+      const { source, slices } = spySource(ALPHABET);
+      const c = new ByteCursor(source, { chunkSize });
+      await c.skip(5);
+      await c.read(10);
+      await c.seek(encode('zz'));
+      let next = 0;
+      for (const [start, end] of slices) {
+        expect(start).toBe(next);
+        expect(end - start).toBeLessThanOrEqual(chunkSize);
+        expect(end).toBeLessThanOrEqual(26);
+        next = end;
+      }
+      expect(next).toBe(26);
+    });
+  },
+);
+
+describe('ByteCursor', () => {
+  it('throws RangeError for a length past the end', async () => {
+    const c = cursorOver(ALPHABET, 4);
+    await expect(c.peek(27)).rejects.toBeInstanceOf(RangeError);
+    await expect(c.read(27)).rejects.toBeInstanceOf(RangeError);
+    await expect(c.skip(27)).rejects.toBeInstanceOf(RangeError);
+    await c.skip(26);
+    await expect(c.read(1)).rejects.toBeInstanceOf(RangeError);
+  });
+
+  it('rejects with the abort reason before the next chunk', async () => {
+    const reason = new Error('stop');
+    const controller = new AbortController();
+    controller.abort(reason);
+    const c = new ByteCursor(new Blob([ALPHABET]), {
+      chunkSize: 4,
+      signal: controller.signal,
+    });
+    await expect(c.read(8)).rejects.toBe(reason);
+  });
+
+  it.each([0, 1.5])(
+    'rejects chunk size %s that is not a positive integer',
+    async (chunkSize) => {
+      await expect(
+        cursorOver(ALPHABET, chunkSize).read(1),
+      ).rejects.toBeInstanceOf(RangeError);
+    },
+  );
+
+  it('seeks through 4 MiB without the pattern in 1 KiB chunks', async () => {
+    const c = cursorOver(new Uint8Array(4 * 1024 * 1024), 1024);
+    expect(await c.seek(Uint8Array.of(0x21, 0x09, 0x70, 0x19))).toBeUndefined();
+    expect(c.position).toBe(4 * 1024 * 1024);
+  });
+});

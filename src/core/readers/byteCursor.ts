@@ -1,0 +1,120 @@
+import type { ByteSource } from '../source/sourceTree';
+import { readChunks, type ScanOptions } from './chunks';
+
+export class ByteCursor {
+  readonly size: number;
+  private readonly chunks: AsyncGenerator<Uint8Array>;
+  private pieces: Uint8Array[] = [];
+  /** Bytes of pieces[0] that are already behind the cursor. */
+  private consumed = 0;
+  private buffered = 0;
+  private offset = 0;
+
+  constructor(source: ByteSource, options: ScanOptions) {
+    this.size = source.size;
+    this.chunks = readChunks(source, options);
+  }
+
+  get position(): number {
+    return this.offset;
+  }
+
+  async peek(length: number): Promise<Uint8Array> {
+    this.assertAvailable(length);
+    await this.fill(length);
+    return this.gather(length);
+  }
+
+  async read(length: number): Promise<Uint8Array<ArrayBuffer>> {
+    const bytes = (await this.peek(length)).slice();
+    this.advance(length);
+    return bytes;
+  }
+
+  async skip(length: number): Promise<void> {
+    this.assertAvailable(length);
+    for (let remaining = length; remaining > 0;) {
+      if (this.buffered === 0) await this.fill(1);
+      const step = Math.min(remaining, this.buffered);
+      this.advance(step);
+      remaining -= step;
+    }
+  }
+
+  async seek(pattern: Uint8Array): Promise<number | undefined> {
+    for (;;) {
+      const found = this.indexOf(pattern);
+      if (found !== -1) {
+        this.advance(found);
+        return this.offset;
+      }
+      // A match may straddle into the next chunk, so keep the tail that could start one.
+      this.advance(Math.max(0, this.buffered - (pattern.length - 1)));
+      if (this.offset + this.buffered >= this.size) {
+        this.advance(this.buffered);
+        return undefined;
+      }
+      await this.fill(this.buffered + 1);
+    }
+  }
+
+  private indexOf(pattern: Uint8Array): number {
+    const window = this.gather(this.buffered);
+    const last = window.byteLength - pattern.length;
+    for (
+      let at = window.indexOf(pattern[0]);
+      at !== -1 && at <= last;
+      at = window.indexOf(pattern[0], at + 1)
+    ) {
+      if (pattern.every((byte, i) => window[at + i] === byte)) return at;
+    }
+    return -1;
+  }
+
+  private assertAvailable(length: number): void {
+    if (this.offset + length > this.size) {
+      throw new RangeError(
+        `read of ${length} bytes at ${this.offset} passes the end at ${this.size}`,
+      );
+    }
+  }
+
+  private async fill(length: number): Promise<void> {
+    while (this.buffered < length) {
+      const next = await this.chunks.next();
+      if (next.done) throw new RangeError('source ended before the cursor');
+      this.pieces.push(next.value);
+      this.buffered += next.value.byteLength;
+    }
+  }
+
+  /** A view when the bytes sit in one piece. Otherwise the pieces are joined and kept as one. */
+  private gather(length: number): Uint8Array {
+    if (this.pieces.length === 0) return new Uint8Array(0);
+    if (this.pieces[0].byteLength - this.consumed < length) {
+      const joined = new Uint8Array(this.buffered);
+      let at = 0;
+      for (const [i, piece] of this.pieces.entries()) {
+        const part = i === 0 ? piece.subarray(this.consumed) : piece;
+        joined.set(part, at);
+        at += part.byteLength;
+      }
+      this.pieces = [joined];
+      this.consumed = 0;
+    }
+    return this.pieces[0].subarray(this.consumed, this.consumed + length);
+  }
+
+  private advance(length: number): void {
+    this.offset += length;
+    this.buffered -= length;
+    this.consumed += length;
+    while (
+      this.pieces.length > 0 &&
+      this.consumed >= this.pieces[0].byteLength
+    ) {
+      this.consumed -= this.pieces[0].byteLength;
+      this.pieces.shift();
+    }
+  }
+}

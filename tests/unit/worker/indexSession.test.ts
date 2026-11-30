@@ -2,6 +2,9 @@ import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../src/core/archive/detectArchive';
 import type { ScanResult } from '../../../src/core/archive/model';
+import { readIndexReport } from '../../../src/core/index/indexReport';
+import { readMessageLocations } from '../../../src/core/message/messageLocations';
+import { RAW_SOURCE_LIMIT } from '../../../src/core/parse/decodeRawMessage';
 import type { IndexProgress } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
@@ -12,7 +15,15 @@ import {
 } from '../../../src/core/source/sourceTree';
 import type { SearchRequest } from '../../../src/core/query/searchMessages';
 import type { OpenedIndexDatabase } from '../../../src/worker/indexDatabase';
-import { IndexSession } from '../../../src/worker/indexSession';
+import {
+  IndexSession,
+  type StartIndexOptions,
+} from '../../../src/worker/indexSession';
+import {
+  largeAttachmentMessage,
+  messageBytes,
+} from '../../../scripts/fixtures/mboxCases';
+import { corpusMessage, mbox } from '../helpers/corpusMessage';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
 import { sha256 } from '../helpers/sha256';
 
@@ -27,7 +38,11 @@ const search: SearchRequest = {
   withTotal: true,
 };
 
-const unconfirmed = { indexInMemoryConfirmed: false };
+const unconfirmedFor = (archiveId: string): StartIndexOptions => ({
+  archiveId,
+  indexInMemoryConfirmed: false,
+});
+const unconfirmed = unconfirmedFor('archive');
 
 async function corpusScan(): Promise<{ tree: SourceTree; scan: ScanResult }> {
   const tree = listSourceTree(
@@ -178,12 +193,12 @@ describe('IndexSession', () => {
     const { tree, scan } = await corpusScan();
     session.useScan(tree, scan);
     await session.open('a');
-    await session.startIndex(unconfirmed, silent);
+    await session.startIndex(unconfirmedFor('a'), silent);
     await session.open('b');
 
-    await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
-      'No folder has been scanned',
-    );
+    await expect(
+      session.startIndex(unconfirmedFor('b'), silent),
+    ).rejects.toThrow('No folder has been scanned');
     expect(session.search(search).total).toBe(0);
   });
 
@@ -194,7 +209,7 @@ describe('IndexSession', () => {
     session.useScan(tree, scan);
 
     await expect(
-      session.startIndex(unconfirmed, silent),
+      session.startIndex(unconfirmedFor('a'), silent),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
@@ -213,7 +228,10 @@ describe('IndexSession', () => {
     });
     expect(session.search(search).total).toBe(0);
     await expect(
-      session.startIndex({ indexInMemoryConfirmed: true }, silent),
+      session.startIndex(
+        { ...unconfirmed, indexInMemoryConfirmed: true },
+        silent,
+      ),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
@@ -306,7 +324,7 @@ describe('IndexSession', () => {
     session.useScan(tree, scan);
     let reopened: Promise<unknown> | undefined;
 
-    const outcome = await session.startIndex(unconfirmed, () => {
+    const outcome = await session.startIndex(unconfirmedFor('a'), () => {
       reopened ??= session.open('b');
     });
     await reopened;
@@ -368,10 +386,10 @@ describe('IndexSession', () => {
     const { tree, scan } = await corpusScan();
     await session.open('a');
     session.useScan(tree, scan);
-    await session.startIndex(unconfirmed, silent);
+    await session.startIndex(unconfirmedFor('a'), silent);
 
     await expect(
-      session.startIndex(unconfirmed, silent),
+      session.startIndex(unconfirmedFor('a'), silent),
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
@@ -494,5 +512,305 @@ describe('IndexSession', () => {
     expect(session.listFolders({ includeDeleted: true })).not.toEqual(before);
     await session.startIndex(unconfirmed, silent);
     expect(folders()).toEqual([]);
+  });
+
+  describe('reading messages', () => {
+    const INBOX = 'Mail/Local Folders/Inbox';
+
+    function treeOf(mailboxes: { path: string; bytes: Uint8Array }[]) {
+      return listSourceTree(
+        'archive',
+        mailboxes.map(({ path, bytes }) => ({
+          path,
+          file: new File([bytes.slice()], path, { lastModified: 1 }),
+        })),
+      );
+    }
+
+    let db: Database;
+
+    async function indexedSession(
+      mailboxes: { path: string; bytes: Uint8Array }[] = queryCorpusMailboxes(),
+    ): Promise<IndexSession> {
+      const opened = memoryDatabase();
+      if (opened.kind !== 'opened') throw new Error('unreachable');
+      db = opened.db;
+      const session = newSession(() => Promise.resolve(opened));
+      const tree = treeOf(mailboxes);
+      await session.open('archive');
+      session.useScan(tree, await detectArchive(tree));
+      await session.startIndex(unconfirmed, silent);
+      return session;
+    }
+
+    function idOf(session: IndexSession, query: string): number {
+      const { rows } = session.search({ ...search, query });
+      expect(rows).toHaveLength(1);
+      return rows[0].id;
+    }
+
+    it('reads an indexed message from the scanned folder', async () => {
+      const session = await indexedSession();
+
+      const outcome = await session.getMessage(idOf(session, 'from:müller'));
+
+      expect(outcome).toMatchObject({
+        kind: 'loaded',
+        message: { subject: 'Stromrechnung März' },
+        locations: [{ folderPath: INBOX, deleted: false, shown: true }],
+      });
+    });
+
+    it('lists every location of a deduplicated message', async () => {
+      const session = await indexedSession();
+
+      const outcome = await session.getMessage(
+        idOf(session, 'subject:quarterly'),
+      );
+
+      expect(outcome.kind).toBe('loaded');
+      if (outcome.kind !== 'loaded') return;
+      expect(outcome.locations.map((l) => l.folderPath).sort()).toEqual([
+        INBOX,
+        `${INBOX}/Archiv`,
+      ]);
+      expect(outcome.locations.filter((l) => l.shown)).toHaveLength(1);
+    });
+
+    it('returns the raw source as stored', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'from:müller');
+      const location = readMessageLocations(db, id)!.locations[0];
+
+      const outcome = await session.getRawMessage(id);
+
+      expect(outcome).toMatchObject({
+        kind: 'loaded',
+        truncated: false,
+        size: location.length,
+      });
+      expect(outcome.kind === 'loaded' && outcome.text).toContain(
+        'Subject: Stromrechnung März',
+      );
+    });
+
+    it('caps the raw source', async () => {
+      const session = await indexedSession([
+        { path: 'big', bytes: mbox(largeAttachmentMessage(6_000_000)) },
+      ]);
+      const [{ id }] = session.search(search).rows;
+
+      const outcome = await session.getRawMessage(id);
+
+      expect(outcome).toMatchObject({ kind: 'loaded', truncated: true });
+      if (outcome.kind !== 'loaded') return;
+      expect(outcome.text.length).toBeLessThanOrEqual(RAW_SOURCE_LIMIT);
+      expect(outcome.size).toBeGreaterThan(RAW_SOURCE_LIMIT);
+    });
+
+    it('reports parse-failed and still serves the raw source', async () => {
+      const padding = Array.from(
+        { length: 2200 },
+        () => `X-Pad: ${'a'.repeat(1000)}`,
+      );
+      const session = await indexedSession([
+        {
+          path: 'broken',
+          bytes: mbox(messageBytes([...padding, '', 'x'], 'lf')),
+        },
+      ]);
+      const [{ id }] = session.search(search).rows;
+
+      const outcome = await session.getMessage(id);
+
+      expect(outcome).toMatchObject({ kind: 'parse-failed' });
+      expect(outcome.kind === 'parse-failed' && outcome.reason).toMatch(
+        /^MessageParseError/,
+      );
+      await expect(session.getRawMessage(id)).resolves.toMatchObject({
+        kind: 'loaded',
+      });
+    });
+
+    it('reports stale when the mailbox changed after indexing', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'from:müller');
+      const changed = queryCorpusMailboxes().map((mailbox) => {
+        if (mailbox.path !== INBOX) return mailbox;
+        const bytes = mailbox.bytes.slice();
+        bytes[Buffer.from(bytes).indexOf('Die Rechnung')] = 'X'.charCodeAt(0);
+        return { ...mailbox, bytes };
+      });
+      const tree = treeOf(changed);
+      session.useScan(tree, await detectArchive(tree));
+
+      await expect(session.getMessage(id)).resolves.toMatchObject({
+        kind: 'stale',
+        locations: [{ folderPath: INBOX, shown: false }],
+      });
+      await expect(session.getRawMessage(id)).resolves.toEqual({
+        kind: 'stale',
+      });
+    });
+
+    it('reports files-unavailable for an index opened without a folder', async () => {
+      const db = await buildQueryCorpus();
+      databases.push(db);
+      const session = newSession(() =>
+        Promise.resolve({ kind: 'opened', db, storage: 'memory' }),
+      );
+      await session.open('archive');
+
+      await expect(session.getMessage(1)).resolves.toMatchObject({
+        kind: 'files-unavailable',
+      });
+      await expect(session.getRawMessage(1)).resolves.toEqual({
+        kind: 'files-unavailable',
+      });
+    });
+
+    it('forgets the folder on close', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'from:müller');
+      await session.close();
+      const filled = await buildQueryCorpus();
+      databases.push(filled);
+      const reopened = newSession(() =>
+        Promise.resolve({ kind: 'opened', db: filled, storage: 'memory' }),
+      );
+      await reopened.open('archive');
+
+      await expect(session.getMessage(id)).rejects.toThrow('No index is open');
+      await expect(reopened.getMessage(id)).resolves.toMatchObject({
+        kind: 'files-unavailable',
+      });
+    });
+
+    it('forgets the folder when the same session closes and reopens', async () => {
+      const filled = await Promise.all([
+        buildQueryCorpus(),
+        buildQueryCorpus(),
+      ]);
+      databases.push(...filled);
+      const session = newSession(() =>
+        Promise.resolve({
+          kind: 'opened',
+          db: filled.shift()!,
+          storage: 'memory',
+        }),
+      );
+      const tree = treeOf(queryCorpusMailboxes());
+      await session.open('archive');
+      session.useScan(tree, await detectArchive(tree));
+      await expect(session.getMessage(1)).resolves.toMatchObject({
+        kind: 'loaded',
+      });
+      await session.close();
+      await session.open('archive');
+
+      await expect(session.getMessage(1)).resolves.toMatchObject({
+        kind: 'files-unavailable',
+      });
+    });
+
+    it('close cancels a running index', async () => {
+      const session = newSession();
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan);
+      let closed: Promise<void> | undefined;
+
+      const outcome = await session.startIndex(unconfirmed, () => {
+        closed ??= session.close();
+      });
+      await closed;
+
+      expect(outcome).toMatchObject({
+        kind: 'finished',
+        summary: { status: 'cancelled' },
+      });
+      expect(() => session.search(search)).toThrow('No index is open');
+    });
+
+    it('reports not-found for an unknown id', async () => {
+      const session = await indexedSession();
+
+      await expect(session.getMessage(9999)).resolves.toEqual({
+        kind: 'not-found',
+      });
+      await expect(session.getRawMessage(9999)).resolves.toEqual({
+        kind: 'not-found',
+      });
+    });
+
+    it('returns the index report', async () => {
+      const session = await indexedSession();
+
+      expect(session.getIndexReport()).toEqual(readIndexReport(db));
+    });
+
+    it('rejects reads without an open index', async () => {
+      const session = newSession();
+
+      await expect(session.getMessage(1)).rejects.toThrow('No index is open');
+      await expect(session.getRawMessage(1)).rejects.toThrow(
+        'No index is open',
+      );
+      expect(() => session.getIndexReport()).toThrow('No index is open');
+    });
+  });
+
+  it('refuses to index into another archive', async () => {
+    const session = newSession();
+    const { tree, scan } = await corpusScan();
+    await session.open('a');
+    session.useScan(tree, scan);
+
+    await expect(
+      session.startIndex(unconfirmedFor('b'), silent),
+    ).rejects.toThrow('The scan belongs to another archive');
+    expect(session.search(search).total).toBe(0);
+  });
+
+  it('reports write-failed when the database is full', async () => {
+    const opened = memoryDatabase();
+    if (opened.kind !== 'opened') throw new Error('unreachable');
+    const session = newSession(() => Promise.resolve(opened));
+    const bulky = corpusMessage({
+      from: 'a@example.com',
+      to: ['b@example.com'],
+      subject: 'Bulky',
+      body: 'lorem ipsum dolor '.repeat(20_000),
+    });
+    const tree = listSourceTree('archive', [
+      {
+        path: 'Inbox',
+        file: new File([mbox(bulky).slice()], 'Inbox', { lastModified: 1 }),
+      },
+    ]);
+    await session.open('archive');
+    session.useScan(tree, await detectArchive(tree));
+    const pages = opened.db.selectValue('PRAGMA page_count') as number;
+    opened.db.exec(`PRAGMA max_page_count = ${pages}`);
+
+    const reported: string[] = [];
+    const warn = sqlite3.config.warn;
+    sqlite3.config.warn = (...args: unknown[]) => reported.push(args.join(' '));
+    let outcome;
+    try {
+      outcome = await session.startIndex(unconfirmed, silent);
+    } finally {
+      sqlite3.config.warn = warn;
+    }
+
+    expect(outcome).toMatchObject({ kind: 'write-failed' });
+    expect(outcome.kind === 'write-failed' && outcome.reason).toMatch(
+      /^SQLite3Error: /,
+    );
+    expect(reported.join('\n')).toContain('SQLITE_FULL');
+    opened.db.exec('PRAGMA max_page_count = 1000000');
+    await expect(
+      session.startIndex(unconfirmed, silent),
+    ).resolves.toMatchObject({ kind: 'finished' });
   });
 });

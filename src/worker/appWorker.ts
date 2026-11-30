@@ -10,6 +10,7 @@ import { openIndexDatabase } from './indexDatabase';
 import { IndexSession } from './indexSession';
 import { directorySourceTree } from './source/directorySourceTree';
 import { installStoragePool } from './storagePool';
+import { transferMessage } from './transferMessage';
 
 async function startStorage() {
   const sqlite3 = await initSqliteModule();
@@ -68,6 +69,11 @@ const api: AppWorkerApi = {
   cancelIndex: () => session.cancelIndex(),
   search: (request) => Promise.resolve(session.search(request)),
   listFolders: (options) => Promise.resolve(session.listFolders(options)),
+  getMessage: async (messageId) =>
+    transferMessage(await session.getMessage(messageId)),
+  getRawMessage: (messageId) => session.getRawMessage(messageId),
+  getIndexReport: () => Promise.resolve(session.getIndexReport()),
+  closeArchive: () => session.close(),
 };
 
 Comlink.expose(api);

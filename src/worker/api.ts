@@ -1,5 +1,7 @@
 import type { ScanResult } from '../core/archive/model';
+import type { IndexReport } from '../core/index/indexReport';
 import type { IndexProgress } from '../core/index/types';
+import type { MessageView } from '../core/parse/readMessage';
 import type { FolderCount } from '../core/query/folderCounts';
 import type {
   SearchRequest,
@@ -28,6 +30,28 @@ export type FolderSource =
   | { kind: 'handle'; handle: FileSystemDirectoryHandle }
   | ({ kind: 'files' } & PickedFolder);
 
+export interface LocationInfo {
+  folderPath: string;
+  deleted: boolean;
+  /** The copy the message was read from. */
+  shown: boolean;
+}
+
+export type MessageOutcome =
+  | { kind: 'loaded'; message: MessageView; locations: LocationInfo[] }
+  | { kind: 'parse-failed'; reason: string; locations: LocationInfo[] }
+  | { kind: 'files-unavailable'; locations: LocationInfo[] }
+  | { kind: 'stale'; locations: LocationInfo[] }
+  | { kind: 'unreadable'; reason: string; locations: LocationInfo[] }
+  | { kind: 'not-found' };
+
+export type RawMessageOutcome =
+  | { kind: 'loaded'; text: string; size: number; truncated: boolean }
+  | { kind: 'files-unavailable' }
+  | { kind: 'stale' }
+  | { kind: 'unreadable'; reason: string }
+  | { kind: 'not-found' };
+
 export interface AppWorkerApi {
   initStorage(): Promise<StorageStatus>;
   scanFolder(source: FolderSource): Promise<ScanResult>;
@@ -40,4 +64,8 @@ export interface AppWorkerApi {
   cancelIndex(): Promise<void>;
   search(request: SearchRequest): Promise<SearchResponse>;
   listFolders(options: { includeDeleted: boolean }): Promise<FolderCount[]>;
+  getMessage(messageId: number): Promise<MessageOutcome>;
+  getRawMessage(messageId: number): Promise<RawMessageOutcome>;
+  getIndexReport(): Promise<IndexReport>;
+  closeArchive(): Promise<void>;
 }

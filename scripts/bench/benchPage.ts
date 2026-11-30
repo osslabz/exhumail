@@ -52,7 +52,7 @@ async function run(): Promise<PageBenchResult> {
 
   const start = performance.now();
   const outcome = await worker.startIndex(
-    { indexInMemoryConfirmed: false },
+    { archiveId: ARCHIVE_ID, indexInMemoryConfirmed: false },
     Comlink.proxy(() => undefined),
   );
   const indexSeconds = (performance.now() - start) / 1000;

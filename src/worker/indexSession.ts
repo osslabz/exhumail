@@ -1,10 +1,34 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { exceedsMemoryModeLimit, type ScanResult } from '../core/archive/model';
-import { SchemaVersionError } from '../core/errors';
+import {
+  describeError,
+  MessageParseError,
+  SchemaVersionError,
+} from '../core/errors';
 import { indexArchive, type IndexerDeps } from '../core/index/indexer';
 import { collectIndexSources } from '../core/index/indexSources';
+import { LOCATION_FLAG } from '../core/index/locationFlags';
+import { readIndexReport, type IndexReport } from '../core/index/indexReport';
 import { migrate } from '../core/index/schema';
-import type { IndexProgress, IndexRunSummary } from '../core/index/types';
+import type {
+  IndexProgress,
+  IndexRunSummary,
+  IndexSource,
+} from '../core/index/types';
+import {
+  loadMessageBytes,
+  type LoadedMessageBytes,
+  type OpenSource,
+} from '../core/message/loadMessageBytes';
+import {
+  readMessageLocations,
+  type StoredMessageLocations,
+} from '../core/message/messageLocations';
+import {
+  decodeRawMessage,
+  RAW_SOURCE_LIMIT,
+} from '../core/parse/decodeRawMessage';
+import { readMessage } from '../core/parse/readMessage';
 import { listFolderCounts, type FolderCount } from '../core/query/folderCounts';
 import {
   searchMessages,
@@ -12,6 +36,7 @@ import {
   type SearchResponse,
 } from '../core/query/searchMessages';
 import type { SourceTree } from '../core/source/sourceTree';
+import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
 import type { OpenedIndexDatabase } from './indexDatabase';
 
 export type OpenIndexOutcome =
@@ -20,13 +45,16 @@ export type OpenIndexOutcome =
   | { kind: 'newer-schema'; found: number; supported: number };
 
 export interface StartIndexOptions {
+  /** The archive the UI believes is open. */
+  archiveId: string;
   indexInMemoryConfirmed: boolean;
 }
 
 export type IndexOutcome =
   | { kind: 'finished'; summary: IndexRunSummary }
   | { kind: 'needs-memory-confirmation'; mailboxBytes: number }
-  | { kind: 'already-running' };
+  | { kind: 'already-running' }
+  | { kind: 'write-failed'; reason: string };
 
 export interface IndexSessionDeps {
   openDatabase(archiveId: string): Promise<OpenedIndexDatabase>;
@@ -34,6 +62,7 @@ export interface IndexSessionDeps {
 }
 
 interface OpenIndex {
+  archiveId: string;
   db: Database;
   storage: 'opfs-sahpool' | 'memory';
   // Counting folders takes about 0.6 s at 0.5M messages, so it happens once per open and index run.
@@ -50,25 +79,82 @@ interface RunningIndex {
   settled: Promise<void>;
 }
 
+// The sqlite-wasm class is only reachable through an initialised module, which the session never holds.
+function isSqliteError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'SQLite3Error';
+}
+
+function describeLocations(
+  stored: StoredMessageLocations,
+  shown?: LoadedLocation,
+): LocationInfo[] {
+  return stored.locations.map((location) => ({
+    folderPath: location.folderPath,
+    deleted: (location.flags & LOCATION_FLAG.deleted) !== 0,
+    shown: location === shown,
+  }));
+}
+
+type LoadedLocation = Extract<
+  LoadedMessageBytes,
+  { kind: 'loaded' }
+>['location'];
+
+function sourceMapOf(sources: IndexSource[]): Map<string, IndexSource> {
+  return new Map(sources.map((source) => [source.path, source]));
+}
+
+function collectFrom({ tree, scan }: ScannedFolder) {
+  return collectIndexSources(
+    tree,
+    scan.mailboxes,
+    scan.unreadablePaths,
+    scan.unlistedPaths,
+  );
+}
+
 export class IndexSession {
   private index: OpenIndex | undefined;
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
+  // Memoised, so the first read after a scan walks the tree once.
+  private sources: Promise<Map<string, IndexSource>> | undefined;
   private running: RunningIndex | undefined;
-  private lastOpen: Promise<unknown> = Promise.resolve();
+  private lastLifecycleChange: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: IndexSessionDeps) {}
 
-  // Opens run one after another, so two of them can never leave a database handle behind.
+  // Opens and closes run one after another, so two of them can never leave a database handle behind.
   open(archiveId: string): Promise<OpenIndexOutcome> {
-    const opening = this.lastOpen.then(() => this.openNow(archiveId));
-    this.lastOpen = opening.catch(() => undefined);
-    return opening;
+    return this.inLifecycleOrder(() => this.openNow(archiveId));
+  }
+
+  close(): Promise<void> {
+    return this.inLifecycleOrder(() => this.closeNow());
+  }
+
+  private inLifecycleOrder<T>(change: () => Promise<T>): Promise<T> {
+    const changing = this.lastLifecycleChange.then(change);
+    this.lastLifecycleChange = changing.catch(() => undefined);
+    return changing;
+  }
+
+  private async closeNow(): Promise<void> {
+    await this.cancelIndex();
+    this.index?.db.close();
+    this.index = undefined;
+    this.forgetFolder();
+  }
+
+  private forgetFolder(): void {
+    this.folder = undefined;
+    this.folderIsFresh = false;
+    this.sources = undefined;
   }
 
   private async openNow(archiveId: string): Promise<OpenIndexOutcome> {
     // A scan from before this open may be of another folder, so only a fresh one carries over.
-    if (!this.folderIsFresh) this.folder = undefined;
+    if (!this.folderIsFresh) this.forgetFolder();
     this.folderIsFresh = false;
     await this.cancelIndex();
     this.index?.db.close();
@@ -89,6 +175,7 @@ export class IndexSession {
       throw error;
     }
     this.index = {
+      archiveId,
       db: opened.db,
       storage: opened.storage,
       folderCounts: new Map(),
@@ -105,6 +192,7 @@ export class IndexSession {
   useScan(tree: SourceTree, scan: ScanResult): void {
     this.folder = { tree, scan };
     this.folderIsFresh = true;
+    this.sources = undefined;
   }
 
   async startIndex(
@@ -112,6 +200,9 @@ export class IndexSession {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexOutcome> {
     const index = this.requireIndex();
+    if (options.archiveId !== index.archiveId) {
+      throw new Error('The scan belongs to another archive');
+    }
     const folder = this.folder;
     if (folder === undefined) throw new Error('No folder has been scanned');
     if (this.running) return { kind: 'already-running' };
@@ -131,6 +222,11 @@ export class IndexSession {
     try {
       const summary = await this.run(index, folder, abort.signal, onProgress);
       return { kind: 'finished', summary };
+    } catch (error) {
+      if (isSqliteError(error)) {
+        return { kind: 'write-failed', reason: describeError(error) };
+      }
+      throw error;
     } finally {
       this.running = undefined;
       markSettled();
@@ -156,19 +252,82 @@ export class IndexSession {
     return counts.map((count) => ({ ...count }));
   }
 
+  getIndexReport(): IndexReport {
+    return readIndexReport(this.requireIndex().db);
+  }
+
+  async getMessage(messageId: number): Promise<MessageOutcome> {
+    const found = await this.loadBytes(messageId);
+    if (found === undefined) return { kind: 'not-found' };
+    const { stored, loaded } = found;
+    if (loaded.kind !== 'loaded') {
+      return { ...loaded, locations: describeLocations(stored) };
+    }
+    const locations = describeLocations(stored, loaded.location);
+    try {
+      return {
+        kind: 'loaded',
+        message: await readMessage(loaded.bytes),
+        locations,
+      };
+    } catch (error) {
+      if (!(error instanceof MessageParseError)) throw error;
+      return { kind: 'parse-failed', reason: describeError(error), locations };
+    }
+  }
+
+  async getRawMessage(messageId: number): Promise<RawMessageOutcome> {
+    const found = await this.loadBytes(messageId);
+    if (found === undefined) return { kind: 'not-found' };
+    const { loaded } = found;
+    if (loaded.kind !== 'loaded') return loaded;
+    return {
+      kind: 'loaded',
+      ...decodeRawMessage(loaded.raw, RAW_SOURCE_LIMIT),
+      size: loaded.raw.length,
+    };
+  }
+
+  private async loadBytes(
+    messageId: number,
+  ): Promise<
+    { stored: StoredMessageLocations; loaded: LoadedMessageBytes } | undefined
+  > {
+    const { db } = this.requireIndex();
+    const stored = readMessageLocations(db, messageId);
+    if (stored === undefined) return undefined;
+    const loaded = await loadMessageBytes(
+      stored,
+      this.openSource,
+      this.deps.indexer.hash,
+    );
+    return { stored, loaded };
+  }
+
+  private readonly openSource: OpenSource = async (path) =>
+    (await this.collectedSources())?.get(path)?.blob();
+
+  private collectedSources(): Promise<Map<string, IndexSource>> | undefined {
+    const folder = this.folder;
+    if (folder === undefined) return undefined;
+    this.sources ??= collectFrom(folder)
+      .then(({ sources }) => sourceMapOf(sources))
+      .catch((error: unknown) => {
+        this.sources = undefined;
+        throw error;
+      });
+    return this.sources;
+  }
+
   private async run(
     index: OpenIndex,
-    { tree, scan }: ScannedFolder,
+    folder: ScannedFolder,
     signal: AbortSignal,
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexRunSummary> {
     try {
-      const { sources, walk } = await collectIndexSources(
-        tree,
-        scan.mailboxes,
-        scan.unreadablePaths,
-        scan.unlistedPaths,
-      );
+      const { sources, walk } = await collectFrom(folder);
+      this.sources = Promise.resolve(sourceMapOf(sources));
       return await indexArchive(
         sources,
         { db: index.db, ...this.deps.indexer },

@@ -246,19 +246,6 @@ export class IndexStore {
     db.exec(`DELETE FROM temp.affected`);
   }
 
-  // A parsed entry (or a failed parse) is new; a duplicate points at an earlier insert or a stored row.
-  private resolveMessage(
-    entry: BatchEntry,
-    insertedIds: Map<string, number>,
-  ): number {
-    if (entry.parsed === undefined) {
-      return this.first(this.messageIdByHash, [entry.hash]) as number;
-    }
-    const messageId = this.addMessage(entry);
-    insertedIds.set(entry.hash, messageId);
-    return messageId;
-  }
-
   private addMessage(entry: BatchEntry): number {
     const { parsed } = entry;
     const messageId = this.first(this.insertMessage, [

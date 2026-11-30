@@ -119,6 +119,28 @@ describe('ByteCursor', () => {
     await expect(c.read(8)).rejects.toBe(reason);
   });
 
+  it('keeps rejecting with the abort reason after an abort', async () => {
+    const reason = new Error('stop');
+    const controller = new AbortController();
+    const c = new ByteCursor(new Blob([ALPHABET]), {
+      chunkSize: 4,
+      signal: controller.signal,
+    });
+    await c.read(4);
+    controller.abort(reason);
+    await expect(c.read(8)).rejects.toBe(reason);
+    await expect(c.read(8)).rejects.toBe(reason);
+    await expect(c.seek(encode('zz'))).rejects.toBe(reason);
+  });
+
+  it('keeps rejecting with the chunk size error', async () => {
+    const c = cursorOver(ALPHABET, 0);
+    const first = await c.read(1).catch((error: unknown) => error);
+    expect(first).toBeInstanceOf(RangeError);
+    expect((first as RangeError).message).toMatch(/chunkSize/);
+    await expect(c.read(1)).rejects.toBe(first);
+  });
+
   it.each([0, 1.5])(
     'rejects chunk size %s that is not a positive integer',
     async (chunkSize) => {

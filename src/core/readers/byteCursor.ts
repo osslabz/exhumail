@@ -9,6 +9,7 @@ export class ByteCursor {
   private consumed = 0;
   private buffered = 0;
   private offset = 0;
+  private failure: { error: unknown } | undefined;
 
   constructor(source: ByteSource, options: ScanOptions) {
     this.size = source.size;
@@ -85,7 +86,11 @@ export class ByteCursor {
 
   private async fill(length: number): Promise<void> {
     while (this.buffered < length) {
-      const next = await this.chunks.next();
+      if (this.failure) throw this.failure.error;
+      const next = await this.chunks.next().catch((error: unknown) => {
+        this.failure = { error };
+        throw error;
+      });
       if (next.done) throw new RangeError('source ended before the cursor');
       this.pieces.push(next.value);
       this.buffered += next.value.byteLength;

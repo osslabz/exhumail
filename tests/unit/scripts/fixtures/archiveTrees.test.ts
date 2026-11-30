@@ -1,9 +1,12 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   sniffMailboxFormat,
   SNIFF_BYTES,
 } from '../../../../src/core/archive/sniff';
 import { FIXTURE_SETS } from '../../../../scripts/fixtures/archiveTrees';
+
+const FIXTURES_DIR = new URL('../../../../fixtures/', import.meta.url);
 
 function sniffed(
   set: string,
@@ -15,15 +18,12 @@ function sniffed(
 }
 
 describe('fixture sets', () => {
-  it('registers the six sets', () => {
-    expect(Object.keys(FIXTURE_SETS)).toEqual([
-      'thunderbird-profile',
-      'thebat-mail',
-      'no-archive',
-      'mbox-cases',
-      'thebat-cases',
-      'reader-cases',
-    ]);
+  it('registers every set directory under fixtures/', () => {
+    const directories = readdirSync(FIXTURES_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+
+    expect(Object.keys(FIXTURE_SETS).sort()).toEqual(directories.sort());
   });
 
   it.each([

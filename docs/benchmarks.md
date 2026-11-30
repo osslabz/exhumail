@@ -8,7 +8,7 @@
 npm run bench -- [--messages <n>] [--only node|chromium]
 ```
 
-The default is 100 000 messages and both variants. The Chromium variant takes about an hour at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and re-index timings.
+The default is 100 000 messages and both variants. The Chromium variant takes about 10 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and re-index timings.
 
 The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator version>-<messages>-1/` and reuses it while `.complete` exists. Raw results go to `test-results/bench/<variant>.json`. Each variant also writes `<variant>-attribution.json` there, with the read/parse/hash/write split and the other measurements behind the findings below. The table between the markers is rebuilt from the JSON files present.
 
@@ -74,7 +74,7 @@ The product indexes with `cache_size = -65536` and `locking_mode = EXCLUSIVE` (t
 
 ### Incognito was the cause of the first slow numbers
 
-The first Chromium run used `browser.newContext()`, which is an incognito context. There Chromium routes every `FileSystemSyncAccessHandle` call to the browser process and an in-memory file, so each call costs 0.3 to 0.6 ms (4 KiB read 290 µs, write 527 to 612 µs) against 1 to 7 µs on an on-disk profile. Indexing makes about 2 million such calls at 100k, which accounts for the whole gap: 1.3 MB/s (1 384.7 s) then against 6.3 MB/s (295 s) on a disk profile with the earlier PRAGMAs. Seven of ten queries missed 200 ms (up to 3.6 s) because each re-read 2 300 to 8 800 pages of the 16 MiB cache at that per-call cost. With the 64 MiB cache the warm queries read no pages. The same slowness applies to a user in a private window, see `browser-support.md`.
+The first Chromium run used `browser.newContext()`, an incognito context. There Chromium sends every `FileSystemSyncAccessHandle` call to the browser process (0.3 to 0.6 ms per call against 1 to 7 µs on a disk profile), and indexing makes about 2 million of them at 100k. That run took 1 384.7 s (1.3 MB/s) and 7 of 10 queries missed 200 ms, because the 16 MiB default cache re-read 2 300 to 8 800 pages per query. On a disk profile with the earlier PRAGMAs the same indexing took 295 s (6.3 MB/s). The same slowness applies to a private window, see `browser-support.md`.
 
 ### Indexing misses the target
 
@@ -88,7 +88,7 @@ Chromium on OPFS indexed at 6.8 MB/s (368 messages/s, 271.4 s), 34% of the 20 MB
 | SHA-256                        | 9.0        | 3%             | 19.0   | 10%            |
 | Unattributed                   | -19.7      | -7%            | 10.0   | 5%             |
 
-The Chromium parts add up to more than the total: stages overlap while the worker awaits, so the negative remainder is an artefact of timing each stage on its own. Parsing is 3.5 times slower in the worker than in Node and is now the largest part. Writes are 1.3 times slower than in memory. Even with free writes the total would be about 158 s (11.7 MB/s), so reaching 20 MB/s needs the parse cost cut as well.
+The Chromium stage timers add up to 302 s, more than the 282 s wall time. The reason is not measured, so the split is rough and the unattributed row is not a real quantity. Parsing took about 3.5 times as long as in Node and is the largest stage, and writes about 1.3 times as long (both rough, from the split). The 20 MB/s target would need the parse cost cut as well as the writes.
 
 Candidates, none tried: splitting parsing across workers and cheaper attachment decoding.
 
@@ -126,6 +126,6 @@ Both are far below 200 ms at 100k messages. An `(is_deleted, date, id)` index is
 
 Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (121.5 ms, 9 168 hits, a leading-`%` `LIKE` scanning the whole `address` table twice, for the rows and for the total) and `is:unread folder:box-07` (112.1 ms).
 
-Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set. The first query after indexing still reads pages cold.
+Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set.
 
 Computing the total on the first page only is already planned for M4 and halves the work of the slowest queries.

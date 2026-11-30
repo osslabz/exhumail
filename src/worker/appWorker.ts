@@ -10,7 +10,7 @@ async function startStorage() {
   return installStoragePool(await initSqliteModule());
 }
 
-// The pool stays installed for the worker's lifetime: M3 opens the index database on it.
+// The pool stays installed for the worker lifetime: the index database lives on it.
 let storage: ReturnType<typeof startStorage> | undefined;
 
 function sourceTreeOf(source: FolderSource): SourceTree {

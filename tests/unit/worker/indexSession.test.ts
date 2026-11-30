@@ -331,6 +331,65 @@ describe('IndexSession', () => {
     expect(second.kind === 'opened' && second.db.isOpen()).toBe(true);
   });
 
+  it('serialises concurrent opens so only the last database stays open', async () => {
+    const first = memoryDatabase();
+    const second = memoryDatabase();
+    const queue = [first, second];
+    const session = newSession(async () => {
+      await Promise.resolve();
+      return queue.shift()!;
+    });
+
+    await Promise.all([session.open('a'), session.open('b')]);
+
+    expect(first.kind === 'opened' && first.db.isOpen()).toBe(false);
+    expect(second.kind === 'opened' && second.db.isOpen()).toBe(true);
+    expect(session.search(search).total).toBe(0);
+  });
+
+  it('keeps opening after an open failed', async () => {
+    const queue = [new Error('boom'), memoryDatabase()];
+    const session = newSession(() => {
+      const next = queue.shift()!;
+      return next instanceof Error
+        ? Promise.reject(next)
+        : Promise.resolve(next);
+    });
+
+    const failed = session.open('a');
+    const next = session.open('b');
+
+    await expect(failed).rejects.toThrow('boom');
+    await expect(next).resolves.toMatchObject({ kind: 'opened' });
+  });
+
+  it('re-indexes the same archive without a new scan', async () => {
+    const session = newSession(() => Promise.resolve(memoryDatabase()));
+    const { tree, scan } = await corpusScan();
+    await session.open('a');
+    session.useScan(tree, scan);
+    await session.startIndex(unconfirmed, silent);
+
+    await expect(
+      session.startIndex(unconfirmed, silent),
+    ).resolves.toMatchObject({ kind: 'finished' });
+  });
+
+  it('returns folder counts a caller can change without touching the cache', async () => {
+    const session = newSession();
+    const { tree, scan } = await corpusScan();
+    await session.open('archive');
+    session.useScan(tree, scan);
+    await session.startIndex(unconfirmed, silent);
+
+    const counts = session.listFolders({ includeDeleted: false });
+    counts[0].messages = 99;
+    counts.pop();
+
+    expect(session.listFolders({ includeDeleted: false })).toHaveLength(3);
+    expect(session.listFolders({ includeDeleted: false })[0].messages).toBe(2);
+  });
+
   it('caches folder counts until the next index run finishes', async () => {
     const opened = memoryDatabase();
     if (opened.kind !== 'opened') throw new Error('unreachable');

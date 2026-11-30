@@ -55,10 +55,18 @@ export class IndexSession {
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
   private running: RunningIndex | undefined;
+  private lastOpen: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: IndexSessionDeps) {}
 
-  async open(archiveId: string): Promise<OpenIndexOutcome> {
+  // Opens run one after another, so two of them can never leave a database handle behind.
+  open(archiveId: string): Promise<OpenIndexOutcome> {
+    const opening = this.lastOpen.then(() => this.openNow(archiveId));
+    this.lastOpen = opening.catch(() => undefined);
+    return opening;
+  }
+
+  private async openNow(archiveId: string): Promise<OpenIndexOutcome> {
     // A scan from before this open may be of another folder, so only a fresh one carries over.
     if (!this.folderIsFresh) this.folder = undefined;
     this.folderIsFresh = false;
@@ -145,7 +153,7 @@ export class IndexSession {
       counts = listFolderCounts(index.db, { includeDeleted });
       index.folderCounts.set(includeDeleted, counts);
     }
-    return counts;
+    return counts.map((count) => ({ ...count }));
   }
 
   private async run(

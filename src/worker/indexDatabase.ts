@@ -41,9 +41,14 @@ export async function openIndexDatabase(
   } else {
     db = new sqlite3.oo1.DB(':memory:');
   }
-  // Temp tables must not take pool slots.
-  db.exec('PRAGMA temp_store = MEMORY');
-  db.exec('PRAGMA synchronous = NORMAL');
+  try {
+    // Temp tables must not take pool slots.
+    db.exec('PRAGMA temp_store = MEMORY');
+    db.exec('PRAGMA synchronous = NORMAL');
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   return {
     kind: 'opened',
     db,

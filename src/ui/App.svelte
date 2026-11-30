@@ -147,12 +147,6 @@
 {/if}
 
 <style>
-  :global(body) {
-    margin: 0;
-    font-family: system-ui, sans-serif;
-    color-scheme: light dark;
-  }
-
   .shell {
     display: grid;
     grid-template-rows: 1fr auto;
@@ -162,6 +156,6 @@
   footer {
     padding: 0.25rem 1rem;
     font-size: 0.8rem;
-    border-top: 1px solid currentcolor;
+    border-top: 1px solid var(--border);
   }
 </style>

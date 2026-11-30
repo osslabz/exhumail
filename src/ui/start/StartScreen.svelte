@@ -186,24 +186,15 @@
 
   .notice {
     padding: 0.5rem 0.75rem;
-    border: 1px solid currentcolor;
+    border: 1px solid var(--border);
     border-radius: 0.25rem;
   }
 
   .drop-zone {
     margin-top: 1.5rem;
     padding: 2rem;
-    border: 2px dashed currentcolor;
+    border: 2px dashed var(--muted);
     border-radius: 0.5rem;
     text-align: center;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 </style>

@@ -1,0 +1,142 @@
+import type { Page } from '@playwright/test';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+const LIGHT = { background: 'rgb(255, 255, 255)', color: 'rgb(31, 35, 40)' };
+const DARK = { background: 'rgb(30, 31, 34)', color: 'rgb(230, 237, 243)' };
+
+async function openStartScreen(page: Page, appUrl: string) {
+  await page.goto(appUrl);
+  await expect(page.getByTestId('storage-mode')).not.toBeEmpty();
+}
+
+const bodyColours = (page: Page) =>
+  page.evaluate(() => {
+    const style = getComputedStyle(document.body);
+    return { background: style.backgroundColor, color: style.color };
+  });
+
+test('uses the light palette by default', async ({ page, appUrl }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openStartScreen(page, appUrl);
+  expect(await bodyColours(page)).toEqual(LIGHT);
+});
+
+test('follows a dark system preference', async ({ page, appUrl }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openStartScreen(page, appUrl);
+  expect(await bodyColours(page)).toEqual(DARK);
+});
+
+test('switches when the preference changes', async ({ page, appUrl }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openStartScreen(page, appUrl);
+  expect(await bodyColours(page)).toEqual(LIGHT);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await bodyColours(page)).toEqual(DARK);
+});
+
+test('shows a focus ring for keyboard focus only', async ({ page, appUrl }) => {
+  await openStartScreen(page, appUrl);
+  const focusedOutline = () =>
+    page.evaluate(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) return null;
+      const style = getComputedStyle(active);
+      return {
+        tag: active.tagName,
+        style: style.outlineStyle,
+        width: style.outlineWidth,
+        color: style.outlineColor,
+      };
+    });
+
+  // WebKit does not focus a button on click; either way no ring shows.
+  await page.getByRole('button').first().click();
+  expect((await focusedOutline())?.style ?? 'none').toBe('none');
+
+  for (let presses = 0; presses < 10; presses++) {
+    await page.keyboard.press('Tab');
+    if ((await focusedOutline())?.tag === 'BUTTON') break;
+  }
+  expect(await focusedOutline()).toEqual({
+    tag: 'BUTTON',
+    style: 'solid',
+    width: '2px',
+    color: 'rgb(9, 105, 218)',
+  });
+});
+
+test('loads the theme without CSP violations', async ({ page, appUrl }) => {
+  const readViolations = await collectCspViolations(page);
+  await openStartScreen(page, appUrl);
+  expect(await bodyColours(page)).toEqual(LIGHT);
+  expect(await readViolations()).toEqual([]);
+});
+
+function luminance(rgb: string): number {
+  const [r = 0, g = 0, b = 0] = (rgb.match(/\d+/g) ?? [])
+    .slice(0, 3)
+    .map((value) => {
+      const c = Number(value) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [x, y] = [luminance(a), luminance(b)];
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`keeps text and accent at WCAG AA contrast in ${colorScheme}`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await openStartScreen(page, appUrl);
+    const colours = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      document.body.append(probe);
+      const resolve = (
+        token: string,
+        property: 'color' | 'backgroundColor',
+      ) => {
+        probe.style[property] = `var(${token})`;
+        return getComputedStyle(probe)[property];
+      };
+      const resolved = {
+        fg: resolve('--fg', 'color'),
+        muted: resolve('--muted', 'color'),
+        accent: resolve('--accent', 'color'),
+        bg: resolve('--bg', 'backgroundColor'),
+        pane: resolve('--pane', 'backgroundColor'),
+        selected: resolve('--selected', 'backgroundColor'),
+        selectedInactive: resolve('--selected-inactive', 'backgroundColor'),
+        mark: resolve('--mark', 'backgroundColor'),
+      };
+      probe.remove();
+      return resolved;
+    });
+    const pairs: [string, string][] = [
+      [colours.fg, colours.bg],
+      [colours.fg, colours.pane],
+      [colours.fg, colours.selected],
+      [colours.fg, colours.selectedInactive],
+      [colours.fg, colours.mark],
+      [colours.muted, colours.bg],
+      [colours.muted, colours.pane],
+      [colours.accent, colours.bg],
+      [colours.accent, colours.pane],
+    ];
+    for (const [foreground, background] of pairs) {
+      expect(
+        contrast(foreground, background),
+        `${foreground} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

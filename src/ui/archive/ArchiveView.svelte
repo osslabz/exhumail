@@ -69,7 +69,7 @@
     gap: 1rem;
     align-items: center;
     padding: 0.5rem 1rem;
-    border-bottom: 1px solid currentcolor;
+    border-bottom: 1px solid var(--border);
   }
 
   header button {
@@ -80,13 +80,13 @@
     grid-column: 1 / -1;
     margin: 0;
     padding: 0.5rem 1rem;
-    border-bottom: 1px solid currentcolor;
+    border-bottom: 1px solid var(--border);
   }
 
   nav,
   section {
     padding: 1rem;
-    border-right: 1px solid currentcolor;
+    border-right: 1px solid var(--border);
   }
 
   nav {

@@ -5,11 +5,18 @@ import { contentHash, type HashFunction } from '../parse/contentHash';
 import { messageContent } from '../parse/messageContent';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MailboxReader, RawMessage, ReadOptions } from '../readers/types';
-import { IndexStore, type BatchEntry, type IssueEntry } from './indexStore';
+import type { ByteSource } from '../source/sourceTree';
+import {
+  IndexStore,
+  type BatchEntry,
+  type IssueEntry,
+  type StoredSource,
+} from './indexStore';
 import type {
   IndexProgress,
   IndexRunSummary,
   IndexSource,
+  SourceOutcome,
   SourceReport,
 } from './types';
 
@@ -52,6 +59,26 @@ export function plausibleDate(seconds: number | undefined): number | undefined {
     seconds < FIRST_IMPLAUSIBLE_SECONDS
     ? seconds
     : undefined;
+}
+
+function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
+  return {
+    path,
+    outcome,
+    messages: 0,
+    duplicates: 0,
+    parseErrors: 0,
+    anomalies: 0,
+  };
+}
+
+function isUnchanged(source: IndexSource, stored?: StoredSource): boolean {
+  return (
+    stored !== undefined &&
+    stored.indexedComplete &&
+    stored.size === source.size &&
+    stored.mtime === source.lastModified
+  );
 }
 
 class ProgressTracker {
@@ -121,11 +148,11 @@ class ProgressTracker {
 
 async function* readMessages(
   reader: MailboxReader,
-  source: IndexSource,
+  blob: ByteSource,
   options: ReadOptions,
 ): AsyncGenerator<RawMessage> {
   try {
-    yield* reader.read(await source.blob(), options);
+    yield* reader.read(blob, options);
   } catch (error) {
     if (options.signal?.aborted && error === options.signal.reason) throw error;
     throw new ReadFailure(describeError(error), { cause: error });
@@ -175,27 +202,21 @@ class SourceIndexing {
 
   constructor(
     private readonly source: IndexSource,
+    private readonly existing: StoredSource | undefined,
     private readonly context: RunContext,
   ) {
-    this.report = {
-      path: source.path,
-      outcome: 'indexed',
-      messages: 0,
-      duplicates: 0,
-      parseErrors: 0,
-      anomalies: 0,
-    };
+    this.report = emptyReport(source.path, 'indexed');
   }
 
   async run(): Promise<SourceReport> {
     const { store, deps, tracker } = this.context;
     tracker.startSource(this.source.path, this.source.size);
-    this.sourceId = store.prepareSource(this.source);
     const reader = deps.readers[this.source.format];
     if (reader === undefined) {
+      this.sourceId = store.prepareSource(this.source, this.existing);
       this.fail('no-reader', `No reader for ${this.source.format}`);
     } else {
-      await this.read(reader);
+      await this.open(reader);
     }
     tracker.finishSource(
       this.report.outcome === 'indexed'
@@ -207,11 +228,29 @@ class SourceIndexing {
     return this.report;
   }
 
-  private async read(reader: MailboxReader): Promise<void> {
+  // The blob comes first: a source that cannot be opened keeps its stored data.
+  private async open(reader: MailboxReader): Promise<void> {
+    let blob: ByteSource;
+    try {
+      blob = await this.source.blob();
+    } catch (error) {
+      this.sourceId =
+        this.existing?.id ?? this.context.store.prepareSource(this.source);
+      this.fail('read-error', describeError(error));
+      return;
+    }
+    this.sourceId = this.context.store.prepareSource(
+      this.source,
+      this.existing,
+    );
+    await this.read(reader, blob);
+  }
+
+  private async read(reader: MailboxReader, blob: ByteSource): Promise<void> {
     const { store, options } = this.context;
     const { signal, batchSize = DEFAULT_BATCH_SIZE, chunkSize } = options;
     try {
-      for await (const raw of readMessages(reader, this.source, {
+      for await (const raw of readMessages(reader, blob, {
         chunkSize,
         signal,
         onAnomaly: ({ offset, kind }) =>
@@ -300,24 +339,37 @@ export async function indexArchive(
   deps: IndexerDeps,
   options: IndexRunOptions = {},
 ): Promise<IndexRunSummary> {
-  const ordered = [...sources].sort((a, b) =>
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-  );
-  const tracker = new ProgressTracker(
-    ordered.reduce((sum, { size }) => sum + size, 0),
-    ordered.length,
-    options.onProgress,
-  );
   const store = new IndexStore(deps.db);
   const reports: SourceReport[] = [];
   let status: IndexRunSummary['status'] = 'completed';
+  let bytesRead: number;
   try {
-    for (const source of ordered) {
+    const stored = new Map(store.listSources().map((row) => [row.path, row]));
+    const present = new Set(sources.map(({ path }) => path));
+    for (const row of stored.values()) {
+      if (present.has(row.path)) continue;
+      store.removeSource(row.id);
+      reports.push(emptyReport(row.path, 'removed'));
+    }
+    const ordered = [...sources].sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    );
+    const toRead = ordered.filter((source) => {
+      const unchanged = isUnchanged(source, stored.get(source.path));
+      if (unchanged) reports.push(emptyReport(source.path, 'unchanged'));
+      return !unchanged;
+    });
+    const tracker = new ProgressTracker(
+      toRead.reduce((sum, { size }) => sum + size, 0),
+      toRead.length,
+      options.onProgress,
+    );
+    for (const source of toRead) {
       if (options.signal?.aborted) {
         status = 'cancelled';
         break;
       }
-      const report = await new SourceIndexing(source, {
+      const report = await new SourceIndexing(source, stored.get(source.path), {
         store,
         deps,
         tracker,
@@ -329,6 +381,7 @@ export async function indexArchive(
         break;
       }
     }
+    bytesRead = tracker.bytesRead;
   } finally {
     store.close();
   }
@@ -340,6 +393,6 @@ export async function indexArchive(
       (sum, { messages, duplicates }) => sum + messages - duplicates,
       0,
     ),
-    bytesRead: tracker.bytesRead,
+    bytesRead,
   };
 }

@@ -1,0 +1,338 @@
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
+import { indexArchive } from '../../../../src/core/index/indexer';
+import type { IndexSource } from '../../../../src/core/index/types';
+import { parseMessage } from '../../../../src/core/parse/parseMessage';
+import type { MailboxReader } from '../../../../src/core/readers/types';
+import { utf8 } from '../../../../scripts/fixtures/mboxCases';
+import {
+  corpusMessage,
+  mbox,
+  memorySource,
+  testDeps,
+} from '../../helpers/corpusMessage';
+import { openTestDatabase } from '../../helpers/indexTestDb';
+
+function simple(name: string) {
+  return corpusMessage({
+    from: `${name}@example.com`,
+    to: [`to-${name}@example.com`],
+    subject: `subject ${name}`,
+    body: `body word${name}`,
+    messageId: `<${name}@example.com>`,
+    attachment: {
+      filename: `${name}.pdf`,
+      mime: 'application/pdf',
+      base64: 'JVBERi0xLjQK',
+    },
+  });
+}
+
+describe('incremental indexing', () => {
+  let db: Database;
+
+  beforeEach(async () => {
+    db = await openTestDatabase();
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  const count = (table: string) =>
+    db.selectValue(`SELECT count(*) FROM ${table}`);
+  const matchIds = (table: 'fts' | 'fts_tri', expr: string) =>
+    (
+      db.selectValues(`SELECT rowid FROM ${table} WHERE ${table} MATCH ?`, [
+        expr,
+      ]) as number[]
+    ).sort((a, b) => a - b);
+  const messageId = (name: string) =>
+    db.selectValue(`SELECT id FROM message WHERE message_id = ?`, [
+      `<${name}@example.com>`,
+    ]) as number | undefined;
+  const outcomes = (summary: Awaited<ReturnType<typeof indexArchive>>) =>
+    summary.sources.map(({ path, outcome }) => ({ path, outcome }));
+
+  it('skips an unchanged source', async () => {
+    let parses = 0;
+    const deps = testDeps(db, {
+      parse: (bytes) => {
+        parses += 1;
+        return parseMessage(bytes);
+      },
+    });
+    const source = memorySource(
+      'a.mbox',
+      mbox(simple('a'), simple('b'), simple('c')),
+    );
+    await indexArchive([source], deps);
+    parses = 0;
+
+    const summary = await indexArchive([source], deps);
+
+    expect(outcomes(summary)).toEqual([
+      { path: 'a.mbox', outcome: 'unchanged' },
+    ]);
+    expect(parses).toBe(0);
+    expect(count('message')).toBe(3);
+    expect(count('message_location')).toBe(3);
+  });
+
+  it('re-reads a source whose mtime changed', async () => {
+    const file = mbox(simple('a'), simple('b'), simple('c'));
+    await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+
+    const summary = await indexArchive(
+      [memorySource('a.mbox', file, { lastModified: 2 })],
+      testDeps(db),
+    );
+
+    expect(outcomes(summary)).toEqual([{ path: 'a.mbox', outcome: 'indexed' }]);
+    expect(count('message')).toBe(3);
+    expect(count('message_location')).toBe(3);
+    expect(db.selectValue(`SELECT mtime FROM source`)).toBe(2);
+    expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(1);
+  });
+
+  it('drops messages that left a changed source', async () => {
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('a'), simple('b')))],
+      testDeps(db),
+    );
+    const idOfA = messageId('a');
+
+    await indexArchive(
+      [
+        memorySource('a.mbox', mbox(simple('a'), simple('c')), {
+          lastModified: 2,
+        }),
+      ],
+      testDeps(db),
+    );
+
+    expect(messageId('b')).toBeUndefined();
+    expect(count('message')).toBe(2);
+    expect(count('address')).toBe(2 * 2);
+    expect(count('attachment')).toBe(2);
+    expect(matchIds('fts', 'wordb')).toEqual([]);
+    expect(matchIds('fts_tri', '"to-b@example.com"')).toEqual([]);
+    expect(matchIds('fts', 'wordc')).toEqual([messageId('c')]);
+    expect(matchIds('fts_tri', '"to-c@example.com"')).toEqual([messageId('c')]);
+    expect(matchIds('fts', 'worda')).toEqual([idOfA]);
+    expect(messageId('a')).toBe(idOfA);
+  });
+
+  it('keeps no stale FTS rows when a message id is reused', async () => {
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('old')))],
+      testDeps(db),
+    );
+
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('new')), { lastModified: 2 })],
+      testDeps(db),
+    );
+
+    expect(matchIds('fts', 'wordold')).toEqual([]);
+    expect(matchIds('fts', 'wordnew')).toEqual([messageId('new')]);
+    expect(count('fts_docsize')).toBe(1);
+    expect(count('fts_tri_docsize')).toBe(1);
+  });
+
+  it('re-reads an incomplete source', async () => {
+    const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+    await indexArchive([source], testDeps(db));
+    db.exec(`UPDATE source SET indexed_complete = 0`);
+
+    const summary = await indexArchive([source], testDeps(db));
+
+    expect(outcomes(summary)).toEqual([{ path: 'a.mbox', outcome: 'indexed' }]);
+    expect(count('message_location')).toBe(2);
+    expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(1);
+  });
+
+  it('removes a source that disappeared', async () => {
+    const shared = simple('shared');
+    const first = memorySource('s1.mbox', mbox(simple('one'), shared));
+    const second = memorySource('s2.mbox', mbox(simple('two'), shared));
+    await indexArchive([first, second], testDeps(db));
+    const idOfTwo = messageId('two');
+
+    const summary = await indexArchive([first], testDeps(db));
+
+    expect(outcomes(summary)).toEqual([
+      { path: 's2.mbox', outcome: 'removed' },
+      { path: 's1.mbox', outcome: 'unchanged' },
+    ]);
+    expect(summary.status).toBe('completed');
+    expect(count('source')).toBe(1);
+    expect(messageId('two')).toBeUndefined();
+    expect(matchIds('fts', 'wordtwo')).toEqual([]);
+    expect(matchIds('fts_tri', '"to-two@example.com"')).toEqual([]);
+    expect(
+      db.selectValue(`SELECT count(*) FROM address WHERE message_id = ?`, [
+        idOfTwo,
+      ]),
+    ).toBe(0);
+    expect(
+      db.selectValue(`SELECT count(*) FROM attachment WHERE message_id = ?`, [
+        idOfTwo,
+      ]),
+    ).toBe(0);
+    expect(
+      db.selectObjects(
+        `SELECT location_count, is_deleted, is_unread, is_flagged FROM message WHERE message_id = '<shared@example.com>'`,
+      ),
+    ).toEqual([
+      { location_count: 1, is_deleted: 0, is_unread: 0, is_flagged: 0 },
+    ]);
+    expect(count('message_location')).toBe(2);
+  });
+
+  it('removes everything when no source is left', async () => {
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('a')))],
+      testDeps(db),
+    );
+
+    const summary = await indexArchive([], testDeps(db));
+
+    expect(outcomes(summary)).toEqual([{ path: 'a.mbox', outcome: 'removed' }]);
+    for (const table of [
+      'source',
+      'message',
+      'message_location',
+      'address',
+      'attachment',
+      'index_issue',
+      'fts_docsize',
+      'fts_tri_docsize',
+    ]) {
+      expect(count(table), table).toBe(0);
+    }
+  });
+
+  it('keeps the other sources when one changes', async () => {
+    const other = memorySource('b.mbox', mbox(simple('b')));
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('a'))), other],
+      testDeps(db),
+    );
+    const idOfB = messageId('b');
+
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('c')), { lastModified: 2 }), other],
+      testDeps(db),
+    );
+
+    expect(messageId('b')).toBe(idOfB);
+    expect(matchIds('fts', 'wordb')).toEqual([idOfB]);
+    expect(matchIds('fts', 'worda')).toEqual([]);
+    expect(count('message')).toBe(2);
+  });
+
+  it('removes index issues with their source', async () => {
+    const reader: MailboxReader = {
+      format: 'mbox',
+      async *read(source, options) {
+        options?.onAnomaly?.({ offset: 3, kind: 'missing-leading-separator' });
+        yield* mboxReader.read(source, options);
+      },
+    };
+    await indexArchive(
+      [memorySource('a.mbox', mbox(simple('a')))],
+      testDeps(db, { readers: { mbox: reader } }),
+    );
+    expect(count('index_issue')).toBe(1);
+
+    await indexArchive([], testDeps(db));
+
+    expect(count('index_issue')).toBe(0);
+  });
+
+  it('counts only read sources in the totals', async () => {
+    const unchanged = memorySource('a.mbox', mbox(simple('a')));
+    const changing = mbox(simple('b'));
+    await indexArchive(
+      [unchanged, memorySource('b.mbox', changing)],
+      testDeps(db),
+    );
+    const totals: { bytesTotal: number; sourcesTotal: number }[] = [];
+
+    await indexArchive(
+      [unchanged, memorySource('b.mbox', changing, { lastModified: 2 })],
+      testDeps(db),
+      { onProgress: ({ total }) => totals.push(total) },
+    );
+
+    expect(totals.length).toBeGreaterThan(0);
+    for (const total of totals) {
+      expect(total).toMatchObject({
+        bytesTotal: changing.length,
+        sourcesTotal: 1,
+      });
+    }
+  });
+
+  describe('a source that cannot be opened', () => {
+    const unopenable = (source: IndexSource): IndexSource => ({
+      ...source,
+      lastModified: 2,
+      blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
+    });
+
+    it('keeps the stored data of a changed source', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+      await indexArchive([source], testDeps(db));
+      const ids = [messageId('a'), messageId('b')];
+
+      const summary = await indexArchive([unopenable(source)], testDeps(db));
+
+      expect(summary.sources[0]).toMatchObject({
+        outcome: 'failed',
+        readError: 'NotFoundError: gone',
+      });
+      expect(summary.status).toBe('completed');
+      expect([messageId('a'), messageId('b')]).toEqual(ids);
+      expect(matchIds('fts', 'worda')).toEqual([ids[0]]);
+      expect(count('message_location')).toBe(2);
+      expect(
+        db.selectObjects(`SELECT mtime, indexed_complete FROM source`),
+      ).toEqual([{ mtime: 1, indexed_complete: 1 }]);
+      expect(db.selectObjects(`SELECT kind FROM index_issue`)).toEqual([
+        { kind: 'read-error' },
+      ]);
+    });
+
+    it('records a new source as failed', async () => {
+      const summary = await indexArchive(
+        [unopenable(memorySource('a.mbox', utf8('x')))],
+        testDeps(db),
+      );
+
+      expect(summary.sources[0].outcome).toBe('failed');
+      expect(count('message')).toBe(0);
+      expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
+      expect(count('index_issue')).toBe(1);
+    });
+
+    it('is read again once it opens', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a')));
+      await indexArchive([source], testDeps(db));
+      await indexArchive([unopenable(source)], testDeps(db));
+
+      const summary = await indexArchive(
+        [{ ...source, lastModified: 2 }],
+        testDeps(db),
+      );
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'a.mbox', outcome: 'indexed' },
+      ]);
+      expect(count('message_location')).toBe(1);
+      expect(count('index_issue')).toBe(0);
+    });
+  });
+});

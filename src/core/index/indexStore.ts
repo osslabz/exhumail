@@ -21,6 +21,14 @@ export interface IssueEntry {
   detail: string;
 }
 
+export interface StoredSource {
+  id: number;
+  path: string;
+  size: number;
+  mtime: number;
+  indexedComplete: boolean;
+}
+
 type Binding = (string | number | null)[];
 
 function joinWords(words: readonly string[]): string {
@@ -108,15 +116,58 @@ export class IndexStore {
     return this.first(this.hasMessageStatement, [hash]) !== undefined;
   }
 
-  /** Returns the source id; the row stays `indexed_complete = 0` until `markComplete`. */
-  prepareSource(source: IndexSource): number {
-    return this.first(this.insertSource, [
-      source.path,
-      source.format,
-      source.size,
-      source.lastModified,
-      source.folderPath,
-    ]) as number;
+  listSources(): StoredSource[] {
+    return this.db
+      .selectObjects(
+        `SELECT id, path, size, mtime, indexed_complete FROM source ORDER BY path`,
+      )
+      .map((row) => ({
+        id: row.id as number,
+        path: row.path as string,
+        size: row.size as number,
+        mtime: row.mtime as number,
+        indexedComplete: row.indexed_complete === 1,
+      }));
+  }
+
+  /**
+   * Returns the source id; the row stays `indexed_complete = 0` until `markComplete`.
+   * An existing source loses its index data first.
+   */
+  prepareSource(source: IndexSource, existing?: StoredSource): number {
+    if (existing === undefined) {
+      return this.first(this.insertSource, [
+        source.path,
+        source.format,
+        source.size,
+        source.lastModified,
+        source.folderPath,
+      ]) as number;
+    }
+    this.db.transaction(() => {
+      this.clearSource(existing.id);
+      this.db.exec({
+        sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, indexed_complete = 0 WHERE id = ?`,
+        bind: [
+          source.format,
+          source.size,
+          source.lastModified,
+          source.folderPath,
+          existing.id,
+        ],
+      });
+    });
+    return existing.id;
+  }
+
+  removeSource(sourceId: number): void {
+    this.db.transaction(() => {
+      this.clearSource(sourceId);
+      this.db.exec({
+        sql: `DELETE FROM source WHERE id = ?`,
+        bind: [sourceId],
+      });
+    });
   }
 
   /** One transaction. Locations are only inserted, as the aggregate triggers fire on insert and delete. */
@@ -155,6 +206,33 @@ export class IndexStore {
 
   close(): void {
     for (const statement of this.statements) statement.finalize();
+  }
+
+  // Message ids can be reused, so the FTS rows go in the same transaction as their message.
+  private clearSource(sourceId: number): void {
+    const { db } = this;
+    db.exec(
+      `CREATE TEMP TABLE IF NOT EXISTS affected(message_id INTEGER PRIMARY KEY);
+       DELETE FROM temp.affected`,
+    );
+    db.exec({
+      sql: `INSERT INTO temp.affected SELECT DISTINCT message_id FROM message_location WHERE source_id = ?`,
+      bind: [sourceId],
+    });
+    db.exec({
+      sql: `DELETE FROM message_location WHERE source_id = ?`,
+      bind: [sourceId],
+    });
+    const orphans = `SELECT id FROM message WHERE location_count = 0 AND id IN (SELECT message_id FROM temp.affected)`;
+    db.exec(`DELETE FROM fts WHERE rowid IN (${orphans})`);
+    db.exec(`DELETE FROM fts_tri WHERE rowid IN (${orphans})`);
+    db.exec(`DELETE FROM address WHERE message_id IN (${orphans})`);
+    db.exec(`DELETE FROM attachment WHERE message_id IN (${orphans})`);
+    db.exec(`DELETE FROM message WHERE id IN (${orphans})`);
+    db.exec({
+      sql: `DELETE FROM index_issue WHERE source_id = ?`,
+      bind: [sourceId],
+    });
   }
 
   // A parsed entry (or a failed parse) is new; a duplicate points at an earlier insert or a stored row.

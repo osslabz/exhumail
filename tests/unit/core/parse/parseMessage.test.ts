@@ -10,13 +10,10 @@ import {
   plainMessage,
 } from '../../../../scripts/fixtures/mboxCases';
 
-const options = { unescapeFrom: false };
-
 describe('parseMessage', () => {
   it('reads the plain message headers', async () => {
     const parsed = await parseMessage(
       plainMessage({ subject: 'Quarterly report' }),
-      options,
     );
     expect(parsed).toEqual({
       subject: 'Quarterly report',
@@ -39,7 +36,6 @@ describe('parseMessage', () => {
   it('leaves messageId undefined without a Message-ID', async () => {
     const parsed = await parseMessage(
       plainMessage({ subject: 's', messageId: null }),
-      options,
     );
     expect(parsed.messageId).toBeUndefined();
   });
@@ -57,7 +53,6 @@ describe('parseMessage', () => {
             ],
             'lf',
           ),
-          options,
         )
       ).date;
 
@@ -80,7 +75,6 @@ describe('parseMessage', () => {
   it('keeps a From without an address', async () => {
     const parsed = await parseMessage(
       plainMessage({ subject: 's', from: 'not an address' }),
-      options,
     );
     expect(parsed.from).toEqual({ name: 'not an address', email: '' });
   });
@@ -88,7 +82,6 @@ describe('parseMessage', () => {
   it('lists attachments with their metadata', async () => {
     const parsed = await parseMessage(
       FIXTURE_MESSAGES.multipartAttachmentsCid(),
-      options,
     );
     expect(parsed.attachments).toEqual([
       {
@@ -110,32 +103,23 @@ describe('parseMessage', () => {
   });
 
   it('does not count an inline cid image as attachment', async () => {
-    const parsed = await parseMessage(
-      FIXTURE_MESSAGES.inlineImageOnly(),
-      options,
-    );
+    const parsed = await parseMessage(FIXTURE_MESSAGES.inlineImageOnly());
     expect(parsed.attachments).toHaveLength(1);
     expect(parsed.hasAttachment).toBe(false);
   });
 
   it('prefers text/plain over html', async () => {
-    const parsed = await parseMessage(
-      FIXTURE_MESSAGES.multipartAlternative(),
-      options,
-    );
+    const parsed = await parseMessage(FIXTURE_MESSAGES.multipartAlternative());
     expect(parsed.bodyText).toBe('plain text');
   });
 
   it('converts html-only bodies to text', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.htmlOnly(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.htmlOnly());
     expect(parsed.bodyText).toBe('Hello & world');
   });
 
   it('includes an inline forwarded message', async () => {
-    const parsed = await parseMessage(
-      FIXTURE_MESSAGES.forwardedInline(),
-      options,
-    );
+    const parsed = await parseMessage(FIXTURE_MESSAGES.forwardedInline());
     expect(parsed.bodyText).toContain('outer body');
     expect(parsed.bodyText).toContain('inner body');
   });
@@ -143,7 +127,6 @@ describe('parseMessage', () => {
   it('caps body text at BODY_TEXT_LIMIT', async () => {
     const parsed = await parseMessage(
       plainMessage({ subject: 's', body: ['a'.repeat(100_000)] }),
-      options,
     );
     expect(parsed.bodyText).toHaveLength(BODY_TEXT_LIMIT);
     expect(BODY_TEXT_LIMIT).toBe(65_536);
@@ -155,27 +138,13 @@ describe('parseMessage', () => {
         subject: 's',
         body: [`${'a'.repeat(BODY_TEXT_LIMIT - 1)}😀b`],
       }),
-      options,
     );
     expect(parsed.bodyText).toHaveLength(BODY_TEXT_LIMIT - 1);
     expect(parsed.bodyText.endsWith('a')).toBe(true);
   });
 
-  it('unescapes >From only when asked', async () => {
-    const bytes = FIXTURE_MESSAGES.escapedFrom();
-    const unescaped = await parseMessage(bytes, { unescapeFrom: true });
-    expect(unescaped.bodyText.split('\n')).toEqual([
-      'From here',
-      '>From there',
-      '> From quoted',
-      '>Fromage',
-    ]);
-    const kept = await parseMessage(bytes, { unescapeFrom: false });
-    expect(kept.bodyText.split('\n')[0]).toBe('>From here');
-  });
-
   it('parses an empty message', async () => {
-    const parsed = await parseMessage(new Uint8Array(0), options);
+    const parsed = await parseMessage(new Uint8Array(0));
     expect(parsed).toEqual({
       subject: '',
       addresses: [],
@@ -189,13 +158,13 @@ describe('parseMessage', () => {
   });
 
   it('parses a headers-only message without a blank line', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.headersOnly(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.headersOnly());
     expect(parsed.subject).toBe('s');
     expect(parsed.bodyText).toBe('');
   });
 
   it('keeps NUL bytes in the body', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.nulInBody(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.nulInBody());
     expect(parsed.bodyText).toBe('ab\u0000cd');
   });
 
@@ -206,7 +175,6 @@ describe('parseMessage', () => {
     );
     const failure = await parseMessage(
       messageBytes([...padding, '', 'x'], 'lf'),
-      options,
     ).catch((error: unknown) => error);
     expect(failure).toBeInstanceOf(MessageParseError);
     expect((failure as MessageParseError).cause).toMatchObject({

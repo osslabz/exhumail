@@ -6,8 +6,6 @@ import {
   bogusCharsetMessage,
 } from '../../../../scripts/fixtures/mboxCases';
 
-const options = { unescapeFrom: true };
-
 describe('encoded-word headers', () => {
   it.each([
     ['rfc2047Latin1Q', 'Grüße'],
@@ -18,48 +16,42 @@ describe('encoded-word headers', () => {
   ] as const)(
     'decodes the encoded-word subject of %s',
     async (name, subject) => {
-      const parsed = await parseMessage(FIXTURE_MESSAGES[name](), options);
+      const parsed = await parseMessage(FIXTURE_MESSAGES[name]());
       expect(parsed.subject).toBe(subject);
     },
   );
 
   it('decodes an encoded-word sender name', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.rfc2047Utf8(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.rfc2047Utf8());
     expect(parsed.from?.name).toBe('Jürgen');
   });
 
   it('decodes an RFC 2231 attachment filename', async () => {
-    const parsed = await parseMessage(
-      FIXTURE_MESSAGES.rfc2047Filename(),
-      options,
-    );
+    const parsed = await parseMessage(FIXTURE_MESSAGES.rfc2047Filename());
     expect(parsed.attachments[0]?.filename).toBe('Résumé.pdf');
   });
 });
 
 describe('raw 8-bit headers', () => {
   it('decodes raw latin-1 header bytes as windows-1252', async () => {
-    const parsed = await parseMessage(
-      FIXTURE_MESSAGES.raw8bitLatin1(),
-      options,
-    );
+    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitLatin1());
     expect(parsed.subject).toBe('Grüße € “Zitat”');
     expect(parsed.from?.name).toBe('Jürgen Müller');
   });
 
   it('keeps raw UTF-8 headers as UTF-8', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitUtf8(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitUtf8());
     expect(parsed.subject).toBe('Grüße 🤓');
   });
 
   it('decides the header charset per header', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitMixed(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitMixed());
     expect(parsed.subject).toBe('Grüße');
     expect(parsed.from?.name).toBe('Jürgen');
   });
 
   it('reads raw koi8-r header bytes as windows-1252 (known limitation)', async () => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitKoi8r(), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitKoi8r());
     expect(parsed.subject).toBe('ðÒÉ×ÅÔ');
     expect(parsed.bodyText).toBe('Привет');
   });
@@ -75,14 +67,14 @@ describe('body charsets', () => {
     ['bodyKoi8r', 'Привет'],
     ['bodyUtf7', 'Hi +AOQ-'],
   ] as const)('decodes the %s body', async (name, text) => {
-    const parsed = await parseMessage(FIXTURE_MESSAGES[name](), options);
+    const parsed = await parseMessage(FIXTURE_MESSAGES[name]());
     expect(parsed.bodyText).toBe(text);
   });
 
   it.each(BOGUS_CHARSETS)(
     'reads a body labelled %s without throwing',
     async (label) => {
-      const parsed = await parseMessage(bogusCharsetMessage(label), options);
+      const parsed = await parseMessage(bogusCharsetMessage(label));
       expect(parsed.bodyText).toBe('hello ü');
     },
   );
@@ -90,7 +82,7 @@ describe('body charsets', () => {
   it.each(['bodyCteText', 'bodyCteUtf8'] as const)(
     'tolerates the invalid transfer encoding of %s',
     async (name) => {
-      const parsed = await parseMessage(FIXTURE_MESSAGES[name](), options);
+      const parsed = await parseMessage(FIXTURE_MESSAGES[name]());
       expect(parsed.bodyText).toBe('hello ü');
     },
   );

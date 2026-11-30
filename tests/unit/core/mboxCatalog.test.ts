@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  contentHash,
-  type HashFunction,
-} from '../../../src/core/parse/contentHash';
+import { contentHash } from '../../../src/core/parse/contentHash';
+import { messageContent } from '../../../src/core/parse/messageContent';
 import {
   parseMessage,
   type ParsedMessage,
@@ -19,8 +17,7 @@ import {
   largeMessageMbox,
 } from '../../../scripts/fixtures/mboxCases';
 import { readAll } from '../helpers/readAll';
-
-const sha256: HashFunction = (data) => crypto.subtle.digest('SHA-256', data);
+import { sha256 } from '../helpers/sha256';
 
 interface CaseResult {
   raw: RawMessage[];
@@ -40,13 +37,12 @@ const lines = (text: string) =>
 
 async function run(bytes: Uint8Array): Promise<CaseResult> {
   const { messages, anomalies } = await readAll(bytes);
+  const contents = messages.map(({ bytes }) => messageContent(bytes, 'mbox'));
   const parsed = await Promise.all(
-    messages.map((message) =>
-      parseMessage(message.bytes, { unescapeFrom: true }),
-    ),
+    contents.map((content) => parseMessage(content)),
   );
   const hashes = await Promise.all(
-    messages.map((message) => contentHash(message.bytes, sha256)),
+    contents.map((content) => contentHash(content, sha256)),
   );
   return { raw: messages, parsed, hashes, anomalies };
 }

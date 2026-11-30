@@ -2,7 +2,6 @@ import PostalMime from 'postal-mime';
 import type { Address, Attachment, Email, Mailbox } from 'postal-mime';
 import { MessageParseError } from '../errors';
 import { htmlToText } from './htmlToText';
-import { unescapeMboxrdFrom } from './unescapeFrom';
 
 /** UTF-16 code units; the spec's "64 KB". */
 export const BODY_TEXT_LIMIT = 65_536;
@@ -36,11 +35,6 @@ export interface ParsedMessage {
   attachments: AttachmentInfo[];
   /** Some attachment is not a related inline resource. */
   hasAttachment: boolean;
-}
-
-export interface ParseOptions {
-  /** True for mbox (mboxrd escaping), false for raw RFC 822 such as tbb. */
-  unescapeFrom: boolean;
 }
 
 function flattenMailboxes(address: Address): Mailbox[] {
@@ -132,13 +126,10 @@ function toParsedMessage(email: Email): ParsedMessage {
   return parsed;
 }
 
-export async function parseMessage(
-  bytes: Uint8Array,
-  options: ParseOptions,
-): Promise<ParsedMessage> {
-  const input = options.unescapeFrom ? unescapeMboxrdFrom(bytes) : bytes;
+/** Takes the bytes `messageContent` returns. */
+export async function parseMessage(bytes: Uint8Array): Promise<ParsedMessage> {
   try {
-    return toParsedMessage(await PostalMime.parse(input));
+    return toParsedMessage(await PostalMime.parse(bytes));
   } catch (error) {
     throw new MessageParseError('Could not parse the message', {
       cause: error,

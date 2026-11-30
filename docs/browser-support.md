@@ -130,7 +130,7 @@ Both builds also allow what the message frame needs. The reader renders mail HTM
 - `img-src ... http: https:` in both builds: remote images, once the user opts in for a message. The frame's own CSP meta (`default-src 'none'; img-src data:; ...`) keeps them blocked until then. A meta policy can only narrow the inherited one, so the app policy has to permit them.
 - `style-src 'unsafe-inline'` in the hosted build (the single build had it): mail uses `<style>` blocks and `style` attributes, and without it all three engines drop them in the frame.
 
-No `frame-src` source was needed. A `srcdoc` frame is governed by `default-src` and rendered in every engine without a `frame-src` or `child-src` report.
+No `frame-src` source was needed. A `srcdoc` frame is governed by `default-src` and rendered without a `frame-src` or `child-src` report in the hosted build in Chromium, Firefox and WebKit, and in the single-file build in Chromium.
 
 The single-file build needed these additions, because everything is inlined:
 

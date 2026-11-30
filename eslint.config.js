@@ -25,7 +25,13 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/ui/**', 'src/worker/**', 'src/probe/**'],
+    files: [
+      'src/ui/**',
+      'src/worker/**',
+      'src/probe/**',
+      'scripts/bench/benchPage.ts',
+      'scripts/bench/attributionWorker.ts',
+    ],
     languageOptions: { globals: globals.browser },
   },
   {

@@ -1,6 +1,5 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { openAsBlob, readFileSync, statSync } from 'node:fs';
-import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import {
   indexArchive,
@@ -17,7 +16,6 @@ import { parseQuery } from '../../src/core/query/parseQuery.ts';
 import { searchMessages } from '../../src/core/query/searchMessages.ts';
 import { mboxReader } from '../../src/core/readers/mbox/mboxReader.ts';
 import { isMboxSeparatorBytes } from '../../src/core/readers/mbox/separator.ts';
-import type { MailboxReader } from '../../src/core/readers/types.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import {
   BENCH_QUERIES,
@@ -28,6 +26,13 @@ import {
   type BenchResult,
   type QueryTiming,
 } from './benchQueries.ts';
+import { describeHost } from './host.ts';
+import {
+  Stopwatch,
+  timedIteration,
+  timedReader,
+  timeStoreMethod,
+} from './timing.ts';
 
 const PAGE_SIZE = 50;
 const LINE_FEED = 0x0a;
@@ -81,66 +86,6 @@ export interface NodeAttribution {
   plans: PlanReport[];
 }
 
-class Stopwatch {
-  seconds = 0;
-
-  async time<T>(work: () => Promise<T>): Promise<T> {
-    const start = performance.now();
-    try {
-      return await work();
-    } finally {
-      this.add(performance.now() - start);
-    }
-  }
-
-  add(milliseconds: number): void {
-    this.seconds += milliseconds / 1000;
-  }
-}
-
-async function* timedIteration<T>(
-  iterable: AsyncIterable<T>,
-  watch: Stopwatch,
-): AsyncGenerator<T> {
-  const iterator = iterable[Symbol.asyncIterator]();
-  try {
-    for (;;) {
-      const next = await watch.time(() => iterator.next());
-      if (next.done === true) return;
-      yield next.value;
-    }
-  } finally {
-    await iterator.return?.();
-  }
-}
-
-function timedReader(reader: MailboxReader, watch: Stopwatch): MailboxReader {
-  return {
-    format: reader.format,
-    read: (source, options) =>
-      timedIteration(reader.read(source, options), watch),
-  };
-}
-
-/** The indexer creates its own IndexStore, so the one wrapper goes on the prototype. Returns the undo. */
-function timeWriteBatches(watch: Stopwatch): () => void {
-  const original = Object.getOwnPropertyDescriptor(
-    IndexStore.prototype,
-    'writeBatch',
-  )!.value as IndexStore['writeBatch'];
-  IndexStore.prototype.writeBatch = function (...args) {
-    const start = performance.now();
-    try {
-      return original.apply(this, args);
-    } finally {
-      watch.add(performance.now() - start);
-    }
-  };
-  return () => {
-    IndexStore.prototype.writeBatch = original;
-  };
-}
-
 function emptyGroup(): ParseGroup {
   return { messages: 0, megabytes: 0, seconds: 0 };
 }
@@ -149,12 +94,6 @@ function addToGroup(group: ParseGroup, bytes: number, seconds: number): void {
   group.messages += 1;
   group.megabytes += bytes / 1_000_000;
   group.seconds += seconds;
-}
-
-export function describeHost(): string {
-  const [cpu] = cpus();
-  const memoryGb = Math.round(totalmem() / 1024 ** 3);
-  return `${cpu.model}, ${cpus().length} cores, ${memoryGb} GB, ${process.platform}, Node ${process.version}`;
 }
 
 function toIndexSources(
@@ -368,7 +307,7 @@ export async function runNodeBench(
     };
 
     const start = performance.now();
-    const restoreWriteBatch = timeWriteBatches(writing);
+    const restoreWriteBatch = timeStoreMethod('writeBatch', writing);
     let summary: Awaited<ReturnType<typeof indexArchive>>;
     try {
       summary = await indexArchive(sources, {

@@ -10,6 +10,8 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 import type { BenchResult } from './bench/benchQueries.ts';
+import { runChromiumBench } from './bench/chromiumBench.ts';
+import type { ChromiumAttribution } from './bench/chromiumAttribution.ts';
 import type { NodeAttribution } from './bench/nodeBench.ts';
 import { renderBenchResults } from './bench/renderBench.ts';
 import {
@@ -168,13 +170,31 @@ async function runNodeVariant(messages: number): Promise<void> {
   }
 }
 
-const { messages, only } = parseOptions();
-if (only === 'chromium') {
-  console.error('Chromium variant not implemented yet');
-  process.exit(1);
+async function runChromiumVariant(messages: number): Promise<void> {
+  const { dir } = ensureArchive(messages);
+  const server = await createServer({
+    server: { port: 0, host: '127.0.0.1', hmr: false },
+    logLevel: 'error',
+  });
+  try {
+    await server.listen();
+    const baseUrl = server.resolvedUrls?.local[0];
+    if (baseUrl === undefined) throw new Error('The Vite server has no URL');
+    let attribution: ChromiumAttribution | undefined;
+    const result = await runChromiumBench(baseUrl, dir, (measured) => {
+      attribution = measured;
+    });
+    writeJson('chromium.json', result);
+    writeJson('chromium-attribution.json', attribution);
+    console.log(JSON.stringify(attribution, null, 2));
+  } finally {
+    await server.close();
+  }
 }
-await runNodeVariant(messages);
-if (only === undefined) console.log('Chromium variant not implemented yet');
+
+const { messages, only } = parseOptions();
+if (only !== 'chromium') await runNodeVariant(messages);
+if (only !== 'node') await runChromiumVariant(messages);
 
 const table = renderBenchResults(readResults());
 writeFileSync(

@@ -14,3 +14,25 @@ export interface FolderNode {
   mailboxes: DetectedMailbox[];
   children: FolderNode[];
 }
+
+export interface ScanCounts {
+  files: number;
+  skippedByExtension: number;
+  sniffed: number;
+  unreadable: number;
+  mailboxes: number;
+  mailboxBytes: number;
+  indexOnlyFolders: number;
+}
+
+export interface ScanResult {
+  rootName: string;
+  mailboxes: DetectedMailbox[];
+  tree: FolderNode;
+  counts: ScanCounts;
+}
+
+export const MEMORY_MODE_LIMIT_BYTES = 1_000_000_000;
+
+export const exceedsMemoryModeLimit = (counts: ScanCounts): boolean =>
+  counts.mailboxBytes > MEMORY_MODE_LIMIT_BYTES;

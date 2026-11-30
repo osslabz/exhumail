@@ -56,10 +56,10 @@ export default defineConfig(({ mode }) => {
       ? {
           outDir: 'dist-single',
           emptyOutDir: entry === 'index',
-          rollupOptions: { input: `${entry}.html` },
+          rolldownOptions: { input: `${entry}.html` },
         }
       : {
-          rollupOptions: {
+          rolldownOptions: {
             input: {
               index: fileURLToPath(new URL('./index.html', import.meta.url)),
               probe: fileURLToPath(new URL('./probe.html', import.meta.url)),

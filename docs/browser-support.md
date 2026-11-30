@@ -125,6 +125,13 @@ default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; im
 
 Its worker is a same-origin file, and a meta tag does not apply a CSP to a worker.
 
+Both builds also allow what the message frame needs. The reader renders mail HTML in a `srcdoc` iframe, and a `srcdoc` document inherits the policy of the app page:
+
+- `img-src ... http: https:` in both builds: remote images, once the user opts in for a message. The frame's own CSP meta (`default-src 'none'; img-src data:; ...`) keeps them blocked until then. A meta policy can only narrow the inherited one, so the app policy has to permit them.
+- `style-src 'unsafe-inline'` in the hosted build (the single build had it): mail uses `<style>` blocks and `style` attributes, and without it all three engines drop them in the frame.
+
+No `frame-src` source was needed. A `srcdoc` frame is governed by `default-src` and rendered in every engine without a `frame-src` or `child-src` report.
+
 The single-file build needed these additions, because everything is inlined:
 
 - `script-src 'unsafe-inline'`: the app script is inlined in the HTML.
@@ -133,3 +140,19 @@ The single-file build needed these additions, because everything is inlined:
 - `script-src 'wasm-unsafe-eval'`: a blob worker inherits the page policy, and compiling WASM was blocked without it.
 
 The single build drops the package's unused `sqlite3-worker1` worker, which the package's main entry references through `new URL`. The WASM is inlined through Vite's rewrite of the package's own `new URL("sqlite3.wasm", import.meta.url)`. The build does not use Emscripten's `locateFile`, which upstream calls unsupported (https://github.com/sqlite/sqlite-wasm/issues/120).
+
+## Message frame
+
+`tests/e2e/messageFrameCsp.spec.ts` injects `<iframe sandbox="allow-popups allow-popups-to-escape-sandbox" srcdoc=...>` built by `messageDocument` into the app page. Run against the policies before the change, the style test and the opt-in test failed in every engine over `http`, and the opt-in test also in Chromium over `file://`. After the change all pass.
+
+| Engine | Origin | Inline styles | Data images | Remote image blocked by default | Remote image after opt-in |
+| --- | --- | --- | --- | --- | --- |
+| chromium | hosted (http) | yes | yes | yes | yes |
+| chromium | single (file) | yes | yes | yes | yes |
+| firefox | hosted (http) | yes | yes | yes | yes |
+| webkit | hosted (http) | yes | yes | yes | yes |
+
+The single-file build is only run in Chromium (see Findings). Remote `<link>` stylesheets, `@import` and `@font-face` fonts stay blocked after the opt-in in every row.
+
+- A violation inside the frame (the blocked remote image) is reported in the console of each engine, but `securitypolicyviolation` does not reach a listener on the app document. `collectCspViolations` therefore stays empty for a frame that blocks something, and cannot be used to detect blocked mail content.
+- Playwright reads the DOM of the sandboxed frame without `allow-same-origin` in all three engines (`frameLocator`, `toHaveCSS`, `evaluate`).

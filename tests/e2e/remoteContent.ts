@@ -1,0 +1,48 @@
+import type { FrameLocator, Page } from '@playwright/test';
+import {
+  PIXEL_PNG_BASE64,
+  REMOTE_ORIGIN,
+} from '../../scripts/fixtures/remoteContent';
+import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
+
+export interface RemoteRequests {
+  count(path: string): number;
+}
+
+export async function routeRemoteContent(page: Page): Promise<RemoteRequests> {
+  const counts = new Map<string, number>();
+  await page.route(`${REMOTE_ORIGIN}/**`, async (route) => {
+    const { pathname } = new URL(route.request().url());
+    counts.set(pathname, (counts.get(pathname) ?? 0) + 1);
+    if (pathname.endsWith('.png')) {
+      await route.fulfill({
+        contentType: 'image/png',
+        body: Buffer.from(PIXEL_PNG_BASE64, 'base64'),
+      });
+    } else if (pathname.endsWith('.css')) {
+      await route.fulfill({ contentType: 'text/css', body: '' });
+    } else {
+      await route.fulfill({ status: 200, body: '' });
+    }
+  });
+  return { count: (path) => counts.get(path) ?? 0 };
+}
+
+export async function injectMessageFrame(
+  page: Page,
+  srcdoc: string,
+): Promise<FrameLocator> {
+  await page.evaluate(
+    ({ sandbox, srcdoc }) =>
+      new Promise<void>((resolve) => {
+        const frame = document.createElement('iframe');
+        frame.id = 'spike-frame';
+        frame.setAttribute('sandbox', sandbox);
+        frame.addEventListener('load', () => resolve(), { once: true });
+        frame.srcdoc = srcdoc;
+        document.body.append(frame);
+      }),
+    { sandbox: MESSAGE_FRAME_SANDBOX, srcdoc },
+  );
+  return page.frameLocator('#spike-frame');
+}

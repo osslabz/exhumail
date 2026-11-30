@@ -159,10 +159,14 @@ export class IndexSession {
   }
 
   private async closeNow(): Promise<void> {
+    await this.closeIndex();
+    this.forgetFolder();
+  }
+
+  private async closeIndex(): Promise<void> {
     await this.cancelIndex();
     this.index?.db.close();
     this.index = undefined;
-    this.forgetFolder();
   }
 
   private forgetFolder(): void {
@@ -175,9 +179,7 @@ export class IndexSession {
     // A scan from before this open may be of another folder, so only a fresh one carries over.
     if (!this.folderIsFresh) this.forgetFolder();
     this.folderIsFresh = false;
-    await this.cancelIndex();
-    this.index?.db.close();
-    this.index = undefined;
+    await this.closeIndex();
     const opened = await this.deps.openDatabase(archiveId);
     if (opened.kind === 'locked') return opened;
     try {

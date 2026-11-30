@@ -7,10 +7,30 @@ const coverageRun = process.argv.includes('--coverage');
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['tests/unit/**/*.test.ts'],
     restoreMocks: true,
     unstubGlobals: true,
     ...(coverageRun && { testTimeout: coverageTestTimeout }),
     coverage: { include: ['src/**/*.ts'] },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['tests/unit/**/*.test.ts'],
+          exclude: ['tests/unit/**/*.timing.test.ts'],
+        },
+      },
+      {
+        // Wall-clock ratio checks run alone so other test files cannot steal their CPU.
+        extends: true,
+        test: {
+          name: 'timing',
+          include: ['tests/unit/**/*.timing.test.ts'],
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
+          maxWorkers: 1,
+        },
+      },
+    ],
   },
 });

@@ -36,10 +36,11 @@ CREATE TABLE message(id INTEGER PRIMARY KEY AUTOINCREMENT, content_hash TEXT NOT
   is_unread INTEGER NOT NULL DEFAULT 0, is_flagged INTEGER NOT NULL DEFAULT 0, location_count INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE message_location(id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL, source_id INTEGER NOT NULL,
   byte_offset INTEGER NOT NULL, byte_len INTEGER NOT NULL, flags INTEGER NOT NULL);
-CREATE TABLE address(message_id INTEGER NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE);
+CREATE TABLE address(message_id INTEGER NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
+  name_folded TEXT NOT NULL, email_folded TEXT NOT NULL);
 CREATE TABLE attachment(message_id INTEGER NOT NULL, filename TEXT, mime TEXT NOT NULL, size INTEGER NOT NULL);
 CREATE TABLE index_issue(source_id INTEGER NOT NULL, kind TEXT NOT NULL, byte_offset INTEGER, detail TEXT NOT NULL);
-CREATE INDEX address_email_role ON address(email, role);
+CREATE INDEX address_email_role ON address(email_folded, role);
 CREATE INDEX message_date ON message(date);
 CREATE INDEX message_message_id ON message(message_id);
 CREATE INDEX message_location_source ON message_location(source_id);

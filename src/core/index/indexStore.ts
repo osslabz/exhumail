@@ -1,4 +1,5 @@
 import type { Database, PreparedStatement } from '@sqlite.org/sqlite-wasm';
+import { foldCase } from '../foldCase';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
@@ -96,7 +97,7 @@ export class IndexStore {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     );
     this.insertAddress = prepare(
-      `INSERT INTO address(message_id, role, name, email) VALUES (?, ?, ?, ?)`,
+      `INSERT INTO address(message_id, role, name, email, name_folded, email_folded) VALUES (?, ?, ?, ?, ?, ?)`,
     );
     this.insertAttachment = prepare(
       `INSERT INTO attachment(message_id, filename, mime, size) VALUES (?, ?, ?, ?)`,
@@ -269,6 +270,8 @@ export class IndexStore {
         role,
         name.normalize('NFC'),
         email.normalize('NFC'),
+        foldCase(name),
+        foldCase(email),
       ]);
     }
     for (const { filename, mimeType, size } of parsed.attachments) {

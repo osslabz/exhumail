@@ -1,3 +1,4 @@
+import { foldCase } from '../foldCase';
 import type { Atom, QueryAst, Term } from './ast';
 
 export type SearchSort = 'relevance' | 'newest';
@@ -88,10 +89,10 @@ function substringLeaf({ field, value }: SubstringAtom): Fragment {
       params: [likePattern(nfc), likePattern(nfc.normalize('NFD'))],
     };
   }
-  const pattern = likePattern(nfc);
+  const pattern = likePattern(foldCase(nfc));
   return {
     sql: `SELECT message_id AS id FROM address WHERE role = ?
-      AND (name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')`,
+      AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,
     params: [field, pattern, pattern],
   };
 }

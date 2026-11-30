@@ -107,8 +107,8 @@ describe('searchMessages on the corpus', () => {
     expect(keys('subject:märz'.normalize('NFD'))).toEqual(['M1']);
   });
 
-  it('from: does not fold the case of non-ASCII letters (known limitation)', () => {
-    expect(keys('from:MÜLLER')).toEqual([]);
+  it('from: folds the case of non-ASCII letters', () => {
+    expect(keys('from:MÜLLER')).toEqual(['M1']);
   });
 
   it.each([
@@ -296,4 +296,30 @@ describe('searchMessages on an archive stored in NFD', () => {
       db.close();
     }
   });
+});
+
+describe('searchMessages on non-ASCII address case', () => {
+  it.each(['from:özlem', 'from:ÖZLEM', 'from:Özlem', 'to:özlem', 'cc:özlem'])(
+    'finds Özlem with %s',
+    async (query) => {
+      const db = await openTestDatabase();
+      try {
+        const message = corpusMessage({
+          from: 'Özlem Ünal <ozlem@example.com>',
+          to: ['Özlem Ünal <ozlem.to@example.com>'],
+          cc: ['Özlem Ünal <ozlem.cc@example.com>'],
+          subject: 'Hallo',
+          body: 'text',
+          messageId: '<oz@example.com>',
+        });
+        await indexArchive(
+          [memorySource('Inbox', mbox(message))],
+          testDeps(db),
+        );
+        expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
+      } finally {
+        db.close();
+      }
+    },
+  );
 });

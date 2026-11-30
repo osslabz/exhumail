@@ -21,11 +21,16 @@ const sameFolderAs =
       ? source.handle.isSameEntry(record.handle)
       : Promise.resolve(record.rootName === rootName);
 
+const handleToKeep = (source: FolderSource, existing?: ArchiveRecord) => {
+  const handle = source.kind === 'handle' ? source.handle : existing?.handle;
+  return handle && { handle };
+};
+
 async function remember(
   source: FolderSource,
   rootName: string,
 ): Promise<ArchiveRecord> {
-  const { id } = await resolveArchiveId(
+  const { id, existing } = await resolveArchiveId(
     rootName,
     await listArchives(),
     sameFolderAs(source, rootName),
@@ -33,7 +38,7 @@ async function remember(
   const record: ArchiveRecord = {
     id,
     rootName,
-    ...(source.kind === 'handle' && { handle: source.handle }),
+    ...handleToKeep(source, existing),
     lastOpenedAt: Date.now(),
   };
   await saveArchive(record);

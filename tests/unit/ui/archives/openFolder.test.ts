@@ -59,6 +59,23 @@ describe('openFolder', () => {
     expect(await listArchives()).toHaveLength(1);
   });
 
+  it('keeps the stored handle when the same folder is dropped later', async () => {
+    // Cloneable, so fake-indexeddb stores it like a real handle.
+    const handle = {
+      kind: 'directory',
+      name: 'mail',
+    } as unknown as FileSystemDirectoryHandle;
+    const worker = workerReturning(() => Promise.resolve(scanWith(2)));
+    await openFolder(worker, { kind: 'handle', handle });
+
+    const outcome = await openFolder(worker, source);
+
+    const [record] = await listArchives();
+    expect(record?.handle).toBeDefined();
+    expect(outcome).toMatchObject({ record: { id: 'mail' } });
+    expect(outcome).toHaveProperty('record.handle', record?.handle);
+  });
+
   it('gives a folder with a different name but the same slug its own id', async () => {
     const worker = workerReturning(() => Promise.resolve(scanWith(2)));
     await openFolder(worker, source);

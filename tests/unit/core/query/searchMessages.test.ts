@@ -63,6 +63,11 @@ describe('searchMessages on the corpus', () => {
     ['-is:unread', ['M5', 'M3', 'M2', 'M1', 'M7']],
     ['report has:attachment', ['M2']],
     ['from:alice is:unread after:2020', ['M8']],
+    ['after:2020-01-10', ['M5', 'M8', 'M3', 'M2']],
+    ['from:alice invoice OR urgent', []],
+    ['invoice OR urgent from:alice', []],
+    ['has:attachment meeting OR budget', []],
+    ['meeting OR budget has:attachment', []],
   ])('finds %j', (query, expected) => {
     expect(keys(query)).toEqual(expected);
   });
@@ -172,16 +177,16 @@ describe('searchMessages on the corpus', () => {
   });
 
   it('rejects an invalid page', () => {
-    for (const page of [
-      { limit: 0 },
-      { limit: MAX_PAGE_SIZE + 1 },
-      { limit: 1.5 },
-      { offset: -1 },
-      { offset: 0.5 },
-    ]) {
-      expect(() => searchMessages(db, { ...defaults, ...page })).toThrow(
-        RangeError,
-      );
+    for (const [page, message] of [
+      [{ limit: 0 }, /limit must be .* got 0/],
+      [{ limit: MAX_PAGE_SIZE + 1 }, /limit must be .* got 501/],
+      [{ limit: 1.5 }, /limit must be .* got 1.5/],
+      [{ offset: -1 }, /offset must be .* got -1/],
+      [{ offset: 0.5 }, /offset must be .* got 0.5/],
+    ] as const) {
+      const search = () => searchMessages(db, { ...defaults, ...page });
+      expect(search).toThrow(RangeError);
+      expect(search).toThrow(message);
     }
   });
 });
@@ -214,6 +219,67 @@ describe('searchMessages paging', () => {
       expect(new Set(paged).size).toBe(30);
       expect(single.slice(25).every(({ date }) => date === null)).toBe(true);
       expect(single.slice(0, 25).every(({ date }) => date !== null)).toBe(true);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('pages are stable when relevance ranks tie', async () => {
+    const db = await openTestDatabase();
+    try {
+      const messages = Array.from({ length: 30 }, (_, index) =>
+        corpusMessage({
+          from: 'a@example.com',
+          to: ['b@example.com'],
+          subject: 'same',
+          body: 'common words',
+          messageId: `<r${index}@example.com>`,
+          date: index % 3 === 0 ? undefined : 'Fri, 10 Jan 2020 10:00:00 +0000',
+        }),
+      );
+      await indexArchive(
+        [memorySource('Inbox', mbox(...messages))],
+        testDeps(db),
+      );
+      const request = {
+        ...defaults,
+        query: 'common',
+        sort: 'relevance',
+      } as const;
+      const single = searchMessages(db, { ...request, limit: 30 });
+      const paged = [0, 7, 14, 21, 28].flatMap((offset) =>
+        searchMessages(db, { ...request, offset, limit: 7 }).rows.map(
+          ({ id }) => id,
+        ),
+      );
+      expect(single.total).toBe(30);
+      expect(paged).toEqual(single.rows.map(({ id }) => id));
+      expect(new Set(paged).size).toBe(30);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('searchMessages on an archive stored in NFD', () => {
+  it('finds NFD names, subjects and addresses with NFC queries', async () => {
+    const db = await openTestDatabase();
+    try {
+      const message = corpusMessage({
+        from: 'Ju\u0308rgen Mu\u0308ller <ju\u0308rgen@example.com>',
+        to: ['Zoe\u0301 <zoe@example.com>'],
+        subject: 'Ma\u0308rz Rechnung',
+        body: 'text',
+        messageId: '<nfd@example.com>',
+      });
+      await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+      const found = (query: string) =>
+        searchMessages(db, { ...defaults, query }).total;
+      expect(found('from:müller')).toBe(1);
+      expect(found('from:jürgen@example.com')).toBe(1);
+      expect(found('to:zoé')).toBe(1);
+      expect(found('subject:märz')).toBe(1);
+      expect(found('müller')).toBe(1);
     } finally {
       db.close();
     }

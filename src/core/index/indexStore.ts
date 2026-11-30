@@ -32,7 +32,10 @@ export interface StoredSource {
 type Binding = (string | number | null)[];
 
 function joinWords(words: readonly string[]): string {
-  return words.filter((word) => word !== '').join(' ');
+  return words
+    .filter((word) => word !== '')
+    .join(' ')
+    .normalize('NFC');
 }
 
 function senderText(parsed: ParsedMessage): string {
@@ -274,27 +277,29 @@ export class IndexStore {
 
   private addParsedRows(messageId: number, parsed: ParsedMessage): void {
     for (const { role, name, email } of parsed.addresses) {
-      this.run(this.insertAddress, [messageId, role, name, email]);
+      this.run(this.insertAddress, [
+        messageId,
+        role,
+        name.normalize('NFC'),
+        email.normalize('NFC'),
+      ]);
     }
     for (const { filename, mimeType, size } of parsed.attachments) {
       this.run(this.insertAttachment, [messageId, filename, mimeType, size]);
     }
+    // Queries are NFC, so LIKE and the FTS tokenizers need NFC text; macOS mail is often NFD.
+    const subject = parsed.subject.normalize('NFC');
     const sender = senderText(parsed);
     const recipients = recipientsText(parsed);
     this.run(this.insertFts, [
       messageId,
-      parsed.subject,
+      subject,
       sender,
       recipients,
       parsed.bodyText,
       attachmentNamesText(parsed),
     ]);
-    this.run(this.insertFtsTrigram, [
-      messageId,
-      parsed.subject,
-      sender,
-      recipients,
-    ]);
+    this.run(this.insertFtsTrigram, [messageId, subject, sender, recipients]);
   }
 
   private run(statement: PreparedStatement, bind: Binding): void {

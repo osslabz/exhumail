@@ -35,7 +35,8 @@ const TRIGRAM_MIN_LENGTH = 3;
 // What FTS5's unicode61 tokenizer keeps as token characters.
 const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
 const ALL_MESSAGES = 'SELECT id FROM message';
-const NEWEST_FIRST = 'm.date IS NULL, m.date DESC, m.id DESC';
+// SQLite sorts NULL last under DESC, so undated messages follow the dated ones.
+const NEWEST_FIRST = 'm.date DESC, m.id DESC';
 const FLAG_COLUMNS = {
   attachment: 'has_attachment',
   unread: 'is_unread',
@@ -165,9 +166,10 @@ function hitSet(clauses: CompiledTerm[][]): Fragment | null {
     positive.length === 0
       ? { sql: ALL_MESSAGES, params: [] }
       : joinFragments(
-          positive.map((clause) =>
-            joinFragments(clause.map(termFragment), 'UNION'),
-          ),
+          positive.map((clause) => {
+            const union = joinFragments(clause.map(termFragment), 'UNION');
+            return { ...union, sql: selectIds(union.sql) };
+          }),
           'INTERSECT',
         );
   const exclusions = clauses
@@ -214,10 +216,11 @@ export function compileQuery(
   const hitParams = hits?.params ?? [];
 
   const ranked = options.sort === 'relevance' ? rankedTextAtoms(ast) : [];
-  const rankJoin =
+  const rankSet =
     ranked.length === 0
       ? ''
-      : 'LEFT JOIN (SELECT rowid AS id, bm25(fts) AS score FROM fts WHERE fts MATCH ?) r ON r.id = m.id';
+      : 'WITH r AS MATERIALIZED (SELECT rowid AS id, bm25(fts) AS score FROM fts WHERE fts MATCH ?)';
+  const rankJoin = ranked.length === 0 ? '' : 'LEFT JOIN r ON r.id = m.id';
   const rankParams =
     ranked.length === 0
       ? []
@@ -228,7 +231,8 @@ export function compileQuery(
       : `r.score IS NULL, r.score, ${NEWEST_FIRST}`;
 
   return {
-    sql: `SELECT m.id, m.date, m.subject, m.from_name, m.from_email, m.has_attachment,
+    sql: `${rankSet}
+SELECT m.id, m.date, m.subject, m.from_name, m.from_email, m.has_attachment,
   m.is_unread, m.is_flagged, m.is_deleted, m.location_count
 FROM message m ${rankJoin}
 ${where}

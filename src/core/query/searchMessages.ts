@@ -79,7 +79,7 @@ export function searchMessages(
         locationCount: locationCount as number,
       }),
     );
-  // sqlite-wasm refuses an empty bind array for a statement without placeholders.
+  // selectValue throws on an empty bind array.
   const total = db.selectValue(
     compiled.countSql,
     compiled.countParams.length === 0 ? undefined : compiled.countParams,

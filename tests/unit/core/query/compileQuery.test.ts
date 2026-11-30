@@ -183,12 +183,19 @@ describe('compileQuery', () => {
     );
   });
 
-  it('ends every order with the date and id tie-breakers', () => {
-    for (const sort of ['relevance', 'newest'] as const) {
-      expect(compile('abc', { sort }).sql).toMatch(
-        /m\.date IS NULL, m\.date DESC, m\.id DESC\s+LIMIT \? OFFSET \?$/,
-      );
-    }
+  it('orders newest first, undated last, ties by id', () => {
+    expect(compile('abc').sql).toMatch(
+      /ORDER BY m\.date DESC, m\.id DESC\s+LIMIT \? OFFSET \?$/,
+    );
+    expect(compile('abc', { sort: 'relevance' }).sql).toMatch(
+      /ORDER BY r\.score IS NULL, r\.score, m\.date DESC, m\.id DESC\s+LIMIT \? OFFSET \?$/,
+    );
+  });
+
+  it('materialises the rank set once', () => {
+    expect(compile('abc', { sort: 'relevance' }).sql).toMatch(
+      /^WITH r AS MATERIALIZED \(SELECT rowid AS id, bm25\(fts\)/,
+    );
   });
 
   it.each([

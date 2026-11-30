@@ -27,7 +27,7 @@ describe('messageDocument', () => {
       ),
     ).toBe(
       '<!doctype html><html><head><meta charset="utf-8">' +
-        `<meta http-equiv="Content-Security-Policy" content="${messageFrameCsp(false)}">` +
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:">' +
         '<meta name="color-scheme" content="light">' +
         '<style>p{}</style></head><body><p>x</p></body></html>',
     );

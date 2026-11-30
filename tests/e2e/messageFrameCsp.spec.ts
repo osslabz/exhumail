@@ -84,7 +84,7 @@ test('keeps remote stylesheets and fonts blocked after the opt-in', async ({
   expect(remote.count('/font.woff2')).toBe(0);
 });
 
-test('the app document records no CSP violations for a blocking frame', async ({
+test('does not report in-frame violations to the app document', async ({
   page,
   appUrl,
 }) => {
@@ -96,5 +96,54 @@ test('the app document records no CSP violations for a blocking frame', async ({
     messageDocument({ head: HEAD, body: BODY }, { allowRemoteImages: false }),
   );
   await expect(frame.locator('#attr')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  expect(await naturalWidth(frame, 'remote')).toBe(0);
   expect(await readViolations()).toEqual([]);
+});
+
+test('blocks remote stylesheets before and after the opt-in', async ({
+  page,
+  appUrl,
+}) => {
+  await openApp(page, appUrl);
+  const remote = await routeRemoteContent(page);
+  const head = `<link rel="stylesheet" href="${REMOTE_ORIGIN}/link.css">`;
+  const blocked = await injectMessageFrame(
+    page,
+    messageDocument({ head, body: BODY }, { allowRemoteImages: false }),
+  );
+  await expect(blocked.locator('#attr')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  await page.evaluate(() => document.getElementById('spike-frame')?.remove());
+  const opted = await injectMessageFrame(
+    page,
+    messageDocument({ head, body: BODY }, { allowRemoteImages: true }),
+  );
+  await expect.poll(() => naturalWidth(opted, 'remote')).toBe(1);
+  expect(remote.count('/link.css')).toBe(0);
+});
+
+test('runs no script in the frame', async ({ page, appUrl }) => {
+  await openApp(page, appUrl);
+  await routeRemoteContent(page);
+  await page.evaluate(() => {
+    const ran: string[] = [];
+    (window as unknown as { frameScripts: string[] }).frameScripts = ran;
+    window.addEventListener('message', (event) => {
+      ran.push(String(event.data));
+    });
+  });
+  const body =
+    '<script>parent.postMessage("script", "*")</script>' +
+    '<img id="broken" src="data:image/png;base64,AAAA" onerror="parent.postMessage(\'onerror\', \'*\')">' +
+    '<a id="js" href="javascript:parent.postMessage(\'link\', \'*\')">x</a>';
+  const frame = await injectMessageFrame(
+    page,
+    messageDocument({ head: '', body }, { allowRemoteImages: true }),
+  );
+  await frame.locator('#js').click();
+  await page.waitForTimeout(500);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { frameScripts: string[] }).frameScripts,
+    ),
+  ).toEqual([]);
 });

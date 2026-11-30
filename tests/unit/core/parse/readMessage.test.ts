@@ -17,6 +17,25 @@ describe('readMessage', () => {
     expect(view.subject).toBe('Quarterly report');
     expect(view.date).toBe(1502702625);
     expect(view.addresses).toEqual(parsed.addresses);
+    expect(view.addresses).toContainEqual({
+      role: 'from',
+      name: 'Alice Example',
+      email: 'alice@example.org',
+    });
+  });
+
+  it('leaves the date out when the message has none', async () => {
+    const view = await readMessage(
+      messageBytes(['From: a@example.org', 'Subject: x', '', 'body'], 'lf'),
+    );
+    expect(view).not.toHaveProperty('date');
+  });
+
+  it('returns an empty subject when the message has none', async () => {
+    const view = await readMessage(
+      messageBytes(['From: a@example.org', '', 'body'], 'lf'),
+    );
+    expect(view.subject).toBe('');
   });
 
   it('keeps html and text bodies', async () => {

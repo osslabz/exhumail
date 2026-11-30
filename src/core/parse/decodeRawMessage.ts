@@ -16,6 +16,7 @@ function decodeUtf8(bytes: Uint8Array, truncated: boolean): string | undefined {
   }
 }
 
+/** Picks one charset for the whole source, from the first `limit` bytes. */
 export function decodeRawMessage(bytes: Uint8Array, limit: number): RawSource {
   const truncated = bytes.byteLength > limit;
   const shown = truncated ? bytes.subarray(0, limit) : bytes;

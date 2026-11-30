@@ -147,14 +147,7 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
 });
 
-test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
-  const problems: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error' || message.type() === 'warning') {
-      problems.push(message.text());
-    }
-  });
-  page.on('pageerror', (error) => problems.push(error.message));
+async function blockStorage(page: Page) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'localStorage', {
       get() {
@@ -162,6 +155,22 @@ test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
       },
     });
   });
+}
+
+function collectProblems(page: Page): string[] {
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    if (message.type() === 'error' || message.type() === 'warning') {
+      problems.push(message.text());
+    }
+  });
+  page.on('pageerror', (error) => problems.push(error.message));
+  return problems;
+}
+
+test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
+  const problems = collectProblems(page);
+  await blockStorage(page);
 
   await openReaderCases(page, appUrl);
   await dragBy(page, page.getByTestId('splitter-folders'), 50);
@@ -174,18 +183,144 @@ test('uses the default layout when storage is unavailable', async ({
   page,
   appUrl,
 }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'localStorage', {
-      get() {
-        throw new DOMException('denied', 'SecurityError');
-      },
-    });
-  });
+  const problems = collectProblems(page);
+  await blockStorage(page);
 
   await openReaderCases(page, appUrl);
 
   expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(240);
   expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
+  expect(problems).toEqual([]);
+});
+
+for (const [name, stored] of [
+  ['not json', 'not json'],
+  ['wrong types', '{"foldersWidth":"wide","listWidth":520}'],
+]) {
+  test(`uses the default layout for a stored layout with ${name}`, async ({
+    page,
+    appUrl,
+  }) => {
+    const problems = collectProblems(page);
+    await page.addInitScript((value) => {
+      localStorage.setItem('exhumail:layout', value);
+    }, stored);
+
+    await openReaderCases(page, appUrl);
+
+    expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(240);
+    expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
+    expect(problems).toEqual([]);
+  });
+}
+
+test('keeps the folder width while the pane is collapsed', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const folders = page.getByTestId('folders-pane');
+  const splitter = page.getByTestId('splitter-folders');
+
+  await dragBy(page, splitter, 60);
+  expect((await boxOf(folders)).width).toBe(300);
+  await splitter.focus();
+  await page.keyboard.press('Enter');
+  await expect(folders).toBeHidden();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Home');
+  await page.keyboard.press('End');
+  await dragBy(page, splitter, 80);
+  await expect(splitter).toHaveAttribute('aria-valuenow', '0');
+  await splitter.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(folders).toBeVisible();
+  expect((await boxOf(folders)).width).toBe(300);
+  expect((await storedLayout(page)).foldersWidth).toBe(300);
+});
+
+test('hides the list splitter while the reading pane is collapsed', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const splitter = page.getByTestId('splitter-list');
+
+  await page.getByTestId('toggle-reader').click();
+  await expect(splitter).toBeHidden();
+  await expect(page.getByRole('separator')).toHaveCount(1);
+  await page.getByTestId('toggle-reader').click();
+  await expect(splitter).toBeVisible();
+});
+
+test('keeps every pane on screen in a narrower window', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await page.setViewportSize({ width: 900, height: 900 });
+  await expect(page.getByTestId('folders-pane')).toHaveJSProperty(
+    'offsetWidth',
+    208,
+  );
+  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
+  const reader = await boxOf(page.getByTestId('reader-pane'));
+  expect(reader.width).toBe(360);
+  expect(reader.x + reader.width).toBe(900);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    900,
+  );
+});
+
+test('scrolls sideways instead of squeezing panes below their minimums', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await page.setViewportSize({ width: 700, height: 900 });
+  await expect(page.getByTestId('folders-pane')).toHaveJSProperty(
+    'offsetWidth',
+    160,
+  );
+  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
+  const reader = await boxOf(page.getByTestId('reader-pane'));
+  expect(reader.width).toBe(360);
+  expect(reader.x + reader.width).toBe(852);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    852,
+  );
+  const status = await boxOf(page.getByTestId('status-bar'));
+  expect(status.x + status.width).toBe(852);
+});
+
+test('saves a dragged width when the pointer is released', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const box = await boxOf(page.getByTestId('splitter-folders'));
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const selection = () =>
+    page.evaluate(() => {
+      const style = getComputedStyle(document.body);
+      return style.userSelect || style.webkitUserSelect;
+    });
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 100, y, { steps: 5 });
+  expect(await selection()).toBe('none');
+  expect(
+    await page.evaluate(() => localStorage.getItem('exhumail:layout')),
+  ).toBe(null);
+  await page.mouse.up();
+
+  expect((await storedLayout(page)).foldersWidth).toBe(340);
+  expect(await selection()).not.toBe('none');
 });
 
 test('shows the start screen footer only without an archive', async ({

@@ -3,6 +3,7 @@ import {
   DEFAULT_LAYOUT,
   gridColumns,
   keyResize,
+  LAYOUT_MIN_WIDTH,
   parseLayout,
   resizePane,
   splitterBounds,
@@ -96,9 +97,56 @@ describe('paneLayout', () => {
     });
   });
 
-  it('reports a collapsed folder pane as 0 wide', () => {
+  it('reports a collapsed folder pane as 0 wide within its range', () => {
     const collapsed = toggleCollapsed(DEFAULT_LAYOUT, 'folders');
-    expect(splitterBounds(collapsed, 'folders', WIDTH).now).toBe(0);
+    expect(splitterBounds(collapsed, 'folders', WIDTH)).toEqual({
+      min: 0,
+      max: 480,
+      now: 0,
+    });
+  });
+
+  it('keeps the stored folder width while the pane is collapsed', () => {
+    const wide = resizePane(DEFAULT_LAYOUT, 'folders', 300, WIDTH);
+    const collapsed = toggleCollapsed(wide, 'folders');
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End'] as const) {
+      expect(keyResize(collapsed, 'folders', key, WIDTH)).toEqual(collapsed);
+    }
+    expect(resizePane(collapsed, 'folders', 100, WIDTH)).toEqual(collapsed);
+    expect(
+      toggleCollapsed(
+        keyResize(collapsed, 'folders', 'ArrowRight', WIDTH),
+        'folders',
+      ).foldersWidth,
+    ).toBe(300);
+  });
+
+  it('limits the folder pane so the list and the reading pane keep their minimums', () => {
+    expect(splitterBounds(DEFAULT_LAYOUT, 'folders', 1000)).toEqual({
+      min: 160,
+      max: 308,
+      now: 240,
+    });
+    expect(splitterBounds(DEFAULT_LAYOUT, 'folders', 900)).toEqual({
+      min: 160,
+      max: 208,
+      now: 208,
+    });
+    expect(splitterBounds(DEFAULT_LAYOUT, 'folders', 600)).toEqual({
+      min: 160,
+      max: 160,
+      now: 160,
+    });
+    expect(resizePane(DEFAULT_LAYOUT, 'folders', 480, 1000).foldersWidth).toBe(
+      308,
+    );
+  });
+
+  it('fits the minimum layout width to the sum of the pane minimums', () => {
+    expect(LAYOUT_MIN_WIDTH).toBe(160 + 320 + 360 + 12);
+    expect(gridColumns(DEFAULT_LAYOUT, LAYOUT_MIN_WIDTH)).toBe(
+      '160px 6px 320px 6px minmax(360px, 1fr)',
+    );
   });
 
   it('toggles collapsed panes without losing their width', () => {
@@ -126,6 +174,9 @@ describe('paneLayout', () => {
     );
     expect(gridColumns(DEFAULT_LAYOUT, 1000)).toBe(
       '240px 6px 388px 6px minmax(360px, 1fr)',
+    );
+    expect(gridColumns(DEFAULT_LAYOUT, 900)).toBe(
+      '208px 6px 320px 6px minmax(360px, 1fr)',
     );
   });
 });

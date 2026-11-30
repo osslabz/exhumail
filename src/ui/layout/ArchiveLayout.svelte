@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import {
     gridColumns,
+    LAYOUT_MIN_WIDTH,
     keyResize,
     resizePane,
     splitterBounds,
@@ -13,7 +14,7 @@
 
   interface Props {
     layout: PaneLayout;
-    onLayout: (layout: PaneLayout) => void;
+    onLayout: (layout: PaneLayout, persist: boolean) => void;
     topBar: Snippet;
     banner?: Snippet;
     folders: Snippet;
@@ -33,19 +34,22 @@
     statusBar,
   }: Props = $props();
 
-  let containerWidth = $state(0);
+  let containerWidth = $state(window.innerWidth);
 
   const resizeTo = (splitter: SplitterId) => (width: number) =>
-    onLayout(resizePane(layout, splitter, width, containerWidth));
+    onLayout(resizePane(layout, splitter, width, containerWidth), false);
+
+  const settle = () => onLayout(layout, true);
 
   const resizeByKey =
     (splitter: SplitterId) => (key: Parameters<typeof keyResize>[2]) =>
-      onLayout(keyResize(layout, splitter, key, containerWidth));
+      onLayout(keyResize(layout, splitter, key, containerWidth), true);
 </script>
 
 <div
   class="layout"
   style:grid-template-columns={gridColumns(layout, containerWidth)}
+  style:min-width="{LAYOUT_MIN_WIDTH}px"
   bind:clientWidth={containerWidth}
 >
   <div class="top-bar">{@render topBar()}</div>
@@ -68,8 +72,9 @@
       controls="pane-folders"
       label="Resize folder pane"
       onResize={resizeTo('folders')}
+      onResizeEnd={settle}
       onKey={resizeByKey('folders')}
-      onToggle={() => onLayout(toggleCollapsed(layout, 'folders'))}
+      onToggle={() => onLayout(toggleCollapsed(layout, 'folders'), true)}
     />
   </div>
   <section
@@ -80,13 +85,14 @@
   >
     {@render list()}
   </section>
-  <div class="splitter-slot after-list">
+  <div class="splitter-slot after-list" hidden={layout.readerCollapsed}>
     <Splitter
       id="list"
       bounds={splitterBounds(layout, 'list', containerWidth)}
       controls="pane-list"
       label="Resize message list"
       onResize={resizeTo('list')}
+      onResizeEnd={settle}
       onKey={resizeByKey('list')}
     />
   </div>
@@ -109,6 +115,7 @@
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     height: 100vh;
+    height: 100dvh;
   }
 
   .top-bar,

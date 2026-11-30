@@ -19,6 +19,8 @@ export const READER_MIN = 360;
 export const SPLITTER_WIDTH = 6;
 export const KEY_STEP = 16;
 export const LAYOUT_KEY = 'layout';
+export const LAYOUT_MIN_WIDTH =
+  FOLDERS_MIN + LIST_MIN + READER_MIN + 2 * SPLITTER_WIDTH;
 
 export type SplitterId = 'folders' | 'list';
 
@@ -53,27 +55,36 @@ export function parseLayout(raw: unknown): PaneLayout | undefined {
   };
 }
 
-const visibleFoldersWidth = (layout: PaneLayout) =>
-  layout.foldersCollapsed ? 0 : layout.foldersWidth;
+const foldersMax = (containerWidth: number) =>
+  Math.max(
+    FOLDERS_MIN,
+    Math.min(
+      FOLDERS_MAX,
+      containerWidth - 2 * SPLITTER_WIDTH - LIST_MIN - READER_MIN,
+    ),
+  );
+
+const visibleFoldersWidth = (layout: PaneLayout, containerWidth: number) =>
+  layout.foldersCollapsed
+    ? 0
+    : clamp(layout.foldersWidth, FOLDERS_MIN, foldersMax(containerWidth));
 
 export function splitterBounds(
   layout: PaneLayout,
   splitter: SplitterId,
   containerWidth: number,
 ): SplitterBounds {
+  const folders = visibleFoldersWidth(layout, containerWidth);
   if (splitter === 'folders') {
     return {
-      min: FOLDERS_MIN,
-      max: FOLDERS_MAX,
-      now: visibleFoldersWidth(layout),
+      min: layout.foldersCollapsed ? 0 : FOLDERS_MIN,
+      max: foldersMax(containerWidth),
+      now: folders,
     };
   }
   const max = Math.max(
     LIST_MIN,
-    containerWidth -
-      2 * SPLITTER_WIDTH -
-      visibleFoldersWidth(layout) -
-      READER_MIN,
+    containerWidth - 2 * SPLITTER_WIDTH - folders - READER_MIN,
   );
   return { min: LIST_MIN, max, now: clamp(layout.listWidth, LIST_MIN, max) };
 }
@@ -84,6 +95,7 @@ export function resizePane(
   width: number,
   containerWidth: number,
 ): PaneLayout {
+  if (splitter === 'folders' && layout.foldersCollapsed) return layout;
   const { min, max } = splitterBounds(layout, splitter, containerWidth);
   const clamped = clamp(width, min, max);
   return splitter === 'folders'
@@ -120,7 +132,7 @@ export function gridColumns(
   layout: PaneLayout,
   containerWidth: number,
 ): string {
-  const folders = `${visibleFoldersWidth(layout)}px`;
+  const folders = `${visibleFoldersWidth(layout, containerWidth)}px`;
   const splitter = `${SPLITTER_WIDTH}px`;
   if (layout.readerCollapsed) {
     return `${folders} ${splitter} minmax(${LIST_MIN}px, 1fr) ${splitter} 0px`;

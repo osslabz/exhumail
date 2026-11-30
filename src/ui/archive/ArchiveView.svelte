@@ -42,9 +42,9 @@
     readPreference(preferenceStore, LAYOUT_KEY, parseLayout) ?? DEFAULT_LAYOUT,
   );
 
-  function changeLayout(next: PaneLayout) {
+  function changeLayout(next: PaneLayout, persist = true) {
     layout = next;
-    writePreference(preferenceStore, LAYOUT_KEY, next);
+    if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
   const showMemoryWarning = $derived(

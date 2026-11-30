@@ -7,12 +7,21 @@
     controls: string;
     label: string;
     onResize: (width: number) => void;
+    onResizeEnd: () => void;
     onKey: (key: 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End') => void;
     onToggle?: () => void;
   }
 
-  const { id, bounds, controls, label, onResize, onKey, onToggle }: Props =
-    $props();
+  const {
+    id,
+    bounds,
+    controls,
+    label,
+    onResize,
+    onResizeEnd,
+    onKey,
+    onToggle,
+  }: Props = $props();
 
   let drag: { startX: number; startWidth: number } | undefined;
 
@@ -20,14 +29,24 @@
     if (event.button !== 0) return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     drag = { startX: event.clientX, startWidth: bounds.now };
+    setTextSelection('none');
   }
 
   function onpointermove(event: PointerEvent) {
     if (drag) onResize(drag.startWidth + event.clientX - drag.startX);
   }
 
-  function onpointerup() {
+  function endDrag() {
+    if (!drag) return;
     drag = undefined;
+    setTextSelection('');
+    onResizeEnd();
+  }
+
+  // Keeps the drag from selecting text in the panes it crosses.
+  function setTextSelection(value: 'none' | '') {
+    document.body.style.userSelect = value;
+    document.body.style.webkitUserSelect = value;
   }
 
   function onkeydown(event: KeyboardEvent) {
@@ -64,8 +83,9 @@
   tabindex="0"
   {onpointerdown}
   {onpointermove}
-  {onpointerup}
-  onpointercancel={onpointerup}
+  onpointerup={endDrag}
+  onpointercancel={endDrag}
+  onlostpointercapture={endDrag}
   {onkeydown}
 ></div>
 

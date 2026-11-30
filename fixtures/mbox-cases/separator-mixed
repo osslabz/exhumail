@@ -1,0 +1,44 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: one
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <one@example.org>
+
+Hello Bob,
+see attached.
+
+From 
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: two
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <two@example.org>
+
+Hello Bob,
+see attached.
+
+From MAILER-DAEMON Fri Jul  8 12:08:34 2011
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: three
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <three@example.org>
+
+Hello Bob,
+see attached.
+
+From - Thu Oct  1 09:05:00 2015
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: four
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <four@example.org>
+
+Hello Bob,
+see attached.
+

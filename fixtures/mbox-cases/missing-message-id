@@ -1,0 +1,10 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: no message id
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+
+Hello Bob,
+see attached.
+

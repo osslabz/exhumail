@@ -30,6 +30,22 @@ const DEFAULT_ENVELOPE_SENDER = 'sender@example.org';
 
 const encoder = new TextEncoder();
 
+export const MORK_HEADER = encoder.encode(
+  '// <!-- <mdb:mork:z v="1.4"/> -->\n',
+);
+
+export function concat(parts: readonly Uint8Array[]): Uint8Array {
+  const result = new Uint8Array(
+    parts.reduce((sum, part) => sum + part.length, 0),
+  );
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
 function pad2(value: number, fill: string): string {
   return String(value).padStart(2, fill);
 }

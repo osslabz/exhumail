@@ -1,0 +1,37 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: duplicate a
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <duplicate-a@example.org>
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: duplicate a
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <duplicate-a@example.org>
+X-Mozilla-Status: 0009
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: duplicate b
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <duplicate-b@example.org>
+
+Hello Bob,
+see attached.
+

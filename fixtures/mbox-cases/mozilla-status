@@ -1,0 +1,102 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: no status
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <no-status@example.org>
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 0000
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-0000@example.org>
+X-Mozilla-Status: 0000
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 0001
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-0001@example.org>
+X-Mozilla-Status: 0001
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 0003
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-0003@example.org>
+X-Mozilla-Status: 0003
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 0005
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-0005@example.org>
+X-Mozilla-Status: 0005
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 0009
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-0009@example.org>
+X-Mozilla-Status: 0009
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status 1001
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-1001@example.org>
+X-Mozilla-Status: 1001
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: status zzzz
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <status-zzzz@example.org>
+X-Mozilla-Status: zzzz
+X-Mozilla-Status2: 00000000
+
+Hello Bob,
+see attached.
+

@@ -1,16 +1,17 @@
 import {
+  concat,
   mboxFile,
+  MORK_HEADER,
   simpleMessage,
   type Eol,
   type MboxEntry,
   type MboxSeparatorDialect,
 } from './mbox.ts';
+import { MBOX_CASES } from './mboxCases.ts';
 import { tbbFile, tbiFile, type TbbMessage } from './tbb.ts';
 import type { FixtureTree } from './writeFixtureTree.ts';
 
 const encoder = new TextEncoder();
-
-const MORK_HEADER = encoder.encode('// <!-- <mdb:mork:z v="1.4"/> -->\n');
 
 function text(content: string): Uint8Array {
   return encoder.encode(content);
@@ -18,18 +19,6 @@ function text(content: string): Uint8Array {
 
 function zeros(length: number): Uint8Array {
   return new Uint8Array(length);
-}
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(
-    parts.reduce((sum, part) => sum + part.length, 0),
-  );
-  let offset = 0;
-  for (const part of parts) {
-    result.set(part, offset);
-    offset += part.length;
-  }
-  return result;
 }
 
 function messageDate(index: number): Date {
@@ -94,7 +83,7 @@ const thunderbirdProfile: FixtureTree = new Map([
   ['ImapMail/imap.example.org/INBOX.v20160713-49736ce7', mbox('crlf', 'bare')],
   ['prefs.js', text('// synthetic\n')],
   ['logins.json', text('{"logins":[]}\n')],
-  ['places.sqlite', concat(text('SQLite format 3\0'), zeros(84))],
+  ['places.sqlite', concat([text('SQLite format 3\0'), zeros(84)])],
   ['cache2/entries/4F1A2B3C', mbox('lf', 'dash-date')],
 ]);
 
@@ -113,7 +102,7 @@ const noArchive: FixtureTree = new Map([
   ['readme.txt', text('Nothing to see here.\n')],
   ['data.json', text('{"synthetic":true}\n')],
   ['notes', text('From the desk of Ann\n')],
-  ['photo.jpg', concat(Uint8Array.of(0xff, 0xd8, 0xff, 0xe0), zeros(60))],
+  ['photo.jpg', concat([Uint8Array.of(0xff, 0xd8, 0xff, 0xe0), zeros(60)])],
   ['empty', zeros(0)],
 ]);
 
@@ -121,4 +110,5 @@ export const FIXTURE_SETS: Readonly<Record<string, FixtureTree>> = {
   'thunderbird-profile': thunderbirdProfile,
   'thebat-mail': theBatMail,
   'no-archive': noArchive,
+  'mbox-cases': MBOX_CASES,
 };

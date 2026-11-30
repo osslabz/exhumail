@@ -15,11 +15,12 @@ function sniffed(
 }
 
 describe('fixture sets', () => {
-  it('registers the three sets', () => {
+  it('registers the four sets', () => {
     expect(Object.keys(FIXTURE_SETS)).toEqual([
       'thunderbird-profile',
       'thebat-mail',
       'no-archive',
+      'mbox-cases',
     ]);
   });
 

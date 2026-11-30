@@ -1,0 +1,756 @@
+import { concat, MORK_HEADER, type Eol } from './mbox.ts';
+import type { FixtureTree } from './writeFixtureTree.ts';
+
+type Line = string | Uint8Array;
+
+export interface RawMboxEntry {
+  /** Written verbatim as the separator line, without its line break. */
+  separator: string;
+  /** Raw message bytes, including their own line breaks. */
+  message: Uint8Array;
+  /** Line break after the separator and after the blank line; defaults to `lf`. */
+  eol?: Eol;
+  /** Set to false to end the file right after `message`. */
+  endsWithBlankLine?: boolean;
+}
+
+export const SEPARATORS = {
+  dash: 'From - Mon Aug 14 11:23:45 2017',
+  dashPaddedDay: 'From - Thu Oct  1 09:05:00 2015',
+  bare: 'From ',
+  token: 'From MAILER-DAEMON Fri Jul  8 12:08:34 2011',
+  tokenNoYear: 'From someone@example.org Sat Jan  3 01:05:34',
+  tokenNoSeconds: 'From sender@example.org Mon Aug 14 11:23 2017',
+} as const;
+
+/** Lines starting with `From` that `isMboxSeparator` rejects. */
+export const NON_SEPARATOR_FROM_LINES = [
+  'From the desk of Ann',
+  'From the start',
+  'From: someone@example.org',
+  'From  ',
+  'From - yesterday',
+  'Fromage',
+  'From - Mon Aug 14 2017',
+  'From',
+  'From  x',
+  'From -',
+  'From - ',
+  'From - Mon Aug 14',
+  'From - Xyz Aug 14 11:23:45 2017',
+  'From - Mon Foo 14 11:23:45 2017',
+] as const;
+
+export const BOGUS_CHARSETS = [
+  'uk-ascii',
+  'deu',
+  'this',
+  '8',
+  'unicode',
+  'binary',
+] as const;
+
+const LINE_BREAK: Record<Eol, string> = { lf: '\n', crlf: '\r\n' };
+
+const encoder = new TextEncoder();
+
+export function utf8(text: string): Uint8Array {
+  return encoder.encode(text);
+}
+
+/** Maps each code point to one byte. */
+export function latin1(text: string): Uint8Array {
+  const bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index += 1) {
+    const codePoint = text.charCodeAt(index);
+    if (codePoint > 0xff) {
+      throw new RangeError(`U+${codePoint.toString(16)} does not fit a byte`);
+    }
+    bytes[index] = codePoint;
+  }
+  return bytes;
+}
+
+/** Every line plus `eol`. String lines are UTF-8, byte lines are copied raw. */
+export function messageBytes(lines: readonly Line[], eol: Eol): Uint8Array {
+  const lineBreak = utf8(LINE_BREAK[eol]);
+  return concat(
+    lines.flatMap((line) => [
+      typeof line === 'string' ? utf8(line) : line,
+      lineBreak,
+    ]),
+  );
+}
+
+export function rawMboxFile(entries: readonly RawMboxEntry[]): Uint8Array {
+  return concat(
+    entries.map(
+      ({ separator, message, eol = 'lf', endsWithBlankLine = true }) => {
+        const lineBreak = utf8(LINE_BREAK[eol]);
+        return concat([
+          utf8(separator),
+          lineBreak,
+          message,
+          endsWithBlankLine ? lineBreak : new Uint8Array(0),
+        ]);
+      },
+    ),
+  );
+}
+
+function slug(subject: string): string {
+  return subject
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, '-')
+    .replaceAll(/^-|-$/g, '');
+}
+
+function defaultMessageId(subject: Line): string {
+  if (typeof subject !== 'string') {
+    throw new TypeError('A byte subject needs an explicit messageId');
+  }
+  return `<${slug(subject)}@example.org>`;
+}
+
+function header(name: string, value: Line): Line {
+  return typeof value === 'string'
+    ? `${name}: ${value}`
+    : concat([utf8(`${name}: `), value]);
+}
+
+interface PlainMessageOptions {
+  subject: Line;
+  from?: Line;
+  /** `null` omits the header; the default is derived from the subject. */
+  messageId?: string | null;
+  eol?: Eol;
+  extraHeaders?: readonly Line[];
+  body?: readonly Line[];
+}
+
+// Takes byte lines, which M1's string-based simpleMessage can't carry (raw 8-bit headers, NUL).
+export function plainMessage({
+  subject,
+  from = 'Alice Example <alice@example.org>',
+  messageId,
+  eol = 'crlf',
+  extraHeaders = [],
+  body = ['Hello Bob,', 'see attached.'],
+}: PlainMessageOptions): Uint8Array {
+  const id = messageId === undefined ? defaultMessageId(subject) : messageId;
+  return messageBytes(
+    [
+      header('From', from),
+      'To: Bob <bob@example.org>, carol@example.org',
+      'Cc: Team: dave@example.org, Eve <eve@example.org>;',
+      header('Subject', subject),
+      'Date: Mon, 14 Aug 2017 11:23:45 +0200',
+      ...(id === null ? [] : [`Message-ID: ${id}`]),
+      ...extraHeaders,
+      '',
+      ...body,
+    ],
+    eol,
+  );
+}
+
+function textMessage(
+  subject: string,
+  charset: string,
+  body: Line,
+  eol: Eol,
+  transferEncoding?: string,
+): Uint8Array {
+  return plainMessage({
+    subject,
+    eol,
+    extraHeaders: [
+      `Content-Type: text/plain; charset=${charset}`,
+      ...(transferEncoding === undefined
+        ? []
+        : [`Content-Transfer-Encoding: ${transferEncoding}`]),
+    ],
+    body: [body],
+  });
+}
+
+function multipartMessage(
+  subject: string,
+  contentType: string,
+  boundary: string,
+  parts: readonly (readonly Line[])[],
+  eol: Eol,
+): Uint8Array {
+  return plainMessage({
+    subject,
+    eol,
+    extraHeaders: [
+      'MIME-Version: 1.0',
+      `Content-Type: ${contentType}; boundary="${boundary}"`,
+    ],
+    body: [
+      ...parts.flatMap((part) => [`--${boundary}`, ...part]),
+      `--${boundary}--`,
+    ],
+  });
+}
+
+function htmlPart(html: string): string[] {
+  return ['Content-Type: text/html; charset=utf-8', '', html];
+}
+
+function plainPart(text: string): string[] {
+  return ['Content-Type: text/plain; charset=utf-8', '', text];
+}
+
+function relatedPart(boundary: string): string[] {
+  return [
+    `Content-Type: multipart/related; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    ...htmlPart('<p>Hi <img src="cid:img1@example.org"></p>'),
+    `--${boundary}`,
+    'Content-Type: image/png',
+    'Content-Transfer-Encoding: base64',
+    'Content-ID: <img1@example.org>',
+    '',
+    'iVBORw0KGgo=',
+    `--${boundary}--`,
+  ];
+}
+
+const RESUME_PDF_PART = [
+  'Content-Type: application/pdf',
+  "Content-Disposition: attachment; filename*=utf-8''R%C3%A9sum%C3%A9.pdf",
+  'Content-Transfer-Encoding: base64',
+  '',
+  'JVBERi0xLjQK',
+];
+
+export type FixtureMessageName =
+  | 'rfc2047Latin1Q'
+  | 'rfc2047Utf8'
+  | 'rfc2047Windows1251'
+  | 'rfc2047Koi8r'
+  | 'rfc2047Adjacent'
+  | 'rfc2047Filename'
+  | 'raw8bitLatin1'
+  | 'raw8bitUtf8'
+  | 'raw8bitMixed'
+  | 'raw8bitKoi8r'
+  | 'bodyUtf8Qp'
+  | 'bodyIso88591'
+  | 'bodyIso885915'
+  | 'bodyWindows1252'
+  | 'bodyWindows1251'
+  | 'bodyKoi8r'
+  | 'bodyUtf7'
+  | 'bodyCteText'
+  | 'bodyCteUtf8'
+  | 'multipartAlternative'
+  | 'multipartAttachmentsCid'
+  | 'inlineImageOnly'
+  | 'htmlOnly'
+  | 'forwardedInline'
+  | 'escapedFrom'
+  | 'unescapedFromBody'
+  | 'nulInBody'
+  | 'headersOnly';
+
+export const FIXTURE_MESSAGES: Readonly<
+  Record<FixtureMessageName, (eol?: Eol) => Uint8Array>
+> = {
+  rfc2047Latin1Q: (eol = 'crlf') =>
+    plainMessage({ subject: '=?iso-8859-1?Q?Gr=FC=DFe?=', eol }),
+  rfc2047Utf8: (eol = 'crlf') =>
+    plainMessage({
+      from: '=?utf-8?B?SsO8cmdlbg==?= <j@example.org>',
+      subject: '=?utf-8?Q?Gr=C3=BC=C3=9Fe?=',
+      eol,
+    }),
+  rfc2047Windows1251: (eol = 'crlf') =>
+    plainMessage({ subject: '=?windows-1251?B?z/Do4uXy?=', eol }),
+  rfc2047Koi8r: (eol = 'crlf') =>
+    plainMessage({ subject: '=?koi8-r?B?8NLJ18XU?=', eol }),
+  rfc2047Adjacent: (eol = 'crlf') =>
+    plainMessage({ subject: '=?utf-8?Q?a?= =?utf-8?Q?b?=', eol }),
+  rfc2047Filename: (eol = 'crlf') =>
+    multipartMessage(
+      'RFC 2047 filename',
+      'multipart/mixed',
+      'outer',
+      [plainPart('see attached'), RESUME_PDF_PART],
+      eol,
+    ),
+
+  raw8bitLatin1: (eol = 'crlf') =>
+    plainMessage({
+      from: latin1('J\xfcrgen M\xfcller <j@example.org>'),
+      subject: latin1('Gr\xfc\xdfe \x80 \x93Zitat\x94'),
+      messageId: '<raw-8bit-latin1@example.org>',
+      eol,
+    }),
+  raw8bitUtf8: (eol = 'crlf') =>
+    plainMessage({
+      subject: utf8('Grüße 🤓'),
+      messageId: '<raw-8bit-utf8@example.org>',
+      eol,
+    }),
+  raw8bitMixed: (eol = 'crlf') =>
+    plainMessage({
+      from: latin1('J\xfcrgen <j@example.org>'),
+      subject: utf8('Grüße'),
+      messageId: '<raw-8bit-mixed@example.org>',
+      eol,
+    }),
+  raw8bitKoi8r: (eol = 'crlf') =>
+    plainMessage({
+      subject: latin1('\xf0\xd2\xc9\xd7\xc5\xd4'),
+      messageId: '<raw-8bit-koi8-r@example.org>',
+      eol,
+      extraHeaders: ['Content-Type: text/plain; charset=koi8-r'],
+      body: [latin1('\xf0\xd2\xc9\xd7\xc5\xd4')],
+    }),
+
+  bodyUtf8Qp: (eol = 'crlf') =>
+    textMessage(
+      'body utf-8 qp',
+      'utf-8',
+      'Gr=C3=BC=C3=9Fe',
+      eol,
+      'quoted-printable',
+    ),
+  bodyIso88591: (eol = 'crlf') =>
+    textMessage(
+      'body iso-8859-1',
+      'iso-8859-1',
+      latin1('Gr\xfc\xdfe'),
+      eol,
+      '8bit',
+    ),
+  bodyIso885915: (eol = 'crlf') =>
+    textMessage('body iso-8859-15', 'iso-8859-15', latin1('\xa4 5'), eol),
+  bodyWindows1252: (eol = 'crlf') =>
+    textMessage(
+      'body windows-1252',
+      'windows-1252',
+      latin1('\x80 5 \x93q\x94'),
+      eol,
+    ),
+  bodyWindows1251: (eol = 'crlf') =>
+    textMessage(
+      'body windows-1251',
+      'windows-1251',
+      latin1('\xcf\xf0\xe8\xe2\xe5\xf2'),
+      eol,
+    ),
+  bodyKoi8r: (eol = 'crlf') =>
+    textMessage(
+      'body koi8-r',
+      'koi8-r',
+      latin1('\xf0\xd2\xc9\xd7\xc5\xd4'),
+      eol,
+    ),
+  bodyUtf7: (eol = 'crlf') =>
+    textMessage('body utf-7', 'unicode-1-1-utf-7', 'Hi +AOQ-', eol),
+  bodyCteText: (eol = 'crlf') =>
+    textMessage(
+      'body cte text',
+      'iso-8859-1',
+      latin1('hello \xfc'),
+      eol,
+      'text',
+    ),
+  bodyCteUtf8: (eol = 'crlf') =>
+    textMessage(
+      'body cte utf-8',
+      'iso-8859-1',
+      latin1('hello \xfc'),
+      eol,
+      'utf-8',
+    ),
+
+  multipartAlternative: (eol = 'crlf') =>
+    multipartMessage(
+      'multipart alternative',
+      'multipart/alternative',
+      'alt',
+      [plainPart('plain text'), htmlPart('<p>html</p>')],
+      eol,
+    ),
+  multipartAttachmentsCid: (eol = 'crlf') =>
+    multipartMessage(
+      'multipart attachments cid',
+      'multipart/mixed',
+      'outer',
+      [relatedPart('inner'), RESUME_PDF_PART],
+      eol,
+    ),
+  inlineImageOnly: (eol = 'crlf') => {
+    const [contentType, , ...body] = relatedPart('inner');
+    return plainMessage({
+      subject: 'inline image only',
+      eol,
+      extraHeaders: ['MIME-Version: 1.0', contentType],
+      body,
+    });
+  },
+  htmlOnly: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'html only',
+      eol,
+      extraHeaders: ['Content-Type: text/html; charset=utf-8'],
+      body: [
+        '<html><head><title>T</title><style>p{}</style></head><body><p>Hello &amp; <b>world</b></p><script>x()</script></body></html>',
+      ],
+    }),
+  forwardedInline: (eol = 'crlf') =>
+    multipartMessage(
+      'forwarded inline',
+      'multipart/mixed',
+      'outer',
+      [
+        plainPart('outer body'),
+        [
+          'Content-Type: message/rfc822',
+          '',
+          'Subject: inner',
+          'X-Mozilla-Status: 0009',
+          '',
+          'inner body',
+        ],
+      ],
+      eol,
+    ),
+
+  escapedFrom: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'escaped from',
+      eol,
+      body: ['>From here', '>>From there', '> From quoted', '>Fromage'],
+    }),
+  unescapedFromBody: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'unescaped from body',
+      eol,
+      body: NON_SEPARATOR_FROM_LINES,
+    }),
+  nulInBody: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'nul in body',
+      eol,
+      body: [latin1('ab\x00cd')],
+    }),
+  headersOnly: (eol = 'crlf') =>
+    messageBytes(['Subject: s', 'From: a@example.org'], eol),
+};
+
+export function bogusCharsetMessage(
+  label: string,
+  eol: Eol = 'crlf',
+): Uint8Array {
+  return textMessage(
+    `bogus charset ${label}`,
+    label,
+    latin1('hello \xfc'),
+    eol,
+  );
+}
+
+/** One `application/octet-stream` attachment of `size` bytes, base64 in 76-character lines. */
+export function largeAttachmentMessage(
+  size: number,
+  eol: Eol = 'crlf',
+): Uint8Array {
+  const content = Uint8Array.from({ length: size }, (_, index) => index % 251);
+  const lines =
+    Buffer.from(content)
+      .toString('base64')
+      .match(/.{1,76}/g) ?? [];
+  return multipartMessage(
+    'large attachment',
+    'multipart/mixed',
+    'outer',
+    [
+      plainPart('see attached'),
+      [
+        'Content-Type: application/octet-stream',
+        'Content-Disposition: attachment; filename="data.bin"',
+        'Content-Transfer-Encoding: base64',
+        '',
+        ...lines,
+      ],
+    ],
+    eol,
+  );
+}
+
+/** Built in memory only: too big to commit. */
+export function largeMessageMbox(): Uint8Array {
+  return rawMboxFile([
+    {
+      separator: SEPARATORS.dash,
+      message: largeAttachmentMessage(5 * 1024 * 1024, 'lf'),
+    },
+  ]);
+}
+
+const MOZILLA_STATUS_VALUES = [
+  '0000',
+  '0001',
+  '0003',
+  '0005',
+  '0009',
+  '1001',
+  'zzzz',
+];
+
+function entries(
+  separators: readonly string[],
+  messages: readonly Uint8Array[],
+  eol: Eol = 'lf',
+): RawMboxEntry[] {
+  return messages.map((message, index) => ({
+    separator: separators[index] ?? separators[0],
+    message,
+    eol,
+  }));
+}
+
+function lfMessages(names: readonly FixtureMessageName[]): Uint8Array[] {
+  return names.map((name) => FIXTURE_MESSAGES[name]('lf'));
+}
+
+function subjects(...names: string[]): string[] {
+  return names;
+}
+
+function statusMessage(subject: string, status: string | null): Uint8Array {
+  return plainMessage({
+    subject,
+    eol: 'lf',
+    extraHeaders:
+      status === null
+        ? []
+        : [`X-Mozilla-Status: ${status}`, 'X-Mozilla-Status2: 00000000'],
+  });
+}
+
+const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
+  [
+    'separator-dash-date',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash, SEPARATORS.dashPaddedDay, SEPARATORS.dash],
+        subjects('one', 'two', 'three').map((subject) =>
+          statusMessage(subject, '0001'),
+        ),
+      ),
+    ),
+  ],
+  [
+    'separator-bare-crlf',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.bare],
+        subjects('one', 'two', 'three').map((subject) =>
+          plainMessage({ subject, eol: 'crlf' }),
+        ),
+        'crlf',
+      ),
+    ),
+  ],
+  [
+    'separator-token',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.token, SEPARATORS.tokenNoYear, SEPARATORS.tokenNoSeconds],
+        subjects('one', 'two', 'three').map((subject) =>
+          statusMessage(subject, null),
+        ),
+      ),
+    ),
+  ],
+  [
+    'separator-mixed',
+    rawMboxFile([
+      {
+        separator: SEPARATORS.dash,
+        message: plainMessage({ subject: 'one', eol: 'lf' }),
+      },
+      {
+        separator: SEPARATORS.bare,
+        message: plainMessage({ subject: 'two', eol: 'crlf' }),
+        eol: 'crlf',
+      },
+      {
+        separator: SEPARATORS.token,
+        message: plainMessage({ subject: 'three', eol: 'lf' }),
+      },
+      {
+        separator: SEPARATORS.dashPaddedDay,
+        message: plainMessage({ subject: 'four', eol: 'crlf' }),
+        eol: 'crlf',
+      },
+    ]),
+  ],
+  [
+    'eol-crlf-separator-lf-headers',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        subjects('one', 'two').map((subject) =>
+          plainMessage({ subject, eol: 'lf' }),
+        ),
+        'crlf',
+      ),
+    ),
+  ],
+  [
+    'from-escaping',
+    rawMboxFile(entries([SEPARATORS.dash], lfMessages(['escapedFrom']))),
+  ],
+  [
+    'from-unescaped-body-lines',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.bare],
+        [
+          FIXTURE_MESSAGES.unescapedFromBody('crlf'),
+          plainMessage({ subject: 'after', eol: 'crlf' }),
+        ],
+        'crlf',
+      ),
+    ),
+  ],
+  [
+    'multipart',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        lfMessages([
+          'multipartAttachmentsCid',
+          'multipartAlternative',
+          'inlineImageOnly',
+          'htmlOnly',
+          'forwardedInline',
+        ]),
+      ),
+    ),
+  ],
+  [
+    'charsets',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        [
+          ...lfMessages([
+            'bodyUtf8Qp',
+            'bodyIso88591',
+            'bodyIso885915',
+            'bodyWindows1252',
+            'bodyWindows1251',
+            'bodyKoi8r',
+            'bodyUtf7',
+          ]),
+          ...BOGUS_CHARSETS.map((label) => bogusCharsetMessage(label, 'lf')),
+          ...lfMessages(['bodyCteText', 'bodyCteUtf8']),
+        ],
+      ),
+    ),
+  ],
+  [
+    'rfc2047-headers',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        lfMessages([
+          'rfc2047Latin1Q',
+          'rfc2047Utf8',
+          'rfc2047Windows1251',
+          'rfc2047Koi8r',
+          'rfc2047Adjacent',
+          'rfc2047Filename',
+        ]),
+      ),
+    ),
+  ],
+  [
+    'raw-8bit-headers',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        lfMessages([
+          'raw8bitLatin1',
+          'raw8bitUtf8',
+          'raw8bitMixed',
+          'raw8bitKoi8r',
+        ]),
+      ),
+    ),
+  ],
+  [
+    'mozilla-status',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        [
+          statusMessage('no status', null),
+          ...MOZILLA_STATUS_VALUES.map((status) =>
+            statusMessage(`status ${status}`, status),
+          ),
+        ],
+      ),
+    ),
+  ],
+  [
+    'duplicates',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        [
+          statusMessage('duplicate a', '0001'),
+          statusMessage('duplicate a', '0009'),
+          statusMessage('duplicate b', null),
+        ],
+      ),
+    ),
+  ],
+  [
+    'missing-message-id',
+    rawMboxFile(
+      entries(
+        [SEPARATORS.dash],
+        [
+          plainMessage({
+            subject: 'no message id',
+            messageId: null,
+            eol: 'lf',
+          }),
+        ],
+      ),
+    ),
+  ],
+  [
+    'nul-in-body',
+    rawMboxFile(entries([SEPARATORS.dash], lfMessages(['nulInBody']))),
+  ],
+  [
+    'eof-without-newline',
+    rawMboxFile([
+      {
+        separator: SEPARATORS.dash,
+        message: plainMessage({ subject: 'complete', eol: 'lf' }),
+      },
+      {
+        separator: SEPARATORS.dashPaddedDay,
+        message: FIXTURE_MESSAGES.headersOnly('lf').subarray(0, -1),
+        endsWithBlankLine: false,
+      },
+    ]),
+  ],
+  ['empty/Inbox', new Uint8Array(0)],
+  ['empty/Inbox.msf', MORK_HEADER],
+];
+
+export const MBOX_CASES: FixtureTree = new Map(mboxCases);

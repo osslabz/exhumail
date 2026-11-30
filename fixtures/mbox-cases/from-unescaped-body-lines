@@ -1,0 +1,34 @@
+From 
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: unescaped from body
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <unescaped-from-body@example.org>
+
+From the desk of Ann
+From the start
+From: someone@example.org
+From  
+From - yesterday
+Fromage
+From - Mon Aug 14 2017
+From
+From  x
+From -
+From - 
+From - Mon Aug 14
+From - Xyz Aug 14 11:23:45 2017
+From - Mon Foo 14 11:23:45 2017
+
+From 
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: after
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <after@example.org>
+
+Hello Bob,
+see attached.
+

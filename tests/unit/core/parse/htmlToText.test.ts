@@ -38,6 +38,31 @@ describe('htmlToText', () => {
     expect(htmlToText('  <p> a </p>  ')).toBe('a');
   });
 
+  it('collapses whitespace across tag boundaries', () => {
+    expect(htmlToText('<b>a </b> b')).toBe('a b');
+    expect(htmlToText('a <span> </span> b')).toBe('a b');
+    expect(htmlToText('a<span> </span><i> </i>b')).toBe('a b');
+  });
+
+  it('does not let an unclosed quote swallow later text', () => {
+    expect(
+      htmlToText('<a title="oops>Hello world</a> <img alt="x"> tail'),
+    ).toBe('Hello world tail');
+  });
+
+  it('separates table cells', () => {
+    expect(htmlToText('<tr><td>a</td><td>b</td><th>c</th></tr>')).toBe('a b c');
+  });
+
+  it('drops CDATA sections', () => {
+    expect(htmlToText('a<![CDATA[ <b>x</b> ]]>b')).toBe('ab');
+  });
+
+  it('treats <!--> as an empty comment', () => {
+    expect(htmlToText('a<!-->b')).toBe('ab');
+    expect(htmlToText('a<!--->b')).toBe('ab');
+  });
+
   it('ignores > inside quoted attributes', () => {
     expect(htmlToText('<a title="a>b">x</a>')).toBe('x');
     expect(htmlToText("<a title='a>b'>x</a>")).toBe('x');

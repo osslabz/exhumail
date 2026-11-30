@@ -44,10 +44,13 @@ const BLOCK_TAGS = new Set([
   'ol',
 ]);
 
+const CELL_TAGS = new Set(['td', 'th']);
+
 const REPLACEMENT_CHARACTER = '�';
 const MAX_ENTITY_LENGTH = 32;
 const TAG_NAME = /\/?([a-zA-Z][a-zA-Z0-9]*)/y;
 const OPENING_QUOTE_OR_TAG_END = /=\s*["']|>/g;
+const TAG_LIKE = /<[a-zA-Z/!?]/g;
 const NUMERIC_ENTITY = /^#(?:(\d+)|x([0-9a-f]+))$/i;
 
 const CLOSING_TAG_FINDERS: ReadonlyMap<string, RegExp> = new Map([
@@ -101,20 +104,6 @@ function decodeEntities(text: string): string {
   return result + text.slice(copiedUpTo);
 }
 
-/** Index of the `>` ending the tag at `start`, honouring quoted attribute values, or -1. */
-function findQuotedTagEnd(html: string, start: number): number {
-  OPENING_QUOTE_OR_TAG_END.lastIndex = start + 1;
-  for (;;) {
-    const match = OPENING_QUOTE_OR_TAG_END.exec(html);
-    if (!match) return -1;
-    if (match[0] === '>') return match.index;
-    const quote = match[0].slice(-1);
-    const closingQuote = html.indexOf(quote, match.index + match[0].length);
-    if (closingQuote === -1) return -1;
-    OPENING_QUOTE_OR_TAG_END.lastIndex = closingQuote + 1;
-  }
-}
-
 function isTagStart(html: string, index: number): boolean {
   return /[a-zA-Z/!?]/.test(html[index + 1] ?? '');
 }
@@ -134,31 +123,70 @@ function tidyLines(text: string): string {
 export function htmlToText(html: string): string {
   const parts: string[] = [];
   let atLineStart = true;
+  let endsWithSpace = false;
   let headIsUnclosed = false;
   const lastTagEnd = html.lastIndexOf('>');
   // One failed quote-aware scan costs O(n); after it, plain scanning keeps the total linear.
   let honourQuotes = true;
 
+  let nextTagLike = -1;
+  // A quoted value that spans another tag is a quote that never closed.
+  const quotedValueSpansTag = (from: number, to: number): boolean => {
+    if (nextTagLike < from) {
+      TAG_LIKE.lastIndex = from;
+      nextTagLike = TAG_LIKE.exec(html)?.index ?? Infinity;
+    }
+    return nextTagLike < to;
+  };
+
+  /** Where plain scanning resumes after a quote-aware scan failed. */
+  let plainScanFrom = 0;
+  const findQuotedTagEnd = (start: number): number => {
+    OPENING_QUOTE_OR_TAG_END.lastIndex = start + 1;
+    for (;;) {
+      const match = OPENING_QUOTE_OR_TAG_END.exec(html);
+      if (!match) {
+        plainScanFrom = start + 1;
+        return -1;
+      }
+      if (match[0] === '>') return match.index;
+      const valueStart = match.index + match[0].length;
+      const closingQuote = html.indexOf(match[0].slice(-1), valueStart);
+      if (
+        closingQuote === -1 ||
+        quotedValueSpansTag(valueStart, closingQuote)
+      ) {
+        plainScanFrom = valueStart;
+        return -1;
+      }
+      OPENING_QUOTE_OR_TAG_END.lastIndex = closingQuote + 1;
+    }
+  };
+
   const findTagEnd = (start: number): number => {
     if (start >= lastTagEnd) return -1;
     if (honourQuotes) {
-      const end = findQuotedTagEnd(html, start);
+      const end = findQuotedTagEnd(start);
       if (end !== -1) return end;
       honourQuotes = false;
+    } else {
+      plainScanFrom = start + 1;
     }
-    return html.indexOf('>', start + 1);
+    return html.indexOf('>', plainScanFrom);
   };
 
   const addText = (raw: string) => {
     let text = decodeEntities(raw).replace(/\s+/g, ' ');
-    if (atLineStart) text = text.trimStart();
+    if (atLineStart || endsWithSpace) text = text.trimStart();
     if (text === '') return;
     parts.push(text);
     atLineStart = false;
+    endsWithSpace = text.endsWith(' ');
   };
   const addLineBreak = () => {
     parts.push('\n');
     atLineStart = true;
+    endsWithSpace = false;
   };
 
   let position = 0;
@@ -171,9 +199,16 @@ export function htmlToText(html: string): string {
     addText(html.slice(position, tagStart));
 
     if (html.startsWith('<!--', tagStart)) {
-      const commentEnd = html.indexOf('-->', tagStart + 4);
+      // Searching from +2 makes `<!-->` and `<!--->` empty comments, as in browsers.
+      const commentEnd = html.indexOf('-->', tagStart + 2);
       if (commentEnd === -1) break;
       position = commentEnd + 3;
+      continue;
+    }
+    if (html.startsWith('<![CDATA[', tagStart)) {
+      const cdataEnd = html.indexOf(']]>', tagStart + 9);
+      if (cdataEnd === -1) break;
+      position = cdataEnd + 3;
       continue;
     }
     if (!isTagStart(html, tagStart)) {
@@ -197,6 +232,8 @@ export function htmlToText(html: string): string {
 
     if (name === 'br') {
       addLineBreak();
+    } else if (CELL_TAGS.has(name)) {
+      addText(' ');
     } else if (BLOCK_TAGS.has(name)) {
       if (!atLineStart) addLineBreak();
     } else if (!isClosing && CLOSING_TAG_FINDERS.has(name)) {

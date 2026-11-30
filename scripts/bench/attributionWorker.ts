@@ -5,8 +5,7 @@ import { collectIndexSources } from '../../src/core/index/indexSources.ts';
 import { migrate } from '../../src/core/index/schema.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
-import { mboxReader } from '../../src/core/readers/mbox/mboxReader.ts';
-import { tbbReader } from '../../src/core/readers/tbb/tbbReader.ts';
+import { MAILBOX_READERS } from '../../src/core/readers/registry.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
@@ -16,7 +15,7 @@ import type {
   ChromiumAttribution,
   ReindexReport,
 } from './chromiumAttribution.ts';
-import { Stopwatch, timedReader, timeStoreMethod } from './timing.ts';
+import { Stopwatch, timedReaders, timeStoreMethod } from './timing.ts';
 
 const REINDEXED_BOXES = ['Box-01', 'Box-10', 'Box-20'];
 
@@ -113,10 +112,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     const writing = new Stopwatch();
     const deps: IndexDeps = {
       db,
-      readers: {
-        mbox: timedReader(mboxReader, reading),
-        tbb: timedReader(tbbReader, reading),
-      },
+      readers: timedReaders(MAILBOX_READERS, reading),
       parse: (content) => parsing.time(() => parseMessage(content)),
       hash: (data) => hashing.time(() => crypto.subtle.digest('SHA-256', data)),
     };

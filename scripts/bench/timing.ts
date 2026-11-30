@@ -1,4 +1,5 @@
 import { IndexStore } from '../../src/core/index/indexStore.ts';
+import type { MailboxFormat } from '../../src/core/archive/model.ts';
 import type { MailboxReader } from '../../src/core/readers/types.ts';
 
 export class Stopwatch {
@@ -32,6 +33,16 @@ export async function* timedIteration<T>(
   } finally {
     await iterator.return?.();
   }
+}
+
+export function timedReaders(
+  readers: Readonly<Record<MailboxFormat, MailboxReader>>,
+  watch: Stopwatch,
+): Record<MailboxFormat, MailboxReader> {
+  return {
+    mbox: timedReader(readers.mbox, watch),
+    tbb: timedReader(readers.tbb, watch),
+  };
 }
 
 export function timedReader(

@@ -15,8 +15,8 @@ import { compileQuery } from '../../src/core/query/compileQuery.ts';
 import { parseQuery } from '../../src/core/query/parseQuery.ts';
 import { searchMessages } from '../../src/core/query/searchMessages.ts';
 import { mboxReader } from '../../src/core/readers/mbox/mboxReader.ts';
-import { tbbReader } from '../../src/core/readers/tbb/tbbReader.ts';
 import { isMboxSeparatorBytes } from '../../src/core/readers/mbox/separator.ts';
+import { MAILBOX_READERS } from '../../src/core/readers/registry.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import {
   BENCH_QUERIES,
@@ -31,7 +31,7 @@ import { describeHost } from './host.ts';
 import {
   Stopwatch,
   timedIteration,
-  timedReader,
+  timedReaders,
   timeStoreMethod,
 } from './timing.ts';
 
@@ -313,10 +313,7 @@ export async function runNodeBench(
     try {
       summary = await indexArchive(sources, {
         db,
-        readers: {
-          mbox: timedReader(mboxReader, reading),
-          tbb: timedReader(tbbReader, reading),
-        },
+        readers: timedReaders(MAILBOX_READERS, reading),
         parse,
         hash: (data) =>
           hashing.time(() => crypto.subtle.digest('SHA-256', data)),

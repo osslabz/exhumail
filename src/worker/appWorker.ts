@@ -2,8 +2,7 @@ import * as Comlink from 'comlink';
 import { detectArchive } from '../core/archive/detectArchive';
 import type { IndexProgress } from '../core/index/types';
 import { parseMessage } from '../core/parse/parseMessage';
-import { mboxReader } from '../core/readers/mbox/mboxReader';
-import { tbbReader } from '../core/readers/tbb/tbbReader';
+import { MAILBOX_READERS } from '../core/readers/registry';
 import { initSqliteModule } from '../core/search/sqliteModule';
 import { listSourceTree, type SourceTree } from '../core/source/sourceTree';
 import type { AppWorkerApi, FolderSource } from './api';
@@ -37,7 +36,7 @@ const session = new IndexSession({
     return openIndexDatabase(installed.sqlite3, installed, archiveId);
   },
   indexer: {
-    readers: { mbox: mboxReader, tbb: tbbReader },
+    readers: MAILBOX_READERS,
     parse: parseMessage,
     hash: (data) => crypto.subtle.digest('SHA-256', data),
   },

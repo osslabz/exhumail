@@ -11,6 +11,8 @@ export interface SearchRequest {
   offset: number;
   limit: number;
   includeDeleted: boolean;
+  /** The total is a second query; ask for it on the first page only. */
+  withTotal?: boolean;
 }
 
 export interface MessageRow {
@@ -28,7 +30,8 @@ export interface MessageRow {
 
 export interface SearchResponse {
   rows: MessageRow[];
-  total: number;
+  /** Present only when the request set `withTotal`. */
+  total?: number;
   warnings: QueryWarning[];
 }
 
@@ -79,6 +82,7 @@ export function searchMessages(
         locationCount: locationCount as number,
       }),
     );
+  if (!request.withTotal) return { rows, warnings };
   // selectValue throws on an empty bind array.
   const total = db.selectValue(
     compiled.countSql,

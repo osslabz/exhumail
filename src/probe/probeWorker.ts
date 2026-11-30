@@ -5,7 +5,7 @@ import {
   type FtsSelfTestResult,
 } from '../core/search/ftsSelfTest';
 import { initSqliteModule } from '../core/search/sqliteModule';
-import { openDatabase, type OpenedDatabase } from '../worker/openDatabase';
+import { openDatabase, type OpenedDatabase } from './openDatabase';
 import type { CheckResult } from './report';
 import { runCheck, UnsupportedError } from './runCheck';
 

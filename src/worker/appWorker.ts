@@ -1,13 +1,19 @@
 import * as Comlink from 'comlink';
 import { detectArchive } from '../core/archive/detectArchive';
+import type { IndexProgress } from '../core/index/types';
+import { parseMessage } from '../core/parse/parseMessage';
+import { mboxReader } from '../core/readers/mbox/mboxReader';
 import { initSqliteModule } from '../core/search/sqliteModule';
 import { listSourceTree, type SourceTree } from '../core/source/sourceTree';
 import type { AppWorkerApi, FolderSource } from './api';
+import { openIndexDatabase } from './indexDatabase';
+import { IndexSession } from './indexSession';
 import { directorySourceTree } from './source/directorySourceTree';
 import { installStoragePool } from './storagePool';
 
 async function startStorage() {
-  return installStoragePool(await initSqliteModule());
+  const sqlite3 = await initSqliteModule();
+  return { sqlite3, ...(await installStoragePool(sqlite3)) };
 }
 
 // The pool stays installed for the worker lifetime: the index database lives on it.
@@ -23,12 +29,45 @@ function sourceTreeOf(source: FolderSource): SourceTree {
       );
 }
 
+const session = new IndexSession({
+  openDatabase: async (archiveId) => {
+    storage ??= startStorage();
+    const installed = await storage;
+    return openIndexDatabase(installed.sqlite3, installed, archiveId);
+  },
+  indexer: {
+    readers: { mbox: mboxReader },
+    parse: parseMessage,
+    hash: (data) => crypto.subtle.digest('SHA-256', data),
+  },
+});
+
 const api: AppWorkerApi = {
   async initStorage() {
     storage ??= startStorage();
     return (await storage).status;
   },
-  scanFolder: (source) => detectArchive(sourceTreeOf(source)),
+  async scanFolder(source) {
+    const tree = sourceTreeOf(source);
+    const result = await detectArchive(tree);
+    session.useScan(tree, result);
+    return result;
+  },
+  openIndex: (archiveId) => session.open(archiveId),
+  async startIndex(options, onProgress) {
+    const remote = onProgress as unknown as Comlink.Remote<typeof onProgress>;
+    try {
+      // The UI may be gone mid-run, so a failed progress call must not fail the index.
+      return await session.startIndex(options, (progress: IndexProgress) => {
+        remote(progress).catch(() => undefined);
+      });
+    } finally {
+      remote[Comlink.releaseProxy]();
+    }
+  },
+  cancelIndex: () => session.cancelIndex(),
+  search: (request) => Promise.resolve(session.search(request)),
+  listFolders: (options) => Promise.resolve(session.listFolders(options)),
 };
 
 Comlink.expose(api);

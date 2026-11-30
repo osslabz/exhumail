@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import { detectArchive } from '../../../../src/core/archive/detectArchive';
+import { collectIndexSources } from '../../../../src/core/index/indexSources';
+import {
+  listSourceTree,
+  type ListedFile,
+} from '../../../../src/core/source/sourceTree';
+import { queryCorpusMailboxes } from '../../helpers/queryCorpus';
+
+function corpusFiles(): ListedFile[] {
+  return [
+    ...queryCorpusMailboxes().map(({ path, bytes }, index) => ({
+      path,
+      file: new File([bytes.slice()], path, { lastModified: 1000 + index }),
+    })),
+    { path: 'Mail/readme.txt', file: new File(['hello'], 'readme.txt') },
+  ];
+}
+
+describe('collectIndexSources', () => {
+  it('pairs detected mailboxes with tree entries', async () => {
+    const files = corpusFiles();
+    const tree = listSourceTree('archive', files);
+    const { mailboxes } = await detectArchive(tree);
+
+    const sources = await collectIndexSources(tree, mailboxes);
+
+    expect(sources).toHaveLength(3);
+    expect(sources.map(({ path }) => path)).toEqual(
+      mailboxes.map(({ path }) => path),
+    );
+    for (const [index, source] of sources.entries()) {
+      expect(source).toMatchObject({
+        format: 'mbox',
+        folderPath: mailboxes[index].folderPath,
+        size: mailboxes[index].size,
+        lastModified: mailboxes[index].lastModified,
+      });
+      const original = files.find(({ path }) => path === source.path)!.file!;
+      const bytes = new Uint8Array(await (await source.blob()).arrayBuffer());
+      expect(bytes).toEqual(new Uint8Array(await original.arrayBuffer()));
+    }
+  });
+
+  it('takes size and modification time from the current entry', async () => {
+    const files = corpusFiles();
+    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const changed = files.map((entry) =>
+      entry.path === mailboxes[0].path
+        ? { path: entry.path, file: new File(['x'], 'x', { lastModified: 5 }) }
+        : entry,
+    );
+
+    const sources = await collectIndexSources(
+      listSourceTree('archive', changed),
+      mailboxes,
+    );
+
+    expect(sources[0]).toMatchObject({ size: 1, lastModified: 5 });
+  });
+
+  it('returns a failing source for a mailbox missing from the tree', async () => {
+    const files = corpusFiles();
+    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const missing = mailboxes[1];
+    const remaining = files.filter(({ path }) => path !== missing.path);
+
+    const sources = await collectIndexSources(
+      listSourceTree('archive', remaining),
+      mailboxes,
+    );
+
+    expect(sources.map(({ path }) => path)).toEqual(
+      mailboxes.map(({ path }) => path),
+    );
+    expect(sources[1]).toMatchObject({
+      format: missing.format,
+      folderPath: missing.folderPath,
+      size: missing.size,
+      lastModified: missing.lastModified,
+    });
+    await expect(sources[1].blob()).rejects.toThrow(
+      'File is no longer in the folder',
+    );
+    await expect(sources[0].blob()).resolves.toBeDefined();
+  });
+
+  it('passes an unreadable entry on as a failing source', async () => {
+    const files = corpusFiles();
+    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const unreadable = files.map((entry) =>
+      entry.path === mailboxes[2].path
+        ? { path: entry.path, file: null }
+        : entry,
+    );
+
+    const sources = await collectIndexSources(
+      listSourceTree('archive', unreadable),
+      mailboxes,
+    );
+
+    await expect(sources[2].blob()).rejects.toThrow('File could not be read');
+  });
+});

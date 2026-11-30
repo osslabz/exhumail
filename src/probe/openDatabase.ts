@@ -1,7 +1,7 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
-import { installStoragePool } from './storagePool';
+import { installStoragePool, type StorageStatus } from '../worker/storagePool';
 
-export type StorageMode = 'opfs-sahpool' | 'memory';
+export type StorageMode = Exclude<StorageStatus['mode'], 'locked'>;
 
 export interface OpenedDatabase {
   db: Database;

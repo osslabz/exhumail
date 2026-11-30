@@ -21,6 +21,7 @@ const defaults: SearchRequest = {
   offset: 0,
   limit: 50,
   includeDeleted: false,
+  withTotal: true,
 };
 
 describe('searchMessages on the corpus', () => {
@@ -136,6 +137,17 @@ describe('searchMessages on the corpus', () => {
   it('searches quotes, asterisks and colons inside a phrase as text', () => {
     expect(() => keys('"a*b:c-d NEAR e"')).not.toThrow();
     expect(() => keys('x"y')).not.toThrow();
+  });
+
+  it('leaves out the total unless asked for it', () => {
+    const { withTotal, ...withoutTotal } = defaults;
+    expect(withTotal).toBe(true);
+    const response = searchMessages(db, withoutTotal);
+    expect(response.rows).toHaveLength(7);
+    expect(response.total).toBeUndefined();
+    expect(
+      searchMessages(db, { ...withoutTotal, withTotal: false }).total,
+    ).toBeUndefined();
   });
 
   it('reports warnings', () => {

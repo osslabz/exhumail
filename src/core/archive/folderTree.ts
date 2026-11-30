@@ -8,6 +8,7 @@ const collator = new Intl.Collator('en', {
 });
 
 const toFolderName = (directory: string) =>
+  directory.length > SUBFOLDER_DIRECTORY_SUFFIX.length &&
   directory.endsWith(SUBFOLDER_DIRECTORY_SUFFIX)
     ? directory.slice(0, -SUBFOLDER_DIRECTORY_SUFFIX.length)
     : directory;
@@ -30,7 +31,11 @@ const createNode = (name: string, path: string): FolderNode => ({
 });
 
 const sortChildren = (node: FolderNode): void => {
-  node.children.sort((a, b) => collator.compare(a.name, b.name));
+  node.children.sort(
+    (a, b) =>
+      collator.compare(a.name, b.name) ||
+      (a.path < b.path ? -1 : +(a.path > b.path)),
+  );
   node.children.forEach(sortChildren);
 };
 

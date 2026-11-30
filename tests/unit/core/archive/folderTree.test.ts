@@ -48,6 +48,12 @@ describe('folderPathOf', () => {
   });
 });
 
+describe('folderPathOf edge cases', () => {
+  it('keeps a directory named exactly .sbd', () => {
+    expect(folderPathOf('.sbd/Inbox', 'mbox')).toBe('.sbd/Inbox');
+  });
+});
+
 describe('buildFolderTree', () => {
   it('merges an mbox and its .sbd children into one node', () => {
     const root = treeOf(['Inbox', 'Inbox.sbd/Archiv']);
@@ -122,5 +128,35 @@ describe('buildFolderTree', () => {
       'A',
       'b',
     ]);
+  });
+
+  it('attaches a mailbox at every level of a deep chain', () => {
+    const root = treeOf(['A', 'A.sbd/B', 'A.sbd/B.sbd/C']);
+    const a = child(root, 'A');
+    const b = child(a, 'B');
+    const c = child(b, 'C');
+    expect(pathsOf(a.mailboxes)).toEqual(['A']);
+    expect(pathsOf(b.mailboxes)).toEqual(['A.sbd/B']);
+    expect(pathsOf(c.mailboxes)).toEqual(['A.sbd/B.sbd/C']);
+  });
+
+  it('orders NFC and NFD siblings independently of input order', () => {
+    const nfd = 'Bu\u0308ro';
+    const nfc = 'B\u00fcro';
+    const forward = treeOf([nfd, nfc]);
+    const backward = treeOf([nfc, nfd]);
+    expect(forward.children.map((node) => node.name)).toEqual([nfc, nfc]);
+    expect(forward.children.map((node) => node.path)).toEqual(
+      backward.children.map((node) => node.path),
+    );
+    for (const node of forward.children) {
+      expect(pathsOf(node.mailboxes)).toEqual([node.path]);
+    }
+  });
+
+  it('orders names that differ only by case independently of input order', () => {
+    const forward = treeOf(['Inbox', 'inbox']);
+    const backward = treeOf(['inbox', 'Inbox']);
+    expect(forward).toEqual(backward);
   });
 });

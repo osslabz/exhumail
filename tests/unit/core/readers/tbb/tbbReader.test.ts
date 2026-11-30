@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { FormatError } from '../../../../../src/core/errors';
 import { tbbReader } from '../../../../../src/core/readers/tbb/tbbReader';
 import { flagsFromTbbStatus } from '../../../../../src/core/readers/tbb/status';
@@ -378,7 +378,6 @@ describe('tbbReader', () => {
   describe('scanning zeros after the last record', () => {
     const ZEROS = 256 * 1024;
     const CHUNK = 1024;
-    afterEach(() => vi.restoreAllMocks());
 
     const withZeros = () => {
       const layout = tbbBase([R(0)]);

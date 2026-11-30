@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ByteCursor } from '../../../../src/core/readers/byteCursor.ts';
 import { DEFAULT_CHUNK_SIZE } from '../../../../src/core/readers/types.ts';
 import { countCopiedBytes } from '../../helpers/copyCounter.ts';
@@ -172,7 +172,6 @@ describe('ByteCursor', () => {
   describe('seeking through data without the pattern', () => {
     const SIZE = 256 * 1024;
     const CHUNK = 1024;
-    afterEach(() => vi.restoreAllMocks());
 
     it('reads each chunk once', async () => {
       const { source, slices } = spySource(new Uint8Array(SIZE));

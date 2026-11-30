@@ -1,0 +1,165 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import {
+    gridColumns,
+    keyResize,
+    resizePane,
+    splitterBounds,
+    toggleCollapsed,
+    type PaneLayout,
+    type SplitterId,
+  } from './paneLayout';
+  import Splitter from './Splitter.svelte';
+
+  interface Props {
+    layout: PaneLayout;
+    onLayout: (layout: PaneLayout) => void;
+    topBar: Snippet;
+    banner?: Snippet;
+    folders: Snippet;
+    list: Snippet;
+    reader: Snippet;
+    statusBar: Snippet;
+  }
+
+  const {
+    layout,
+    onLayout,
+    topBar,
+    banner,
+    folders,
+    list,
+    reader,
+    statusBar,
+  }: Props = $props();
+
+  let containerWidth = $state(0);
+
+  const resizeTo = (splitter: SplitterId) => (width: number) =>
+    onLayout(resizePane(layout, splitter, width, containerWidth));
+
+  const resizeByKey =
+    (splitter: SplitterId) => (key: Parameters<typeof keyResize>[2]) =>
+      onLayout(keyResize(layout, splitter, key, containerWidth));
+</script>
+
+<div
+  class="layout"
+  style:grid-template-columns={gridColumns(layout, containerWidth)}
+  bind:clientWidth={containerWidth}
+>
+  <div class="top-bar">{@render topBar()}</div>
+  {#if banner}
+    <div class="banner">{@render banner()}</div>
+  {/if}
+  <nav
+    id="pane-folders"
+    class="pane folders"
+    data-testid="folders-pane"
+    aria-label="Folders"
+    hidden={layout.foldersCollapsed}
+  >
+    {@render folders()}
+  </nav>
+  <div class="splitter-slot after-folders">
+    <Splitter
+      id="folders"
+      bounds={splitterBounds(layout, 'folders', containerWidth)}
+      controls="pane-folders"
+      label="Resize folder pane"
+      onResize={resizeTo('folders')}
+      onKey={resizeByKey('folders')}
+      onToggle={() => onLayout(toggleCollapsed(layout, 'folders'))}
+    />
+  </div>
+  <section
+    id="pane-list"
+    class="pane list"
+    data-testid="list-pane"
+    aria-label="Messages"
+  >
+    {@render list()}
+  </section>
+  <div class="splitter-slot after-list">
+    <Splitter
+      id="list"
+      bounds={splitterBounds(layout, 'list', containerWidth)}
+      controls="pane-list"
+      label="Resize message list"
+      onResize={resizeTo('list')}
+      onKey={resizeByKey('list')}
+    />
+  </div>
+  <!-- The pane is a focusable region so that its keys scroll it. -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <section
+    class="pane reader"
+    data-testid="reader-pane"
+    aria-label="Message"
+    tabindex="0"
+    hidden={layout.readerCollapsed}
+  >
+    {@render reader()}
+  </section>
+  <div class="status-bar">{@render statusBar()}</div>
+</div>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    height: 100vh;
+  }
+
+  .top-bar,
+  .banner,
+  .status-bar {
+    grid-column: 1 / -1;
+  }
+
+  .top-bar {
+    grid-row: 1;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .banner {
+    grid-row: 2;
+  }
+
+  .status-bar {
+    grid-row: 4;
+    border-top: 1px solid var(--border);
+  }
+
+  .pane,
+  .splitter-slot {
+    grid-row: 3;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .folders {
+    grid-column: 1;
+  }
+
+  .after-folders {
+    grid-column: 2;
+  }
+
+  .list {
+    grid-column: 3;
+  }
+
+  .after-list {
+    grid-column: 4;
+  }
+
+  .reader {
+    grid-column: 5;
+  }
+
+  .pane {
+    overflow: auto;
+    background: var(--pane);
+  }
+</style>

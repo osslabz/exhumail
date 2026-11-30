@@ -139,10 +139,10 @@
         onopen={open}
         onnotice={showNotice}
       />
+      <footer>
+        Storage: <span data-testid="storage-mode">{storage?.mode}</span>
+      </footer>
     {/if}
-    <footer>
-      Storage: <span data-testid="storage-mode">{storage?.mode}</span>
-    </footer>
   </div>
 {/if}
 

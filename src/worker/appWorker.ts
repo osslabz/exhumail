@@ -1,14 +1,10 @@
-import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import * as Comlink from 'comlink';
 import { runFtsSelfTest } from '../core/search/ftsSelfTest';
 import type { AppSelfTestReport, AppWorkerApi } from './api';
+import { initSqlite } from './initSqlite';
 import { openDatabase } from './openDatabase';
 
 const DATABASE_FILE = '/exhumail.sqlite3';
-
-export async function initSqlite() {
-  return sqlite3InitModule();
-}
 
 const api: AppWorkerApi = {
   async selfTest(): Promise<AppSelfTestReport> {

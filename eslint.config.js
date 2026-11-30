@@ -17,7 +17,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/ui/**', 'src/worker/**'],
+    files: ['src/ui/**', 'src/worker/**', 'src/probe/**'],
     languageOptions: { globals: globals.browser },
   },
   {

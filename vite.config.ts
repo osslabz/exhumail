@@ -4,7 +4,19 @@ import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cspPlugin } from './build/cspPlugin.ts';
 
-type Entry = 'index';
+const ENTRIES = ['index', 'probe'] as const;
+type Entry = (typeof ENTRIES)[number];
+
+function readEntry(value: string | undefined): Entry {
+  const entry = value ?? 'index';
+  const known = ENTRIES.find((candidate) => candidate === entry);
+  if (!known) {
+    throw new Error(
+      `EXHUMAIL_ENTRY must be one of ${ENTRIES.join(', ')}, got "${entry}"`,
+    );
+  }
+  return known;
+}
 
 // The package's unused Worker1 promiser default references this worker through new URL, so Vite emits it.
 const dropSqliteWorker1: Plugin = {
@@ -18,19 +30,23 @@ const dropSqliteWorker1: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const single = mode === 'single';
-  const entry = (process.env.EXHUMAIL_ENTRY ?? 'index') as Entry;
+  const flavor = single ? 'single' : 'hosted';
+  const entry = readEntry(process.env.EXHUMAIL_ENTRY);
   return {
     base: './',
     plugins: [
       svelte({ configFile: false }),
-      cspPlugin(single ? 'single' : 'hosted'),
+      cspPlugin(flavor),
       ...(single ? [viteSingleFile(), dropSqliteWorker1] : []),
     ],
     resolve: {
       alias: {
         '#create-app-worker': fileURLToPath(
+          new URL(`./src/ui/createAppWorker.${flavor}.ts`, import.meta.url),
+        ),
+        '#create-probe-worker': fileURLToPath(
           new URL(
-            `./src/ui/createAppWorker.${single ? 'single' : 'hosted'}.ts`,
+            `./src/probe/createProbeWorker.${flavor}.ts`,
             import.meta.url,
           ),
         ),
@@ -42,7 +58,14 @@ export default defineConfig(({ mode }) => {
           emptyOutDir: entry === 'index',
           rollupOptions: { input: `${entry}.html` },
         }
-      : {},
+      : {
+          rollupOptions: {
+            input: {
+              index: fileURLToPath(new URL('./index.html', import.meta.url)),
+              probe: fileURLToPath(new URL('./probe.html', import.meta.url)),
+            },
+          },
+        },
     server: { port: 8087 },
     preview: { port: 8088, strictPort: true },
     optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },

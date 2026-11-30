@@ -11,7 +11,10 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "paths": { "#create-app-worker": ["./src/ui/createAppWorker.hosted.ts"] }
+    "paths": {
+      "#create-app-worker": ["./src/ui/createAppWorker.hosted.ts"],
+      "#create-probe-worker": ["./src/probe/createProbeWorker.hosted.ts"]
+    }
   },
   "include": ["src", "tests", "build", "*.ts"]
 }

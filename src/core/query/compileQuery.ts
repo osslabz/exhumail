@@ -158,7 +158,8 @@ function termFragment({ negated, leaf }: CompiledTerm): Fragment {
 }
 
 function isExclusion(clause: CompiledTerm[]): boolean {
-  return clause.length === 1 && elementAt(clause, 0).negated;
+  const [only] = clause;
+  return clause.length === 1 && only !== undefined && only.negated;
 }
 
 function hitSet(clauses: CompiledTerm[][]): Fragment | null {

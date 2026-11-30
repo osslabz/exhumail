@@ -3,6 +3,7 @@ export function elementAt<T>(items: ArrayLike<T>, index: number): T {
   if (!Number.isInteger(index) || index < 0 || index >= items.length) {
     throw new RangeError(`index ${index} is outside 0..${items.length - 1}`);
   }
+  // T may include undefined, so the value cannot be narrowed by checking it.
   return items[index] as T;
 }
 

@@ -42,12 +42,20 @@ const rows: Record<string, Row[]> = {
     ['"quarterly report"', [[t('quarterly report')]]],
     ['a b', [[t('a')], [t('b')]]],
   ],
+  umlauts: [
+    [
+      'Büro "Grüße aus Köln" from:Müller*',
+      [[t('Büro')], [t('Grüße aus Köln')], [sub('from', 'Müller')]],
+    ],
+  ],
   'prefix stars': [
     ['rech*', [[t('rech', true)]]],
     ['rech**', [[t('rech', true)]]],
     ['"a b"*', [[t('a b', true)]]],
     ['subject:rech*', [[subject('rech', true)]]],
     ['from:ali*', [[sub('from', 'ali')]]],
+    ['"a"**', [[t('a', true)]]],
+    ['from:"x"*', [[sub('from', 'x')]]],
   ],
   operators: [
     [
@@ -104,6 +112,33 @@ const rows: Record<string, Row[]> = {
   ],
   'degrade to text': [
     [
+      'before:2023-02-30',
+      [[t('before:2023-02-30')]],
+      [w('invalid-date', 'before:2023-02-30')],
+    ],
+    [
+      'before:2020-00',
+      [[t('before:2020-00')]],
+      [w('invalid-date', 'before:2020-00')],
+    ],
+    [
+      'before:2020-01-00',
+      [[t('before:2020-01-00')]],
+      [w('invalid-date', 'before:2020-01-00')],
+    ],
+    [
+      'after:1900-02-29',
+      [[t('after:1900-02-29')]],
+      [w('invalid-date', 'after:1900-02-29')],
+    ],
+    [
+      'after:2020-1',
+      [[t('after:2020-1')]],
+      [w('invalid-date', 'after:2020-1')],
+    ],
+    ['after:2000-02-29', [[date('after', 2000, 2, 29)]]],
+    ['is:foo*', [[t('is:foo')]], [w('invalid-value', 'is:foo*')]],
+    [
       'before:2020-13',
       [[t('before:2020-13')]],
       [w('invalid-date', 'before:2020-13')],
@@ -125,6 +160,12 @@ const rows: Record<string, Row[]> = {
     ],
   ],
   'drop with warning': [
+    ['a OR from: b', [[t('a'), t('b')]], [w('empty-value', 'from:')]],
+    [
+      'a OR - OR b',
+      [[t('a'), t('b')]],
+      [w('empty-term', '-'), w('dangling-or', 'OR')],
+    ],
     ['from:', [], [w('empty-value', 'from:')]],
     ['from:""', [], [w('empty-value', 'from:""')]],
     ['-', [], [w('empty-term', '-')]],

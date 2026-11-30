@@ -54,6 +54,12 @@ describe('printQuery', () => {
       [[term({ kind: 'substring', field: 'to', value: 'a*' })]],
       'to:"a*"',
     ],
+    ['text starting with an upper-case field', [[text('FROM:x')]], '"FROM:x"'],
+    [
+      'text starting with an upper-case flag',
+      [[text('IS:unread')]],
+      '"IS:unread"',
+    ],
     ['bare text', [[text('re:hello')]], 're:hello'],
   ])('%s', (_name, clauses, expected) => {
     expect(printQuery({ clauses })).toBe(expected);

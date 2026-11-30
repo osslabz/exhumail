@@ -7,8 +7,25 @@ import {
   type Term,
 } from '../../../../src/core/query/ast';
 
+// Values that sit on the printer's quoting rules, which random strings rarely hit.
+const trickyValue = fc.constantFrom(
+  'OR',
+  'or',
+  '-x',
+  'from:x',
+  'IS:unread',
+  'FROM:x',
+  'a*',
+  '*',
+  '-',
+  'a b',
+);
+
 const value = fc
-  .string({ unit: 'binary', minLength: 1, maxLength: 12 })
+  .oneof(
+    trickyValue,
+    fc.string({ unit: 'binary', minLength: 1, maxLength: 12 }),
+  )
   .filter((s) => !s.includes('"'));
 
 const textAtom: fc.Arbitrary<Atom> = fc.record({

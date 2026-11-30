@@ -12,3 +12,16 @@ export function describeError(error: unknown): string {
 }
 
 export class MessageParseError extends ExhumailError {}
+
+export class SchemaVersionError extends ExhumailError {
+  readonly found: number;
+  readonly supported: number;
+
+  constructor(found: number, supported: number) {
+    super(
+      `Index schema version ${found} is newer than the supported version ${supported}`,
+    );
+    this.found = found;
+    this.supported = supported;
+  }
+}

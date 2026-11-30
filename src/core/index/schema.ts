@@ -1,0 +1,82 @@
+import type { Database } from '@sqlite.org/sqlite-wasm';
+import { SchemaVersionError } from '../errors';
+import { LOCATION_FLAG } from './locationFlags';
+
+export const SCHEMA_VERSION = 1;
+
+const { known, read, flagged, deleted } = LOCATION_FLAG;
+
+// Deleted when every location is, unread when every location is known and unread, flagged when any is.
+function locationAggregateTrigger(
+  name: string,
+  event: 'INSERT' | 'DELETE',
+  row: 'NEW' | 'OLD',
+): string {
+  return `
+CREATE TRIGGER ${name} AFTER ${event} ON message_location BEGIN
+  UPDATE message SET (location_count, is_deleted, is_unread, is_flagged) = (
+    SELECT count(*),
+      coalesce(min((flags & ${deleted}) = ${deleted}), 0),
+      coalesce(min((flags & ${known | read}) = ${known}), 0),
+      coalesce(max((flags & ${flagged}) = ${flagged}), 0)
+    FROM message_location WHERE message_id = ${row}.message_id)
+  WHERE id = ${row}.message_id;
+END;`;
+}
+
+// Entry i migrates version i to i + 1.
+const MIGRATIONS: readonly string[] = [
+  `
+CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE source(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, format TEXT NOT NULL, size INTEGER NOT NULL,
+  mtime INTEGER NOT NULL, folder_path TEXT NOT NULL, indexed_complete INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE message(id INTEGER PRIMARY KEY, content_hash TEXT NOT NULL UNIQUE, message_id TEXT, date INTEGER,
+  subject TEXT NOT NULL DEFAULT '', from_name TEXT NOT NULL DEFAULT '', from_email TEXT NOT NULL DEFAULT '',
+  has_attachment INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0,
+  is_unread INTEGER NOT NULL DEFAULT 0, is_flagged INTEGER NOT NULL DEFAULT 0, location_count INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE message_location(id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL, source_id INTEGER NOT NULL,
+  byte_offset INTEGER NOT NULL, byte_len INTEGER NOT NULL, flags INTEGER NOT NULL);
+CREATE TABLE address(message_id INTEGER NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE);
+CREATE TABLE attachment(message_id INTEGER NOT NULL, filename TEXT, mime TEXT NOT NULL, size INTEGER NOT NULL);
+CREATE TABLE index_issue(source_id INTEGER NOT NULL, kind TEXT NOT NULL, byte_offset INTEGER, detail TEXT NOT NULL);
+CREATE INDEX address_email_role ON address(email, role);
+CREATE INDEX message_date ON message(date);
+CREATE INDEX message_message_id ON message(message_id);
+CREATE INDEX message_location_source ON message_location(source_id);
+CREATE INDEX message_location_message ON message_location(message_id);
+CREATE VIRTUAL TABLE fts USING fts5(subject, sender, recipients, body, attachment_names,
+  content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE fts_tri USING fts5(subject, sender, recipients,
+  content='', contentless_delete=1, tokenize='trigram remove_diacritics 1');
+${locationAggregateTrigger('message_location_inserted', 'INSERT', 'NEW')}
+${locationAggregateTrigger('message_location_deleted', 'DELETE', 'OLD')}
+`,
+];
+
+function storedVersion(db: Database): number {
+  const metaExists = db.selectValue(
+    `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'`,
+  );
+  if (!metaExists) return 0;
+  const value = db.selectValue(
+    `SELECT value FROM meta WHERE key = 'schema_version'`,
+  );
+  return value === undefined ? 0 : Number(value);
+}
+
+export function migrate(db: Database): void {
+  const found = storedVersion(db);
+  if (found > SCHEMA_VERSION) {
+    throw new SchemaVersionError(found, SCHEMA_VERSION);
+  }
+  if (found === SCHEMA_VERSION) return;
+  db.transaction(() => {
+    for (let version = found; version < SCHEMA_VERSION; version++) {
+      db.exec(MIGRATIONS[version]);
+    }
+    db.exec({
+      sql: `INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)`,
+      bind: [String(SCHEMA_VERSION)],
+    });
+  });
+}

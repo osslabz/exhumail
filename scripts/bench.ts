@@ -157,6 +157,9 @@ async function runNodeVariant(messages: number): Promise<void> {
       '/scripts/bench/nodeBench.ts',
     )) as typeof import('./bench/nodeBench.ts');
     const { result, attribution } = await runCappedNode(runNodeBench, messages);
+    console.log(
+      `Node ran ${result.messages} of ${messages} requested messages`,
+    );
     writeJson('node.json', result);
     writeJson('node-attribution.json', attribution);
     console.log(JSON.stringify(attribution, null, 2));

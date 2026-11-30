@@ -63,7 +63,8 @@ export interface NodeAttribution {
     readSeconds: number;
     parseSeconds: number;
     hashSeconds: number;
-    otherSeconds: number;
+    writeSeconds: number;
+    unattributedSeconds: number;
   };
   parse: { withAttachments: ParseGroup; withoutAttachments: ParseGroup };
   readerOnly: {
@@ -118,6 +119,25 @@ function timedReader(reader: MailboxReader, watch: Stopwatch): MailboxReader {
     format: reader.format,
     read: (source, options) =>
       timedIteration(reader.read(source, options), watch),
+  };
+}
+
+/** The indexer creates its own IndexStore, so the one wrapper goes on the prototype. Returns the undo. */
+function timeWriteBatches(watch: Stopwatch): () => void {
+  const original = Object.getOwnPropertyDescriptor(
+    IndexStore.prototype,
+    'writeBatch',
+  )!.value as IndexStore['writeBatch'];
+  IndexStore.prototype.writeBatch = function (...args) {
+    const start = performance.now();
+    try {
+      return original.apply(this, args);
+    } finally {
+      watch.add(performance.now() - start);
+    }
+  };
+  return () => {
+    IndexStore.prototype.writeBatch = original;
   };
 }
 
@@ -331,6 +351,7 @@ export async function runNodeBench(
     const reading = new Stopwatch();
     const parsing = new Stopwatch();
     const hashing = new Stopwatch();
+    const writing = new Stopwatch();
     const withAttachments = emptyGroup();
     const withoutAttachments = emptyGroup();
     const parse: ParseFunction = async (content) => {
@@ -347,12 +368,19 @@ export async function runNodeBench(
     };
 
     const start = performance.now();
-    const summary = await indexArchive(sources, {
-      db,
-      readers: { mbox: timedReader(mboxReader, reading) },
-      parse,
-      hash: (data) => hashing.time(() => crypto.subtle.digest('SHA-256', data)),
-    });
+    const restoreWriteBatch = timeWriteBatches(writing);
+    let summary: Awaited<ReturnType<typeof indexArchive>>;
+    try {
+      summary = await indexArchive(sources, {
+        db,
+        readers: { mbox: timedReader(mboxReader, reading) },
+        parse,
+        hash: (data) =>
+          hashing.time(() => crypto.subtle.digest('SHA-256', data)),
+      });
+    } finally {
+      restoreWriteBatch();
+    }
     const indexSeconds = (performance.now() - start) / 1000;
     const failed = summary.sources.filter(
       ({ outcome }) => outcome !== 'indexed',
@@ -376,8 +404,13 @@ export async function runNodeBench(
           readSeconds: reading.seconds,
           parseSeconds: parsing.seconds,
           hashSeconds: hashing.seconds,
-          otherSeconds:
-            indexSeconds - reading.seconds - parsing.seconds - hashing.seconds,
+          writeSeconds: writing.seconds,
+          unattributedSeconds:
+            indexSeconds -
+            reading.seconds -
+            parsing.seconds -
+            hashing.seconds -
+            writing.seconds,
         },
         parse: { withAttachments, withoutAttachments },
         readerOnly: await readerOnlyPass(sources, bytes),

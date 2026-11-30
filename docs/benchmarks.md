@@ -40,37 +40,52 @@ Deterministic from the seed (`GENERATOR_VERSION` 1, seed 1), about 2 GB at 100 0
 
 ## Findings
 
-Node variant, in-memory database, 100 000 messages (1 846 MB, 520 MB database; the 20k size check projected 525 MB, so the run was not capped). Machine: Xeon E-2234, 8 cores, 31 GB, Node 24. Nothing was optimised. The Chromium column comes with the OPFS run.
+Node variant, in-memory database, 100 000 messages (1 846 MB, 520 MB database). The 20k size check ran first in the same process and projected 525 MB, so the run was not capped. Machine: Xeon E-2234, 8 cores, 31 GB, Node 24. One cold run, nothing optimised. The p95 over 20 samples is the second-slowest sample. The Chromium column comes with the OPFS run in Task 9.
 
-### Indexing cost split
+### Indexing misses the target on Node
 
-The indexer took 188 s (9.8 MB/s, 532 messages/s).
+Node in-memory indexed at 9.4 MB/s (507 messages/s, 197 s), about half the 20 MB/s target. The target is judged on Chromium, which has not been run. Nothing in the Node run suggests that OPFS closes the gap, since OPFS adds storage cost on top of the same SQLite work.
 
-| Part                                                           | Seconds | Share |
-| -------------------------------------------------------------- | ------- | ----- |
-| Reading and separator scan                                     | 17.6    | 9%    |
-| Parsing                                                        | 44.8    | 24%   |
-| SHA-256                                                        | 16.3    | 9%    |
-| Everything else (normalising for the hash, SQLite writes, FTS) | 109.4   | 58%   |
+| Part                                                         | Seconds | Share |
+| ------------------------------------------------------------ | ------- | ----- |
+| Database writes (`writeBatch`)                               | 104.7   | 53%   |
+| Parsing                                                      | 46.5    | 24%   |
+| Reading and separator scan                                   | 17.7    | 9%    |
+| SHA-256                                                      | 17.2    | 9%    |
+| Unattributed (unescape and normalise for the hash, the rest) | 11.1    | 6%    |
 
-A reader-only pass over the same files runs at 80 MB/s, including 5.4 s to unescape and normalise each message for the hash. The database work is the largest cost. Parsing is second.
+A reader-only pass over the same files runs at 76 MB/s, including 5.7 s to unescape and normalise each message for the hash. The database writes are the largest cost, then parsing.
 
-- Attachments: 9 707 messages with an attachment took 31.7 s to parse (3.3 ms each), 88 355 without took 13.1 s (0.15 ms each). The attachment messages are 10% of the messages and about 17% of the whole indexing time. postal-mime decodes every attachment only to get its size.
-- Separator check: one 92 MB mailbox (1.33 M lines) takes 0.147 s with `isMboxSeparatorBytes` and 0.115 s with an inlined prefix test over the same lines. The `.every` closure costs about 0.03 s per mailbox, under 3% of the read time.
+- Attachments: 9 707 messages with an attachment took 33.3 s to parse (3.4 ms each), 88 355 without took 13.2 s (0.15 ms each). The attachment messages are 10% of the messages and about 17% of the indexing time. postal-mime decodes every attachment only to get its size.
+- Separator check: one 92 MB mailbox (1.33 M lines) takes 0.174 s with `isMboxSeparatorBytes` and 0.124 s with an inlined prefix test over the same lines. The `.every` closure costs about 0.05 s per mailbox, under 5% of the read time.
 
 ### Replacing a changed source
 
-`clearSource` runs in one transaction. With 5 000 messages per mailbox it took 0.1 to 1 s for six mailboxes and 2.5 to 9.4 s for the other 14, 94 s for all 20. A single 100 000-message mailbox would block the worker for a minute or more if this scales linearly. That is too long for an unattended re-index, and queries on the same connection wait for it. Chunking the delete is the likely fix. This is in-memory SQLite; the OPFS run shows whether it is worse.
+`clearSource` runs in one transaction. On 5 000-message mailboxes it took 0.2 to 9.9 s each (0.2 to 1 s for six of them, 2.4 to 9.9 s for the other 14), 98 s for all 20. A single 100 000-message mailbox would block the worker for well over a minute, and queries on the connection wait for it.
+
+A probe on the 20k archive located the cost: `DELETE FROM fts_tri WHERE rowid IN (orphans)`. The first delete takes about 6 ms, later ones 0.6 to 1.4 s per 1k-message mailbox, growing with the index size. The aggregate triggers, orphan detection and the delete from `fts` take a few ms each. Chunking the delete, per-rowid deletes, `automerge`, `crisismerge` and `optimize` did not help.
+
+Candidates, not decided:
+
+- Use `AUTOINCREMENT` message ids so ids are never reused, and leave stale trigram rows in place, filtered out by a join to `message`.
+- Rebuild `fts_tri` once when a whole source is replaced.
+
+The choice waits for the OPFS numbers from Task 9. This run is in-memory SQLite.
 
 ### Query plans
 
 | Query                       | p95     | Plan                                              |
 | --------------------------- | ------- | ------------------------------------------------- |
-| default list (`''`, newest) | 11.8 ms | `SCAN m USING INDEX message_date`, no temp sort   |
-| `is:deleted` (newest)       | 31.0 ms | scan of `message`, `USE TEMP B-TREE FOR ORDER BY` |
+| default list (`''`, newest) | 14.4 ms | `SCAN m USING INDEX message_date`, no temp sort   |
+| `is:deleted` (newest)       | 27.8 ms | scan of `message`, `USE TEMP B-TREE FOR ORDER BY` |
 
 Both are far below 200 ms at 100k messages. An `(is_deleted, date, id)` index is not needed.
 
 ### Queries
 
-All ten queries are under 200 ms p95. The slowest are `from:mueller` (138.6 ms, 9 168 hits) and `is:unread folder:box-07` (111.5 ms, newest sort). Neither was investigated.
+All ten queries are under 200 ms p95. The slowest two:
+
+- `from:mueller` (123.6 ms, 9 168 hits) is a leading-`%` `LIKE`, so it scans the whole `address` table. It does so twice, once for the rows and once for the total.
+- `is:unread folder:box-07` (142.3 ms, newest sort) scans `message` for the flag and all of `message_location` for the folder, then intersects the two. The total repeats the work.
+
+Computing the total on the first page only is already planned for M4.

@@ -276,6 +276,62 @@ describe('incremental indexing', () => {
     }
   });
 
+  describe('a message shared by two sources', () => {
+    const shared = simple('shared');
+
+    it.each([
+      { name: 'stays in the changed source', changed: [shared, simple('x')] },
+      { name: 'leaves the changed source', changed: [simple('x')] },
+    ])('survives a re-read when it $name', async ({ changed }) => {
+      const other = memorySource('b.mbox', mbox(shared));
+      await indexArchive(
+        [memorySource('a.mbox', mbox(shared, simple('y'))), other],
+        testDeps(db),
+      );
+      const id = messageId('shared');
+
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...changed), { lastModified: 2 }), other],
+        testDeps(db),
+      );
+
+      expect(messageId('shared')).toBe(id);
+      expect(matchIds('fts', 'wordshared')).toEqual([id]);
+      expect(matchIds('fts_tri', '"to-shared@example.com"')).toEqual([id]);
+      expect(
+        db.selectValue(`SELECT location_count FROM message WHERE id = ?`, [id]),
+      ).toBe(changed.includes(shared) ? 2 : 1);
+      expect(matchIds('fts', 'wordy')).toEqual([]);
+    });
+  });
+
+  describe('a source without a reader', () => {
+    it('keeps the stored data of an existing source', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a')));
+      await indexArchive([source], testDeps(db));
+      const id = messageId('a');
+
+      const summary = await indexArchive(
+        [{ ...source, lastModified: 2 }],
+        testDeps(db, { readers: {} }),
+      );
+
+      expect(summary.sources[0]).toMatchObject({
+        outcome: 'failed',
+        readError: 'No reader for mbox',
+      });
+      expect(messageId('a')).toBe(id);
+      expect(matchIds('fts', 'worda')).toEqual([id]);
+      expect(count('message_location')).toBe(1);
+      expect(
+        db.selectObjects(`SELECT mtime, indexed_complete FROM source`),
+      ).toEqual([{ mtime: 1, indexed_complete: 1 }]);
+      expect(db.selectObjects(`SELECT kind FROM index_issue`)).toEqual([
+        { kind: 'no-reader' },
+      ]);
+    });
+  });
+
   describe('a source that cannot be opened', () => {
     const unopenable = (source: IndexSource): IndexSource => ({
       ...source,
@@ -315,6 +371,16 @@ describe('incremental indexing', () => {
       expect(summary.sources[0].outcome).toBe('failed');
       expect(count('message')).toBe(0);
       expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
+      expect(count('index_issue')).toBe(1);
+    });
+
+    it('shows one issue however often it fails', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a')));
+      await indexArchive([source], testDeps(db));
+
+      await indexArchive([unopenable(source)], testDeps(db));
+      await indexArchive([unopenable(source)], testDeps(db));
+
       expect(count('index_issue')).toBe(1);
     });
 

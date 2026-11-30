@@ -209,11 +209,11 @@ class SourceIndexing {
   }
 
   async run(): Promise<SourceReport> {
-    const { store, deps, tracker } = this.context;
+    const { deps, tracker } = this.context;
     tracker.startSource(this.source.path, this.source.size);
     const reader = deps.readers[this.source.format];
     if (reader === undefined) {
-      this.sourceId = store.prepareSource(this.source, this.existing);
+      this.sourceId = this.keepSource();
       this.fail('no-reader', `No reader for ${this.source.format}`);
     } else {
       await this.open(reader);
@@ -228,14 +228,18 @@ class SourceIndexing {
     return this.report;
   }
 
+  // An existing source keeps its data and stored state; a new one gets a row to hang the issue on.
+  private keepSource(): number {
+    return this.existing?.id ?? this.context.store.prepareSource(this.source);
+  }
+
   // The blob comes first: a source that cannot be opened keeps its stored data.
   private async open(reader: MailboxReader): Promise<void> {
     let blob: ByteSource;
     try {
       blob = await this.source.blob();
     } catch (error) {
-      this.sourceId =
-        this.existing?.id ?? this.context.store.prepareSource(this.source);
+      this.sourceId = this.keepSource();
       this.fail('read-error', describeError(error));
       return;
     }
@@ -306,6 +310,7 @@ class SourceIndexing {
   private fail(kind: 'no-reader' | 'read-error', detail: string): void {
     this.report.outcome = 'failed';
     this.report.readError = detail;
+    this.context.store.deleteIssues(this.sourceId, kind);
     this.batch.issues.push({ kind, offset: null, detail });
     this.flush();
   }

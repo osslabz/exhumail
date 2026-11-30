@@ -200,6 +200,13 @@ export class IndexStore {
     });
   }
 
+  deleteIssues(sourceId: number, kind: IssueKind): void {
+    this.db.exec({
+      sql: `DELETE FROM index_issue WHERE source_id = ? AND kind = ?`,
+      bind: [sourceId, kind],
+    });
+  }
+
   markComplete(sourceId: number): void {
     this.run(this.markCompleteStatement, [sourceId]);
   }
@@ -233,6 +240,7 @@ export class IndexStore {
       sql: `DELETE FROM index_issue WHERE source_id = ?`,
       bind: [sourceId],
     });
+    db.exec(`DELETE FROM temp.affected`);
   }
 
   // A parsed entry (or a failed parse) is new; a duplicate points at an earlier insert or a stored row.

@@ -4,7 +4,7 @@ import {
   runFtsSelfTest,
   type FtsSelfTestResult,
 } from '../core/search/ftsSelfTest';
-import { initSqlite } from '../worker/initSqlite';
+import { initSqliteModule } from '../core/search/sqliteModule';
 import { openDatabase, type OpenedDatabase } from '../worker/openDatabase';
 import type { CheckResult } from './report';
 import { runCheck, UnsupportedError } from './runCheck';
@@ -89,7 +89,7 @@ async function runWorkerChecks(phase: 1 | 2): Promise<ProbeWorkerResult> {
     await runCheck(
       'sqlite.init',
       async () => {
-        sqlite3 = await initSqlite();
+        sqlite3 = await initSqliteModule();
         return sqlite3.version.libVersion;
       },
       SQLITE_TIMEOUT_MS,

@@ -9,8 +9,9 @@
     "noEmit": true,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "paths": { "#create-app-worker": ["./src/ui/createAppWorker.hosted.ts"] }
   },
-  "include": ["src", "tests", "*.ts"]
+  "include": ["src", "tests", "build", "*.ts"]
 }

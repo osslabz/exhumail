@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:single": "EXHUMAIL_ENTRY=index vite build --mode single",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -33,6 +34,7 @@
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "vite": "^8.4.0",
+    "vite-plugin-singlefile": "^2.3.4",
     "vitest": "^5.1.2"
   },
   "dependencies": {

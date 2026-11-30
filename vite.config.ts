@@ -1,10 +1,20 @@
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cspPlugin } from './build/cspPlugin.ts';
 
 type Entry = 'index';
+
+// The package's unused Worker1 promiser default references this worker through new URL, so Vite emits it.
+const dropSqliteWorker1: Plugin = {
+  name: 'exhumail-drop-sqlite-worker1',
+  generateBundle(_options, bundle) {
+    for (const fileName of Object.keys(bundle)) {
+      if (/sqlite3-worker1/.test(fileName)) delete bundle[fileName];
+    }
+  },
+};
 
 export default defineConfig(({ mode }) => {
   const single = mode === 'single';
@@ -14,7 +24,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       svelte({ configFile: false }),
       cspPlugin(single ? 'single' : 'hosted'),
-      ...(single ? [viteSingleFile()] : []),
+      ...(single ? [viteSingleFile(), dropSqliteWorker1] : []),
     ],
     resolve: {
       alias: {

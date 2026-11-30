@@ -8,7 +8,7 @@ const engines = {
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  reporter: 'list',
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: 'http://localhost:8088' },
   projects: [
     ...Object.entries(engines).map(([name, device]) => ({
@@ -20,9 +20,17 @@ export default defineConfig({
       use: { ...device, origin: 'file' as const },
     })),
   ],
-  webServer: {
-    command: 'npm run build && npm run build:single && npm run preview',
-    url: 'http://localhost:8088',
-    reuseExistingServer: !process.env.CI,
-  },
+  // Order matters: the subpath server copies the dist/ the first server builds.
+  webServer: [
+    {
+      command: 'npm run build && npm run build:single && npm run preview',
+      url: 'http://localhost:8088',
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'node scripts/serve-subpath.ts',
+      url: 'http://localhost:8086/exhumail/',
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

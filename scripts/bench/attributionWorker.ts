@@ -50,6 +50,7 @@ async function reindexChangedBox(
 
   const prepareSource = new Stopwatch();
   const deleteFtsTri = new Stopwatch();
+  let deleteFtsTriCalls = 0;
   const { db } = deps;
   const originalExec = db.exec.bind(db) as (arg: unknown) => unknown;
   const restorePrepareSource = timeStoreMethod('prepareSource', prepareSource);
@@ -60,6 +61,7 @@ async function reindexChangedBox(
       return originalExec(arg);
     } finally {
       if (typeof arg === 'string' && arg.startsWith('DELETE FROM fts_tri')) {
+        deleteFtsTriCalls += 1;
         deleteFtsTri.add(performance.now() - begin);
       }
     }
@@ -67,6 +69,11 @@ async function reindexChangedBox(
   const start = performance.now();
   try {
     assertIndexed(await indexArchive(changed, deps));
+    if (deleteFtsTriCalls === 0) {
+      throw new Error(
+        'No DELETE FROM fts_tri statement ran, so its timing is not measured',
+      );
+    }
   } finally {
     restorePrepareSource();
     db.exec = originalExec as typeof db.exec;

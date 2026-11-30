@@ -1,37 +1,60 @@
-import { chromium, type Browser } from '@playwright/test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { chromium, type BrowserContext, type Page } from '@playwright/test';
 import type { BenchResult } from './benchQueries.ts';
-import type { PageBenchResult } from './benchPage.ts';
 import type { ChromiumAttribution } from './chromiumAttribution.ts';
 import { describeMachine } from './host.ts';
 
 const NO_TIMEOUT = 0;
 
-/** Runs `measure` in a page of a fresh context, so OPFS starts empty. Any console or page error fails the run. */
+/** A persistent context has no Browser object to ask, so read the version from the user agent. */
+async function chromiumVersion(page: Page): Promise<string> {
+  const userAgent = await page.evaluate(() => navigator.userAgent);
+  return /Chrome\/([\d.]+)/.exec(userAgent)?.[1] ?? 'unknown';
+}
+
+/**
+ * Runs `measure` in a page of a fresh on-disk profile, so OPFS starts empty and, unlike in an
+ * incognito context, its file calls reach a real file. The first console or page error fails the run.
+ */
 async function inBenchPage<T>(
-  browser: Browser,
   baseUrl: string,
   archiveDir: string,
   measure: () => Promise<T>,
-): Promise<T> {
-  const context = await browser.newContext();
+): Promise<{ result: T; browserVersion: string }> {
+  const profileDir = await mkdtemp(join(tmpdir(), 'exhumail-bench-profile-'));
+  let context: BrowserContext | undefined;
   try {
-    const page = await context.newPage();
-    const failures: string[] = [];
-    page.on('console', (message) => {
-      if (message.type() === 'error') failures.push(message.text());
+    context = await chromium.launchPersistentContext(profileDir, {
+      headless: true,
     });
-    page.on('pageerror', (error) => failures.push(error.message));
+    const page = context.pages()[0] ?? (await context.newPage());
+    const firstFailure = new Promise<never>((_, reject) => {
+      page.on('console', (message) => {
+        if (message.type() === 'error') {
+          reject(new Error(`The bench page logged: ${message.text()}`));
+        }
+      });
+      page.on('pageerror', (error) =>
+        reject(new Error(`The bench page failed: ${error.message}`)),
+      );
+    });
     page.setDefaultTimeout(NO_TIMEOUT);
-    await page.goto(new URL('scripts/bench/bench.html', baseUrl).href);
-    await page.waitForFunction(() => 'exhumailBench' in window);
-    await page.setInputFiles('#bench-input', archiveDir);
-    const result = await page.evaluate(measure);
-    if (failures.length > 0) {
-      throw new Error(`The bench page reported:\n${failures.join('\n')}`);
-    }
-    return result;
+    const measured = (async () => {
+      await page.goto(new URL('scripts/bench/bench.html', baseUrl).href);
+      await page.waitForFunction(() => 'exhumailBench' in window);
+      await page.setInputFiles('#bench-input', archiveDir);
+      return page.evaluate(measure);
+    })();
+    // Whichever loses the race must not become an unhandled rejection.
+    measured.catch(() => undefined);
+    firstFailure.catch(() => undefined);
+    const result = await Promise.race([measured, firstFailure]);
+    return { result, browserVersion: await chromiumVersion(page) };
   } finally {
-    await context.close();
+    await context?.close().catch(() => undefined);
+    await rm(profileDir, { recursive: true, force: true });
   }
 }
 
@@ -44,26 +67,19 @@ export async function runChromiumBench(
   archiveDir: string,
   onAttribution?: (attribution: ChromiumAttribution) => void,
 ): Promise<BenchResult> {
-  const browser = await chromium.launch({ headless: true });
-  try {
-    const result: PageBenchResult = await inBenchPage(
-      browser,
-      baseUrl,
-      archiveDir,
-      () => window.exhumailBench.run(),
+  const { result, browserVersion } = await inBenchPage(
+    baseUrl,
+    archiveDir,
+    () => window.exhumailBench.run(),
+  );
+  if (onAttribution !== undefined) {
+    const { result: attribution } = await inBenchPage(baseUrl, archiveDir, () =>
+      window.exhumailBench.runAttribution(),
     );
-    if (onAttribution !== undefined) {
-      onAttribution(
-        await inBenchPage(browser, baseUrl, archiveDir, () =>
-          window.exhumailBench.runAttribution(),
-        ),
-      );
-    }
-    return {
-      ...result,
-      machine: `${describeMachine()}, Chromium ${browser.version()} headless`,
-    };
-  } finally {
-    await browser.close();
+    onAttribution(attribution);
   }
+  return {
+    ...result,
+    machine: `${describeMachine()}, Chromium ${browserVersion} headless`,
+  };
 }

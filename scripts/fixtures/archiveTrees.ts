@@ -21,7 +21,15 @@ function zeros(length: number): Uint8Array {
 }
 
 function concat(...parts: Uint8Array[]): Uint8Array {
-  return Uint8Array.of(...parts.flatMap((part) => [...part]));
+  const result = new Uint8Array(
+    parts.reduce((sum, part) => sum + part.length, 0),
+  );
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
 }
 
 function messageDate(index: number): Date {
@@ -40,26 +48,21 @@ function syntheticMessage(index: number): string {
 }
 
 function mbox(eol: Eol, ...dialects: MboxSeparatorDialect[]): Uint8Array {
-  const entries = dialects.map(
-    (dialect, index): MboxEntry => ({
-      dialect,
-      eol,
-      envelopeDate: messageDate(index),
-      message: syntheticMessage(index),
-    }),
-  );
+  const entries = dialects.map((dialect, index): MboxEntry => ({
+    dialect,
+    eol,
+    envelopeDate: messageDate(index),
+    message: syntheticMessage(index),
+  }));
   return mboxFile(entries);
 }
 
 function tbb(count: number): Uint8Array {
-  const messages = Array.from(
-    { length: count },
-    (_, index): TbbMessage => ({
-      receivedAt: messageDate(index).getTime() / 1000,
-      flags: 0,
-      message: syntheticMessage(index).replaceAll('\n', '\r\n'),
-    }),
-  );
+  const messages = Array.from({ length: count }, (_, index): TbbMessage => ({
+    receivedAt: messageDate(index).getTime() / 1000,
+    flags: 0,
+    message: syntheticMessage(index).replaceAll('\n', '\r\n'),
+  }));
   return tbbFile(messages);
 }
 
@@ -73,8 +76,14 @@ const thunderbirdProfile: FixtureTree = new Map([
     'Mail/Local Folders/Notes',
     text('From the desk of the archivist\nNothing here.\n'),
   ],
-  ['Mail/Local Folders/msgFilterRules.dat', text('version="9"\nlogging="no"\n')],
-  ['Mail/Local Folders/filterlog.html', text('<html><body>synthetic</body></html>\n')],
+  [
+    'Mail/Local Folders/msgFilterRules.dat',
+    text('version="9"\nlogging="no"\n'),
+  ],
+  [
+    'Mail/Local Folders/filterlog.html',
+    text('<html><body>synthetic</body></html>\n'),
+  ],
   ['Mail/Local Folders/Inbox.sbd/web.de', mbox('crlf', 'bare', 'bare')],
   ['Mail/Local Folders/Inbox.sbd/web.de.msf', MORK_HEADER],
   ['Mail/Local Folders/Inbox.sbd/Archiv', mbox('lf', 'token')],
@@ -93,7 +102,10 @@ const theBatMail: FixtureTree = new Map([
   ['info@example.org/Inbox/MESSAGES.tbb', tbb(2)],
   ['info@example.org/Inbox/Kunden/MESSAGES.v20180429-1a2b3c4d.tbb', tbb(1)],
   ['info@example.org/Inbox/Kunden/MESSAGES.v20180429-5e6f7a8b.tbi', tbiFile(1)],
-  ['info@example.org/Inbox/Kunden/Alt/MESSAGES.v20180429-0badf00d.tbi', tbiFile(3)],
+  [
+    'info@example.org/Inbox/Kunden/Alt/MESSAGES.v20180429-0badf00d.tbi',
+    tbiFile(3),
+  ],
   ['catch@example.org/Inbox/0C19C81E.TBB', tbb(1)],
 ]);
 

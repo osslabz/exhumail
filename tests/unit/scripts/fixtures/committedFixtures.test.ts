@@ -19,7 +19,9 @@ describe('committed fixtures', () => {
       const dir = join(FIXTURES_DIR, key);
       expect(listFiles(dir)).toEqual([...tree.keys()].sort());
       for (const [path, bytes] of tree) {
-        expect(new Uint8Array(readFileSync(join(dir, path))), path).toEqual(bytes);
+        expect(new Uint8Array(readFileSync(join(dir, path))), path).toEqual(
+          bytes,
+        );
       }
     },
   );

@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { sniffMailboxFormat, SNIFF_BYTES } from '../../../../src/core/archive/sniff';
+import {
+  sniffMailboxFormat,
+  SNIFF_BYTES,
+} from '../../../../src/core/archive/sniff';
 import { FIXTURE_SETS } from '../../../../scripts/fixtures/archiveTrees';
 
-function sniffed(set: string, path: string): ReturnType<typeof sniffMailboxFormat> {
+function sniffed(
+  set: string,
+  path: string,
+): ReturnType<typeof sniffMailboxFormat> {
   const bytes = FIXTURE_SETS[set].get(path);
   if (!bytes) throw new Error(`${set}/${path} is not in the fixture set`);
   return sniffMailboxFormat(bytes.subarray(0, SNIFF_BYTES));
@@ -10,7 +16,11 @@ function sniffed(set: string, path: string): ReturnType<typeof sniffMailboxForma
 
 describe('fixture sets', () => {
   it('registers the three sets', () => {
-    expect(Object.keys(FIXTURE_SETS)).toEqual(['thunderbird-profile', 'thebat-mail', 'no-archive']);
+    expect(Object.keys(FIXTURE_SETS)).toEqual([
+      'thunderbird-profile',
+      'thebat-mail',
+      'no-archive',
+    ]);
   });
 
   it.each([
@@ -36,7 +46,9 @@ describe('fixture sets', () => {
   });
 
   it('thunderbird-profile/Notes starts with a line that is not a separator', () => {
-    expect(sniffed('thunderbird-profile', 'Mail/Local Folders/Notes')).toBeNull();
+    expect(
+      sniffed('thunderbird-profile', 'Mail/Local Folders/Notes'),
+    ).toBeNull();
   });
 
   it.each([

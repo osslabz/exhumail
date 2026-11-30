@@ -49,7 +49,11 @@ describe('mboxFile', () => {
       'From sender@example.org Thu Oct  1 11:23:45 2009',
     );
     expect(
-      firstLine(mboxFile([entry({ dialect: 'token', envelopeSender: 'x@example.org' })])),
+      firstLine(
+        mboxFile([
+          entry({ dialect: 'token', envelopeSender: 'x@example.org' }),
+        ]),
+      ),
     ).toBe('From x@example.org Thu Oct  1 11:23:45 2009');
   });
 
@@ -62,11 +66,15 @@ describe('mboxFile', () => {
   });
 
   it('pads a single-digit day with a space', () => {
-    expect(firstLine(mboxFile([entry()]))).toBe('From - Thu Oct  1 11:23:45 2009');
+    expect(firstLine(mboxFile([entry()]))).toBe(
+      'From - Thu Oct  1 11:23:45 2009',
+    );
   });
 
   it('ends every entry with one empty line', () => {
-    const text = decoder.decode(mboxFile([entry(), entry({ dialect: 'bare' })]));
+    const text = decoder.decode(
+      mboxFile([entry(), entry({ dialect: 'bare' })]),
+    );
     expect(text).toMatch(/Line two\n\nFrom \n/);
     expect(text.endsWith('Line two\n\n')).toBe(true);
   });

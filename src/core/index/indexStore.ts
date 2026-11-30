@@ -1,0 +1,213 @@
+import type { Database, PreparedStatement } from '@sqlite.org/sqlite-wasm';
+import type { ParsedMessage } from '../parse/parseMessage';
+import type { MessageFlags } from '../readers/types';
+import { encodeLocationFlags } from './locationFlags';
+import type { IndexSource, IssueKind } from './types';
+
+export interface BatchEntry {
+  offset: number;
+  length: number;
+  flags: MessageFlags;
+  hash: string;
+  /** Unix seconds, already checked for plausibility. */
+  date: number | null;
+  /** `undefined`: duplicate of a stored hash; `null`: parsing failed. */
+  parsed?: ParsedMessage | null;
+}
+
+export interface IssueEntry {
+  kind: IssueKind;
+  offset: number | null;
+  detail: string;
+}
+
+type Binding = (string | number | null)[];
+
+function joinWords(words: readonly string[]): string {
+  return words.filter((word) => word !== '').join(' ');
+}
+
+function senderText(parsed: ParsedMessage): string {
+  return joinWords([parsed.from?.name ?? '', parsed.from?.email ?? '']);
+}
+
+function recipientsText(parsed: ParsedMessage): string {
+  return joinWords(
+    parsed.addresses
+      .filter(({ role }) => role !== 'from')
+      .flatMap(({ name, email }) => [name, email]),
+  );
+}
+
+function attachmentNamesText(parsed: ParsedMessage): string {
+  return joinWords(
+    parsed.attachments.flatMap(({ filename, related }) =>
+      filename === null || related ? [] : [filename],
+    ),
+  );
+}
+
+/** All SQL the indexer runs. Statements are prepared once and finalized by `close`. */
+export class IndexStore {
+  private readonly statements: PreparedStatement[] = [];
+  private readonly hasMessageStatement: PreparedStatement;
+  private readonly insertSource: PreparedStatement;
+  private readonly markCompleteStatement: PreparedStatement;
+  private readonly messageIdByHash: PreparedStatement;
+  private readonly insertMessage: PreparedStatement;
+  private readonly insertAddress: PreparedStatement;
+  private readonly insertAttachment: PreparedStatement;
+  private readonly insertFts: PreparedStatement;
+  private readonly insertFtsTrigram: PreparedStatement;
+  private readonly insertLocation: PreparedStatement;
+  private readonly insertIssue: PreparedStatement;
+
+  constructor(private readonly db: Database) {
+    const prepare = (sql: string) => {
+      const statement = db.prepare(sql);
+      this.statements.push(statement);
+      return statement;
+    };
+    this.hasMessageStatement = prepare(
+      `SELECT 1 FROM message WHERE content_hash = ?`,
+    );
+    this.insertSource = prepare(
+      `INSERT INTO source(path, format, size, mtime, folder_path) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+    );
+    this.markCompleteStatement = prepare(
+      `UPDATE source SET indexed_complete = 1 WHERE id = ?`,
+    );
+    this.messageIdByHash = prepare(
+      `SELECT id FROM message WHERE content_hash = ?`,
+    );
+    this.insertMessage = prepare(
+      `INSERT INTO message(content_hash, message_id, date, subject, from_name, from_email, has_attachment, size)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    );
+    this.insertAddress = prepare(
+      `INSERT INTO address(message_id, role, name, email) VALUES (?, ?, ?, ?)`,
+    );
+    this.insertAttachment = prepare(
+      `INSERT INTO attachment(message_id, filename, mime, size) VALUES (?, ?, ?, ?)`,
+    );
+    this.insertFts = prepare(
+      `INSERT INTO fts(rowid, subject, sender, recipients, body, attachment_names) VALUES (?, ?, ?, ?, ?, ?)`,
+    );
+    this.insertFtsTrigram = prepare(
+      `INSERT INTO fts_tri(rowid, subject, sender, recipients) VALUES (?, ?, ?, ?)`,
+    );
+    this.insertLocation = prepare(
+      `INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?)`,
+    );
+    this.insertIssue = prepare(
+      `INSERT INTO index_issue(source_id, kind, byte_offset, detail) VALUES (?, ?, ?, ?)`,
+    );
+  }
+
+  hasMessage(hash: string): boolean {
+    return this.first(this.hasMessageStatement, [hash]) !== undefined;
+  }
+
+  /** Returns the source id; the row stays `indexed_complete = 0` until `markComplete`. */
+  prepareSource(source: IndexSource): number {
+    return this.first(this.insertSource, [
+      source.path,
+      source.format,
+      source.size,
+      source.lastModified,
+      source.folderPath,
+    ]) as number;
+  }
+
+  /** One transaction. Locations are only inserted, as the aggregate triggers fire on insert and delete. */
+  writeBatch(
+    sourceId: number,
+    entries: readonly BatchEntry[],
+    issues: readonly IssueEntry[],
+  ): void {
+    this.db.transaction(() => {
+      for (const entry of entries) {
+        const messageId =
+          (this.first(this.messageIdByHash, [entry.hash]) as
+            number | undefined) ?? this.addMessage(entry);
+        this.run(this.insertLocation, [
+          messageId,
+          sourceId,
+          entry.offset,
+          entry.length,
+          encodeLocationFlags(entry.flags),
+        ]);
+      }
+      for (const issue of issues) {
+        this.run(this.insertIssue, [
+          sourceId,
+          issue.kind,
+          issue.offset,
+          issue.detail,
+        ]);
+      }
+    });
+  }
+
+  markComplete(sourceId: number): void {
+    this.run(this.markCompleteStatement, [sourceId]);
+  }
+
+  close(): void {
+    for (const statement of this.statements) statement.finalize();
+  }
+
+  private addMessage(entry: BatchEntry): number {
+    const { parsed } = entry;
+    const messageId = this.first(this.insertMessage, [
+      entry.hash,
+      parsed?.messageId ?? null,
+      entry.date,
+      parsed?.subject ?? '',
+      parsed?.from?.name ?? '',
+      parsed?.from?.email ?? '',
+      parsed?.hasAttachment ? 1 : 0,
+      entry.length,
+    ]) as number;
+    if (parsed) this.addParsedRows(messageId, parsed);
+    return messageId;
+  }
+
+  private addParsedRows(messageId: number, parsed: ParsedMessage): void {
+    for (const { role, name, email } of parsed.addresses) {
+      this.run(this.insertAddress, [messageId, role, name, email]);
+    }
+    for (const { filename, mimeType, size } of parsed.attachments) {
+      this.run(this.insertAttachment, [messageId, filename, mimeType, size]);
+    }
+    const sender = senderText(parsed);
+    const recipients = recipientsText(parsed);
+    this.run(this.insertFts, [
+      messageId,
+      parsed.subject,
+      sender,
+      recipients,
+      parsed.bodyText,
+      attachmentNamesText(parsed),
+    ]);
+    this.run(this.insertFtsTrigram, [
+      messageId,
+      parsed.subject,
+      sender,
+      recipients,
+    ]);
+  }
+
+  private run(statement: PreparedStatement, bind: Binding): void {
+    statement.bind(bind).stepReset();
+  }
+
+  private first(statement: PreparedStatement, bind: Binding): unknown {
+    try {
+      statement.bind(bind);
+      return statement.step() ? statement.get(0) : undefined;
+    } finally {
+      statement.reset(true);
+    }
+  }
+}

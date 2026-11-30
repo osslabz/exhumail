@@ -14,6 +14,7 @@ import {
   type SourceTree,
 } from '../../../src/core/source/sourceTree';
 import type { SearchRequest } from '../../../src/core/query/searchMessages';
+import { trackTransactions } from '../../../src/core/index/transaction';
 import type { OpenedIndexDatabase } from '../../../src/worker/indexDatabase';
 import {
   IndexSession,
@@ -71,6 +72,7 @@ describe('IndexSession', () => {
 
   function memoryDatabase(): OpenedIndexDatabase {
     const db = new sqlite3.oo1.DB(':memory:');
+    trackTransactions(sqlite3, db);
     databases.push(db);
     return { kind: 'opened', db, storage: 'memory' };
   }
@@ -804,8 +806,8 @@ describe('IndexSession', () => {
     }
 
     expect(outcome).toMatchObject({ kind: 'write-failed' });
-    expect(outcome.kind === 'write-failed' && outcome.reason).toMatch(
-      /^SQLite3Error: /,
+    expect(outcome.kind === 'write-failed' && outcome.reason).toContain(
+      'SQLITE_FULL',
     );
     expect(reported.join('\n')).toContain('SQLITE_FULL');
     opened.db.exec('PRAGMA max_page_count = 1000000');

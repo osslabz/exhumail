@@ -7,6 +7,7 @@ import {
 } from '../../src/core/index/indexer.ts';
 import { IndexStore } from '../../src/core/index/indexStore.ts';
 import { migrate } from '../../src/core/index/schema.ts';
+import { trackTransactions } from '../../src/core/index/transaction.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
 import { normalisedHashInput } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
@@ -283,6 +284,7 @@ export async function runNodeBench(
     printErr: () => undefined,
   });
   const db = new sqlite3.oo1.DB(':memory:');
+  trackTransactions(sqlite3, db);
   try {
     migrate(db);
     const sources = toIndexSources(archiveDir, mailboxes);

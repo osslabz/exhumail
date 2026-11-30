@@ -1,4 +1,5 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import { trackTransactions } from '../core/index/transaction';
 import type { installStoragePool } from './storagePool';
 
 export type InstalledStorage = Awaited<ReturnType<typeof installStoragePool>>;
@@ -41,6 +42,7 @@ export async function openIndexDatabase(
   } else {
     db = new sqlite3.oo1.DB(':memory:');
   }
+  trackTransactions(sqlite3, db);
   try {
     // Temp tables must not take pool slots.
     db.exec('PRAGMA temp_store = MEMORY');

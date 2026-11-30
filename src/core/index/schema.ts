@@ -2,6 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { elementAt } from '../indexedAccess';
 import { InvalidSchemaVersionError, SchemaVersionError } from '../errors';
 import { LOCATION_FLAG } from './locationFlags';
+import { inTransaction } from './transaction';
 
 export const SCHEMA_VERSION = 1;
 
@@ -79,7 +80,7 @@ export function migrate(db: Database): void {
     throw new SchemaVersionError(found, SCHEMA_VERSION);
   }
   if (found === SCHEMA_VERSION) return;
-  db.transaction(() => {
+  inTransaction(db, () => {
     for (let version = found; version < SCHEMA_VERSION; version++) {
       db.exec(elementAt(MIGRATIONS, version));
     }

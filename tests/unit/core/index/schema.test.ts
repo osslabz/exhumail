@@ -13,6 +13,7 @@ import {
   SchemaVersionError,
 } from '../../../../src/core/errors';
 import { SCHEMA_VERSION, migrate } from '../../../../src/core/index/schema';
+import { trackTransactions } from '../../../../src/core/index/transaction';
 import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
 
 describe('migrate', () => {
@@ -26,6 +27,7 @@ describe('migrate', () => {
 
   beforeEach(() => {
     db = new sqlite3.oo1.DB(':memory:');
+    trackTransactions(sqlite3, db);
   });
 
   afterEach(() => {

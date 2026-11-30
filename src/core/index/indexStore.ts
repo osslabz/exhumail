@@ -4,6 +4,7 @@ import { foldCase } from '../foldCase';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
+import { inTransaction } from './transaction';
 import type { IndexSource, IssueKind } from './types';
 
 export interface BatchEntry {
@@ -153,7 +154,7 @@ export class IndexStore {
         source.folderPath,
       ]) as number;
     }
-    this.db.transaction(() => {
+    inTransaction(this.db, () => {
       this.clearSource(existing.id);
       this.db.exec({
         sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, indexed_complete = 0 WHERE id = ?`,
@@ -170,7 +171,7 @@ export class IndexStore {
   }
 
   removeSource(sourceId: number): void {
-    this.db.transaction(() => {
+    inTransaction(this.db, () => {
       this.clearSource(sourceId);
       this.db.exec({
         sql: `DELETE FROM source WHERE id = ?`,
@@ -185,7 +186,7 @@ export class IndexStore {
     entries: readonly BatchEntry[],
     issues: readonly IssueEntry[],
   ): void {
-    this.db.transaction(() => {
+    inTransaction(this.db, () => {
       for (const entry of entries) {
         const messageId =
           (this.first(this.messageIdByHash, [entry.hash]) as

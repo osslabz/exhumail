@@ -68,6 +68,7 @@
     });
   }
 
+  // A drop while a picker is pending is harmless: open() ignores calls while scanning.
   function dropped(event: DragEvent) {
     event.preventDefault();
     if (scanningName !== undefined || !event.dataTransfer) return;
@@ -84,20 +85,22 @@
   <h1>Exhumail</h1>
 
   {#if notice}
-    <p data-testid="start-notice" class="notice">
+    <p data-testid="start-notice" class="notice" role="status">
       {describeStartNotice(notice)}
     </p>
   {/if}
 
   {#if noArchive}
-    <p data-testid="no-archive">
+    <p data-testid="no-archive" role="status">
       No mail archive found in {noArchive.rootName.normalize('NFC')}.
     </p>
     <p data-testid="scan-summary">{describeScan(noArchive.counts)}</p>
   {/if}
 
   {#if scanningName !== undefined}
-    <p data-testid="scanning">Scanning {scanningName.normalize('NFC')}…</p>
+    <p data-testid="scanning" role="status">
+      Scanning {scanningName.normalize('NFC')}…
+    </p>
   {/if}
 
   <button
@@ -112,6 +115,8 @@
     type="file"
     webkitdirectory
     data-testid="folder-input"
+    tabindex="-1"
+    aria-hidden="true"
     class="visually-hidden"
     disabled={scanningName !== undefined}
     bind:this={input}

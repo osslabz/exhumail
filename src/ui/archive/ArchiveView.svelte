@@ -19,7 +19,7 @@
       Close
     </button>
   </header>
-  <nav><FolderTree root={scan.tree} /></nav>
+  <nav aria-label="Folders"><FolderTree root={scan.tree} /></nav>
   <section data-testid="message-list-placeholder">
     Messages appear here once the archive is indexed.
   </section>

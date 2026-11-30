@@ -70,9 +70,13 @@
 {#if view.kind === 'starting'}
   <p>Starting</p>
 {:else if view.kind === 'locked'}
-  <p data-testid="storage-locked">Exhumail is already open in another tab.</p>
+  <p data-testid="storage-locked" role="alert">
+    Exhumail is already open in another tab.
+  </p>
 {:else if view.kind === 'startup-error'}
-  <p data-testid="startup-error">Exhumail could not start: {view.reason}</p>
+  <p data-testid="startup-error" role="alert">
+    Exhumail could not start: {view.reason}
+  </p>
 {:else}
   <div class="shell">
     {#if view.kind === 'archive'}

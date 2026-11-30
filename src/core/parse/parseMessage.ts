@@ -1,6 +1,10 @@
-import PostalMime from 'postal-mime';
-import type { Address, Attachment, Email, Mailbox } from 'postal-mime';
-import { MessageParseError } from '../errors';
+import type { Email } from 'postal-mime';
+import {
+  addressesOf,
+  attachmentInfoOf,
+  dateOf,
+  parseEmail,
+} from './emailFields';
 import { htmlToText } from './htmlToText';
 
 /** UTF-16 code units; the spec's "64 KB". */
@@ -37,44 +41,6 @@ export interface ParsedMessage {
   hasAttachment: boolean;
 }
 
-function flattenMailboxes(address: Address): Mailbox[] {
-  return address.group === undefined ? [address] : address.group;
-}
-
-function toParsedAddresses(
-  role: AddressRole,
-  addresses: readonly Address[] | undefined,
-): ParsedAddress[] {
-  return (addresses ?? [])
-    .flatMap(flattenMailboxes)
-    .filter((mailbox) => mailbox.name !== '' || mailbox.address !== '')
-    .map(({ name, address }) => ({ role, name, email: address }));
-}
-
-function contentSize(content: Attachment['content']): number {
-  return typeof content === 'string' ? content.length : content.byteLength;
-}
-
-function toAttachmentInfo(attachment: Attachment): AttachmentInfo {
-  const info: AttachmentInfo = {
-    filename: attachment.filename,
-    mimeType: attachment.mimeType,
-    size: contentSize(attachment.content),
-    related: attachment.related === true,
-  };
-  if (attachment.contentId !== undefined) {
-    info.contentId = attachment.contentId;
-  }
-  return info;
-}
-
-function toUnixSeconds(date: string | undefined): number | undefined {
-  const milliseconds = date === undefined ? Number.NaN : Date.parse(date);
-  return Number.isNaN(milliseconds)
-    ? undefined
-    : Math.floor(milliseconds / 1000);
-}
-
 function isHighSurrogate(codeUnit: number): boolean {
   return codeUnit >= 0xd800 && codeUnit <= 0xdbff;
 }
@@ -98,13 +64,8 @@ function bodyTextOf(email: Email): string {
 }
 
 function toParsedMessage(email: Email): ParsedMessage {
-  const addresses = [
-    ...toParsedAddresses('from', email.from === undefined ? [] : [email.from]),
-    ...toParsedAddresses('to', email.to),
-    ...toParsedAddresses('cc', email.cc),
-    ...toParsedAddresses('bcc', email.bcc),
-  ];
-  const attachments = email.attachments.map(toAttachmentInfo);
+  const addresses = addressesOf(email);
+  const attachments = email.attachments.map(attachmentInfoOf);
   const parsed: ParsedMessage = {
     subject: email.subject ?? '',
     addresses,
@@ -115,7 +76,7 @@ function toParsedMessage(email: Email): ParsedMessage {
   if (email.messageId !== undefined) {
     parsed.messageId = email.messageId;
   }
-  const date = toUnixSeconds(email.date);
+  const date = dateOf(email);
   if (date !== undefined) {
     parsed.date = date;
   }
@@ -128,11 +89,5 @@ function toParsedMessage(email: Email): ParsedMessage {
 
 /** Takes the bytes `messageContent` returns. */
 export async function parseMessage(bytes: Uint8Array): Promise<ParsedMessage> {
-  try {
-    return toParsedMessage(await PostalMime.parse(bytes));
-  } catch (error) {
-    throw new MessageParseError('Could not parse the message', {
-      cause: error,
-    });
-  }
+  return toParsedMessage(await parseEmail(bytes));
 }

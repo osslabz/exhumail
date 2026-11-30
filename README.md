@@ -6,7 +6,7 @@ Work in progress. See [docs/briefing.md](docs/briefing.md) for scope and roadmap
 
 ## Development
 
-Needs Node 24. Install with `npm ci`.
+Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 
 | Script                 | What it does                                                                                   |
 | ---------------------- | ---------------------------------------------------------------------------------------------- |

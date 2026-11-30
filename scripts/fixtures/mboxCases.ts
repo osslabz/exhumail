@@ -505,13 +505,19 @@ const MOZILLA_STATUS_VALUES = [
   'zzzz',
 ];
 
+/** One separator for every message, or exactly one separator per message. */
 function entries(
-  separators: readonly string[],
+  separators: string | readonly string[],
   messages: readonly Uint8Array[],
   eol: Eol = 'lf',
 ): RawMboxEntry[] {
+  if (typeof separators !== 'string' && separators.length !== messages.length) {
+    throw new RangeError(
+      `${separators.length} separators for ${messages.length} messages`,
+    );
+  }
   return messages.map((message, index) => ({
-    separator: separators[index] ?? separators[0],
+    separator: typeof separators === 'string' ? separators : separators[index],
     message,
     eol,
   }));
@@ -519,10 +525,6 @@ function entries(
 
 function lfMessages(names: readonly FixtureMessageName[]): Uint8Array[] {
   return names.map((name) => FIXTURE_MESSAGES[name]('lf'));
-}
-
-function subjects(...names: string[]): string[] {
-  return names;
 }
 
 function statusMessage(subject: string, status: string | null): Uint8Array {
@@ -542,7 +544,7 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     rawMboxFile(
       entries(
         [SEPARATORS.dash, SEPARATORS.dashPaddedDay, SEPARATORS.dash],
-        subjects('one', 'two', 'three').map((subject) =>
+        ['one', 'two', 'three'].map((subject) =>
           statusMessage(subject, '0001'),
         ),
       ),
@@ -552,8 +554,8 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     'separator-bare-crlf',
     rawMboxFile(
       entries(
-        [SEPARATORS.bare],
-        subjects('one', 'two', 'three').map((subject) =>
+        SEPARATORS.bare,
+        ['one', 'two', 'three'].map((subject) =>
           plainMessage({ subject, eol: 'crlf' }),
         ),
         'crlf',
@@ -565,9 +567,7 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     rawMboxFile(
       entries(
         [SEPARATORS.token, SEPARATORS.tokenNoYear, SEPARATORS.tokenNoSeconds],
-        subjects('one', 'two', 'three').map((subject) =>
-          statusMessage(subject, null),
-        ),
+        ['one', 'two', 'three'].map((subject) => statusMessage(subject, null)),
       ),
     ),
   ],
@@ -598,23 +598,21 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     'eol-crlf-separator-lf-headers',
     rawMboxFile(
       entries(
-        [SEPARATORS.dash],
-        subjects('one', 'two').map((subject) =>
-          plainMessage({ subject, eol: 'lf' }),
-        ),
+        SEPARATORS.dash,
+        ['one', 'two'].map((subject) => plainMessage({ subject, eol: 'lf' })),
         'crlf',
       ),
     ),
   ],
   [
     'from-escaping',
-    rawMboxFile(entries([SEPARATORS.dash], lfMessages(['escapedFrom']))),
+    rawMboxFile(entries(SEPARATORS.dash, lfMessages(['escapedFrom']))),
   ],
   [
     'from-unescaped-body-lines',
     rawMboxFile(
       entries(
-        [SEPARATORS.bare],
+        SEPARATORS.bare,
         [
           FIXTURE_MESSAGES.unescapedFromBody('crlf'),
           plainMessage({ subject: 'after', eol: 'crlf' }),
@@ -627,7 +625,7 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     'multipart',
     rawMboxFile(
       entries(
-        [SEPARATORS.dash],
+        SEPARATORS.dash,
         lfMessages([
           'multipartAttachmentsCid',
           'multipartAlternative',
@@ -641,29 +639,26 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
   [
     'charsets',
     rawMboxFile(
-      entries(
-        [SEPARATORS.dash],
-        [
-          ...lfMessages([
-            'bodyUtf8Qp',
-            'bodyIso88591',
-            'bodyIso885915',
-            'bodyWindows1252',
-            'bodyWindows1251',
-            'bodyKoi8r',
-            'bodyUtf7',
-          ]),
-          ...BOGUS_CHARSETS.map((label) => bogusCharsetMessage(label, 'lf')),
-          ...lfMessages(['bodyCteText', 'bodyCteUtf8']),
-        ],
-      ),
+      entries(SEPARATORS.dash, [
+        ...lfMessages([
+          'bodyUtf8Qp',
+          'bodyIso88591',
+          'bodyIso885915',
+          'bodyWindows1252',
+          'bodyWindows1251',
+          'bodyKoi8r',
+          'bodyUtf7',
+        ]),
+        ...BOGUS_CHARSETS.map((label) => bogusCharsetMessage(label, 'lf')),
+        ...lfMessages(['bodyCteText', 'bodyCteUtf8']),
+      ]),
     ),
   ],
   [
     'rfc2047-headers',
     rawMboxFile(
       entries(
-        [SEPARATORS.dash],
+        SEPARATORS.dash,
         lfMessages([
           'rfc2047Latin1Q',
           'rfc2047Utf8',
@@ -679,7 +674,7 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
     'raw-8bit-headers',
     rawMboxFile(
       entries(
-        [SEPARATORS.dash],
+        SEPARATORS.dash,
         lfMessages([
           'raw8bitLatin1',
           'raw8bitUtf8',
@@ -692,48 +687,39 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
   [
     'mozilla-status',
     rawMboxFile(
-      entries(
-        [SEPARATORS.dash],
-        [
-          statusMessage('no status', null),
-          ...MOZILLA_STATUS_VALUES.map((status) =>
-            statusMessage(`status ${status}`, status),
-          ),
-        ],
-      ),
+      entries(SEPARATORS.dash, [
+        statusMessage('no status', null),
+        ...MOZILLA_STATUS_VALUES.map((status) =>
+          statusMessage(`status ${status}`, status),
+        ),
+      ]),
     ),
   ],
   [
     'duplicates',
     rawMboxFile(
-      entries(
-        [SEPARATORS.dash],
-        [
-          statusMessage('duplicate a', '0001'),
-          statusMessage('duplicate a', '0009'),
-          statusMessage('duplicate b', null),
-        ],
-      ),
+      entries(SEPARATORS.dash, [
+        statusMessage('duplicate a', '0001'),
+        statusMessage('duplicate a', '0009'),
+        statusMessage('duplicate b', null),
+      ]),
     ),
   ],
   [
     'missing-message-id',
     rawMboxFile(
-      entries(
-        [SEPARATORS.dash],
-        [
-          plainMessage({
-            subject: 'no message id',
-            messageId: null,
-            eol: 'lf',
-          }),
-        ],
-      ),
+      entries(SEPARATORS.dash, [
+        plainMessage({
+          subject: 'no message id',
+          messageId: null,
+          eol: 'lf',
+        }),
+      ]),
     ),
   ],
   [
     'nul-in-body',
-    rawMboxFile(entries([SEPARATORS.dash], lfMessages(['nulInBody']))),
+    rawMboxFile(entries(SEPARATORS.dash, lfMessages(['nulInBody']))),
   ],
   [
     'eof-without-newline',

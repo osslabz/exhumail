@@ -16,5 +16,5 @@
       "#create-probe-worker": ["./src/probe/createProbeWorker.hosted.ts"]
     }
   },
-  "include": ["src", "tests", "build", "*.ts"]
+  "include": ["src", "tests", "build", "scripts", "*.ts"]
 }

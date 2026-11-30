@@ -1,0 +1,131 @@
+# Browser support
+
+Exhumail needs a Web Worker, WebAssembly, and SQLite with FTS5. Persistent storage needs OPFS. This page records what the capability probe (`probe.html`) found in each engine, for the hosted build over `http` and the single-file build opened from `file://`.
+
+## What was run
+
+`npm run probe` builds both flavors and runs `tests/e2e/probe.spec.ts` in Playwright's Chromium, Firefox and WebKit, once per origin. The hosted build is served by `vite preview` on `http://localhost:8088`. The single-file build is opened from `dist-single/probe.html`.
+
+Each run loads `probe.html?phase=1`, which writes a marker to storage. It then loads `?phase=2` in the same page and records that report. The spec saves it as `test-results/probe/<engine>-<origin>.json`, and `npm run probe:render` rewrites the table below.
+
+Playwright WebKit on Linux is not Safari. Its OPFS failures below do not say anything about Safari.
+
+Not run, so unverified:
+
+- Chrome, Edge and Firefox on macOS and Windows
+- Safari on macOS and iOS
+
+## Adding a manual run
+
+Open `probe.html` in the browser (hosted URL or the single-file build). Copy the content of the `probe-json` block into a file named `<engine>-<http|file>.json`, for example `safari-macos-file.json`. Then run:
+
+```
+npm run probe:render -- path/to/safari-macos-file.json
+```
+
+For the persistence check, open `probe.html?phase=1` first, then `probe.html?phase=2`, and copy the second report.
+
+## Results
+
+Cells read `yes`, `no` or `error`. The notes under the table hold the detail for every cell that is not `yes`. The table sits between the markers and is overwritten by `npm run probe:render`.
+
+<!-- probe-results:start -->
+| Check | chromium file | chromium http | firefox file | firefox http | webkit file | webkit http |
+| --- | --- | --- | --- | --- | --- | --- |
+| SQLite version | 3.54.1 | 3.54.1 | 3.54.1 | 3.54.1 | 3.54.1 | 3.54.1 |
+| CSP violations | 0 | 2 [1] | 0 | 2 [2] | 0 | 1 [3] |
+| `worker.module` | yes | yes | yes | yes | yes | yes |
+| `worker.blob` | yes | error [4] | yes | error [5] | yes | error [6] |
+| `wasm.instantiate` | yes | error [7] | yes | error [8] | yes | error [9] |
+| `idb.readWrite` | yes | yes | yes | yes | yes | yes |
+| `idb.storeDirectoryHandle` | error [10] | yes | yes | yes | error [11] | error [12] |
+| `api.showDirectoryPicker` | yes | yes | no [13] | no [14] | no [15] | no [16] |
+| `api.handlePermissions` | yes | yes | no [17] | no [18] | no [19] | no [20] |
+| `api.webkitdirectory` | yes | yes | yes | yes | yes | yes |
+| `api.webkitGetAsEntry` | yes | yes | yes | yes | yes | yes |
+| `opfs.mainThread` | error [21] | yes | yes | yes | error [22] | error [23] |
+| `opfs.syncAccessHandle` | error [24] | yes | yes | yes | error [25] | error [26] |
+| `sqlite.init` | yes | yes | yes | yes | yes | yes |
+| `sqlite.opfsSahpool` | no [27] | yes | yes | yes | no [28] | no [29] |
+| `sqlite.fts5Unicode61` | yes | yes | yes | yes | yes | yes |
+| `sqlite.fts5Trigram` | yes | yes | yes | yes | yes | yes |
+| `sqlite.contentlessDelete` | yes | yes | yes | yes | yes | yes |
+| `persist.reload` | no [30] | yes | yes | yes | no [31] | no [32] |
+| `storage.persist` | yes | yes | error [33] | error [34] | yes | yes |
+| `storage.estimate` | yes | yes | yes | yes | yes | yes |
+
+1. chromium http, CSP violations: worker-src: blob; script-src: wasm-eval
+2. firefox http, CSP violations: worker-src: blob; script-src: wasm-eval
+3. webkit http, CSP violations: worker-src: blob
+4. chromium http, `worker.blob`: Error: worker failed to start
+5. firefox http, `worker.blob`: Error: worker failed to start
+6. webkit http, `worker.blob`: Error: worker failed to start
+7. chromium http, `wasm.instantiate`: CompileError: WebAssembly.instantiate(): Compiling or instantiating WebAssembly module violates the following Content Security policy directive because 'unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'".
+8. firefox http, `wasm.instantiate`: CompileError: call to WebAssembly.instantiate() blocked by CSP
+9. webkit http, `wasm.instantiate`: CompileError: Refused to create a WebAssembly object because 'unsafe-eval' or 'wasm-unsafe-eval' is not an allowed source of script in the following Content Security Policy directive: "script-src 'self'". (evaluating 'WebAssembly.instantiate(s)')
+10. chromium file, `idb.storeDirectoryHandle`: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.
+11. webkit file, `idb.storeDirectoryHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+12. webkit http, `idb.storeDirectoryHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+13. firefox file, `api.showDirectoryPicker`
+14. firefox http, `api.showDirectoryPicker`
+15. webkit file, `api.showDirectoryPicker`
+16. webkit http, `api.showDirectoryPicker`
+17. firefox file, `api.handlePermissions`
+18. firefox http, `api.handlePermissions`
+19. webkit file, `api.handlePermissions`
+20. webkit http, `api.handlePermissions`
+21. chromium file, `opfs.mainThread`: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.
+22. webkit file, `opfs.mainThread`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+23. webkit http, `opfs.mainThread`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+24. chromium file, `opfs.syncAccessHandle`: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.
+25. webkit file, `opfs.syncAccessHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+26. webkit http, `opfs.syncAccessHandle`: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+27. chromium file, `sqlite.opfsSahpool`: fell back to memory: SecurityError: It was determined that certain files are unsafe for access within a Web application, or that too many calls are being made on file resources.
+28. webkit file, `sqlite.opfsSahpool`: fell back to memory: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+29. webkit http, `sqlite.opfsSahpool`: fell back to memory: UnknownError: The operation failed for an unknown transient reason (e.g. out of memory).
+30. chromium file, `persist.reload`: phase 2: storage fell back to memory
+31. webkit file, `persist.reload`: phase 2: storage fell back to memory
+32. webkit http, `persist.reload`: phase 2: storage fell back to memory
+33. firefox file, `storage.persist`: timeout after 5000 ms
+34. firefox http, `storage.persist`: timeout after 5000 ms
+<!-- probe-results:end -->
+
+Reading the table:
+
+- The hosted `worker.blob` and `wasm.instantiate` rows are blocked by our own hosted CSP, not by the browser. The hosted build uses a same-origin worker and instantiates WASM in the worker. The probe tries both on the main thread, where the policy forbids them.
+- In the single-file build the `worker.module` row runs an inline classic (iife) worker. The build sets `worker.format: 'iife'` because Chromium cannot start a module blob worker from `file://`.
+- The probe collects CSP violations on the main thread only. Violations inside a worker do not show up in the `CSP violations` row. The error text still appears in the detail of the failing check.
+- `storage.persist` timed out after 5 s in Firefox. Firefox shows a permission prompt, which nobody answers in an automated run.
+- `api.showDirectoryPicker` and `api.handlePermissions` are `no` in Firefox and in the Playwright WebKit build. Directory import there has to use `webkitdirectory`.
+
+## Findings
+
+Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firefox persists.
+
+- Chromium over `http`: everything works, including `opfs-sahpool` and persistence across a reload.
+- Chromium from `file://`: the worker, WASM and FTS5 (unicode61, trigram, contentless delete) work. OPFS fails with a `SecurityError`, so SQLite falls back to memory and the data is gone after a reload. IndexedDB works, but storing a directory handle in it fails.
+- Firefox, both origins: everything works, including `opfs-sahpool` and persistence across a reload, from `file://` as well. I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
+- Playwright WebKit on Linux, both origins: the worker, WASM and FTS5 work. OPFS fails with an `UnknownError`, also over `http`, so storage is memory only. I can't tell whether real Safari behaves the same.
+
+The single-file build is viable as a way to run the app. SQLite and FTS5 work in all three engines. It persists the index only in Firefox. In Chromium, and in WebKit as far as this run shows, the user would have to re-index the archive each session.
+
+## CSP
+
+Each build carries one `<meta http-equiv="Content-Security-Policy">`. A source was added only after a recorded violation. The exact policies are in `build/cspPolicies.ts`.
+
+The hosted build needed nothing beyond the base policy:
+
+```
+default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'
+```
+
+Its worker is a same-origin file, and a meta tag does not apply a CSP to a worker.
+
+The single-file build needed these additions, because everything is inlined:
+
+- `script-src 'unsafe-inline'`: the app script is inlined in the HTML.
+- `worker-src blob:`: the worker is inlined and started from a blob.
+- `connect-src data:`: the SQLite WASM is inlined and fetched from a `data:` URL.
+- `script-src 'wasm-unsafe-eval'`: a blob worker inherits the page policy, and compiling WASM was blocked without it.
+
+The single build drops the package's unused `sqlite3-worker1` worker, which the package's main entry references through `new URL`. The WASM is inlined through Vite's rewrite of the package's own `new URL("sqlite3.wasm", import.meta.url)`. The build does not use Emscripten's `locateFile`, which upstream calls unsupported (https://github.com/sqlite/sqlite-wasm/issues/120).

@@ -17,7 +17,9 @@
     "format": "prettier --write .",
     "typecheck": "svelte-check --tsconfig ./tsconfig.json && tsc -p src/core",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "probe": "rm -rf test-results/probe && npx playwright test tests/e2e/probe.spec.ts && npm run probe:render",
+    "probe:render": "node scripts/render-browser-support.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

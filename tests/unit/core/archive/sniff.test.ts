@@ -19,6 +19,12 @@ describe('sniffMailboxFormat', () => {
     );
   });
 
+  it('detects mbox from a bare From line with CRLF', () => {
+    expect(sniffMailboxFormat(encode('From \r\nFrom: a@example.org\r\n'))).toBe(
+      'mbox',
+    );
+  });
+
   it('detects a The Bat! base by its file magic', () => {
     const head = new Uint8Array(TBB_FILE_MAGIC.length + 100);
     head.set(TBB_FILE_MAGIC);

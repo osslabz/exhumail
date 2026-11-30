@@ -35,6 +35,22 @@ describe('isMboxSeparator', () => {
     expect(isMboxSeparator('From sender Mon Aug 14 11:23')).toBe(true);
   });
 
+  it('accepts a single-digit day with single spaces', () => {
+    expect(isMboxSeparator('From - Mon Aug 4 11:23:45 2017')).toBe(true);
+  });
+
+  it('accepts a numeric zone before the year', () => {
+    expect(
+      isMboxSeparator('From x@example.com Tue Mar 12 09:00:00 +0100 2002'),
+    ).toBe(true);
+  });
+
+  it('accepts any text after the time, a known rare false positive', () => {
+    expect(isMboxSeparator('From - Mon Aug 14 11:23:45 and then some')).toBe(
+      true,
+    );
+  });
+
   it('rejects body lines', () => {
     for (const line of [
       'From the desk of Ann',
@@ -45,6 +61,15 @@ describe('isMboxSeparator', () => {
       'Fromage',
       '>From - Mon Aug 14 11:23:45 2017',
       'From - Mon Aug 14 2017',
+      'From',
+      'From  x',
+      'From -',
+      'From - ',
+      'From - Mon Aug 14',
+      'From - Xyz Aug 14 11:23:45 2017',
+      'From - Mon Foo 14 11:23:45 2017',
+      ' From ',
+      'from - Mon Aug 14 11:23:45 2017',
       '',
     ]) {
       expect(isMboxSeparator(line), line).toBe(false);

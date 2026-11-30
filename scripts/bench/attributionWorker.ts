@@ -6,6 +6,7 @@ import { migrate } from '../../src/core/index/schema.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
 import { mboxReader } from '../../src/core/readers/mbox/mboxReader.ts';
+import { tbbReader } from '../../src/core/readers/tbb/tbbReader.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
@@ -112,7 +113,10 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     const writing = new Stopwatch();
     const deps: IndexDeps = {
       db,
-      readers: { mbox: timedReader(mboxReader, reading) },
+      readers: {
+        mbox: timedReader(mboxReader, reading),
+        tbb: timedReader(tbbReader, reading),
+      },
       parse: (content) => parsing.time(() => parseMessage(content)),
       hash: (data) => hashing.time(() => crypto.subtle.digest('SHA-256', data)),
     };

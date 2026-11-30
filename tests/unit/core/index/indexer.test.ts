@@ -9,6 +9,7 @@ import type { IndexProgress } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import { unescapeMboxrdFrom } from '../../../../src/core/parse/unescapeFrom';
+import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import type {
   MailboxReader,
   RawMessage,
@@ -521,7 +522,7 @@ describe('indexArchive', () => {
         memorySource('Inbox', utf8('x'), { format: 'tbb' }),
         memorySource('a.mbox', mbox(simple('one'))),
       ],
-      testDeps(db),
+      testDeps(db, { readers: { mbox: mboxReader } }),
     );
 
     expect(summary.status).toBe('completed');

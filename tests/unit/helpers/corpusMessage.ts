@@ -3,6 +3,7 @@ import type { IndexerDeps } from '../../../src/core/index/indexer';
 import type { IndexSource } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
+import { tbbReader } from '../../../src/core/readers/tbb/tbbReader';
 import type { Eol } from '../../../scripts/fixtures/mbox';
 import {
   SEPARATORS,
@@ -95,7 +96,7 @@ export function testDeps(
 ): IndexerDeps {
   return {
     db,
-    readers: { mbox: mboxReader },
+    readers: { mbox: mboxReader, tbb: tbbReader },
     parse: parseMessage,
     hash: sha256,
     ...overrides,

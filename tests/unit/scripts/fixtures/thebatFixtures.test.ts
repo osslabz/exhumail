@@ -7,10 +7,7 @@ import {
   type ParsedMessage,
 } from '../../../../src/core/parse/parseMessage';
 import { tbbReader } from '../../../../src/core/readers/tbb/tbbReader';
-import type {
-  RawMessage,
-  ReaderAnomaly,
-} from '../../../../src/core/readers/types';
+import { readAllWith } from '../../helpers/readAll';
 
 const FIXTURES_DIR = join(import.meta.dirname, '../../../../fixtures');
 const TBI_COUNT_OFFSET = 12;
@@ -38,22 +35,8 @@ const tbiFiles = [
   ...files('thebat-cases', '.tbi'),
 ];
 
-interface ReadResult {
-  messages: RawMessage[];
-  anomalies: ReaderAnomaly[];
-}
-
-async function readTbbFile(path: string): Promise<ReadResult> {
-  const blob = new Blob([new Uint8Array(readFileSync(path))]);
-  const messages: RawMessage[] = [];
-  const anomalies: ReaderAnomaly[] = [];
-  for await (const message of tbbReader.read(blob, {
-    onAnomaly: (anomaly) => anomalies.push(anomaly),
-  })) {
-    messages.push(message);
-  }
-  return { messages, anomalies };
-}
+const readTbbFile = (path: string) =>
+  readAllWith(tbbReader, readFileSync(path));
 
 async function parseAll(path: string): Promise<ParsedMessage[]> {
   const { messages } = await readTbbFile(path);

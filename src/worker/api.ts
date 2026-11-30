@@ -7,6 +7,16 @@ export interface AppSelfTestReport {
   fts: FtsSelfTestResult;
 }
 
+export interface PickedFile {
+  path: string;
+  file: File;
+}
+
+export interface PickedFolder {
+  rootName: string;
+  files: PickedFile[];
+}
+
 export interface AppWorkerApi {
   selfTest(): Promise<AppSelfTestReport>;
 }

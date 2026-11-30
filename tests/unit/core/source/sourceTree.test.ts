@@ -30,6 +30,22 @@ describe('listSourceTree', () => {
     ]);
   });
 
+  it('yields an unreadable file as a 0-byte entry whose blob() rejects', async () => {
+    const tree = listSourceTree('root', [{ path: 'a/locked', file: null }]);
+    const [entry] = await collect(tree.entries());
+    expect(entry).toMatchObject({ path: 'a/locked', size: 0, lastModified: 0 });
+    await expect(entry?.blob()).rejects.toThrow();
+  });
+
+  it('reports each unreadable directory through the callback', async () => {
+    const tree = listSourceTree('root', [], ['a/b', 'c']);
+    const reported: string[] = [];
+    await collect(
+      tree.entries({ onUnreadableDirectory: (path) => reported.push(path) }),
+    );
+    expect(reported).toEqual(['a/b', 'c']);
+  });
+
   it('exposes the root name', () => {
     expect(listSourceTree('Profile', []).rootName).toBe('Profile');
   });

@@ -1,3 +1,4 @@
+import { isSkippedDirectory } from '../../core/archive/skipLists';
 import type { PickedFile, PickedFolder } from '../../worker/api';
 
 /** Must run synchronously in the `drop` handler: the items are unreadable after its first `await`. */
@@ -15,21 +16,43 @@ export async function readDroppedFolder(
   const [root] = entries;
   if (entries.length !== 1 || !root?.isDirectory) return null;
   const files: PickedFile[] = [];
-  await collectFiles(root as FileSystemDirectoryEntry, '', files);
-  return { rootName: root.name, files };
+  const unreadableDirectories: string[] = [];
+  await collectFiles(root as FileSystemDirectoryEntry, '', {
+    files,
+    unreadableDirectories,
+  });
+  return { rootName: root.name, files, unreadableDirectories };
+}
+
+interface Collected {
+  files: PickedFile[];
+  unreadableDirectories: string[];
 }
 
 async function collectFiles(
   directory: FileSystemDirectoryEntry,
   prefix: string,
-  into: PickedFile[],
+  into: Collected,
 ): Promise<void> {
-  for (const child of await readAllEntries(directory)) {
+  let children: FileSystemEntry[];
+  try {
+    children = await readAllEntries(directory);
+  } catch (error) {
+    // A gone or unreadable root is not a skippable subfolder.
+    if (prefix === '') throw error;
+    into.unreadableDirectories.push(prefix.slice(0, -1));
+    return;
+  }
+  for (const child of children) {
     const path = prefix + child.name;
     if (child.isDirectory) {
+      if (isSkippedDirectory(child.name)) continue;
       await collectFiles(child as FileSystemDirectoryEntry, `${path}/`, into);
     } else {
-      into.push({ path, file: await fileOf(child as FileSystemFileEntry) });
+      into.files.push({
+        path,
+        file: await fileOf(child as FileSystemFileEntry),
+      });
     }
   }
 }
@@ -49,8 +72,11 @@ async function readAllEntries(
   }
 }
 
-function fileOf(entry: FileSystemFileEntry): Promise<File> {
-  return new Promise((resolve, reject) => {
-    entry.file(resolve, reject);
+// An unreadable file stays in the list so the scan counts it.
+function fileOf(entry: FileSystemFileEntry): Promise<File | null> {
+  return new Promise((resolve) => {
+    entry.file(resolve, () => {
+      resolve(null);
+    });
   });
 }

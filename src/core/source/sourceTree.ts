@@ -24,26 +24,38 @@ export interface SourceTree {
 
 export interface ListedFile {
   path: string;
-  file: ByteSource & { readonly lastModified: number };
+  /** `null` for a file the browser could not read. */
+  file: (ByteSource & { readonly lastModified: number }) | null;
 }
 
 export function listSourceTree(
   rootName: string,
   files: readonly ListedFile[],
+  unreadableDirectories: readonly string[] = [],
 ): SourceTree {
   return {
     rootName,
     // eslint-disable-next-line @typescript-eslint/require-await -- AsyncIterable contract, nothing to await in memory
-    async *entries({ skipDirectory } = {}) {
+    async *entries({ skipDirectory, onUnreadableDirectory } = {}) {
+      for (const path of unreadableDirectories) {
+        onUnreadableDirectory?.(path, new Error('Directory could not be read'));
+      }
       for (const { path, file } of files) {
         const directories = path.split('/').slice(0, -1);
         if (skipDirectory && directories.some(skipDirectory)) continue;
-        yield {
-          path,
-          size: file.size,
-          lastModified: file.lastModified,
-          blob: () => Promise.resolve(file),
-        };
+        yield file
+          ? {
+              path,
+              size: file.size,
+              lastModified: file.lastModified,
+              blob: () => Promise.resolve(file),
+            }
+          : {
+              path,
+              size: 0,
+              lastModified: 0,
+              blob: () => Promise.reject(new Error('File could not be read')),
+            };
       }
     },
   };

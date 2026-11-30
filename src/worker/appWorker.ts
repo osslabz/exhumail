@@ -16,7 +16,11 @@ let storage: ReturnType<typeof startStorage> | undefined;
 function sourceTreeOf(source: FolderSource): SourceTree {
   return source.kind === 'handle'
     ? directorySourceTree(source.handle)
-    : listSourceTree(source.rootName, source.files);
+    : listSourceTree(
+        source.rootName,
+        source.files,
+        source.unreadableDirectories,
+      );
 }
 
 const api: AppWorkerApi = {

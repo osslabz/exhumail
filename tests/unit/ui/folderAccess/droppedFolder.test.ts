@@ -4,8 +4,11 @@ import {
   readDroppedFolder,
 } from '../../../../src/ui/folderAccess/droppedFolder.ts';
 import {
+  directoryEntryOf,
   fakeDirectoryEntry,
   fakeFileEntry,
+  unreadableDirectoryEntry,
+  unreadableFileEntry,
 } from '../../helpers/fakeFileSystemEntry.ts';
 
 describe('entriesFromDrop', () => {
@@ -93,6 +96,53 @@ describe('readDroppedFolder', () => {
     const picked = await readDroppedFolder([root]);
 
     expect(picked?.files).toHaveLength(3);
+  });
+
+  it('does not walk skipped directories', async () => {
+    const dropped = directoryEntryOf('Root', [
+      fakeFileEntry('Inbox', 'a'),
+      directoryEntryOf('cache2', [unreadableFileEntry('entry')]),
+      unreadableDirectoryEntry('extensions'),
+    ]);
+
+    const picked = await readDroppedFolder([dropped]);
+
+    expect(picked?.files.map((f) => f.path)).toEqual(['Inbox']);
+    expect(picked?.unreadableDirectories).toEqual([]);
+  });
+
+  it('keeps a file that cannot be read as an entry without a file', async () => {
+    const dropped = directoryEntryOf('Root', [
+      unreadableFileEntry('Locked'),
+      fakeFileEntry('Inbox', 'a'),
+    ]);
+
+    const picked = await readDroppedFolder([dropped]);
+
+    expect(
+      picked?.files.map(({ path, file }) => [path, file !== null]),
+    ).toEqual([
+      ['Locked', false],
+      ['Inbox', true],
+    ]);
+  });
+
+  it('reports a subdirectory that cannot be listed and goes on', async () => {
+    const dropped = directoryEntryOf('Root', [
+      directoryEntryOf('Mail', [unreadableDirectoryEntry('Denied')]),
+      fakeFileEntry('Inbox', 'a'),
+    ]);
+
+    const picked = await readDroppedFolder([dropped]);
+
+    expect(picked?.files.map((f) => f.path)).toEqual(['Inbox']);
+    expect(picked?.unreadableDirectories).toEqual(['Mail/Denied']);
+  });
+
+  it('fails when the dropped folder itself cannot be listed', async () => {
+    await expect(
+      readDroppedFolder([unreadableDirectoryEntry('Root')]),
+    ).rejects.toThrow('denied');
   });
 
   it('returns null for a dropped file', async () => {

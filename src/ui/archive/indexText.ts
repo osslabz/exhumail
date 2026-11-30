@@ -1,0 +1,45 @@
+import type { IndexReport, IssueCount } from '../../core/index/indexReport';
+import type { IndexProgress, IssueKind } from '../../core/index/types';
+import { countLabel } from '../text/countLabel';
+import { formatBytes } from './formatBytes';
+
+export function describeProgress({ total }: IndexProgress): string {
+  const mailboxes = countLabel(total.sourcesTotal, 'mailbox', 'mailboxes');
+  const messages = countLabel(total.messages, 'message', 'messages');
+  return `Indexing: ${total.sourcesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
+}
+
+const ANOMALY_PREFIX = 'anomaly:';
+
+export function describeIssue(kind: IssueKind, count: number): string {
+  switch (kind) {
+    case 'parse-error':
+      return `${countLabel(count, 'message', 'messages')} could not be parsed`;
+    case 'read-error':
+      return `${countLabel(count, 'mailbox', 'mailboxes')} could not be read`;
+    case 'no-reader':
+      return `${countLabel(count, 'mailbox', 'mailboxes')} in a format Exhumail cannot read`;
+    default:
+      return `${countLabel(count, 'damaged region', 'damaged regions')} (${kind.slice(ANOMALY_PREFIX.length)})`;
+  }
+}
+
+export function summarizeIssues(report: IndexReport): IssueCount[] {
+  const counts = new Map<IssueKind, number>();
+  for (const { issues } of report.sources) {
+    for (const { kind, count } of issues) {
+      counts.set(kind, (counts.get(kind) ?? 0) + count);
+    }
+  }
+  return [...counts]
+    .map(([kind, count]) => ({ kind, count }))
+    .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
+}
+
+export function describeStorageEstimate(
+  { usage, quota }: { usage: number; quota: number },
+  persisted: boolean,
+): string {
+  const text = `Storage: ${formatBytes(usage)} of ${formatBytes(quota)} used`;
+  return persisted ? `${text} (persistent)` : text;
+}

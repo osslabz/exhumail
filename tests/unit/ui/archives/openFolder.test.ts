@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import type * as Comlink from 'comlink';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../../src/core/archive/model.ts';
 import { listArchives } from '../../../../src/ui/archives/archiveStore.ts';
 import { openFolder } from '../../../../src/ui/archives/openFolder.ts';
@@ -45,6 +45,7 @@ describe('openFolder', () => {
     expect(outcome).toMatchObject({
       kind: 'opened',
       scan,
+      archiveId: 'mail',
       record: { id: 'mail', rootName: 'mail' },
     });
     const remembered = await listArchives();
@@ -91,6 +92,34 @@ describe('openFolder', () => {
       'mail',
       'mail-2',
     ]);
+  });
+
+  it('scans the folder under the archive id it reports', async () => {
+    const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+      Promise.resolve(scanWith(2)),
+    );
+
+    const outcome = await openFolder(workerReturning(scanFolder), source);
+
+    expect(scanFolder).toHaveBeenCalledExactlyOnceWith(source, 'mail');
+    expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+  });
+
+  it('binds every picked folder to its own archive id', async () => {
+    const scanned: string[] = [];
+    const worker = workerReturning((_, archiveId) => {
+      scanned.push(archiveId);
+      return Promise.resolve(scanWith(2));
+    });
+    const folderB: FolderSource = { ...source, rootName: 'Archive B' };
+    const folderA: FolderSource = { ...source, rootName: 'Archive A' };
+
+    const first = await openFolder(worker, folderB);
+    const second = await openFolder(worker, folderA);
+
+    expect(scanned).toEqual(['archive-b', 'archive-a']);
+    expect(first).toMatchObject({ archiveId: 'archive-b' });
+    expect(second).toMatchObject({ archiveId: 'archive-a' });
   });
 
   it('reports no archive for a folder without mailboxes', async () => {
@@ -146,7 +175,7 @@ describe('openFolder', () => {
       globalThis.indexedDB = working;
     });
 
-    it('still opens a readable folder, without a record', async () => {
+    it('returns an archive id when remembering fails', async () => {
       const scan = scanWith(2);
 
       const outcome = await openFolder(
@@ -154,7 +183,7 @@ describe('openFolder', () => {
         source,
       );
 
-      expect(outcome).toEqual({ kind: 'opened', scan });
+      expect(outcome).toEqual({ kind: 'opened', scan, archiveId: 'mail' });
     });
   });
 });

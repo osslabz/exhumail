@@ -1,0 +1,83 @@
+<script lang="ts">
+  import type { IndexProgress } from '../../core/index/types';
+  import { countLabel } from '../text/countLabel';
+  import type { IndexState } from './indexState';
+  import { describeProgress } from './indexText';
+
+  interface Props {
+    state: IndexState;
+    progress?: IndexProgress;
+    problemCount: number;
+    hasReport: boolean;
+    oncancel: () => void;
+    onresume: () => void;
+    onshowdetails: () => void;
+  }
+
+  const {
+    state,
+    progress,
+    problemCount,
+    hasReport,
+    oncancel,
+    onresume,
+    onshowdetails,
+  }: Props = $props();
+</script>
+
+<!-- Progress changes often, so only the final status and errors are announced. -->
+<span role="status">
+  {#if state.kind === 'running'}
+    <span data-testid="index-progress" aria-live="off">
+      {progress ? describeProgress(progress) : 'Indexing…'}
+      <progress
+        max={progress?.total.bytesTotal}
+        value={progress && progress.total.bytesTotal > 0
+          ? progress.total.bytesRead
+          : undefined}
+      ></progress>
+    </span>
+  {:else if state.kind === 'complete'}
+    <span data-testid="index-status">Index complete.</span>
+  {:else if state.kind === 'cancelled'}
+    <span data-testid="index-status">Indexing cancelled.</span>
+  {:else if state.kind === 'locked'}
+    <span data-testid="index-error">
+      Exhumail is already open in another tab.
+    </span>
+  {:else if state.kind === 'newer-schema'}
+    <span data-testid="index-error">
+      This index was written by a newer version of Exhumail.
+    </span>
+  {:else if state.kind === 'write-failed'}
+    <span data-testid="index-error">
+      The index could not be saved: {state.reason}. Free some disk space, then
+      resume indexing.
+    </span>
+  {:else if state.kind === 'failed'}
+    <span data-testid="index-error">Indexing failed: {state.reason}</span>
+  {/if}
+</span>
+{#if state.kind === 'running'}
+  <button type="button" data-testid="cancel-index" onclick={oncancel}>
+    Cancel
+  </button>
+{:else if state.kind === 'cancelled' || state.kind === 'write-failed'}
+  <button type="button" data-testid="resume-index" onclick={onresume}>
+    Resume indexing
+  </button>
+{/if}
+{#if problemCount > 0}
+  <span data-testid="index-problem-count">
+    {countLabel(problemCount, 'problem', 'problems')}
+  </span>
+{/if}
+{#if hasReport}
+  <button
+    type="button"
+    data-testid="open-index-details"
+    onclick={onshowdetails}
+  >
+    Index details
+  </button>
+{/if}

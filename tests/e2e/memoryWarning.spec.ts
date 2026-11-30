@@ -55,6 +55,11 @@ test('warns before indexing a large archive in memory mode', async ({
     expect(mode).toBe('opfs-sahpool');
     await expect(warning).toHaveCount(0);
   }
+
+  await page.getByTestId('cancel-index').click();
+  await expect(page.getByTestId('index-status')).toHaveText(
+    'Indexing cancelled.',
+  );
 });
 
 test('does not warn for a small archive in memory mode', async ({

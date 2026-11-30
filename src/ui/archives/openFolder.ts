@@ -6,7 +6,12 @@ import type { AppWorkerApi, FolderSource } from '../../worker/api';
 import { listArchives, saveArchive, type ArchiveRecord } from './archiveStore';
 
 export type OpenOutcome =
-  | { kind: 'opened'; scan: ScanResult; record?: ArchiveRecord }
+  | {
+      kind: 'opened';
+      scan: ScanResult;
+      archiveId: string;
+      record?: ArchiveRecord;
+    }
   | { kind: 'no-archive'; scan: ScanResult }
   | { kind: 'unreadable'; rootName: string; reason: string };
 
@@ -26,32 +31,41 @@ const handleToKeep = (source: FolderSource, existing?: ArchiveRecord) => {
   return handle && { handle };
 };
 
-async function remember(
+interface ArchiveIdentity {
+  id: string;
+  existing?: ArchiveRecord;
+}
+
+// Remembering is a convenience: a failing database must not block a readable folder.
+async function identify(
   source: FolderSource,
   rootName: string,
-): Promise<ArchiveRecord> {
-  const { id, existing } = await resolveArchiveId(
-    rootName,
-    await listArchives(),
-    sameFolderAs(source, rootName),
-  );
+): Promise<ArchiveIdentity> {
+  try {
+    return await resolveArchiveId(
+      rootName,
+      await listArchives(),
+      sameFolderAs(source, rootName),
+    );
+  } catch {
+    return resolveArchiveId(rootName, [], sameFolderAs(source, rootName));
+  }
+}
+
+async function tryRemember(
+  source: FolderSource,
+  { id, existing }: ArchiveIdentity,
+  rootName: string,
+): Promise<ArchiveRecord | undefined> {
   const record: ArchiveRecord = {
     id,
     rootName,
     ...handleToKeep(source, existing),
     lastOpenedAt: Date.now(),
   };
-  await saveArchive(record);
-  return record;
-}
-
-// Remembering is a convenience: a failing database must not block a readable folder.
-async function tryRemember(
-  source: FolderSource,
-  rootName: string,
-): Promise<ArchiveRecord | undefined> {
   try {
-    return await remember(source, rootName);
+    await saveArchive(record);
+    return record;
   } catch {
     return undefined;
   }
@@ -62,12 +76,14 @@ export async function openFolder(
   source: FolderSource,
 ): Promise<OpenOutcome> {
   try {
-    const scan = await worker.scanFolder(source, rootNameOf(source));
+    const identity = await identify(source, rootNameOf(source));
+    const scan = await worker.scanFolder(source, identity.id);
     if (scan.counts.mailboxes === 0) return { kind: 'no-archive', scan };
     return {
       kind: 'opened',
       scan,
-      record: await tryRemember(source, scan.rootName),
+      archiveId: identity.id,
+      record: await tryRemember(source, identity, scan.rootName),
     };
   } catch (error) {
     return {

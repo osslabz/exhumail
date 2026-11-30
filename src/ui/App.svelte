@@ -21,7 +21,12 @@
     | { kind: 'startup-error'; reason: string }
     | { kind: 'start'; notice?: StartNotice; noArchive?: NoArchiveResult }
     | { kind: 'scanning'; rootName: string }
-    | { kind: 'archive'; scan: ScanResult; indexInMemoryConfirmed: boolean };
+    | {
+        kind: 'archive';
+        archiveId: string;
+        scan: ScanResult;
+        indexInMemoryConfirmed: boolean;
+      };
 
   const worker = createWorkerClient();
 
@@ -74,6 +79,7 @@
   }
 
   async function close() {
+    await worker.closeArchive();
     showArchiveParam(null);
     remembered = await listArchivesOrEmpty();
     view = { kind: 'start' };
@@ -88,6 +94,7 @@
         if (outcome.record) showArchiveParam(outcome.record.id);
         view = {
           kind: 'archive',
+          archiveId: outcome.archiveId,
           scan: outcome.scan,
           indexInMemoryConfirmed: false,
         };
@@ -122,6 +129,8 @@
   <div class="shell">
     {#if view.kind === 'archive' && storage}
       <ArchiveView
+        {worker}
+        archiveId={view.archiveId}
         scan={view.scan}
         storageMode={storage.mode}
         indexInMemoryConfirmed={view.indexInMemoryConfirmed}

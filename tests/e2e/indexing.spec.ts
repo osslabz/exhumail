@@ -1,0 +1,193 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import {
+  FIXTURE_DIRS,
+  openIndexDetails,
+  openViaInput,
+  waitForIndex,
+} from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { writeLargeArchive, writeProblemArchive } from './generatedArchives';
+
+const LARGE_ARCHIVE_MESSAGES = 20_000;
+const INDEX_TIMEOUT_MS = 120_000;
+
+let tempDir: string;
+
+test.beforeAll(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
+});
+
+test.afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
+
+skipFileOriginOutsideChromium();
+
+const sourceRow = (dialog: Locator, path: string) =>
+  dialog.locator(`[data-testid="index-source"][data-path="${path}"]`);
+
+const messagesOf = async (row: Locator) =>
+  Number(await row.getByTestId('index-source-messages').textContent());
+
+test('indexes the opened folder and reports completion', async ({
+  page,
+  appUrl,
+}) => {
+  const readViolations = await collectCspViolations(page);
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+
+  const statusBar = page.getByTestId('status-bar');
+  await waitForIndex(page);
+  await expect(statusBar.getByTestId('index-status')).toHaveText(
+    'Index complete.',
+  );
+  await expect(page.getByTestId('index-problem-count')).toHaveCount(0);
+  await expect(page.getByTestId('storage-usage')).toHaveText(
+    /^Storage: .+ of .+ used/,
+  );
+
+  const dialog = await openIndexDetails(page);
+  await expect(dialog.getByTestId('index-problems')).toHaveCount(0);
+  const expectedSources = [
+    ['Mail/Local Folders/Bulk', '1200'],
+    ['Mail/Local Folders/Inbox', '4'],
+    ['Mail/Local Folders/Inbox.sbd/Archiv', '2'],
+  ];
+  for (const [path, messages] of expectedSources) {
+    const row = sourceRow(dialog, path);
+    await expect(row.getByTestId('index-source-messages')).toHaveText(messages);
+    await expect(row.getByTestId('index-source-state')).toHaveText('complete');
+  }
+  await expect(dialog.getByTestId('index-source')).toHaveCount(
+    expectedSources.length,
+  );
+  expect(await readViolations()).toEqual([]);
+});
+
+test('reports problems per kind', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await openViaInput(page, writeProblemArchive(tempDir));
+  await waitForIndex(page);
+
+  await expect(page.getByTestId('index-problem-count')).toHaveText('1 problem');
+  const dialog = await openIndexDetails(page);
+  const problems = dialog.getByTestId('index-problem');
+  await expect(problems).toHaveCount(1);
+  await expect(problems).toHaveAttribute('data-kind', 'parse-error');
+  await expect(problems).toHaveText('1 message could not be parsed');
+});
+
+test('opens index details as a modal dialog', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+
+  const dialog = await openIndexDetails(page);
+  await expect(
+    dialog.getByRole('heading', { name: 'Index details' }),
+  ).toBeVisible();
+  expect(
+    await dialog.evaluate((element) =>
+      element.contains(document.activeElement),
+    ),
+  ).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveJSProperty('open', false);
+  await expect(page.getByTestId('open-index-details')).toBeFocused();
+
+  await openIndexDetails(page);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveJSProperty('open', false);
+});
+
+test.describe('cancel and resume', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('cancels and resumes indexing', async ({ page, appUrl }) => {
+    test.setTimeout(180_000);
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(tempDir, LARGE_ARCHIVE_MESSAGES),
+    );
+
+    const progress = page.getByTestId('index-progress');
+    await expect(progress).toContainText(/, [1-9]\d* messages?,/);
+    await page.getByTestId('cancel-index').click();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Indexing cancelled.',
+    );
+
+    let dialog = await openIndexDetails(page);
+    let row = sourceRow(dialog, 'Inbox');
+    await expect(row.getByTestId('index-source-state')).toHaveText(
+      'incomplete',
+    );
+    expect(await messagesOf(row)).toBeLessThan(LARGE_ARCHIVE_MESSAGES);
+    await page.keyboard.press('Escape');
+
+    await page.getByTestId('resume-index').click();
+    await expect(progress).toBeVisible();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Index complete.',
+      { timeout: INDEX_TIMEOUT_MS },
+    );
+
+    dialog = await openIndexDetails(page);
+    row = sourceRow(dialog, 'Inbox');
+    await expect(row.getByTestId('index-source-state')).toHaveText('complete');
+    await expect(row.getByTestId('index-source-messages')).toHaveText(
+      String(LARGE_ARCHIVE_MESSAGES),
+    );
+  });
+});
+
+test.describe('persistent storage', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  type PersistCounter = Window & { __persistCalls?: number };
+
+  const persistCalls = (page: Page) =>
+    page.evaluate(() => (window as PersistCounter).__persistCalls);
+
+  test('requests persistent storage once when indexing starts', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.addInitScript(() => {
+      const counter = window as PersistCounter;
+      counter.__persistCalls = 0;
+      navigator.storage.persist = () => {
+        counter.__persistCalls = (counter.__persistCalls ?? 0) + 1;
+        return Promise.resolve(true);
+      };
+      navigator.storage.persisted = () =>
+        Promise.resolve((counter.__persistCalls ?? 0) > 0);
+    });
+    await page.goto(appUrl);
+    await openViaInput(page, FIXTURE_DIRS.readerCases);
+    await waitForIndex(page);
+    expect(await persistCalls(page)).toBe(1);
+
+    await page.getByTestId('close-archive').click();
+    await openViaInput(page, FIXTURE_DIRS.readerCases);
+    await waitForIndex(page);
+
+    expect(await persistCalls(page)).toBe(1);
+    await expect(page.getByTestId('storage-usage')).toHaveText(
+      / \(persistent\)$/,
+    );
+  });
+});

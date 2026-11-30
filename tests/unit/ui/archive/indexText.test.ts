@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import type {
+  IndexedSource,
+  IndexReport,
+} from '../../../../src/core/index/indexReport.ts';
+import type { IndexProgress } from '../../../../src/core/index/types.ts';
+import {
+  describeIssue,
+  describeProgress,
+  describeStorageEstimate,
+  summarizeIssues,
+} from '../../../../src/ui/archive/indexText.ts';
+
+const progress = (sourcesTotal: number, messages: number): IndexProgress => ({
+  source: null,
+  total: {
+    sourcesDone: 1,
+    sourcesTotal,
+    messages,
+    bytesRead: 1_500_000,
+    bytesTotal: 3_000_000,
+    errors: 0,
+  },
+});
+
+const source = (
+  path: string,
+  issues: IndexedSource['issues'],
+): IndexedSource => ({
+  path,
+  format: 'mbox',
+  size: 0,
+  lastModified: 0,
+  folderPath: path,
+  messages: 0,
+  complete: true,
+  issues,
+});
+
+describe('describeProgress', () => {
+  it('describes progress', () => {
+    expect(describeProgress(progress(3, 1200))).toBe(
+      'Indexing: 1 of 3 mailboxes, 1200 messages, 1.5 MB of 3.0 MB',
+    );
+  });
+
+  it('uses the singular for one mailbox and one message', () => {
+    expect(describeProgress(progress(1, 1))).toBe(
+      'Indexing: 1 of 1 mailbox, 1 message, 1.5 MB of 3.0 MB',
+    );
+  });
+});
+
+describe('describeIssue', () => {
+  it.each([
+    ['parse-error', 1, '1 message could not be parsed'],
+    ['parse-error', 2, '2 messages could not be parsed'],
+    ['read-error', 1, '1 mailbox could not be read'],
+    ['read-error', 2, '2 mailboxes could not be read'],
+    ['no-reader', 1, '1 mailbox in a format Exhumail cannot read'],
+    ['no-reader', 2, '2 mailboxes in a format Exhumail cannot read'],
+    ['anomaly:bad-record-magic', 1, '1 damaged region (bad-record-magic)'],
+    ['anomaly:bad-record-magic', 2, '2 damaged regions (bad-record-magic)'],
+  ] as const)('describes %s x %i', (kind, count, text) => {
+    expect(describeIssue(kind, count)).toBe(text);
+  });
+});
+
+describe('summarizeIssues', () => {
+  it('sums issues over sources', () => {
+    const report: IndexReport = {
+      sources: [
+        source('a', [{ kind: 'parse-error', count: 1 }]),
+        source('b', [{ kind: 'parse-error', count: 2 }]),
+      ],
+    };
+
+    expect(summarizeIssues(report)).toEqual([
+      { kind: 'parse-error', count: 3 },
+    ]);
+  });
+
+  it('sorts by kind', () => {
+    const report: IndexReport = {
+      sources: [
+        source('a', [{ kind: 'read-error', count: 1 }]),
+        source('b', [{ kind: 'no-reader', count: 1 }]),
+        source('c', [{ kind: 'parse-error', count: 1 }]),
+      ],
+    };
+
+    expect(summarizeIssues(report).map(({ kind }) => kind)).toEqual([
+      'no-reader',
+      'parse-error',
+      'read-error',
+    ]);
+  });
+
+  it('is empty without issues', () => {
+    expect(summarizeIssues({ sources: [source('a', [])] })).toEqual([]);
+  });
+});
+
+describe('describeStorageEstimate', () => {
+  const estimate = { usage: 1_200_000, quota: 10_000_000_000 };
+
+  it('describes the storage estimate', () => {
+    expect(describeStorageEstimate(estimate, true)).toBe(
+      'Storage: 1.2 MB of 10.0 GB used (persistent)',
+    );
+  });
+
+  it('leaves out the persistent mark when storage may be evicted', () => {
+    expect(describeStorageEstimate(estimate, false)).toBe(
+      'Storage: 1.2 MB of 10.0 GB used',
+    );
+  });
+});

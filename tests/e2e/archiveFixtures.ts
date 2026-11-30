@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 const fixtureDir = (name: string) =>
   fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
@@ -50,4 +50,20 @@ export async function readFolderOutline(page: Page): Promise<string[]> {
           folder.querySelector('[data-testid="folder-name"]')?.textContent,
       ),
     );
+}
+
+// Indexing shares the machine with the other engines' workers.
+const INDEX_TIMEOUT_MS = 30_000;
+
+export async function waitForIndex(page: Page): Promise<void> {
+  await expect(page.getByTestId('index-status')).toHaveText('Index complete.', {
+    timeout: INDEX_TIMEOUT_MS,
+  });
+}
+
+export async function openIndexDetails(page: Page): Promise<Locator> {
+  await page.getByTestId('open-index-details').click();
+  const dialog = page.getByTestId('index-details-dialog');
+  await expect(dialog).toHaveJSProperty('open', true);
+  return dialog;
 }

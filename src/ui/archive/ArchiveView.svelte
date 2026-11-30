@@ -1,9 +1,22 @@
 <script lang="ts">
+  import * as Comlink from 'comlink';
+  import { onMount, untrack } from 'svelte';
   import {
     exceedsMemoryModeLimit,
     type ScanResult,
   } from '../../core/archive/model';
+  import { describeError } from '../../core/errors';
+  import type { IndexReport } from '../../core/index/indexReport';
+  import type { IndexProgress } from '../../core/index/types';
+  import type { AppWorkerApi } from '../../worker/api';
+  import { requestPersistenceOnce } from '../storage/persistence';
+  import { throttle } from '../timing';
   import { describeScan } from './describeScan';
+  import IndexDetailsDialog from './IndexDetailsDialog.svelte';
+  import IndexStatus from './IndexStatus.svelte';
+  import type { IndexState } from './indexState';
+  import { summarizeIssues } from './indexText';
+  import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
@@ -21,7 +34,11 @@
     writePreference,
   } from '../preferences/preferences';
 
+  const PROGRESS_INTERVAL_MS = 100;
+
   interface Props {
+    worker: Comlink.Remote<AppWorkerApi>;
+    archiveId: string;
     scan: ScanResult;
     storageMode: 'opfs-sahpool' | 'memory';
     indexInMemoryConfirmed: boolean;
@@ -30,6 +47,8 @@
   }
 
   const {
+    worker,
+    archiveId,
     scan,
     storageMode,
     indexInMemoryConfirmed,
@@ -52,6 +71,92 @@
       !indexInMemoryConfirmed &&
       exceedsMemoryModeLimit(scan.counts),
   );
+
+  let indexState = $state<IndexState>({ kind: 'idle' });
+  let progress = $state<IndexProgress>();
+  let report = $state<IndexReport>();
+  let indexOpened = $state(false);
+  let storageRefresh = $state(0);
+  let detailsOpen = $state(false);
+  let closed = false;
+
+  const problemCount = $derived(
+    report
+      ? summarizeIssues(report).reduce((sum, { count }) => sum + count, 0)
+      : 0,
+  );
+
+  async function refreshDetails() {
+    report = await worker.getIndexReport();
+    storageRefresh += 1;
+  }
+
+  async function openIndex() {
+    const outcome = await worker.openIndex(archiveId);
+    if (closed) return;
+    if (outcome.kind === 'opened') {
+      await refreshDetails();
+      indexOpened = true;
+    } else {
+      indexState = { kind: outcome.kind };
+    }
+  }
+
+  async function runIndex() {
+    if (indexState.kind === 'running') return;
+    indexState = { kind: 'running' };
+    progress = undefined;
+    if (storageMode === 'opfs-sahpool') {
+      void requestPersistenceOnce(navigator.storage);
+    }
+    const onProgress = throttle((next: IndexProgress) => {
+      progress = next;
+    }, PROGRESS_INTERVAL_MS);
+    try {
+      const outcome = await worker.startIndex(
+        { indexInMemoryConfirmed },
+        Comlink.proxy(onProgress),
+      );
+      if (closed) return;
+      if (outcome.kind === 'finished') {
+        indexState = {
+          kind:
+            outcome.summary.status === 'cancelled' ? 'cancelled' : 'complete',
+        };
+        await refreshDetails();
+      } else if (outcome.kind === 'write-failed') {
+        indexState = { kind: 'write-failed', reason: outcome.reason };
+        await refreshDetails();
+      } else {
+        indexState = { kind: 'idle' };
+      }
+    } finally {
+      onProgress.cancel();
+    }
+  }
+
+  async function guarded(action: () => Promise<void>) {
+    try {
+      await action();
+    } catch (error) {
+      if (!closed)
+        indexState = { kind: 'failed', reason: describeError(error) };
+    }
+  }
+
+  onMount(() => {
+    void guarded(openIndex);
+    return () => {
+      closed = true;
+    };
+  });
+
+  // Indexing waits for the user's answer to the memory warning.
+  $effect(() => {
+    if (indexOpened && !showMemoryWarning) {
+      untrack(() => void guarded(runIndex));
+    }
+  });
 </script>
 
 <ArchiveLayout {layout} onLayout={changeLayout}>
@@ -113,7 +218,25 @@
     </p>
   {/snippet}
   {#snippet statusBar()}
-    <StatusBar {storageMode} scanSummary={describeScan(scan.counts)} />
+    <StatusBar {storageMode} scanSummary={describeScan(scan.counts)}>
+      {#snippet index()}
+        <IndexStatus
+          state={indexState}
+          {progress}
+          {problemCount}
+          hasReport={report !== undefined}
+          oncancel={() => void worker.cancelIndex()}
+          onresume={() => void guarded(runIndex)}
+          onshowdetails={() => (detailsOpen = true)}
+        />
+      {/snippet}
+      {#snippet storageUsage()}
+        <StorageUsage storage={navigator.storage} refresh={storageRefresh} />
+      {/snippet}
+    </StatusBar>
+    {#if report}
+      <IndexDetailsDialog bind:open={detailsOpen} {report} />
+    {/if}
   {/snippet}
 </ArchiveLayout>
 

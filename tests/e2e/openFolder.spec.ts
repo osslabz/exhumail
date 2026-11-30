@@ -3,6 +3,7 @@ import {
   FIXTURE_DIRS,
   openViaInput,
   readFolderOutline,
+  waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
@@ -24,9 +25,7 @@ test('opens the Thunderbird-like fixture and shows its folder tree', async ({
   await expect(page.getByTestId('scan-summary')).toHaveText(
     '6 mailboxes found, 19 files scanned.',
   );
-  await expect(page.getByTestId('message-list-placeholder')).toHaveText(
-    'Messages appear here once the archive is indexed.',
-  );
+  await waitForIndex(page);
   await expect(page.getByTestId('reader-placeholder')).toHaveText(
     'Select a message to read it.',
   );

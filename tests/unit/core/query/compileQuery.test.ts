@@ -59,6 +59,11 @@ describe('compileQuery properties', () => {
         expect(placeholders(compiled.countSql)).toBe(
           compiled.countParams.length,
         );
+        if (compiled.hiddenDeletedCountSql !== undefined) {
+          expect(placeholders(compiled.hiddenDeletedCountSql)).toBe(
+            compiled.countParams.length,
+          );
+        }
       }),
       runs,
     );
@@ -69,10 +74,15 @@ describe('compileQuery properties', () => {
       fc.property(anyAst, optionsArbitrary, (ast, opts) => {
         const compiled = compileQuery(ast, opts);
         db.selectArrays(compiled.sql, compiled.params);
-        db.selectArrays(
-          compiled.countSql,
-          compiled.countParams.length === 0 ? undefined : compiled.countParams,
-        );
+        for (const sql of [compiled.countSql, compiled.hiddenDeletedCountSql]) {
+          if (sql === undefined) continue;
+          db.selectArrays(
+            sql,
+            compiled.countParams.length === 0
+              ? undefined
+              : compiled.countParams,
+          );
+        }
       }),
       runs,
     );
@@ -113,6 +123,7 @@ describe('compileQuery properties', () => {
         );
         expect(compiled.sql).not.toContain('zq');
         expect(compiled.countSql).not.toContain('zq');
+        expect(compiled.hiddenDeletedCountSql ?? '').not.toContain('zq');
         expect(compiled.params.some((p) => String(p).includes('zq'))).toBe(
           true,
         );

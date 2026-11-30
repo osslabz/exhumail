@@ -286,7 +286,7 @@ export class IndexStore {
       subject,
       sender,
       recipients,
-      parsed.bodyText,
+      parsed.bodyText.normalize('NFC'),
       attachmentNamesText(parsed),
     ]);
     this.run(this.insertFtsTrigram, [messageId, subject, sender, recipients]);

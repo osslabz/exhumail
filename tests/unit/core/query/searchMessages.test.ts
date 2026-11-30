@@ -298,6 +298,26 @@ describe('searchMessages on an archive stored in NFD', () => {
   });
 });
 
+describe('searchMessages on a body stored in NFD', () => {
+  it('finds decomposed Hangul with an NFC query', async () => {
+    const db = await openTestDatabase();
+    try {
+      const message = corpusMessage({
+        from: 'a@example.com',
+        to: ['b@example.com'],
+        subject: 'Hello',
+        body: '안녕 한글 문서'.normalize('NFD'),
+        messageId: '<hangul@example.com>',
+      });
+      await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+      const query = '한글'.normalize('NFC');
+      expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe('searchMessages on non-ASCII address case', () => {
   it.each(['from:özlem', 'from:ÖZLEM', 'from:Özlem', 'to:özlem', 'cc:özlem'])(
     'finds Özlem with %s',

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isMboxSeparator,
+  isMboxSeparatorBytes,
+} from '../../../../../src/core/readers/mbox/separator';
+
+describe('isMboxSeparator', () => {
+  it('accepts the bare IMAP offline form', () => {
+    expect(isMboxSeparator('From ')).toBe(true);
+  });
+
+  it('accepts the Mozilla dash-date form', () => {
+    expect(isMboxSeparator('From - Mon Aug 14 11:23:45 2017')).toBe(true);
+  });
+
+  it('accepts a space-padded day', () => {
+    expect(isMboxSeparator('From - Thu Oct  1 11:23:45 2009')).toBe(true);
+  });
+
+  it('accepts a sender token', () => {
+    expect(isMboxSeparator('From MAILER-DAEMON Fri Jul  8 12:08:34 2011')).toBe(
+      true,
+    );
+    expect(
+      isMboxSeparator('From someone@example.org Sat Jan  3 01:05:34 1998'),
+    ).toBe(true);
+  });
+
+  it('accepts a missing year', () => {
+    expect(isMboxSeparator('From - Mon Aug 14 11:23:45')).toBe(true);
+  });
+
+  it('accepts a time without seconds', () => {
+    expect(isMboxSeparator('From sender Mon Aug 14 11:23 2017')).toBe(true);
+    expect(isMboxSeparator('From sender Mon Aug 14 11:23')).toBe(true);
+  });
+
+  it('rejects body lines', () => {
+    for (const line of [
+      'From the desk of Ann',
+      'From the start',
+      'From: someone@example.org',
+      'From  ',
+      'From - yesterday',
+      'Fromage',
+      '>From - Mon Aug 14 11:23:45 2017',
+      'From - Mon Aug 14 2017',
+      '',
+    ]) {
+      expect(isMboxSeparator(line), line).toBe(false);
+    }
+  });
+});
+
+describe('isMboxSeparatorBytes', () => {
+  const bytes = (text: string) => new TextEncoder().encode(text);
+
+  it('applies the same rules to raw bytes', () => {
+    expect(isMboxSeparatorBytes(bytes('From - Mon Aug 14 11:23:45 2017'))).toBe(
+      true,
+    );
+    expect(isMboxSeparatorBytes(bytes('From sender Mon Aug 14 11:23'))).toBe(
+      true,
+    );
+    expect(isMboxSeparatorBytes(bytes('From the start'))).toBe(false);
+    expect(isMboxSeparatorBytes(new Uint8Array())).toBe(false);
+  });
+
+  it('tolerates non-ASCII bytes in the sender token', () => {
+    const line = Uint8Array.from([
+      ...bytes('From '),
+      0xe9,
+      ...bytes(' Mon Aug 14 11:23:45 2017'),
+    ]);
+    expect(isMboxSeparatorBytes(line)).toBe(true);
+  });
+});

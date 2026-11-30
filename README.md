@@ -4,6 +4,23 @@ Open, browse and search old email archives (mbox, The Bat! `.tbb`) in the browse
 
 Work in progress. See [docs/briefing.md](docs/briefing.md) for scope and roadmap.
 
+## Development
+
+Needs Node 24. Install with `npm ci`.
+
+| Script              | What it does                                                   |
+| ------------------- | -------------------------------------------------------------- |
+| `npm run dev`       | Dev server on port 8087                                        |
+| `npm run build`     | Hosted build into `dist/`                                      |
+| `npm run preview`   | Serves `dist/` on port 8088 and fails if it is taken           |
+| `npm run lint`      | ESLint                                                         |
+| `npm run format`    | Prettier                                                       |
+| `npm run typecheck` | `svelte-check`, then `tsc -p src/core` (core has no DOM types) |
+| `npm test`          | Unit tests with Vitest                                         |
+| `npm run test:e2e`  | Browser tests with Playwright                                  |
+
+Port 8086 is reserved for a local server that serves `dist/` under a subpath.
+
 ## License
 
 Apache-2.0

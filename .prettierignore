@@ -1,0 +1,13 @@
+node_modules/
+dist/
+dist-single/
+test-results/
+playwright-report/
+package-lock.json
+data/
+local-samples/
+docs/plans/
+docs/superpowers/
+.claude/
+.agents/
+.superpowers/

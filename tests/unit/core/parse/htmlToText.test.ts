@@ -133,14 +133,14 @@ describe('htmlToText', () => {
     [
       'an unterminated comment',
       (n: number) => '<!--' + 'a'.repeat(n),
-      1_000_000,
+      40_000_000,
     ],
     ['unterminated tags', (n: number) => '<a '.repeat(n), 300_000],
     ['unterminated quotes', (n: number) => '<a "'.repeat(n), 300_000],
     [
       'unclosed quoted values',
       (n: number) => '<a b="'.repeat(n) + '>',
-      200_000,
+      12_000_000,
     ],
     [
       'quoted greater-than signs',

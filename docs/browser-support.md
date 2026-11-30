@@ -109,6 +109,8 @@ Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firef
 - Firefox, both origins: the worker, WASM, FTS5, `opfs-sahpool` and persistence across a reload work, from `file://` as well. It has no `showDirectoryPicker` or permission API, and `storage.persist` timed out in the automated run (see the notes above). I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
 - Playwright WebKit on Linux, both origins: the worker, WASM and FTS5 work. OPFS fails with an `UnknownError`, also over `http`, so storage is memory only. I can't tell whether real Safari behaves the same.
 
+Private and incognito windows keep OPFS in memory, so indexing there is several times slower (100k messages: 1.3 to 1.6 MB/s instead of 6.8 MB/s, measured in an incognito context) and the index is gone when the window closes.
+
 The single-file build is viable as a way to run the app. SQLite and FTS5 work in all three engines. It persists the index only in Firefox. In Chromium, and in WebKit as far as this run shows, the user would have to re-index the archive each session.
 
 ## CSP

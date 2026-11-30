@@ -16,7 +16,7 @@ The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator
 
 - Indexing: `indexArchive` over all mailboxes, in MB/s (1 MB = 1 000 000 bytes) and messages/s. The messages count includes duplicates.
 - Queries: ten representative queries, each run twice untimed and then 20 times, with `limit: 50, offset: 0, includeDeleted: false`. One sample is the time for the rows plus the total. The table shows p50 and p95.
-- Node variant: core code runs through Vite's `ssrLoadModule` against an in-memory SQLite database. A 20k-message run first checks the database size, and the run is capped if 100k messages would exceed about 1 GB. The Chromium variant runs the full corpus in headless Chromium through Playwright, with the real worker on opfs-sahpool, served by a Vite dev server on an ephemeral port. The page gets the archive through `setInputFiles` on the directory, so the files stay on disk. Each run uses a fresh browser context, so OPFS starts empty. Query samples include the Comlink round trip.
+- Node variant: core code runs through Vite's `ssrLoadModule` against an in-memory SQLite database. A 20k-message run first checks the database size, and the run is capped if 100k messages would exceed about 1 GB. The Chromium variant runs the full corpus in headless Chromium through Playwright, with the real worker on opfs-sahpool, served by a Vite dev server on an ephemeral port. The page gets the archive through `setInputFiles` on the directory, so the files stay on disk. Each page runs in a new on-disk Chromium profile in a temporary directory, deleted afterwards, so OPFS starts empty. An incognito context is not used, see the findings. Query samples include the Comlink round trip.
 
 ## Targets
 
@@ -39,21 +39,21 @@ Deterministic from the seed (`GENERATOR_VERSION` 1, seed 1), about 2 GB at 100 0
 
 | Variant  | Storage      | Messages | MB     | Seconds | MB/s | Messages/s | Target (20 MB/s)        |
 | -------- | ------------ | -------- | ------ | ------- | ---- | ---------- | ----------------------- |
-| node     | memory       | 100000   | 1845.9 | 185.1   | 10.0 | 540        | n/a                     |
-| chromium | opfs-sahpool | 100000   | 1845.9 | 1384.7  | 1.3  | 72         | missed (1.3 vs 20 MB/s) |
+| node     | memory       | 100000   | 1845.9 | 188.2   | 9.8  | 531        | n/a                     |
+| chromium | opfs-sahpool | 100000   | 1845.9 | 271.4   | 6.8  | 368        | missed (6.8 vs 20 MB/s) |
 
-| Query           | Text                        | node hits | node p50 ms | node p95 ms | node target | chromium hits | chromium p50 ms | chromium p95 ms | chromium target           |
-| --------------- | --------------------------- | --------- | ----------- | ----------- | ----------- | ------------- | --------------- | --------------- | ------------------------- |
-| newest page     | ``                          | 93131     | 9.7         | 11.3        | met         | 93131         | 743.3           | 949.9           | missed (949.9 vs 200 ms)  |
-| word            | `rechnung`                  | 5232      | 21.7        | 25.1        | met         | 5232          | 1549.5          | 1783.7          | missed (1783.7 vs 200 ms) |
-| compound        | `stromrechnung`             | 1485      | 13.8        | 17.8        | met         | 1485          | 16.0            | 20.8            | met                       |
-| phrase          | `"quarterly report"`        | 3         | 5.8         | 7.1         | met         | 3             | 9.6             | 11.6            | met                       |
-| prefix          | `rech*`                     | 5232      | 17.2        | 24.5        | met         | 5232          | 1459.8          | 1750.6          | missed (1750.6 vs 200 ms) |
-| sender          | `from:mueller`              | 9168      | 117.6       | 177.8       | met         | 9168          | 3027.4          | 3564.7          | missed (3564.7 vs 200 ms) |
-| subject and NOT | `subject:invoice -urgent`   | 1226      | 12.4        | 14.5        | met         | 1226          | 15.1            | 21.3            | met                       |
-| OR              | `meeting OR termin`         | 4145      | 24.0        | 28.6        | met         | 4145          | 1581.3          | 2106.8          | missed (2106.8 vs 200 ms) |
-| flag and date   | `has:attachment after:2015` | 4617      | 39.3        | 44.4        | met         | 4617          | 2941.6          | 3477.0          | missed (3477.0 vs 200 ms) |
-| folder and flag | `is:unread folder:box-07`   | 978       | 102.6       | 128.2       | met         | 978           | 92.6            | 120.3           | met                       |
+| Query           | Text                        | node hits | node p50 ms | node p95 ms | node target | chromium hits | chromium p50 ms | chromium p95 ms | chromium target |
+| --------------- | --------------------------- | --------- | ----------- | ----------- | ----------- | ------------- | --------------- | --------------- | --------------- |
+| newest page     | ``                          | 93131     | 9.8         | 10.4        | met         | 93131         | 10.6            | 14.3            | met             |
+| word            | `rechnung`                  | 5232      | 21.9        | 27.9        | met         | 5232          | 21.1            | 25.4            | met             |
+| compound        | `stromrechnung`             | 1485      | 14.0        | 15.2        | met         | 1485          | 13.6            | 16.1            | met             |
+| phrase          | `"quarterly report"`        | 3         | 6.1         | 7.5         | met         | 3             | 6.1             | 8.9             | met             |
+| prefix          | `rech*`                     | 5232      | 17.7        | 20.3        | met         | 5232          | 16.4            | 20.5            | met             |
+| sender          | `from:mueller`              | 9168      | 114.7       | 121.5       | met         | 9168          | 98.1            | 140.2           | met             |
+| subject and NOT | `subject:invoice -urgent`   | 1226      | 13.9        | 18.6        | met         | 1226          | 13.2            | 15.8            | met             |
+| OR              | `meeting OR termin`         | 4145      | 27.8        | 37.0        | met         | 4145          | 21.8            | 26.9            | met             |
+| flag and date   | `has:attachment after:2015` | 4617      | 39.3        | 51.2        | met         | 4617          | 38.6            | 42.6            | met             |
+| folder and flag | `is:unread folder:box-07`   | 978       | 98.6        | 112.1       | met         | 978           | 87.2            | 108.9           | met             |
 
 Targets: indexing at least 20 MB/s (Chromium only), query p95 under 200 ms.
 
@@ -66,41 +66,47 @@ Machines:
 
 ## Findings
 
-Both variants ran the full 100 000 messages (1 846 MB). The Node database was 520 MB, and the 20k size check projected 525 MB, so Node was not capped. Machine: Xeon E-2234, 8 cores, 31 GB, Node 24, Chromium 159 headless. One cold run each, nothing optimised. The p95 over 20 samples is the second-slowest sample.
+Both variants ran the full 100 000 messages (1 846 MB). The Node database was 520 MB. Machine: Xeon E-2234, 8 cores, 31 GB, Node 24, Chromium 159 headless. One cold run each. The p95 over 20 samples is the second-slowest sample.
 
-**Both targets are missed on Chromium/OPFS: indexing at 1.3 MB/s against 20 MB/s, and p95 over 200 ms for 7 of the 10 queries (up to 3.6 s).**
+**Indexing misses the target: 6.8 MB/s in Chromium against 20 MB/s. All ten queries are under 200 ms p95 in Chromium (slowest 140.2 ms).**
+
+The product indexes with `cache_size = -65536` and `locking_mode = EXCLUSIVE` (the build's default cache is 16 MiB, smaller than the 100k working set).
+
+### Incognito was the cause of the first slow numbers
+
+The first Chromium run used `browser.newContext()`, which is an incognito context. There Chromium routes every `FileSystemSyncAccessHandle` call to the browser process and an in-memory file, so each call costs 0.3 to 0.6 ms (4 KiB read 290 µs, write 527 to 612 µs) against 1 to 7 µs on an on-disk profile. Indexing makes about 2 million such calls at 100k, which accounts for the whole gap: 1.3 MB/s (1 384.7 s) then against 6.3 MB/s (295 s) on a disk profile with the earlier PRAGMAs. Seven of ten queries missed 200 ms (up to 3.6 s) because each re-read 2 300 to 8 800 pages of the 16 MiB cache at that per-call cost. With the 64 MiB cache the warm queries read no pages. The same slowness applies to a user in a private window, see `browser-support.md`.
 
 ### Indexing misses the target
 
-Chromium on OPFS indexed at 1.3 MB/s (72 messages/s, 1 385 s), 6.5% of the 20 MB/s target and 7.7 times slower than Node in memory (10.0 MB/s, 185 s). The 20 MB/s target is about 15 times out of reach. Database writes are the cause. A second Chromium run in a bench worker timed each stage (1 387 s in total, the same speed):
+Chromium on OPFS indexed at 6.8 MB/s (368 messages/s, 271.4 s), 34% of the 20 MB/s target, against 9.8 MB/s (188.2 s) for Node in memory. The indexer is CPU-bound in the worker, not storage-bound: the same indexer on an in-memory database in the same Chromium reached 7.7 MB/s at 20k messages, and storage settings moved a 20k run only between 6.0 and 7.75 MB/s. A second Chromium run in a bench worker timed each stage (282.2 s in total):
 
-| Part                           | Chromium s | Share | Node s | Share |
-| ------------------------------ | ---------- | ----- | ------ | ----- |
-| Database writes (`writeBatch`) | 1 132.5    | 82%   | 97.3   | 53%   |
-| Parsing                        | 156.2      | 11%   | 41.9   | 23%   |
-| Reading and separator scan     | 21.8       | 2%    | 17.4   | 9%    |
-| SHA-256                        | 9.9        | 1%    | 18.9   | 10%   |
-| Unattributed                   | 66.4       | 5%    | 9.7    | 5%    |
+| Part                           | Chromium s | Share of total | Node s | Share of total |
+| ------------------------------ | ---------- | -------------- | ------ | -------------- |
+| Database writes (`writeBatch`) | 124.5      | 44%            | 99.2   | 53%            |
+| Parsing                        | 148.0      | 52%            | 42.4   | 23%            |
+| Reading and separator scan     | 20.5       | 7%             | 17.5   | 9%             |
+| SHA-256                        | 9.0        | 3%             | 19.0   | 10%            |
+| Unattributed                   | -19.7      | -7%            | 10.0   | 5%             |
 
-Writes take 11.6 times longer on OPFS than in memory. Even with writes at Node's speed, the Chromium total would be about 352 s (5.2 MB/s), so the 20 MB/s target needs the parse cost cut too. Parsing is 3.7 times slower in the worker than in Node.
+The Chromium parts add up to more than the total: stages overlap while the worker awaits, so the negative remainder is an artefact of timing each stage on its own. Parsing is 3.5 times slower in the worker than in Node and is now the largest part. Writes are 1.3 times slower than in memory. Even with free writes the total would be about 158 s (11.7 MB/s), so reaching 20 MB/s needs the parse cost cut as well.
 
-Candidates from the spec and M2, none tried: larger or fewer write transactions, and splitting parsing across workers. Writes, not scanning or hashing, are the first thing to look at; batching lines per chunk in the scanner would not help, since reading is 2%.
+Candidates, none tried: splitting parsing across workers and cheaper attachment decoding.
 
-On Node, a reader-only pass runs at 70 MB/s, including 5.8 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 29.9 s to parse (3.1 ms each), the others 12.1 s (0.14 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.15 s per 1.33 M lines against 0.11 s for an inlined prefix test.
+On Node, a reader-only pass runs at 67 MB/s, including 6.2 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 30.3 s to parse (3.1 ms each), the others 12.2 s (0.14 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.19 s per 1.33 M lines against 0.15 s for an inlined prefix test.
 
 ### Replacing a changed source
 
-`clearSource` runs in one transaction. On Node (in memory) 5 000-message mailboxes took 0.2 to 9.9 s each. A probe on the 20k archive located the cost in `DELETE FROM fts_tri WHERE rowid IN (orphans)`: the first delete takes about 6 ms, later ones 0.6 to 1.4 s per 1k-message mailbox, growing with the index size. The aggregate triggers, orphan detection and the delete from `fts` take a few ms each. Chunking the delete, per-rowid deletes, `automerge`, `crisismerge` and `optimize` did not help.
+`clearSource` runs in one transaction. On Node (in memory) 5 000-message mailboxes took 0.2 to 10.1 s each. A probe on the 20k archive located the cost in `DELETE FROM fts_tri WHERE rowid IN (orphans)`: the first delete takes about 6 ms, later ones 0.6 to 1.4 s per 1k-message mailbox, growing with the index size. The aggregate triggers, orphan detection and the delete from `fts` take a few ms each. Chunking the delete, per-rowid deletes, `automerge`, `crisismerge` and `optimize` did not help.
 
-OPFS shows the same pattern, about 15 times larger. In the Chromium bench worker, after indexing 100 000 messages, one 5 000-message mailbox was marked changed and re-indexed (`prepareSource` is `clearSource` plus the source update):
+OPFS on a disk profile shows the same pattern at the same size. In the Chromium bench worker, after indexing 100 000 messages, one 5 000-message mailbox was marked changed and re-indexed (`prepareSource` is `clearSource` plus the source update). The three rows run one after the other on the same, growing index:
 
 | Mailbox                | `prepareSource` s | of it `DELETE FROM fts_tri` s | Whole re-index s |
 | ---------------------- | ----------------- | ----------------------------- | ---------------- |
-| Box-01 (first indexed) | 4.9               | 0.1                           | 99.3             |
-| Box-10                 | 116.2             | 95.9                          | 251.7            |
-| Box-20                 | 77.5              | 47.3                          | 319.5            |
+| Box-01 (first indexed) | 0.2               | 0.03                          | 14.2             |
+| Box-10                 | 6.4               | 4.8                           | 32.5             |
+| Box-20                 | 10.0              | 8.8                           | 46.1             |
 
-The `fts_tri` delete is 62 to 83% of the clear for the later mailboxes, and the whole re-index grows with each run (99, 252, 319 s), because each re-index adds rows to the same index. A single large changed mailbox would block the worker for minutes, and queries on the connection wait for it. This is the decision input for the `fts_tri` fix.
+The `fts_tri` delete is 75 to 88% of the clear for the later mailboxes, and the whole re-index grows with each run (14, 33, 46 s), because each re-index adds rows to the same index. It is FTS5 CPU: on the disk profile the Box-10 delete makes 54 reads and 90 writes, which cost 0.2 s of its 5.4 s in an investigation run. In an incognito context the same deletes took 95.9 and 47.3 s, and re-indexing Box-10 and Box-20 took 252 s and 320 s, about 8 and 7 times as long as on the disk profile. A single large changed mailbox still blocks the worker for seconds, and queries on the connection wait for it. This is the decision input for the `fts_tri` fix.
 
 Candidates, not decided:
 
@@ -118,8 +124,8 @@ Both are far below 200 ms at 100k messages. An `(is_deleted, date, id)` index is
 
 ### Queries
 
-Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (177.8 ms, 9 168 hits, a leading-`%` `LIKE` scanning the whole `address` table twice, for the rows and for the total) and `is:unread folder:box-07` (128.2 ms).
+Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (121.5 ms, 9 168 hits, a leading-`%` `LIKE` scanning the whole `address` table twice, for the rows and for the total) and `is:unread folder:box-07` (112.1 ms).
 
-Chromium on OPFS misses 200 ms p95 on 7 of 10: `from:mueller` 3 565 ms, `has:attachment after:2015` 3 477 ms, `meeting OR termin` 2 107 ms, `rechnung` 1 784 ms, `rech*` 1 751 ms, `''` newest page 950 ms. Only the three queries with few candidate rows (`stromrechnung`, `"quarterly report"`, `subject:invoice -urgent`) and `is:unread folder:box-07` (120 ms) pass. Queries that touch many rows are 60 to 100 times slower than on Node. The time was not attributed here, so the cause is open. The likely one is page reads from OPFS with SQLite's default page cache, which an in-memory database never pays. That is a guess, not a measurement.
+Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set. The first query after indexing still reads pages cold.
 
 Computing the total on the first page only is already planned for M4 and halves the work of the slowest queries.

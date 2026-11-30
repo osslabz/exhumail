@@ -38,9 +38,13 @@ export function rowOffset(
   scrollTop: number,
   geometry: ScrollGeometry,
 ): number {
-  return index * ROW_HEIGHT - virtualTop(scrollTop, geometry) + scrollTop;
+  const offset =
+    index * ROW_HEIGHT - virtualTop(scrollTop, geometry) + scrollTop;
+  // Whole pixels keep text sharp when the proportional mapping makes offsets fractional.
+  return geometry.ratio === 1 ? offset : Math.round(offset);
 }
 
+/** Whole pixels, rounded towards the row, so the browser's own rounding never clips it. */
 export function scrollTopForRow(
   index: number,
   scrollTop: number,
@@ -49,9 +53,12 @@ export function scrollTopForRow(
 ): number {
   const top = virtualTop(scrollTop, geometry);
   const rowTop = index * ROW_HEIGHT;
-  if (rowTop < top) return rowTop / geometry.ratio;
+  if (rowTop < top) return Math.floor(rowTop / geometry.ratio);
   if (rowTop + ROW_HEIGHT > top + viewportHeight) {
-    return (rowTop + ROW_HEIGHT - viewportHeight) / geometry.ratio;
+    const wanted = Math.ceil(
+      (rowTop + ROW_HEIGHT - viewportHeight) / geometry.ratio,
+    );
+    return Math.min(wanted, geometry.contentHeight - viewportHeight);
   }
   return scrollTop;
 }

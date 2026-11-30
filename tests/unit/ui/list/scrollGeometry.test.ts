@@ -48,6 +48,28 @@ describe('scrollGeometry', () => {
     ).toBeCloseTo(28_000_000 - 300, 3);
   });
 
+  it('caps exactly where the full height passes the limit', () => {
+    const below = scrollGeometry(535_714, 300);
+    expect(below).toEqual({
+      total: 535_714,
+      contentHeight: 14_999_992,
+      ratio: 1,
+    });
+    const above = scrollGeometry(535_715, 300);
+    expect(above.contentHeight).toBe(MAX_SCROLL_HEIGHT);
+    expect(above.ratio).toBeGreaterThan(1);
+    expect(virtualTop(MAX_SCROLL_HEIGHT - 300, above)).toBeCloseTo(
+      535_715 * ROW_HEIGHT - 300,
+      3,
+    );
+  });
+
+  it('rounds row offsets to whole pixels when capped', () => {
+    const g = scrollGeometry(1_000_000, 300);
+    const offset = rowOffset(500_000, 7_000_001, g);
+    expect(Number.isInteger(offset)).toBe(true);
+  });
+
   it('handles an empty list', () => {
     expect(scrollGeometry(0, 300)).toEqual({
       total: 0,
@@ -73,16 +95,43 @@ describe('scrollGeometry', () => {
       );
     });
 
-    it('reaches the first row at the top and the last row at the bottom', () => {
+    it('puts the last row at the bottom edge at the maximum scroll position', () => {
       fc.assert(
         fc.property(geometryInput, ({ total, viewport }) => {
           const g = scrollGeometry(total, viewport);
-          const maxScrollTop = Math.max(0, g.contentHeight - viewport);
-          expect(visibleRange(virtualTop(0, g), viewport, total).start).toBe(0);
-          expect(
-            visibleRange(virtualTop(maxScrollTop, g), viewport, total).end,
-          ).toBe(total);
+          fc.pre(g.contentHeight >= viewport);
+          const maxScrollTop = g.contentHeight - viewport;
+          expect(virtualTop(maxScrollTop, g)).toBeCloseTo(
+            total * ROW_HEIGHT - viewport,
+            3,
+          );
+          const bottom = rowOffset(total - 1, maxScrollTop, g) + ROW_HEIGHT;
+          expect(Math.abs(bottom - g.contentHeight)).toBeLessThanOrEqual(0.5);
         }),
+        runs,
+      );
+    });
+
+    it('keeps a row fully visible after scrolling it into view', () => {
+      fc.assert(
+        fc.property(
+          geometryInput,
+          fc.double({ min: 0, max: 1, noNaN: true }),
+          fc.double({ min: 0, max: 1, noNaN: true }),
+          ({ total, viewport }, rowFraction, scrollFraction) => {
+            const g = scrollGeometry(total, viewport);
+            fc.pre(g.contentHeight > viewport);
+            const index = Math.min(total - 1, Math.floor(rowFraction * total));
+            const scrollTop = Math.floor(
+              scrollFraction * (g.contentHeight - viewport),
+            );
+            const next = scrollTopForRow(index, scrollTop, viewport, g);
+            expect(Number.isInteger(next)).toBe(true);
+            const top = rowOffset(index, next, g) - next;
+            expect(top).toBeGreaterThanOrEqual(0);
+            expect(top + ROW_HEIGHT).toBeLessThanOrEqual(viewport);
+          },
+        ),
         runs,
       );
     });

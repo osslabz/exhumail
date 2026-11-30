@@ -18,7 +18,35 @@ export const LONG_DATE_FORMAT: Intl.DateTimeFormatOptions = {
 
 type Seconds = number | null | undefined;
 
-const toDate = (seconds: number) => new Date(seconds * 1000);
+const formatters = new WeakMap<
+  Intl.DateTimeFormatOptions,
+  Map<string, Intl.DateTimeFormat>
+>();
+
+function formatterFor(
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+) {
+  let byLocale = formatters.get(options);
+  if (!byLocale) {
+    byLocale = new Map<string, Intl.DateTimeFormat>();
+    formatters.set(options, byLocale);
+  }
+  const key = locale ?? '';
+  let formatter = byLocale.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, options);
+    byLocale.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** Undefined when the date is absent or outside what `Date` can represent. */
+function toDate(seconds: Seconds): Date | undefined {
+  if (seconds == null) return undefined;
+  const date = new Date(seconds * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
 
 const isSameLocalDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
@@ -30,21 +58,19 @@ export function formatListDate(
   now: Date,
   locale?: string,
 ): string {
-  if (seconds == null) return '';
   const date = toDate(seconds);
+  if (!date) return '';
   const format = isSameLocalDay(date, now)
     ? LIST_TIME_FORMAT
     : LIST_DATE_FORMAT;
-  return new Intl.DateTimeFormat(locale, format).format(date);
+  return formatterFor(locale, format).format(date);
 }
 
 export function formatLongDate(seconds: Seconds, locale?: string): string {
-  if (seconds == null) return '';
-  return new Intl.DateTimeFormat(locale, LONG_DATE_FORMAT).format(
-    toDate(seconds),
-  );
+  const date = toDate(seconds);
+  return date ? formatterFor(locale, LONG_DATE_FORMAT).format(date) : '';
 }
 
 export function isoDate(seconds: Seconds): string {
-  return seconds == null ? '' : toDate(seconds).toISOString();
+  return toDate(seconds)?.toISOString() ?? '';
 }

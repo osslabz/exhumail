@@ -59,6 +59,19 @@ describe('formatLongDate', () => {
   });
 });
 
+describe('dates outside the valid range', () => {
+  const tooFar = 8.64e12 + 1;
+
+  it('render empty instead of throwing', () => {
+    expect(formatListDate(tooFar, new Date(), 'de-DE')).toBe('');
+    expect(formatLongDate(tooFar, 'de-DE')).toBe('');
+    expect(isoDate(tooFar)).toBe('');
+    expect(isoDate(-tooFar)).toBe('');
+    expect(formatLongDate(Number.NaN, 'de-DE')).toBe('');
+    expect(isoDate(Number.POSITIVE_INFINITY)).toBe('');
+  });
+});
+
 describe('isoDate', () => {
   it('writes ISO datetimes for time elements', () => {
     expect(isoDate(1583832600)).toBe('2020-03-10T09:30:00.000Z');

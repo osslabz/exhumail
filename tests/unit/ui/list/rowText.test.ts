@@ -21,6 +21,16 @@ describe('row text', () => {
     );
   });
 
+  it('treats a whitespace-only name like a missing one', () => {
+    expect(senderLabel({ fromName: '  ', fromEmail: 'a@example.com' })).toBe(
+      'a@example.com',
+    );
+    expect(senderLabel({ fromName: ' ', fromEmail: ' ' })).toBe(
+      '(unknown sender)',
+    );
+    expect(senderLabel({ fromName: ' Ann ', fromEmail: '' })).toBe('Ann');
+  });
+
   it('describes the message count', () => {
     expect(describeMessageCount(0)).toBe('No messages');
     expect(describeMessageCount(1)).toBe('1 message');

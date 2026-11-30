@@ -75,6 +75,8 @@ function deferredFetcher(totalHits = 1000) {
   return { calls, fetchPage };
 }
 
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 describe('MessageListModel', () => {
   it('loads the pages covering the visible range', async () => {
     const { calls, fetchPage } = deferredFetcher();
@@ -298,7 +300,7 @@ describe('MessageListModel', () => {
     const failed = model.setFilter(filterOf(), { start: 0, end: 10 });
     calls[0]?.reject(new Error('boom'));
     await failed;
-    const retry = model.load({ start: 0, end: 10 });
+    const retry = model.refresh({ start: 0, end: 10 });
     expect(calls[1]?.withTotal).toBe(true);
     calls[1]?.resolve();
     await retry;
@@ -340,5 +342,152 @@ describe('MessageListModel', () => {
     await slow;
     expect(model.error).toBeUndefined();
     expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+
+  it('keeps the rows and sets the error when a refresh fails', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const refreshed = model.refresh({ start: 0, end: 10 });
+    calls[1]?.reject(new Error('boom'));
+    await refreshed;
+    expect(model.error).toBe('Error: boom');
+    expect(model.rowAt(0)?.id).toBe(0);
+    expect(model.total).toBe(1000);
+  });
+
+  it('clears the error when the next refresh succeeds', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const failed = model.refresh({ start: 0, end: 10 });
+    calls[1]?.reject(new Error('boom'));
+    await failed;
+    const retried = model.refresh({ start: 0, end: 10 });
+    calls[2]?.resolve();
+    await retried;
+    expect(model.error).toBeUndefined();
+  });
+
+  it('refresh during a pending filter change refreshes the pending filter', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const changed = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    const refreshed = model.refresh({ start: 0, end: 10 });
+    expect(calls[2]?.filter.query).toBe('b');
+    calls[1]?.resolve();
+    calls[2]?.resolve();
+    await Promise.all([changed, refreshed]);
+    expect(model.filter?.query).toBe('b');
+    expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+
+  it('drops a late page of the replaced generation', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const late = model.load({ start: 100, end: 110 });
+    const next = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[2]?.resolve();
+    await next;
+    calls[1]?.resolve();
+    await late;
+    expect(model.rowAt(100)).toBeUndefined();
+    expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+
+  it('ignores a superseded response that resolves before the new one', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const slow = model.setFilter(filterOf({ query: 'a' }), {
+      start: 0,
+      end: 10,
+    });
+    const fast = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[0]?.resolve({ total: 999 });
+    await slow;
+    expect(model.filter).toBeUndefined();
+    calls[1]?.resolve({ total: 7 });
+    await fast;
+    expect(model.total).toBe(7);
+    expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+
+  it('does not retry a failed page on every load', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const failing = model.load({ start: 100, end: 110 });
+    calls[1]?.reject(new Error('boom'));
+    await failing;
+    await model.load({ start: 100, end: 110 });
+    expect(calls).toHaveLength(2);
+    expect(model.error).toBe('Error: boom');
+  });
+
+  it('retries after an explicit refresh', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const failing = model.load({ start: 100, end: 110 });
+    calls[1]?.reject(new Error('boom'));
+    await failing;
+    const refreshed = model.refresh({ start: 100, end: 110 });
+    calls[2]?.resolve();
+    await refreshed;
+    expect(model.error).toBeUndefined();
+    expect(model.rowAt(100)?.id).toBe(100);
+  });
+
+  it('notifies for every applied page', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    onChange.mockClear();
+    const loading = model.load({ start: 100, end: 310 });
+    calls[1]?.resolve();
+    await settle();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(model.rowAt(100)?.id).toBe(100);
+    calls[2]?.resolve();
+    calls[3]?.resolve();
+    await loading;
+  });
+
+  it('does not notify when a load changes nothing', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    onChange.mockClear();
+    await model.load({ start: 0, end: 10 });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

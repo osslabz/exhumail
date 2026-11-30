@@ -90,9 +90,9 @@ export class MessageListModel {
 
   async load(visible: RowRange): Promise<void> {
     const generation = this.current;
-    if (!generation) return;
+    // A failed page is retried by refresh or a filter change only, never by the next load.
+    if (!generation || generation.failure) return;
     this.lastRange = visible;
-    generation.failure = undefined;
     const known = generation.total;
     const range =
       known === undefined
@@ -102,9 +102,10 @@ export class MessageListModel {
     if (pages.length === 0 && generation.total === undefined) pages.push(0);
     await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
     if (generation !== this.current) return;
+    const evicted = this.evict(generation);
+    const errorChanged = this.error !== generation.failure;
     this.error = generation.failure;
-    this.evict(generation);
-    this.onChange();
+    if (evicted || errorChanged) this.onChange();
   }
 
   private async startGeneration(
@@ -128,6 +129,14 @@ export class MessageListModel {
     await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
     if (generation !== this.pending) return;
     this.pending = undefined;
+    const current = this.current;
+    if (generation.failure && current?.filter === filter) {
+      // A failed refresh keeps the rows the user already sees.
+      current.failure = generation.failure;
+      this.error = generation.failure;
+      this.onChange();
+      return;
+    }
     this.current = generation;
     this.error = generation.failure;
     this.evict(generation);
@@ -159,6 +168,7 @@ export class MessageListModel {
           generation.hiddenDeleted = response.hiddenDeleted;
           generation.warnings = response.warnings;
         }
+        if (generation === this.current) this.onChange();
       },
       (error: unknown) => {
         if (withTotal) generation.totalRequested = false;
@@ -170,9 +180,9 @@ export class MessageListModel {
     return tracked;
   }
 
-  private evict(generation: Generation): void {
+  private evict(generation: Generation): boolean {
     const excess = generation.pages.size - MAX_CACHED_PAGES;
-    if (excess <= 0) return;
+    if (excess <= 0) return false;
     const keep = pagesCovering(this.lastRange);
     const first = keep[0] ?? 0;
     const last = keep[keep.length - 1] ?? first;
@@ -182,5 +192,6 @@ export class MessageListModel {
       .sort((a, b) => distance(b) - distance(a))
       .slice(0, excess)
       .forEach((page) => generation.pages.delete(page));
+    return true;
   }
 }

@@ -4,7 +4,7 @@ import { countLabel } from '../text/countLabel';
 export function senderLabel(
   row: Pick<MessageRow, 'fromName' | 'fromEmail'>,
 ): string {
-  return row.fromName || row.fromEmail || '(unknown sender)';
+  return row.fromName.trim() || row.fromEmail.trim() || '(unknown sender)';
 }
 
 export function subjectLabel(subject: string): string {

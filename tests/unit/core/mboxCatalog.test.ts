@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import {
+  contentHash,
+  type HashFunction,
+} from '../../../src/core/parse/contentHash';
+import {
+  parseMessage,
+  type ParsedMessage,
+} from '../../../src/core/parse/parseMessage';
+import { UNKNOWN_FLAGS } from '../../../src/core/readers/mbox/mozillaStatus';
+import type {
+  MessageFlags,
+  RawMessage,
+  ReaderAnomaly,
+} from '../../../src/core/readers/types';
+import {
+  MBOX_CASES,
+  NON_SEPARATOR_FROM_LINES,
+  largeMessageMbox,
+} from '../../../scripts/fixtures/mboxCases';
+import { readAll } from '../helpers/readAll';
+
+const sha256: HashFunction = (data) => crypto.subtle.digest('SHA-256', data);
+
+interface CaseResult {
+  raw: RawMessage[];
+  parsed: ParsedMessage[];
+  hashes: string[];
+  anomalies: ReaderAnomaly[];
+}
+
+const known = (set: Partial<MessageFlags> = {}): MessageFlags => ({
+  ...UNKNOWN_FLAGS,
+  known: true,
+  ...set,
+});
+
+const lines = (text: string) =>
+  text.split(/\r?\n/).map((line) => line.trimEnd());
+
+async function run(bytes: Uint8Array): Promise<CaseResult> {
+  const { messages, anomalies } = await readAll(bytes);
+  const parsed = await Promise.all(
+    messages.map((message) =>
+      parseMessage(message.bytes, { unescapeFrom: true }),
+    ),
+  );
+  const hashes = await Promise.all(
+    messages.map((message) => contentHash(message.bytes, sha256)),
+  );
+  return { raw: messages, parsed, hashes, anomalies };
+}
+
+const catalog: [string, Uint8Array][] = [
+  ...[...MBOX_CASES].filter(([name]) => !name.endsWith('.msf')),
+  ['large-message', largeMessageMbox()],
+];
+
+const expectations: Record<
+  string,
+  { count: number; check?: (result: CaseResult) => void }
+> = {
+  'separator-dash-date': {
+    count: 3,
+    check: ({ raw }) => {
+      expect(raw.every(({ flags }) => flags.read)).toBe(true);
+    },
+  },
+  'separator-bare-crlf': {
+    count: 3,
+    check: ({ raw }) => {
+      expect(raw.every(({ flags }) => !flags.known)).toBe(true);
+    },
+  },
+  'separator-token': { count: 3 },
+  'separator-mixed': { count: 4 },
+  'eol-crlf-separator-lf-headers': {
+    count: 2,
+    check: ({ parsed }) => {
+      expect(parsed.every(({ subject }) => subject !== '')).toBe(true);
+    },
+  },
+  'from-escaping': {
+    count: 1,
+    check: ({ parsed }) => {
+      const bodyLines = lines(parsed[0].bodyText);
+      for (const line of [
+        'From here',
+        '>From there',
+        '> From quoted',
+        '>Fromage',
+      ]) {
+        expect(bodyLines).toContain(line);
+      }
+    },
+  },
+  'from-unescaped-body-lines': {
+    count: 2,
+    check: ({ parsed }) => {
+      const bodyLines = lines(parsed[0].bodyText);
+      for (const line of NON_SEPARATOR_FROM_LINES) {
+        expect(bodyLines).toContain(line.trim());
+      }
+    },
+  },
+  multipart: {
+    count: 5,
+    check: ({ parsed }) => {
+      expect(parsed.map(({ hasAttachment }) => hasAttachment)).toEqual([
+        true,
+        false,
+        false,
+        false,
+        false,
+      ]);
+    },
+  },
+  charsets: { count: 15 },
+  'rfc2047-headers': { count: 6 },
+  'raw-8bit-headers': {
+    count: 4,
+    check: ({ parsed }) => {
+      expect(parsed[0].subject).toBe('Grüße € “Zitat”');
+    },
+  },
+  'mozilla-status': {
+    count: 8,
+    check: ({ raw }) => {
+      expect(raw.map(({ flags }) => flags)).toEqual([
+        UNKNOWN_FLAGS,
+        known(),
+        known({ read: true }),
+        known({ read: true, answered: true }),
+        known({ read: true, flagged: true }),
+        known({ read: true, deleted: true }),
+        known({ read: true, forwarded: true }),
+        UNKNOWN_FLAGS,
+      ]);
+    },
+  },
+  duplicates: {
+    count: 3,
+    check: ({ raw, hashes }) => {
+      expect(hashes[0]).toBe(hashes[1]);
+      expect(hashes[2]).not.toBe(hashes[0]);
+      expect(raw[0].offset).not.toBe(raw[1].offset);
+    },
+  },
+  'missing-message-id': {
+    count: 1,
+    check: ({ parsed }) => {
+      expect(parsed[0].messageId).toBeUndefined();
+    },
+  },
+  'nul-in-body': { count: 1 },
+  'eof-without-newline': { count: 2 },
+  'large-message': {
+    count: 1,
+    check: ({ parsed }) => {
+      expect(parsed[0].attachments.map(({ size }) => size)).toEqual([
+        5_242_880,
+      ]);
+    },
+  },
+  'empty/Inbox': { count: 0 },
+};
+
+describe('mbox catalog regression', () => {
+  it('has an expectation for every case and no other', () => {
+    expect(catalog.map(([name]) => name).sort()).toEqual(
+      Object.keys(expectations).sort(),
+    );
+  });
+
+  it.each(catalog)('reads, parses and hashes %s', async (name, bytes) => {
+    const result = await run(bytes);
+    const { count, check } = expectations[name];
+
+    expect(result.raw).toHaveLength(count);
+    expect(result.anomalies).toEqual([]);
+    expect(result.hashes.every((hash) => /^[0-9a-f]{64}$/.test(hash))).toBe(
+      true,
+    );
+    check?.(result);
+  });
+});

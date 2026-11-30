@@ -163,11 +163,11 @@ export class IndexSession {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexRunSummary> {
     try {
-      const sources = await collectIndexSources(tree, scan.mailboxes);
+      const { sources, walk } = await collectIndexSources(tree, scan.mailboxes);
       return await indexArchive(
         sources,
         { db: index.db, ...this.deps.indexer },
-        { signal, onProgress },
+        { signal, onProgress, walk },
       );
     } finally {
       index.folderCounts.clear();

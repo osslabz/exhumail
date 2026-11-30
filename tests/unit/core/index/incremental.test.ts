@@ -2,7 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
-import type { IndexSource } from '../../../../src/core/index/types';
+import type { IndexSource, TreeWalk } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
@@ -315,6 +315,109 @@ describe('incremental indexing', () => {
         db.selectValue(`SELECT location_count FROM message WHERE id = ?`, [id]),
       ).toBe(changed.includes(shared) ? 2 : 1);
       expect(matchIds('fts', 'wordy')).toEqual([]);
+    });
+  });
+
+  describe('a stored source that is not among the sources', () => {
+    const walkOf = (
+      files: string[],
+      unlistedDirectories: string[] = [],
+    ): TreeWalk => ({
+      hasFile: (path) => files.includes(path),
+      isUnlisted: (path) =>
+        unlistedDirectories.some((directory) =>
+          path.startsWith(`${directory}/`),
+        ),
+    });
+
+    it('keeps its data when the walk still sees the file', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+      await indexArchive([source], testDeps(db));
+      const ids = [messageId('a'), messageId('b')];
+
+      const summary = await indexArchive([], testDeps(db), {
+        walk: walkOf(['a.mbox']),
+      });
+
+      expect(summary.sources).toEqual([
+        expect.objectContaining({
+          path: 'a.mbox',
+          outcome: 'failed',
+          readError: 'Error: File could not be read',
+        }),
+      ]);
+      expect([messageId('a'), messageId('b')]).toEqual(ids);
+      expect(matchIds('fts', 'worda')).toEqual([ids[0]]);
+      expect(count('message_location')).toBe(2);
+      expect(db.selectObjects(`SELECT kind FROM index_issue`)).toEqual([
+        { kind: 'read-error' },
+      ]);
+    });
+
+    it('keeps every source below a folder whose listing failed', async () => {
+      await indexArchive(
+        [
+          memorySource('Mail/Sub/a.mbox', mbox(simple('a'))),
+          memorySource('Mail/Sub/Deep/b.mbox', mbox(simple('b'))),
+          memorySource('Mail/other.mbox', mbox(simple('c'))),
+        ],
+        testDeps(db),
+      );
+
+      const summary = await indexArchive([], testDeps(db), {
+        walk: walkOf([], ['Mail/Sub']),
+      });
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'Mail/other.mbox', outcome: 'removed' },
+        { path: 'Mail/Sub/Deep/b.mbox', outcome: 'failed' },
+        { path: 'Mail/Sub/a.mbox', outcome: 'failed' },
+      ]);
+      expect(summary.sources[1].readError).toBe(
+        'Error: Folder could not be listed',
+      );
+      expect(count('message')).toBe(2);
+      expect(matchIds('fts', 'worda')).toHaveLength(1);
+      expect(matchIds('fts', 'wordb')).toHaveLength(1);
+      expect(matchIds('fts', 'wordc')).toEqual([]);
+    });
+
+    it('clears a source the walk saw as absent', async () => {
+      await indexArchive(
+        [
+          memorySource('a.mbox', mbox(simple('a'))),
+          memorySource('b.mbox', mbox(simple('b'))),
+        ],
+        testDeps(db),
+      );
+
+      const summary = await indexArchive([], testDeps(db), {
+        walk: walkOf(['a.mbox']),
+      });
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'b.mbox', outcome: 'removed' },
+        { path: 'a.mbox', outcome: 'failed' },
+      ]);
+      expect(matchIds('fts', 'wordb')).toEqual([]);
+      expect(matchIds('fts', 'worda')).toHaveLength(1);
+    });
+
+    it('drops the read error once the unchanged file can be read again', async () => {
+      const source = memorySource('a.mbox', mbox(simple('a')));
+      await indexArchive([source], testDeps(db));
+      await indexArchive([], testDeps(db), { walk: walkOf(['a.mbox']) });
+      expect(count('index_issue')).toBe(1);
+
+      const summary = await indexArchive([source], testDeps(db), {
+        walk: walkOf(['a.mbox']),
+      });
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'a.mbox', outcome: 'unchanged' },
+      ]);
+      expect(count('index_issue')).toBe(0);
+      expect(count('message_location')).toBe(1);
     });
   });
 

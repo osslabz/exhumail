@@ -23,7 +23,7 @@ describe('collectIndexSources', () => {
     const tree = listSourceTree('archive', files);
     const { mailboxes } = await detectArchive(tree);
 
-    const sources = await collectIndexSources(tree, mailboxes);
+    const { sources } = await collectIndexSources(tree, mailboxes);
 
     expect(sources).toHaveLength(3);
     expect(sources.map(({ path }) => path)).toEqual(
@@ -51,7 +51,7 @@ describe('collectIndexSources', () => {
         : entry,
     );
 
-    const sources = await collectIndexSources(
+    const { sources } = await collectIndexSources(
       listSourceTree('archive', changed),
       mailboxes,
     );
@@ -65,7 +65,7 @@ describe('collectIndexSources', () => {
     const missing = mailboxes[1];
     const remaining = files.filter(({ path }) => path !== missing.path);
 
-    const sources = await collectIndexSources(
+    const { sources } = await collectIndexSources(
       listSourceTree('archive', remaining),
       mailboxes,
     );
@@ -94,11 +94,55 @@ describe('collectIndexSources', () => {
         : entry,
     );
 
-    const sources = await collectIndexSources(
+    const { sources } = await collectIndexSources(
       listSourceTree('archive', unreadable),
       mailboxes,
     );
 
     await expect(sources[2].blob()).rejects.toThrow('File could not be read');
+  });
+
+  describe('the tree walk', () => {
+    it('knows the files it saw, mailbox or not', async () => {
+      const files = corpusFiles();
+      const tree = listSourceTree('archive', files);
+      const { mailboxes } = await detectArchive(tree);
+
+      const { walk } = await collectIndexSources(tree, mailboxes);
+
+      expect(walk.hasFile(mailboxes[0].path)).toBe(true);
+      expect(walk.hasFile('Mail/readme.txt')).toBe(true);
+      expect(walk.hasFile('Mail/gone.mbox')).toBe(false);
+    });
+
+    it('sees an entry the scan could not read', async () => {
+      const files = corpusFiles();
+      const { mailboxes } = await detectArchive(
+        listSourceTree('archive', files),
+      );
+      const unreadable = files.map((entry) =>
+        entry.path === mailboxes[2].path
+          ? { path: entry.path, file: null }
+          : entry,
+      );
+      const tree = listSourceTree('archive', unreadable);
+      const scan = await detectArchive(tree);
+
+      const { walk } = await collectIndexSources(tree, scan.mailboxes);
+
+      expect(scan.mailboxes).toHaveLength(2);
+      expect(walk.hasFile(mailboxes[2].path)).toBe(true);
+    });
+
+    it('knows the folders whose listing failed', async () => {
+      const tree = listSourceTree('archive', corpusFiles(), ['Mail/Broken']);
+
+      const { walk } = await collectIndexSources(tree, []);
+
+      expect(walk.isUnlisted('Mail/Broken/inbox')).toBe(true);
+      expect(walk.isUnlisted('Mail/Broken/Deep/inbox')).toBe(true);
+      expect(walk.isUnlisted('Mail/BrokenToo/inbox')).toBe(false);
+      expect(walk.isUnlisted('Mail/inbox')).toBe(false);
+    });
   });
 });

@@ -1,4 +1,5 @@
 import type { Database, PreparedStatement } from '@sqlite.org/sqlite-wasm';
+import type { MailboxFormat } from '../archive/model';
 import { foldCase } from '../foldCase';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
@@ -25,6 +26,8 @@ export interface IssueEntry {
 export interface StoredSource {
   id: number;
   path: string;
+  format: MailboxFormat;
+  folderPath: string;
   size: number;
   mtime: number;
   indexedComplete: boolean;
@@ -123,11 +126,13 @@ export class IndexStore {
   listSources(): StoredSource[] {
     return this.db
       .selectObjects(
-        `SELECT id, path, size, mtime, indexed_complete FROM source ORDER BY path`,
+        `SELECT id, path, format, folder_path, size, mtime, indexed_complete FROM source ORDER BY path`,
       )
       .map((row) => ({
         id: row.id as number,
         path: row.path as string,
+        format: row.format as MailboxFormat,
+        folderPath: row.folder_path as string,
         size: row.size as number,
         mtime: row.mtime as number,
         indexedComplete: row.indexed_complete === 1,

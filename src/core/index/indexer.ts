@@ -18,6 +18,7 @@ import type {
   IndexSource,
   SourceOutcome,
   SourceReport,
+  TreeWalk,
 } from './types';
 
 export const DEFAULT_BATCH_SIZE = 500;
@@ -40,6 +41,8 @@ export interface IndexRunOptions {
   onProgress?: (progress: IndexProgress) => void;
   batchSize?: number;
   chunkSize?: number;
+  /** Without it, every stored source that is not among the sources counts as removed. */
+  walk?: TreeWalk;
 }
 
 interface RunContext {
@@ -72,9 +75,44 @@ function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
   };
 }
 
-function isUnchanged(source: IndexSource, stored?: StoredSource): boolean {
+/** A stored source the walk could not rule out: it is tried again and fails, so its data stays. */
+function unverifiedSource(row: StoredSource, walk: TreeWalk): IndexSource {
+  const reason = walk.hasFile(row.path)
+    ? 'File could not be read'
+    : 'Folder could not be listed';
+  return {
+    path: row.path,
+    format: row.format,
+    folderPath: row.folderPath,
+    // Never equals a stored size, so the source is never taken as unchanged.
+    size: -1,
+    lastModified: row.mtime,
+    blob: () => Promise.reject(new Error(reason)),
+  };
+}
+
+/** The sources to index and the stored paths to remove, as decided by the tree walk. */
+function reconcileStored(
+  sources: readonly IndexSource[],
+  stored: readonly StoredSource[],
+  walk?: TreeWalk,
+): { sources: IndexSource[]; removed: StoredSource[] } {
+  const present = new Set(sources.map(({ path }) => path));
+  const all = [...sources];
+  const removed: StoredSource[] = [];
+  for (const row of stored) {
+    if (present.has(row.path)) continue;
+    if (walk && (walk.hasFile(row.path) || walk.isUnlisted(row.path))) {
+      all.push(unverifiedSource(row, walk));
+    } else {
+      removed.push(row);
+    }
+  }
+  return { sources: all, removed };
+}
+
+function isUnchanged(source: IndexSource, stored: StoredSource): boolean {
   return (
-    stored !== undefined &&
     stored.indexedComplete &&
     stored.size === source.size &&
     stored.mtime === source.lastModified
@@ -350,18 +388,25 @@ export async function indexArchive(
   let bytesRead: number;
   try {
     const stored = new Map(store.listSources().map((row) => [row.path, row]));
-    const present = new Set(sources.map(({ path }) => path));
-    for (const row of stored.values()) {
-      if (present.has(row.path)) continue;
+    const reconciled = reconcileStored(
+      sources,
+      [...stored.values()],
+      options.walk,
+    );
+    for (const row of reconciled.removed) {
       store.removeSource(row.id);
       reports.push(emptyReport(row.path, 'removed'));
     }
-    const ordered = [...sources].sort((a, b) =>
+    const ordered = [...reconciled.sources].sort((a, b) =>
       a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
     );
     const toRead = ordered.filter((source) => {
-      const unchanged = isUnchanged(source, stored.get(source.path));
-      if (unchanged) reports.push(emptyReport(source.path, 'unchanged'));
+      const row = stored.get(source.path);
+      const unchanged = row !== undefined && isUnchanged(source, row);
+      if (unchanged) {
+        store.deleteIssues(row.id, 'read-error');
+        reports.push(emptyReport(source.path, 'unchanged'));
+      }
       return !unchanged;
     });
     const tracker = new ProgressTracker(

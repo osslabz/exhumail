@@ -375,6 +375,34 @@ describe('IndexSession', () => {
     ).resolves.toMatchObject({ kind: 'finished' });
   });
 
+  it('keeps the index of a mailbox the rescan could not read or list', async () => {
+    const session = newSession();
+    const mailboxes = queryCorpusMailboxes();
+    const filesOf = (unreadablePath?: string) =>
+      mailboxes.map(({ path, bytes }) => ({
+        path,
+        file:
+          path === unreadablePath
+            ? null
+            : new File([bytes.slice()], path, { lastModified: 1 }),
+      }));
+    const first = listSourceTree('archive', filesOf());
+    await session.open('archive');
+    session.useScan(first, await detectArchive(first));
+    await session.startIndex(unconfirmed, silent);
+    const before = session.search(search).total;
+
+    const unreadable = listSourceTree(
+      'archive',
+      filesOf(mailboxes[0].path).slice(0, 2),
+      [mailboxes[2].path.slice(0, mailboxes[2].path.lastIndexOf('/'))],
+    );
+    session.useScan(unreadable, await detectArchive(unreadable));
+    await session.startIndex(unconfirmed, silent);
+
+    expect(session.search(search).total).toBe(before);
+  });
+
   it('returns folder counts a caller can change without touching the cache', async () => {
     const session = newSession();
     const { tree, scan } = await corpusScan();

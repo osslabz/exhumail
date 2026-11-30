@@ -6,6 +6,13 @@ export interface IndexSource extends Readonly<DetectedMailbox> {
   blob(): Promise<ByteSource>;
 }
 
+/** What a walk of the source tree saw, so a source that went missing is told from one that could not be checked. */
+export interface TreeWalk {
+  hasFile(path: string): boolean;
+  /** True for a path below a folder whose listing failed. */
+  isUnlisted(path: string): boolean;
+}
+
 export interface ProgressCounts {
   bytesRead: number;
   bytesTotal: number;

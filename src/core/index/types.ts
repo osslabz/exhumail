@@ -2,7 +2,7 @@ import type { DetectedMailbox } from '../archive/model';
 import type { ReaderAnomalyKind } from '../readers/types';
 import type { ByteSource } from '../source/sourceTree';
 
-export interface IndexSource extends DetectedMailbox {
+export interface IndexSource extends Readonly<DetectedMailbox> {
   blob(): Promise<ByteSource>;
 }
 
@@ -28,8 +28,6 @@ export interface SourceReport {
   /** Raw messages committed, duplicates included. */
   messages: number;
   duplicates: number;
-  /** Zero-length messages, skipped. */
-  empty: number;
   parseErrors: number;
   anomalies: number;
   readError?: string;

@@ -87,9 +87,9 @@ class ProgressTracker {
     this.emit();
   }
 
-  finishSource(bytesRead: number, errors: number): void {
+  finishSource(bytesRead: number, errors: number, done: boolean): void {
     this.record(bytesRead, 0, errors);
-    this.sourcesDone += 1;
+    if (done) this.sourcesDone += 1;
     this.emit();
     this.finishedBytes += bytesRead;
     this.current = null;
@@ -182,7 +182,6 @@ class SourceIndexing {
       outcome: 'indexed',
       messages: 0,
       duplicates: 0,
-      empty: 0,
       parseErrors: 0,
       anomalies: 0,
     };
@@ -194,7 +193,7 @@ class SourceIndexing {
     this.sourceId = store.prepareSource(this.source);
     const reader = deps.readers[this.source.format];
     if (reader === undefined) {
-      this.fail('no-reader', `No reader for the ${this.source.format} format`);
+      this.fail('no-reader', `No reader for ${this.source.format}`);
     } else {
       await this.read(reader);
     }
@@ -203,6 +202,7 @@ class SourceIndexing {
         ? this.source.size
         : this.committedBytes,
       this.report.outcome === 'failed' ? 1 : 0,
+      this.report.outcome !== 'cancelled',
     );
     return this.report;
   }
@@ -222,10 +222,6 @@ class SourceIndexing {
           }),
       })) {
         signal?.throwIfAborted();
-        if (raw.bytes.length === 0) {
-          this.report.empty += 1;
-          continue;
-        }
         this.batch.entries.push(await this.toEntry(raw));
         this.batch.bytes += raw.length;
         this.consumedBytes = raw.offset + raw.length;
@@ -238,6 +234,7 @@ class SourceIndexing {
         this.fail('read-error', error.message);
       } else if (signal?.aborted && error === signal.reason) {
         this.report.outcome = 'cancelled';
+        this.flush();
       } else {
         throw error;
       }
@@ -284,14 +281,15 @@ class SourceIndexing {
     this.report.messages += entries.length;
     this.report.duplicates += duplicates.length;
     this.report.parseErrors += parseFailures.length;
-    this.report.anomalies += issues.filter(({ kind }) =>
+    const anomalies = issues.filter(({ kind }) =>
       kind.startsWith('anomaly:'),
     ).length;
+    this.report.anomalies += anomalies;
     this.committedBytes = this.consumedBytes;
     tracker.committed(
       this.committedBytes,
       entries.length,
-      parseFailures.length,
+      parseFailures.length + anomalies,
     );
     this.batch = new SourceBatch();
   }

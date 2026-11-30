@@ -80,7 +80,6 @@ describe('indexArchive', () => {
         outcome: 'indexed',
         messages: 3,
         duplicates: 0,
-        empty: 0,
         parseErrors: 0,
         anomalies: 0,
       },
@@ -431,20 +430,16 @@ describe('indexArchive', () => {
     expect(bytes).toEqual([...bytes].sort((a, b) => a - b));
   });
 
-  it('skips zero-length messages and counts them', async () => {
-    const message = simple('real');
+  it('stores zero-length messages as one message with several locations', async () => {
+    const empty = {
+      separator: SEPARATORS.dash,
+      message: new Uint8Array(0),
+      endsWithBlankLine: false,
+    };
     const file = rawMboxFile([
-      { separator: SEPARATORS.dash, message },
-      {
-        separator: SEPARATORS.dash,
-        message: new Uint8Array(0),
-        endsWithBlankLine: false,
-      },
-      {
-        separator: SEPARATORS.dash,
-        message: new Uint8Array(0),
-        endsWithBlankLine: false,
-      },
+      { separator: SEPARATORS.dash, message: simple('real') },
+      empty,
+      empty,
       { separator: SEPARATORS.dash, message: simple('other') },
     ]);
 
@@ -453,10 +448,9 @@ describe('indexArchive', () => {
       testDeps(db),
     );
 
-    expect(count('message')).toBe(2);
-    expect(count('message_location')).toBe(2);
-    expect(summary.sources[0]).toMatchObject({ messages: 2, empty: 2 });
-    expect(summary.messagesRead).toBe(2);
+    expect(summary.sources[0]).toMatchObject({ messages: 4, duplicates: 1 });
+    expect(count('message')).toBe(3);
+    expect(count('message_location')).toBe(4);
   });
 
   it('keeps the location of a message that fails to parse', async () => {
@@ -517,7 +511,7 @@ describe('indexArchive', () => {
       'failed',
       'indexed',
     ]);
-    expect(summary.sources[0].readError).toBe('No reader for the tbb format');
+    expect(summary.sources[0].readError).toBe('No reader for tbb');
     expect(objects(`SELECT kind FROM index_issue`)).toEqual([
       { kind: 'no-reader' },
     ]);
@@ -528,32 +522,37 @@ describe('indexArchive', () => {
     ).toBe(0);
   });
 
-  it('keeps committed batches when a read fails', async () => {
-    const bytes = simple('one');
-    const failing: MailboxReader = {
-      format: 'mbox',
-      async *read() {
-        yield rawMessage(bytes);
-        await Promise.resolve();
-        throw new DOMException('changed on disk', 'NotReadableError');
-      },
-    };
+  it.each([1, 2])(
+    'keeps the messages read before a failure (batch size %i)',
+    async (batchSize) => {
+      const failing: MailboxReader = {
+        format: 'mbox',
+        async *read() {
+          yield rawMessage(simple('one'));
+          yield rawMessage(simple('two'), { offset: 1000 });
+          await Promise.resolve();
+          throw new DOMException('changed on disk', 'NotReadableError');
+        },
+      };
 
-    const summary = await indexArchive(
-      [memorySource('a.mbox', bytes)],
-      testDeps(db, { readers: { mbox: failing } }),
-    );
+      const summary = await indexArchive(
+        [memorySource('a.mbox', utf8('x'))],
+        testDeps(db, { readers: { mbox: failing } }),
+        { batchSize },
+      );
 
-    expect(summary.sources[0]).toMatchObject({
-      outcome: 'failed',
-      readError: 'NotReadableError: changed on disk',
-    });
-    expect(count('message')).toBe(1);
-    expect(objects(`SELECT kind FROM index_issue`)).toEqual([
-      { kind: 'read-error' },
-    ]);
-    expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
-  });
+      expect(summary.sources[0]).toMatchObject({
+        outcome: 'failed',
+        messages: 2,
+        readError: 'NotReadableError: changed on disk',
+      });
+      expect(count('message')).toBe(2);
+      expect(objects(`SELECT kind FROM index_issue`)).toEqual([
+        { kind: 'read-error' },
+      ]);
+      expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
+    },
+  );
 
   it('stops when the signal aborts and keeps committed batches', async () => {
     const controller = new AbortController();
@@ -574,6 +573,59 @@ describe('indexArchive', () => {
     expect(summary.status).toBe('cancelled');
     expect(summary.sources[0].outcome).toBe('cancelled');
     expect(count('message')).toBe(2);
+  });
+
+  it('commits the pending batch when the signal aborts mid-batch', async () => {
+    const controller = new AbortController();
+    const aborting: MailboxReader = {
+      format: 'mbox',
+      // eslint-disable-next-line @typescript-eslint/require-await -- AsyncIterable contract
+      async *read() {
+        yield rawMessage(simple('one'));
+        yield rawMessage(simple('two'), { offset: 1000 });
+        controller.abort();
+        yield rawMessage(simple('three'), { offset: 2000 });
+      },
+    };
+    const events: IndexProgress[] = [];
+
+    const summary = await indexArchive(
+      [memorySource('a.mbox', utf8('x'))],
+      testDeps(db, { readers: { mbox: aborting } }),
+      { signal: controller.signal, onProgress: (e) => events.push(e) },
+    );
+
+    expect(summary.status).toBe('cancelled');
+    expect(summary.sources[0]).toMatchObject({
+      outcome: 'cancelled',
+      messages: 2,
+    });
+    expect(count('message')).toBe(2);
+    expect(count('message_location')).toBe(2);
+    expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
+    expect(events.at(-1)?.total).toMatchObject({
+      messages: 2,
+      sourcesDone: 0,
+    });
+  });
+
+  it('counts parse errors, anomalies and failed sources as errors', async () => {
+    const file = new Uint8Array([...utf8('junk\n'), ...mbox(simple('broken'))]);
+    const events: IndexProgress[] = [];
+    const deps = testDeps(db, {
+      parse: () => Promise.reject(new MessageParseError('no')),
+    });
+
+    await indexArchive(
+      [
+        memorySource('a.mbox', file),
+        memorySource('b', utf8('x'), { format: 'tbb' }),
+      ],
+      deps,
+      { onProgress: (e) => events.push(e) },
+    );
+
+    expect(events.at(-1)?.total.errors).toBe(3);
   });
 });
 

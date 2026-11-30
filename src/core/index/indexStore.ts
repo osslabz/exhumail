@@ -157,6 +157,19 @@ export class IndexStore {
     for (const statement of this.statements) statement.finalize();
   }
 
+  // A parsed entry (or a failed parse) is new; a duplicate points at an earlier insert or a stored row.
+  private resolveMessage(
+    entry: BatchEntry,
+    insertedIds: Map<string, number>,
+  ): number {
+    if (entry.parsed === undefined) {
+      return this.first(this.messageIdByHash, [entry.hash]) as number;
+    }
+    const messageId = this.addMessage(entry);
+    insertedIds.set(entry.hash, messageId);
+    return messageId;
+  }
+
   private addMessage(entry: BatchEntry): number {
     const { parsed } = entry;
     const messageId = this.first(this.insertMessage, [
@@ -199,7 +212,11 @@ export class IndexStore {
   }
 
   private run(statement: PreparedStatement, bind: Binding): void {
-    statement.bind(bind).stepReset();
+    try {
+      statement.bind(bind).step();
+    } finally {
+      statement.reset(true);
+    }
   }
 
   private first(statement: PreparedStatement, bind: Binding): unknown {

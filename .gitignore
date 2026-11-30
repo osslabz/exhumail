@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-single/
+test-results/
+playwright-report/
+*.log
+
+# Real mail archives for manual testing. Never commit.
+local-samples/
+data/

@@ -96,18 +96,25 @@ const dateTerm = (bound: 'after' | 'before', day: Day): Term[] => [
 
 const fieldValue = (text: string) => text.replaceAll('"', '').trim();
 
-function fieldClauses(form: QueryForm): Term[][] {
-  const clauses: Term[][] = [];
-  const add = (atom: Atom) => clauses.push([{ negated: false, atom }]);
+function fieldClause(atom: Atom | null): Term[][] {
+  return atom ? [[{ negated: false, atom }]] : [];
+}
+
+function leadingFieldClauses(form: QueryForm): Term[][] {
   const from = fieldValue(form.from);
   const to = fieldValue(form.to);
   const subject = fieldValue(form.subject);
-  if (from) add({ kind: 'substring', field: 'from', value: from });
-  if (to) add({ kind: 'substring', field: 'to', value: to });
-  if (subject) {
-    add({ kind: 'text', field: 'subject', value: subject, prefix: false });
-  }
-  return clauses;
+  return [
+    ...fieldClause(
+      from ? { kind: 'substring', field: 'from', value: from } : null,
+    ),
+    ...fieldClause(to ? { kind: 'substring', field: 'to', value: to } : null),
+    ...fieldClause(
+      subject
+        ? { kind: 'text', field: 'subject', value: subject, prefix: false }
+        : null,
+    ),
+  ];
 }
 
 function excludeClauses(exclude: string): Term[][] {
@@ -127,11 +134,9 @@ function dateClauses(form: QueryForm): Term[][] {
 }
 
 export function formToAst(form: QueryForm): QueryAst {
-  const fields = fieldClauses(form);
   return {
     clauses: [
-      ...fields.filter(([term]) => term?.atom.kind === 'substring'),
-      ...fields.filter(([term]) => term?.atom.kind === 'text'),
+      ...leadingFieldClauses(form),
       ...parseQuery(form.words).ast.clauses,
       ...excludeClauses(form.exclude),
       ...dateClauses(form),
@@ -145,11 +150,8 @@ export function formToAst(form: QueryForm): QueryAst {
 export const formToQuery = (form: QueryForm): string =>
   printQuery(formToAst(form));
 
-export function formWithinTermLimit(form: QueryForm): boolean {
-  const terms = formToAst(form).clauses.reduce(
-    (sum, clause) => sum + clause.length,
-    0,
-  );
+export function withinTermLimit(ast: QueryAst): boolean {
+  const terms = ast.clauses.reduce((sum, clause) => sum + clause.length, 0);
   return terms <= MAX_FORM_TERMS;
 }
 
@@ -190,20 +192,20 @@ function fillField(form: QueryForm, term: Term): boolean {
       }
       return false;
     case 'flag':
-      if (!form[atom.flag]) {
-        form[atom.flag] = true;
-        return true;
-      }
-      return false;
     case 'date':
       return false;
   }
 }
 
-/** The dates print after Has the words, so the last fitting clause is the one a re-read finds again. */
-function fillDate(form: QueryForm, term: Term): boolean {
-  if (term.negated || term.atom.kind !== 'date') return false;
+/** Dates and flags print after Has the words, so the last fitting clause is the one a re-read finds again. */
+function fillTrailingField(form: QueryForm, term: Term): boolean {
+  if (term.negated) return false;
   const { atom } = term;
+  if (atom.kind === 'flag' && !form[atom.flag]) {
+    form[atom.flag] = true;
+    return true;
+  }
+  if (atom.kind !== 'date') return false;
   const start = firstDayOf(atom);
   if (atom.bound === 'after' && form.dateFrom === '') {
     form.dateFrom = formatDay(start);
@@ -230,7 +232,7 @@ export function astToForm(ast: QueryAst): QueryForm {
   }
   for (const clause of [...ast.clauses].reverse()) {
     const term = singleTerm(clause);
-    if (term && fillDate(form, term)) claimed.add(clause);
+    if (term && fillTrailingField(form, term)) claimed.add(clause);
   }
 
   const words: Term[][] = [];

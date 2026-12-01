@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { untrack } from 'svelte';
+  import { printQuery } from '../../core/query/printQuery';
   import type { FolderOption } from '../archive/folderOptions';
   import {
     EMPTY_QUERY_FORM,
     formFromQuery,
-    formToQuery,
-    formWithinTermLimit,
+    formToAst,
+    withinTermLimit,
     type QueryForm,
   } from './queryForm';
 
@@ -17,18 +18,32 @@
     folderPath: string | null;
     onFolder: (path: string | null) => void;
     onClose: (focusList: boolean) => void;
+    open: boolean;
+    /** The list's result count, or null while it is not known. */
+    resultCount: string | null;
   }
 
-  const { query, onQuery, folders, folderPath, onFolder, onClose }: Props =
-    $props();
+  const {
+    query,
+    onQuery,
+    folders,
+    folderPath,
+    onFolder,
+    onClose,
+    open,
+    resultCount,
+  }: Props = $props();
 
   let form = $state<QueryForm>(untrack(() => formFromQuery(query)));
   let firstField: HTMLInputElement;
 
-  const queryText = $derived(formToQuery(form));
-  const tooManyTerms = $derived(!formWithinTermLimit(form));
+  const ast = $derived(formToAst(form));
+  const queryText = $derived(printQuery(ast));
+  const tooManyTerms = $derived(!withinTermLimit(ast));
 
-  onMount(() => firstField.focus());
+  export function focusFirstField() {
+    firstField.focus();
+  }
 
   /** Follows an edit of the search box. */
   export function sync(text: string) {
@@ -54,7 +69,7 @@
       event.target instanceof HTMLInputElement
     ) {
       event.preventDefault();
-      onClose(true);
+      if (!tooManyTerms) onClose(true);
     }
   }
 </script>
@@ -66,6 +81,7 @@
   aria-label="Search options"
   tabindex="-1"
   data-testid="advanced-search"
+  hidden={!open}
   oninput={formChanged}
   onkeydown={keydown}
 >
@@ -172,11 +188,16 @@
       {queryText || '(empty)'}
     </output>
   </div>
+  <div class="row">
+    <span>Results</span>
+    <span data-testid="adv-count">{resultCount ?? ''}</span>
+  </div>
   <div class="actions">
     <button type="button" data-testid="adv-clear" onclick={clear}>Clear</button>
     <button
       type="button"
       data-testid="adv-search"
+      disabled={tooManyTerms}
       onclick={() => onClose(true)}
     >
       Search
@@ -200,6 +221,10 @@
     border-radius: 0.5rem;
     background: var(--pane);
     box-shadow: 0 4px 16px var(--backdrop);
+  }
+
+  .panel[hidden] {
+    display: none;
   }
 
   .row {

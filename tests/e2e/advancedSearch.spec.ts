@@ -182,6 +182,22 @@ test('keeps quotes, spaces, colons and umlauts in every field', async ({
   await expect(page.getByTestId('adv-words')).toHaveValue('');
 });
 
+const words = (count: number) =>
+  Array.from({ length: count }, () => 'w').join(' ');
+
+test('runs a query of 499 terms', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-words').fill(words(499));
+
+  await expect(page.getByTestId('adv-too-many')).toHaveCount(0);
+  await expect(searchInput(page)).toHaveValue(words(499));
+  await expect(page.getByTestId('adv-search')).toBeEnabled();
+  await expect(page.getByTestId('adv-count')).toHaveText('No messages');
+  await expect(page.getByTestId('list-error')).toHaveCount(0);
+});
+
 test('does not build a query of 500 terms or more', async ({
   page,
   appUrl,
@@ -191,9 +207,8 @@ test('does not build a query of 500 terms or more', async ({
   await page.getByTestId('adv-from').fill('ada');
   await expect(searchInput(page)).toHaveValue('from:ada');
 
-  await page
-    .getByTestId('adv-words')
-    .fill(Array.from({ length: 500 }, () => 'w').join(' '));
+  await page.getByTestId('adv-words').fill(words(499));
+  await page.getByTestId('adv-words').fill(words(500));
 
   await expect(page.getByTestId('adv-too-many')).toHaveText(
     'Too many search terms. Remove some to search.',
@@ -204,6 +219,89 @@ test('does not build a query of 500 terms or more', async ({
 
   await expect(page.getByTestId('adv-too-many')).toHaveCount(0);
   await expect(searchInput(page)).toHaveValue('from:ada w');
+});
+
+test('keeps the panel open while the form has too many terms', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await page.getByTestId('adv-from').fill('ada');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await page.getByTestId('adv-words').fill(words(500));
+
+  await expect(page.getByTestId('adv-search')).toBeDisabled();
+  await page.getByTestId('adv-words').press('Enter');
+
+  await expect(panel(page)).toBeVisible();
+  await expect(page.getByTestId('adv-too-many')).toBeVisible();
+  await expect(page.getByTestId('adv-words')).toBeFocused();
+  await expect(searchInput(page)).toHaveValue('from:ada');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+
+  await page.getByTestId('adv-words').fill('');
+
+  await expect(page.getByTestId('adv-search')).toBeEnabled();
+});
+
+test('shows the live result count next to the query', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await expect(page.getByTestId('adv-count')).toHaveText('1204 messages');
+
+  await page.getByTestId('adv-from').fill('ada');
+
+  await expect(page.getByTestId('adv-count')).toHaveText('2 messages');
+});
+
+test('keeps the panel in the page while closed', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await expect(toggle(page)).toHaveAttribute(
+    'aria-controls',
+    'advanced-search',
+  );
+  await expect(page.locator('#advanced-search')).toHaveCount(1);
+  await expect(panel(page)).toBeHidden();
+});
+
+test('closes with Escape from the search input', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await searchInput(page).click();
+  await page.keyboard.press('Escape');
+
+  await expect(panel(page)).toBeHidden();
+  await expect(searchInput(page)).toBeFocused();
+});
+
+test('closes with Escape from the toggle', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await toggle(page).focus();
+  await page.keyboard.press('Escape');
+
+  await expect(panel(page)).toBeHidden();
+  await expect(searchInput(page)).toBeFocused();
+});
+
+test('stays open when the search input is clicked', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await searchInput(page).click();
+
+  await expect(panel(page)).toBeVisible();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('sets the folder scope from Search in', async ({ page, appUrl }) => {
@@ -295,6 +393,8 @@ test('closes on a click outside', async ({ page, appUrl }) => {
 
   await expect(panel(page)).toBeHidden();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(searchInput(page)).not.toBeFocused();
+  await expect(page.locator('#advanced-search')).toHaveCount(1);
 });
 
 test('the panel causes no CSP violations', async ({ page, appUrl }) => {

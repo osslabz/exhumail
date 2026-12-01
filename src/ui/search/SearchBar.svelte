@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import type { QueryWarning } from '../../core/query/ast';
   import type { FolderOption } from '../archive/folderOptions';
   import { debounce } from '../timing';
@@ -17,6 +17,7 @@
     folderPath: string | null;
     onFolder: (path: string | null) => void;
     onFocusList: () => void;
+    resultCount: string | null;
   }
 
   const {
@@ -29,6 +30,7 @@
     folderPath,
     onFolder,
     onFocusList,
+    resultCount,
   }: Props = $props();
 
   let text = $state(untrack(() => query));
@@ -36,7 +38,10 @@
   let input: HTMLInputElement;
   let search: HTMLElement;
   let optionsOpen = $state(false);
-  let panel = $state<{ sync(text: string): void }>();
+  let panel = $state<{
+    sync(text: string): void;
+    focusFirstField(): void;
+  }>();
 
   function emit(value: string) {
     lastEmitted = value;
@@ -67,6 +72,13 @@
   function fromPanel(value: string) {
     text = value;
     emitLater(value);
+  }
+
+  async function openOptions() {
+    optionsOpen = true;
+    panel?.sync(text);
+    await tick();
+    panel?.focusFirstField();
   }
 
   function closeOptions(focusList: boolean) {
@@ -138,7 +150,8 @@
         aria-label="Show search options"
         aria-expanded={optionsOpen}
         aria-controls="advanced-search"
-        onclick={() => (optionsOpen = !optionsOpen)}
+        onclick={() => (optionsOpen ? closeOptions(false) : openOptions())}
+        onkeydown={keydown}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M2 4.5h12M2 11.5h12" />
@@ -155,17 +168,17 @@
       </ul>
     {/if}
   </form>
-  {#if optionsOpen}
-    <AdvancedSearch
-      bind:this={panel}
-      query={text}
-      onQuery={fromPanel}
-      {folders}
-      {folderPath}
-      {onFolder}
-      onClose={closeOptions}
-    />
-  {/if}
+  <AdvancedSearch
+    bind:this={panel}
+    query={text}
+    onQuery={fromPanel}
+    {folders}
+    {folderPath}
+    {onFolder}
+    onClose={closeOptions}
+    open={optionsOpen}
+    {resultCount}
+  />
 </div>
 
 <style>

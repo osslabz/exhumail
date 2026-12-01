@@ -7,7 +7,7 @@ import {
   formFromQuery,
   formToAst,
   formToQuery,
-  formWithinTermLimit,
+  withinTermLimit,
   type QueryForm,
 } from '../../../../src/ui/search/queryForm.ts';
 
@@ -83,6 +83,15 @@ describe('queryForm', () => {
     expect(formFromQuery(formToQuery(first))).toEqual(first);
   });
 
+  it('reads back what it prints when a flag is repeated', () => {
+    const first = formFromQuery('is:unread is:unread -is:unread');
+
+    expect(first).toEqual(
+      form({ unread: true, words: 'is:unread -is:unread' }),
+    );
+    expect(formFromQuery(formToQuery(first))).toEqual(first);
+  });
+
   it("negates every term of Doesn't have", () => {
     expect(formToQuery(form({ exclude: 'a OR b' }))).toBe('-a -b');
   });
@@ -149,15 +158,13 @@ describe('queryForm', () => {
     const words = (n: number) => Array.from({ length: n }, () => 'w').join(' ');
 
     it('accepts a form just under the limit', () => {
-      expect(formWithinTermLimit(form({ words: words(MAX_FORM_TERMS) }))).toBe(
-        true,
-      );
+      const ast = formToAst(form({ words: words(MAX_FORM_TERMS) }));
+      expect(withinTermLimit(ast)).toBe(true);
     });
 
     it('rejects a form at the limit, counting every field', () => {
-      expect(
-        formWithinTermLimit(form({ words: words(MAX_FORM_TERMS), from: 'a' })),
-      ).toBe(false);
+      const ast = formToAst(form({ words: words(MAX_FORM_TERMS), from: 'a' }));
+      expect(withinTermLimit(ast)).toBe(false);
     });
   });
 });

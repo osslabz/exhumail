@@ -26,6 +26,7 @@
   } from '../../core/query/compileQuery';
   import { parseQuery } from '../../core/query/parseQuery';
   import { describeEmptyList } from '../list/emptyList';
+  import { describeMessageCount } from '../list/rowText';
   import { effectiveSort } from '../list/listSort';
   import MessageList from '../list/MessageList.svelte';
   import {
@@ -150,6 +151,11 @@
   const shownFilter = $derived.by(() => {
     void listRevision;
     return model.filter;
+  });
+  const resultCount = $derived.by(() => {
+    void listRevision;
+    const total = model.total;
+    return total === undefined ? null : describeMessageCount(total);
   });
   const warnings = $derived.by(() => {
     void listRevision;
@@ -313,6 +319,7 @@
         folderPath={selectedFolder === '' ? null : selectedFolder}
         onFolder={(path: string | null) => selectFolder(path ?? '', false)}
         onFocusList={() => messageList?.focus()}
+        {resultCount}
       />
       <button
         type="button"

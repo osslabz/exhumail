@@ -26,6 +26,8 @@ import { countArchive, type OracleMailbox } from './oracle';
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
 const STILL_MS = 1000;
+// A big archive answers a query only after seconds, during which the list still shows the previous filter.
+const CHANGE_WAIT_MS = 60_000;
 const KEY_STEPS = 5;
 const DATE_ROWS = 10;
 const BOUNDED_MS = 5000;
@@ -46,6 +48,7 @@ const test = base.extend<{ page: Page }>({
       hasTouch,
     });
     try {
+      await context.addInitScript(installListSignature);
       await use(await context.newPage());
     } finally {
       await context.close();
@@ -161,21 +164,34 @@ interface Settled {
   changedAfterMs: number;
 }
 
-// One in-page clock, so the click and the settle see the same time.
-async function settle(page: Page, folderIndex?: number): Promise<Settled> {
+declare global {
+  interface Window {
+    listSignature: () => string;
+  }
+}
+
+const installListSignature = () => {
+  window.listSignature = () => {
+    const read = (id: string) =>
+      document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ??
+      '';
+    return [
+      read('message-count'),
+      read('search-scope'),
+      document
+        .querySelector('[data-testid="message-row"]')
+        ?.getAttribute('data-message-id') ?? '',
+    ].join('|');
+  };
+};
+
+// One in-page clock, so the click and the settle see the same time. With `changeFrom`, the quiet period starts only after the list left that signature (or CHANGE_WAIT_MS passed, for a filter that changes nothing).
+async function settle(
+  page: Page,
+  options: { folderIndex?: number; changeFrom?: string } = {},
+): Promise<Settled> {
   return page.evaluate(
-    async ({ folderIndex: index, stillMs }) => {
-      const read = (id: string) =>
-        document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ??
-        '';
-      const signature = () =>
-        [
-          read('message-count'),
-          read('search-scope'),
-          document
-            .querySelector('[data-testid="message-row"]')
-            ?.getAttribute('data-message-id') ?? '',
-        ].join('|');
+    async ({ folderIndex: index, changeFrom, stillMs, changeWaitMs }) => {
       const started = performance.now();
       if (index !== undefined) {
         const folders = document.querySelectorAll(
@@ -183,20 +199,47 @@ async function settle(page: Page, folderIndex?: number): Promise<Settled> {
         );
         (folders.item(index) as HTMLElement).click();
       }
-      let last = signature();
+      let last = window.listSignature();
       let changed = performance.now();
-      while (performance.now() - changed < stillMs) {
+      for (;;) {
         await new Promise((resolve) => setTimeout(resolve, 20));
-        const now = signature();
+        const now = window.listSignature();
         if (now !== last) {
           last = now;
           changed = performance.now();
         }
+        const quiet = performance.now() - changed >= stillMs;
+        const moved =
+          changeFrom === undefined ||
+          last !== changeFrom ||
+          performance.now() - started >= changeWaitMs;
+        if (quiet && moved) break;
       }
-      return { text: read('message-count'), changedAfterMs: changed - started };
+      return {
+        text:
+          document
+            .querySelector('[data-testid="message-count"]')
+            ?.textContent?.trim() ?? '',
+        changedAfterMs: changed - started,
+      };
     },
-    { folderIndex, stillMs: STILL_MS },
+    {
+      folderIndex: options.folderIndex,
+      changeFrom: options.changeFrom,
+      stillMs: STILL_MS,
+      changeWaitMs: CHANGE_WAIT_MS,
+    },
   );
+}
+
+// Runs the action, then waits for the list to answer it.
+async function settleAfter(
+  page: Page,
+  action: () => Promise<unknown>,
+): Promise<Settled> {
+  const changeFrom = await page.evaluate(() => window.listSignature());
+  await action();
+  return settle(page, { changeFrom });
 }
 
 const countOf = (text: string) => (text === 'No messages' ? 0 : digits(text));
@@ -314,7 +357,9 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     );
   for (const [folder, count] of counts.entries()) {
     if (count === 0) continue;
-    const { text, changedAfterMs } = await settle(page, folder);
+    const { text, changedAfterMs } = await settle(page, {
+      folderIndex: folder,
+    });
     sampling.folderOpenMs.push(changedAfterMs);
     const total = countOf(text);
     if (total === 0) continue;
@@ -441,8 +486,7 @@ async function clickSortUntil(page: Page, direction: string): Promise<void> {
   const byDate = page.getByTestId('sort-date');
   for (let click = 0; click < 3; click++) {
     if ((await byDate.getAttribute('data-direction')) === direction) break;
-    await byDate.click();
-    await settle(page);
+    await settleAfter(page, () => byDate.click());
   }
   await expect(byDate).toHaveAttribute('data-direction', direction);
 }
@@ -456,34 +500,44 @@ interface UxOutcome {
 
 async function runUxChecks(page: Page): Promise<UxOutcome> {
   await page.getByTestId('show-deleted').uncheck();
-  await page.getByTestId('folder-select').first().click();
-  const total = countOf((await settle(page)).text);
+  const total = countOf(
+    (
+      await settleAfter(page, () =>
+        page.getByTestId('folder-select').first().click(),
+      )
+    ).text,
+  );
 
   const queries: Record<string, number> = {};
   const flawedQueries: string[] = [];
   for (const query of UX_QUERIES) {
-    await page.getByTestId('search-input').fill(query);
-    queries[query] = countOf((await settle(page)).text);
+    queries[query] = countOf(
+      (
+        await settleAfter(page, () =>
+          page.getByTestId('search-input').fill(query),
+        )
+      ).text,
+    );
     const flaws =
       (await page.getByTestId('list-error').count()) +
       (await page.getByTestId('search-warning').count());
     if (flaws > 0) flawedQueries.push(query);
   }
 
-  await page.getByTestId('search-input').fill('');
-  await settle(page);
+  await settleAfter(page, () => page.getByTestId('search-input').fill(''));
   await page.getByTestId('advanced-search-toggle').click();
   await expect(page.getByTestId('advanced-search')).toBeVisible();
-  await page.getByTestId('adv-attachment').check();
-  const roundTripCount = countOf((await settle(page)).text);
+  const roundTripCount = countOf(
+    (await settleAfter(page, () => page.getByTestId('adv-attachment').check()))
+      .text,
+  );
   const advancedRoundTrip =
     (await page.getByTestId('search-input').inputValue()) ===
       'has:attachment' && roundTripCount === queries['has:attachment'];
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
-  await page.getByTestId('search-input').fill('');
-  await settle(page);
+  await settleAfter(page, () => page.getByTestId('search-input').fill(''));
   await clickSortUntil(page, 'oldest');
   const dateSortOrdered = await checkSortedByDate(page, DATE_ROWS, total);
   await clickSortUntil(page, 'newest');
@@ -592,8 +646,10 @@ test('opens, indexes, samples and searches a real archive', async ({
   await expect(details).toHaveJSProperty('open', false);
   const { locations, mismatches } = compareWithOracle(sources, oracle);
 
-  await page.getByTestId('show-deleted').check();
-  const distinctMessages = countOf((await settle(page)).text);
+  const distinctMessages = countOf(
+    (await settleAfter(page, () => page.getByTestId('show-deleted').check()))
+      .text,
+  );
   // The tree shows counts only after the post-index reload.
   await expect(page.getByTestId('folder-count').first()).toBeVisible();
   const folders = await page.getByTestId('folder-count').count();

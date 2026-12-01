@@ -20,6 +20,7 @@ import {
 } from '../../src/ui/list/scrollGeometry';
 import { openIndexDetails } from '../e2e/archiveFixtures';
 import { collectCspViolations } from '../e2e/cspViolations';
+import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';
 
 const RESULTS_DIR = 'acceptance-results';
@@ -27,6 +28,7 @@ const PROGRESS_INTERVAL_MS = 30_000;
 const STILL_MS = 1000;
 const KEY_STEPS = 5;
 const DATE_ROWS = 10;
+const BOUNDED_MS = 5000;
 const OUTCOME_TIMEOUT_MS = 5 * 60 * 1000;
 
 // Chromium keeps OPFS in memory in Playwright's default context, which is too slow and too big for real archives.
@@ -205,7 +207,13 @@ const rowAt = (page: Page, index: number) =>
   page.locator(`[data-testid="message-row"][data-index="${index}"]`);
 
 type ReaderOutcome =
-  'ok' | 'read' | 'parse' | 'not-found' | 'stale' | 'files-unavailable';
+  | 'ok'
+  | 'read'
+  | 'parse'
+  | 'not-found'
+  | 'stale'
+  | 'files-unavailable'
+  | 'source-timeout';
 
 async function readerOutcome(page: Page): Promise<ReaderOutcome> {
   await page
@@ -219,6 +227,10 @@ async function readerOutcome(page: Page): Promise<ReaderOutcome> {
       { timeout: OUTCOME_TIMEOUT_MS },
     )
     .then((handle) => handle.dispose());
+  return classifyReader(page);
+}
+
+async function classifyReader(page: Page): Promise<ReaderOutcome> {
   if (await page.getByTestId('reader-needs-folder').count()) {
     return 'files-unavailable';
   }
@@ -262,6 +274,10 @@ interface Sampling {
   openMs: number[];
   folderOpenMs: number[];
   rowScrollMs: number[];
+  foldersSampled: number;
+  /** Errors on a folder's first row, and in its Source view. */
+  firstRowErrors: number;
+  sourceViewErrors: number;
 }
 
 async function sampleFolders(page: Page): Promise<Sampling> {
@@ -272,6 +288,9 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     openMs: [],
     folderOpenMs: [],
     rowScrollMs: [],
+    foldersSampled: 0,
+    firstRowErrors: 0,
+    sourceViewErrors: 0,
   };
   const noteError = (outcome: ReaderOutcome) => {
     if (outcome !== 'ok') {
@@ -295,6 +314,7 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     sampling.folderOpenMs.push(changedAfterMs);
     const total = countOf(text);
     if (total === 0) continue;
+    sampling.foldersSampled++;
     const indices = new Set([0, Math.floor(total / 2), total - 1]);
     for (const index of indices) {
       sampling.rowScrollMs.push(await scrollToRow(page, index, total));
@@ -304,6 +324,7 @@ async function sampleFolders(page: Page): Promise<Sampling> {
       sampling.openMs.push(Date.now() - started);
       sampling.opened++;
       noteError(outcome);
+      if (index === 0 && outcome !== 'ok') sampling.firstRowErrors++;
       if (index === 0 && outcome === 'ok') {
         await viewSource(page, sampling, noteError);
       }
@@ -312,21 +333,75 @@ async function sampleFolders(page: Page): Promise<Sampling> {
   return sampling;
 }
 
+// The reader may still be settling on the row when a click lands, so the click is repeated.
+async function pressSourceToggle(
+  toggle: Locator,
+  wanted: 'true' | 'false',
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if ((await toggle.getAttribute('aria-pressed')) !== wanted) {
+      await toggle.click();
+    }
+    const reached = await expect(toggle)
+      .toHaveAttribute('aria-pressed', wanted, { timeout: BOUNDED_MS })
+      .then(() => true)
+      .catch(() => false);
+    if (reached) return true;
+  }
+  return false;
+}
+
 async function viewSource(
   page: Page,
   sampling: Sampling,
   noteError: (outcome: ReaderOutcome) => void,
 ): Promise<void> {
   const toggle = page.getByTestId('toggle-source');
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
-  const outcome = await readerOutcome(page).catch(() => null);
-  if (outcome === null) return;
-  if (await page.getByTestId('message-source').count()) sampling.sourceViews++;
-  noteError(outcome);
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  const pressed = await pressSourceToggle(toggle, 'true');
+  const shown =
+    pressed &&
+    (await page
+      .waitForFunction(
+        () =>
+          !document.querySelector('[data-testid="reader-loading"]') &&
+          document.querySelector(
+            '[data-testid="message-source"], [data-testid="reader-error"], [data-testid="reader-needs-folder"]',
+          ),
+        undefined,
+        { timeout: OUTCOME_TIMEOUT_MS },
+      )
+      .then((handle) => handle.dispose())
+      .then(() => true)
+      .catch(() => false));
+  const outcome = shown ? await classifyReader(page) : 'source-timeout';
+  if (outcome === 'ok') {
+    sampling.sourceViews++;
+  } else {
+    sampling.sourceViewErrors++;
+    noteError(outcome);
+  }
+  if (!(await pressSourceToggle(toggle, 'false'))) {
+    throw new Error('The Source toggle did not switch back');
+  }
 }
+
+interface Box {
+  top: number;
+  bottom: number;
+}
+
+// Locator.boundingBox has no timeout of its own.
+const boxOf = (locator: Locator): Promise<Box | null> =>
+  locator
+    .evaluate(
+      (el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return { top, bottom };
+      },
+      undefined,
+      { timeout: BOUNDED_MS },
+    )
+    .catch(() => null);
 
 const selectedRow = (page: Page): Locator =>
   page.locator('[data-testid="message-row"][aria-selected="true"]');
@@ -341,7 +416,12 @@ async function selectedIndex(page: Page): Promise<number | null> {
   return index === null ? null : Number(index);
 }
 
-async function checkSortedByDate(page: Page, rows: number): Promise<boolean> {
+async function checkSortedByDate(
+  page: Page,
+  rows: number,
+  total: number,
+): Promise<boolean> {
+  const expectedRows = Math.min(rows, total);
   const dates = await page.locator('[data-testid="message-row"]').evaluateAll(
     (elements, limit) =>
       elements
@@ -357,18 +437,7 @@ async function checkSortedByDate(page: Page, rows: number): Promise<boolean> {
         .map(({ date }) => date),
     rows,
   );
-  let previous = -Infinity;
-  let empty = false;
-  for (const date of dates) {
-    if (date === '') {
-      empty = true;
-    } else {
-      const time = Date.parse(date);
-      if (empty || time < previous) return false;
-      previous = time;
-    }
-  }
-  return true;
+  return isOldestFirst(dates, expectedRows);
 }
 
 async function clickSortUntil(page: Page, direction: string): Promise<void> {
@@ -419,7 +488,7 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   await page.getByTestId('search-input').fill('');
   await settle(page);
   await clickSortUntil(page, 'oldest');
-  const dateSortOrdered = await checkSortedByDate(page, DATE_ROWS);
+  const dateSortOrdered = await checkSortedByDate(page, DATE_ROWS, total);
   await clickSortUntil(page, 'newest');
 
   let keyboardSteps = 0;
@@ -446,15 +515,18 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
       )
       .toBe(String(total))
       .catch(() => undefined);
-    const rowBox = await selectedRow(page).first().boundingBox();
-    const listBox = await listOf(page).boundingBox();
+    const selected = selectedRow(page).first();
+    const position = await selected
+      .getAttribute('aria-posinset', { timeout: BOUNDED_MS })
+      .catch(() => null);
+    const rowBox = await boxOf(selected);
+    const listBox = await boxOf(listOf(page));
     lastRowReached =
-      (await selectedRow(page).first().getAttribute('aria-posinset')) ===
-        String(total) &&
+      position === String(total) &&
       rowBox !== null &&
       listBox !== null &&
-      rowBox.y >= listBox.y &&
-      rowBox.y + rowBox.height <= listBox.y + listBox.height;
+      rowBox.top >= listBox.top &&
+      rowBox.bottom <= listBox.bottom;
   }
 
   const axe = await new AxeBuilder({ page })
@@ -566,10 +638,13 @@ test('opens, indexes, samples and searches a real archive', async ({
     join(RESULTS_DIR, `${label}.json`),
     `${JSON.stringify(result, null, 2)}\n`,
   );
-  // Paths name real folders: for local debugging only, never committed or reported.
+  // Paths name real folders: for local debugging only, never committed, reported or printed.
+  const incompleteSources = sources
+    .filter((source) => !source.complete)
+    .map((source) => source.path);
   writeFileSync(
     join(RESULTS_DIR, `${label}.mismatches.json`),
-    `${JSON.stringify(mismatches, null, 2)}\n`,
+    `${JSON.stringify({ mismatches, incompleteSources }, null, 2)}\n`,
   );
 
   expect(result.mailboxes.app).toBe(result.mailboxes.oracle);
@@ -577,7 +652,11 @@ test('opens, indexes, samples and searches a real archive', async ({
   expect(result.sample.errors).toEqual({});
   expect(result.pageErrors).toBe(0);
   expect(result.cspViolations).toBe(0);
-  expect(sources.filter((source) => !source.complete)).toEqual([]);
+  expect(incompleteSources.length, 'incomplete sources').toBe(0);
+  expect(
+    sampling.sourceViews + sampling.firstRowErrors + sampling.sourceViewErrors,
+    'folders with a source view or a classified error',
+  ).toBe(sampling.foldersSampled);
   expect(flawedQueries).toEqual([]);
   expect(result.ux.advancedRoundTrip).toBe(true);
   expect(result.ux.dateSortOrdered).toBe(true);

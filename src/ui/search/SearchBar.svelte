@@ -98,6 +98,8 @@
   }
 
   function keydown(event: KeyboardEvent) {
+    // The input method owns these keys while it composes (it picks candidates with ArrowDown).
+    if (event.isComposing) return;
     if (event.key === 'Escape') {
       // Chromium would also clear a search field.
       event.preventDefault();

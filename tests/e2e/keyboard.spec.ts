@@ -142,6 +142,31 @@ test('moves from the search box into the list', async ({ page, appUrl }) => {
   await expect(list(page)).toBeFocused();
 });
 
+test('keeps keys for the input method while composing', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await searchInput(page).focus();
+
+  await searchInput(page).evaluate((input) => {
+    for (const key of ['ArrowDown', 'Escape']) {
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key,
+          isComposing: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }
+  });
+  await expect(searchInput(page)).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(list(page)).toBeFocused();
+});
+
 test('ignores shortcuts while typing', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await row(page, 1).click();

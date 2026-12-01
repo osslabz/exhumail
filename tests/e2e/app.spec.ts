@@ -27,6 +27,9 @@ test('chromium over http uses opfs-sahpool', async ({
   await expect(page.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
 });
 
+// The second tab waits for the first one's storage lock before it gives up.
+const LOCK_WAIT_TIMEOUT_MS = 15_000;
+
 test('a second tab stops with a message while the first holds the pool', async ({
   context,
   browserName,
@@ -44,6 +47,7 @@ test('a second tab stops with a message while the first holds the pool', async (
   await pageB.goto('/');
   await expect(pageB.getByTestId('storage-locked')).toHaveText(
     'Exhumail is already open in another tab.',
+    { timeout: LOCK_WAIT_TIMEOUT_MS },
   );
   await expect(pageB.getByTestId('open-folder')).toHaveCount(0);
   expect(await countPoolEntries(pageA)).toBe(entriesBefore);

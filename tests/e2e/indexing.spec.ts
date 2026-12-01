@@ -10,10 +10,16 @@ import {
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  copyFixtureToOpfs,
+  setPickerTarget,
+  stubDirectoryPicker,
+} from './opfsFolder';
 import { writeLargeArchive, writeProblemArchive } from './generatedArchives';
 
 const LARGE_ARCHIVE_MESSAGES = 20_000;
 const INDEX_TIMEOUT_MS = 120_000;
+const RELOADS_WHILE_INDEXING = 5;
 
 let tempDir: string;
 
@@ -194,6 +200,40 @@ test.describe('closing while indexing', () => {
   });
 });
 
+test.describe('reloading while indexing', () => {
+  // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('opens the archive again every time', async ({ page, appUrl }) => {
+    test.setTimeout(180_000);
+    const archiveDir = writeLargeArchive(
+      mkdtempSync(join(tempDir, 'reloading-')),
+      LARGE_ARCHIVE_MESSAGES,
+    );
+    await stubDirectoryPicker(page);
+    await page.goto(appUrl);
+    await copyFixtureToOpfs(page, archiveDir);
+    await setPickerTarget(page, 'large-archive');
+    await page.getByTestId('open-folder').click();
+
+    for (let reload = 0; reload < RELOADS_WHILE_INDEXING; reload++) {
+      await expect(page.getByTestId('index-progress')).toContainText(
+        /, [1-9]\d* messages?,/,
+      );
+      await page.reload();
+      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      await expect(page.getByTestId('storage-locked')).toHaveCount(0);
+    }
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Index complete.',
+      { timeout: INDEX_TIMEOUT_MS },
+    );
+  });
+});
+
 test.describe('a second tab', () => {
   test.skip(
     ({ browserName, origin }) =>
@@ -214,6 +254,7 @@ test.describe('a second tab', () => {
 
     await expect(pageB.getByTestId('storage-locked')).toHaveText(
       'Exhumail is already open in another tab.',
+      { timeout: INDEX_TIMEOUT_MS },
     );
     await expect(pageB.getByTestId('status-bar')).toHaveCount(0);
     await expect(pageA.getByTestId('index-status')).toHaveText(

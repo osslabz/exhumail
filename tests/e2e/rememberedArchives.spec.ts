@@ -4,7 +4,6 @@ import {
   FIXTURE_DIRS,
   openViaInput,
   readFolderOutline,
-  waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
@@ -34,7 +33,6 @@ test.describe('remembered by name', () => {
     await page.goto(appUrl);
     await openViaInput(page, FIXTURE_DIRS.thunderbird);
     await expect(page.getByTestId('folder-tree')).toBeVisible();
-    await waitForIndex(page);
     await page.goto(appUrl);
 
     const entries = page.getByTestId('remembered-archive');
@@ -139,8 +137,6 @@ test.describe('remembered with a directory handle', () => {
     await setPickerTarget(page, fixtureDir.split('/').pop()!);
     await page.getByTestId('open-folder').click();
     await expect(page.getByTestId('folder-tree')).toBeVisible();
-    // A page that navigates away mid-index leaves the storage locked for a moment.
-    await waitForIndex(page);
   }
 
   test('reopens a remembered folder on reload without asking', async ({

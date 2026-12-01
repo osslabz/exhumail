@@ -30,9 +30,55 @@ export function classifyPoolFailure(error: unknown): StorageStatus {
   };
 }
 
+const POOL_LOCK_NAME = `${STORAGE_POOL_NAME}-lock`;
+
+// A reloading page can start before the browser has stopped the old page's worker.
+export const POOL_LOCK_WAIT_MS = 3000;
+
+type PoolLock =
+  | { kind: 'held'; release(): void }
+  | { kind: 'timed-out' }
+  | { kind: 'unavailable' };
+
+/** Held for as long as the pool is installed; the browser drops it with the worker. */
+function holdPoolLock(
+  locks: LockManager | undefined,
+  waitMs: number,
+): Promise<PoolLock> {
+  if (locks === undefined) return Promise.resolve({ kind: 'unavailable' });
+  return new Promise((settle) => {
+    locks
+      .request(
+        POOL_LOCK_NAME,
+        { signal: AbortSignal.timeout(waitMs) },
+        () =>
+          new Promise<void>((release) => {
+            settle({ kind: 'held', release: () => release() });
+          }),
+      )
+      .catch((error: unknown) => {
+        const waited =
+          error instanceof DOMException &&
+          ['TimeoutError', 'AbortError'].includes(error.name);
+        settle({ kind: waited ? 'timed-out' : 'unavailable' });
+      });
+  });
+}
+
 export async function installStoragePool(
   sqlite3: Sqlite3Static,
+  locks: LockManager | undefined = globalThis.navigator?.locks,
+  lockWaitMs = POOL_LOCK_WAIT_MS,
 ): Promise<{ status: StorageStatus; pool?: SAHPoolUtil }> {
+  const lock = await holdPoolLock(locks, lockWaitMs);
+  if (lock.kind === 'timed-out') {
+    return {
+      status: {
+        mode: 'locked',
+        reason: `Another page held the storage lock for ${lockWaitMs} ms`,
+      },
+    };
+  }
   try {
     const pool = await sqlite3.installOpfsSAHPoolVfs({
       name: STORAGE_POOL_NAME,
@@ -41,6 +87,7 @@ export async function installStoragePool(
     });
     return { status: { mode: 'opfs-sahpool' }, pool };
   } catch (error) {
+    if (lock.kind === 'held') lock.release();
     return { status: classifyPoolFailure(error) };
   }
 }

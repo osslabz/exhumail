@@ -15,7 +15,8 @@ async function fileEntry(
       path,
       size: file.size,
       lastModified: file.lastModified,
-      blob: () => Promise.resolve(file),
+      // A new snapshot per read: the walk's one goes stale when the file changes afterwards.
+      blob: () => handle.getFile(),
     };
   } catch (error) {
     return {

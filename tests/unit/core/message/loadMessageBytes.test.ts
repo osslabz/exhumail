@@ -47,8 +47,7 @@ function opening(files: Record<string, ByteSource>): OpenSource {
 const failingSource: ByteSource = {
   size: 1000,
   slice: () => failingSource,
-  arrayBuffer: () =>
-    Promise.reject(new DOMException('changed', 'NotReadableError')),
+  arrayBuffer: () => Promise.reject(new Error('disk error')),
 };
 
 describe('loadMessageBytes', () => {
@@ -122,6 +121,24 @@ describe('loadMessageBytes', () => {
     expect(loaded).toMatchObject({ kind: 'loaded', location: second });
   });
 
+  it('treats a read the browser refuses as a changed file', async () => {
+    const stored = await storedOf([locationOf('a.mbox', raw)], content);
+    const changedFile: ByteSource = {
+      size: 1000,
+      slice: () => changedFile,
+      arrayBuffer: () =>
+        Promise.reject(new DOMException('changed', 'NotReadableError')),
+    };
+
+    const loaded = await loadMessageBytes(
+      stored,
+      opening({ 'a.mbox': changedFile }),
+      sha256,
+    );
+
+    expect(loaded).toEqual({ kind: 'stale' });
+  });
+
   it('skips a location past the end of the file', async () => {
     const stored = await storedOf([locationOf('a.mbox', raw)], content);
 
@@ -179,7 +196,7 @@ describe('loadMessageBytes', () => {
 
     expect(loaded).toEqual({
       kind: 'unreadable',
-      reason: 'NotReadableError: changed',
+      reason: 'Error: disk error',
     });
   });
 });

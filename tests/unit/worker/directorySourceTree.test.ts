@@ -31,6 +31,28 @@ describe('directorySourceTree', () => {
     expect((await entry.blob()).size).toBe(5);
   });
 
+  it('reads a fresh file snapshot for every blob()', async () => {
+    let content = 'one';
+    const file = {
+      kind: 'file',
+      name: 'a',
+      getFile: () => Promise.resolve(new File([content], 'a')),
+    };
+    const handle = {
+      kind: 'directory',
+      name: 'root',
+      // eslint-disable-next-line @typescript-eslint/require-await -- AsyncIterable contract
+      async *entries() {
+        yield ['a', file];
+      },
+    } as unknown as FileSystemDirectoryHandle;
+    const [entry] = await collect(directorySourceTree(handle).entries());
+
+    content = 'changed!';
+
+    expect(await (await entry.blob()).text()).toBe('changed!');
+  });
+
   it('never opens a skipped directory', async () => {
     const handle = fakeDirectoryHandle('root', {
       'keep/a': '1',

@@ -167,13 +167,14 @@ test('blocks remote images until the user loads them for this message', async ({
   await expect(page.getByTestId('remote-banner')).toContainText(
     'Remote images in this message are blocked.',
   );
-  await expect(
-    page.locator('[aria-live="polite"]').getByTestId('remote-banner'),
-  ).toHaveCount(1);
+  await expect(page.getByTestId('remote-announcement')).toHaveText(
+    'Remote images in this message are blocked.',
+  );
 
   await page.getByTestId('load-remote').click();
   await expect(page.getByTestId('load-remote')).toHaveCount(0);
   await expect(page.getByTestId('remote-banner')).toHaveCount(0);
+  await expect(page.getByTestId('remote-announcement')).toBeEmpty();
   await expect
     .poll(() =>
       frame(page)
@@ -354,6 +355,21 @@ test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
   const body = await boxOf(page.getByTestId('message-body'));
   expect(link.y + link.height).toBeLessThanOrEqual(body.y);
   expect(Math.abs(toggle.y - link.y)).toBeLessThanOrEqual(4);
+});
+
+test('tabs through the attachments, then Source, then the remote images button', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  await page.getByTestId('attachment-link').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('toggle-source')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('load-remote')).toBeFocused();
 });
 
 test('the reading pane is a focusable region', async ({ page, appUrl }) => {

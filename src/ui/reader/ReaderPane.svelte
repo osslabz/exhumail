@@ -47,6 +47,7 @@
     onPickFolder,
   }: Props = $props();
 
+  const REMOTE_BANNER_TEXT = 'Remote images in this message are blocked.';
   const REMOTE_IMAGES_TITLE =
     'Loads remote images for this message only. Remote stylesheets, fonts and CSS backgrounds stay blocked.';
 
@@ -207,20 +208,12 @@
 
 <div class="reader">
   <!-- Always present, so a banner that appears with a message is announced. -->
-  <div class="live" aria-live="polite">
-    {#if showBanner}
-      <p data-testid="remote-banner" class="banner">
-        Remote images in this message are blocked.
-        <button
-          type="button"
-          data-testid="load-remote"
-          title={REMOTE_IMAGES_TITLE}
-          onclick={() => (allowRemoteImages = true)}
-        >
-          Load remote images
-        </button>
-      </p>
-    {/if}
+  <div
+    class="visually-hidden"
+    aria-live="polite"
+    data-testid="remote-announcement"
+  >
+    {showBanner ? REMOTE_BANNER_TEXT : ''}
   </div>
   {#if messageId === null}
     <p class="placeholder" data-testid="reader-placeholder">
@@ -312,6 +305,20 @@
       </div>
     {/if}
 
+    {#if showBanner}
+      <p data-testid="remote-banner" class="banner">
+        {REMOTE_BANNER_TEXT}
+        <button
+          type="button"
+          data-testid="load-remote"
+          title={REMOTE_IMAGES_TITLE}
+          onclick={() => (allowRemoteImages = true)}
+        >
+          Load remote images
+        </button>
+      </p>
+    {/if}
+
     <div class="body">
       {#if showSource}
         {#if raw === undefined}
@@ -369,9 +376,7 @@
     padding: 1rem;
   }
 
-  /* The live region comes first in the markup, but shows between the bar and the body. */
   .headers {
-    order: 1;
     padding: 1rem 1rem 0.5rem;
     border-bottom: 1px solid var(--border);
   }
@@ -400,7 +405,6 @@
   }
 
   .locations {
-    order: 2;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
   }
@@ -421,7 +425,6 @@
   }
 
   .bar {
-    order: 3;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -452,15 +455,10 @@
     margin-left: auto;
   }
 
-  .live {
-    order: 4;
-  }
-
   .body {
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
-    order: 5;
   }
 
   .banner {

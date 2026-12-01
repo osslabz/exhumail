@@ -1,0 +1,265 @@
+import type { Page } from '@playwright/test';
+import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'UTC',
+  viewport: { width: 1600, height: 900 },
+});
+
+const row = (page: Page, index: number) =>
+  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
+
+const list = (page: Page) => page.getByTestId('message-list');
+const searchInput = (page: Page) => page.getByTestId('search-input');
+const dialog = (page: Page) => page.getByTestId('shortcuts-dialog');
+
+async function openReaderCases(page: Page, appUrl: string): Promise<void> {
+  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+async function expectSubject(page: Page, subject: string): Promise<void> {
+  await expect(page.getByTestId('header-subject')).toHaveText(subject);
+}
+
+const activeTestId = (page: Page) =>
+  page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+
+test('focuses the search with / and Ctrl or Cmd+K', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await page.getByTestId('message-count').click();
+  await page.keyboard.press('/');
+  await expect(searchInput(page)).toBeFocused();
+  await expect(searchInput(page)).toHaveValue('');
+
+  await page.keyboard.type('abc');
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toBeFocused();
+
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(searchInput(page)).toBeFocused();
+  expect(
+    await searchInput(page).evaluate((input: HTMLInputElement) => [
+      input.selectionStart,
+      input.selectionEnd,
+    ]),
+  ).toEqual([0, 3]);
+});
+
+test('moves through messages with j and k, and the reader follows', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await row(page, 0).click();
+  await page.keyboard.press('j');
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  const id = await row(page, 1).getAttribute('data-message-id');
+  await expect(list(page)).toHaveAttribute(
+    'aria-activedescendant',
+    `message-row-${id}`,
+  );
+  await expectSubject(page, 'Plain text note');
+
+  await page.keyboard.press('k');
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expectSubject(page, 'Shared message');
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expectSubject(page, 'HTML showcase');
+
+  await page.keyboard.press('End');
+  await expectSubject(page, 'Bulk message 0001');
+  await page.keyboard.press('Home');
+  await expectSubject(page, 'Shared message');
+  await expect(list(page)).toBeFocused();
+});
+
+test('reads a message with Enter or o and returns with Esc or u', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await row(page, 1).click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+  await expect(list(page)).toBeFocused();
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('o');
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+  await page.keyboard.press('j');
+  await expect(row(page, 2)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+
+  await page.keyboard.press('u');
+  await expect(list(page)).toBeFocused();
+});
+
+test('moves from the search box into the list', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await searchInput(page).focus();
+  await page.keyboard.press('ArrowDown');
+
+  await expect(list(page)).toBeFocused();
+});
+
+test('ignores shortcuts while typing', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await row(page, 1).click();
+  await expectSubject(page, 'Plain text note');
+
+  await searchInput(page).focus();
+  await page.keyboard.type('j?/o');
+
+  await expect(searchInput(page)).toHaveValue('j?/o');
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+  await expect(searchInput(page)).toBeFocused();
+  await expectSubject(page, 'Plain text note');
+});
+
+test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await row(page, 1).click();
+  await expectSubject(page, 'Plain text note');
+
+  await page.getByTestId('advanced-search-toggle').click();
+  await expect(page.getByTestId('adv-from')).toBeFocused();
+  await page.keyboard.type('j?o');
+
+  await expect(page.getByTestId('adv-from')).toHaveValue('j?o');
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+  await expect(page.getByTestId('adv-from')).toBeFocused();
+
+  await page.getByTestId('adv-folder').focus();
+  await page.keyboard.press('?');
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+});
+
+test('moves between panes with Tab', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await row(page, 1).click();
+  await expectSubject(page, 'Plain text note');
+
+  await page.locator('[role="treeitem"][aria-selected="true"]').focus();
+  const visited: (string | null | undefined)[] = [];
+  for (let step = 0; step < 6; step++) {
+    await page.keyboard.press('Tab');
+    visited.push(await activeTestId(page));
+  }
+
+  expect(visited).toEqual([
+    'splitter-folders',
+    'show-deleted',
+    'sort-date',
+    'message-list',
+    'splitter-list',
+    'reader-pane',
+  ]);
+});
+
+test('shows the shortcut sheet with ?', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await list(page).focus();
+  await page.keyboard.press('?');
+  await expect(dialog(page)).toHaveJSProperty('open', true);
+  await expect(dialog(page).getByTestId('shortcut-row')).toHaveCount(8);
+  await expect(dialog(page).getByTestId('shortcut-row').first()).toContainText(
+    'Search mail',
+  );
+  await expect(dialog(page).getByTestId('shortcut-frame-note')).toHaveText(
+    'Keys typed inside a message body stay there. Press Tab or click outside the message to use these keys again.',
+  );
+
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+  await expect(list(page)).toBeFocused();
+
+  await page.getByTestId('open-shortcuts').click();
+  await expect(dialog(page)).toHaveJSProperty('open', true);
+  await dialog(page).getByRole('button', { name: 'Close' }).click();
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+  await expect(page.getByTestId('open-shortcuts')).toBeFocused();
+});
+
+test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await row(page, 0).click();
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByTestId('open-shortcuts').click();
+  await expect(dialog(page)).toHaveJSProperty('open', true);
+  await page.keyboard.press('j');
+  await page.keyboard.press('/');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(dialog(page)).toHaveJSProperty('open', true);
+  await page.keyboard.press('Escape');
+  await expect(dialog(page)).toHaveJSProperty('open', false);
+
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'false');
+  await expect(searchInput(page)).not.toBeFocused();
+});
+
+test.describe('when a pane collapses', () => {
+  // A click on the toggle would move focus to the button, so the toggle is clicked from script.
+  const toggle = (page: Page, testId: string) =>
+    page.getByTestId(testId).evaluate((button: HTMLElement) => button.click());
+
+  test('moves focus from the folder pane to the list', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await page.locator('[role="treeitem"][aria-selected="true"]').focus();
+
+    await toggle(page, 'toggle-folders');
+
+    await expect(page.getByTestId('folders-pane')).toBeHidden();
+    await expect(list(page)).toBeFocused();
+  });
+
+  test('moves focus from the reading pane to the list', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await page.getByTestId('reader-pane').focus();
+
+    await toggle(page, 'toggle-reader');
+
+    await expect(page.getByTestId('reader-pane')).toBeHidden();
+    await expect(list(page)).toBeFocused();
+  });
+
+  test('leaves focus alone when another pane collapses', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await list(page).focus();
+
+    await toggle(page, 'toggle-folders');
+
+    await expect(page.getByTestId('folders-pane')).toBeHidden();
+    await expect(list(page)).toBeFocused();
+  });
+});

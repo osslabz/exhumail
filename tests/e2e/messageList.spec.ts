@@ -57,7 +57,9 @@ const subjectsOfRows = (page: Page, count: number) =>
   );
 
 const folderItem = (page: Page, name: string) =>
-  page.locator(`[data-testid="folder"][aria-label="${name}"]`);
+  page.locator(
+    `[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("${name}"))`,
+  );
 
 const folderRow = (page: Page, name: string) =>
   folderItem(page, name).locator(':scope > [data-testid="folder-select"]');

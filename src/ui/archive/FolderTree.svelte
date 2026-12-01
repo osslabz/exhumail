@@ -95,7 +95,6 @@
     data-testid="folder"
     data-depth={depth}
     data-path={node.path}
-    aria-label={node.name}
     aria-level={depth + 1}
     aria-selected={node.path === selectedPath}
     aria-expanded={parent ? !collapsed.has(node.path) : undefined}

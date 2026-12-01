@@ -312,7 +312,9 @@ test('sets the folder scope from Search in', async ({ page, appUrl }) => {
 
   await expect(page.getByTestId('search-scope')).toHaveText('Archiv');
   await expect(
-    page.locator('[data-testid="folder"][aria-label="Archiv"]'),
+    page.locator(
+      '[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("Archiv"))',
+    ),
   ).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
 

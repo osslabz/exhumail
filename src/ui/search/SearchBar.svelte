@@ -64,6 +64,11 @@
     input.focus();
   }
 
+  export function focusAndSelect() {
+    input.focus();
+    input.select();
+  }
+
   function typed() {
     emitLater(text);
     panel?.sync(text);
@@ -93,9 +98,18 @@
   }
 
   function keydown(event: KeyboardEvent) {
-    if (event.key === 'Escape' && optionsOpen) {
+    if (event.key === 'Escape') {
+      // Chromium would also clear a search field.
       event.preventDefault();
-      closeOptions(false);
+      if (optionsOpen) closeOptions(false);
+      else onFocusList();
+    } else if (
+      event.key === 'ArrowDown' &&
+      event.target === input &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      onFocusList();
     }
   }
 

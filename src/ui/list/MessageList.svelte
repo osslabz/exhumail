@@ -60,6 +60,7 @@
   const SELECTION_SEARCH_ROWS = 2 * PAGE_SIZE;
 
   let viewport = $state<HTMLDivElement>();
+  let showDeleted = $state<HTMLInputElement>();
   let scrollTop = $state(0);
   let viewportHeight = $state(0);
   let lastSelectedIndex: number | null = null;
@@ -144,8 +145,9 @@
     scrollTop = 0;
   }
 
+  /** Focuses the list, or the first control of its pane while the list is empty. */
   export function focus() {
-    viewport?.focus();
+    (viewport ?? showDeleted)?.focus();
   }
 
   export function refresh(): Promise<void> {
@@ -208,13 +210,18 @@
     select(Number(row.dataset.index), Number(row.dataset.messageId));
   }
 
-  async function keydown(event: KeyboardEvent) {
-    const move = MOVE_KEYS[event.key];
-    if (!move || event.ctrlKey || event.metaKey || event.altKey) return;
+  function keydown(event: KeyboardEvent) {
+    const key = MOVE_KEYS[event.key];
+    if (!key || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
+    void move(key);
+  }
+
+  /** Selects the row the move leads to and scrolls it into view. */
+  export async function move(direction: ListMove) {
     // A key pressed while an earlier move still loads continues from that move's target.
     const from = pendingTarget ?? indexOfSelected() ?? lastSelectedIndex;
-    const target = moveSelection(from, move, total, pageRows);
+    const target = moveSelection(from, direction, total, pageRows);
     if (target === null) return;
     pendingTarget = target;
     const thisMove = ++moveCount;
@@ -256,6 +263,7 @@
       <input
         type="checkbox"
         data-testid="show-deleted"
+        bind:this={showDeleted}
         checked={includeDeleted}
         onchange={(event) => onIncludeDeleted(event.currentTarget.checked)}
       />

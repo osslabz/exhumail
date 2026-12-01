@@ -1,0 +1,122 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import {
+  FIXTURE_DIRS,
+  openIndexDetails,
+  openViaInput,
+  waitForIndex,
+} from './archiveFixtures';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+// Axe's rules do not depend on the engine.
+test.skip(({ browserName }) => browserName !== 'chromium');
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'UTC',
+  viewport: { width: 1600, height: 900 },
+});
+
+// The message frame's content is the mail's, not the app's.
+const violationsOfApp = async (page: Page): Promise<string[]> => {
+  const results = await new AxeBuilder({ page })
+    .exclude('[data-testid="message-body"]')
+    .analyze();
+  return results.violations.map(
+    ({ id, nodes }) => `${id}: ${nodes.map((n) => n.target).join(' | ')}`,
+  );
+};
+
+async function openHtmlShowcase(page: Page, appUrl: string): Promise<void> {
+  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await page
+    .getByTestId('message-row')
+    .filter({
+      has: page
+        .getByTestId('row-subject')
+        .getByText('HTML showcase', { exact: true }),
+    })
+    .click();
+  await expect(page.getByTestId('header-subject')).toHaveText('HTML showcase');
+  await expect(page.getByTestId('message-body')).toBeVisible();
+}
+
+async function expectNoViolationsInEveryState(page: Page): Promise<void> {
+  expect(await violationsOfApp(page)).toEqual([]);
+
+  await page.getByTestId('advanced-search-toggle').click();
+  await expect(page.getByTestId('advanced-search')).toBeVisible();
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('advanced-search')).toBeHidden();
+
+  const details = await openIndexDetails(page);
+  expect(await violationsOfApp(page)).toEqual([]);
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(details).toHaveJSProperty('open', false);
+
+  await page.getByTestId('open-shortcuts').click();
+  const shortcuts = page.getByTestId('shortcuts-dialog');
+  await expect(shortcuts).toHaveJSProperty('open', true);
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(shortcuts).toHaveJSProperty('open', false);
+}
+
+test('the start screen has no axe violations', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await expect(page.getByTestId('folder-input')).toBeAttached();
+
+  const results = await new AxeBuilder({ page }).analyze();
+
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('the archive view has no axe violations in light mode', async ({
+  page,
+  appUrl,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openHtmlShowcase(page, appUrl);
+
+  await expectNoViolationsInEveryState(page);
+});
+
+test('the archive view has no axe violations in dark mode', async ({
+  page,
+  appUrl,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openHtmlShowcase(page, appUrl);
+
+  await expectNoViolationsInEveryState(page);
+});
+
+test('exposes tree, listbox and splitters with their roles', async ({
+  page,
+  appUrl,
+}) => {
+  await openHtmlShowcase(page, appUrl);
+
+  await expect(page.getByRole('tree', { name: 'Folders' })).toHaveCount(1);
+  await expect(page.getByRole('treeitem')).toHaveCount(6);
+  await expect(page.getByRole('treeitem', { name: 'Bulk 1200' })).toHaveCount(
+    1,
+  );
+  await expect(page.getByRole('listbox', { name: 'Messages' })).toHaveCount(1);
+  const separators = page.getByRole('separator');
+  await expect(separators).toHaveCount(2);
+  for (const separator of await separators.all()) {
+    await expect(separator).toHaveAttribute('aria-valuenow', /^\d+$/);
+  }
+  await expect(page.getByRole('search')).toHaveCount(1);
+  await expect(
+    page.getByRole('region', { name: 'Message', exact: true }),
+  ).toHaveCount(1);
+});

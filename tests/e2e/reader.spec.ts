@@ -534,7 +534,7 @@ test.describe('after the mailbox changed', () => {
       await openMessage(page, 'Doomed');
       await writeOpfsFile(page, folder, 'Inbox', twoMessageMailbox(false));
 
-      await rowBySubject(page, 'Keeper').click();
+      await openMessage(page, 'Keeper');
       await rowBySubject(page, 'Doomed').click();
       await page.getByTestId('reindex').click();
 

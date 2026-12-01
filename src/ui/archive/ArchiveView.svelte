@@ -34,6 +34,13 @@
     MessageListModel,
     type ListFilter,
   } from '../list/messageListModel';
+  import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
+  import {
+    commandFor,
+    READER_SELECT_DELAY_MS,
+    type Command,
+    type FocusArea,
+  } from '../keyboard/shortcuts';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
   import SearchBar from '../search/SearchBar.svelte';
@@ -101,14 +108,17 @@
   let listRevision = $state(0);
   let indexRuns = $state(0);
   let folderCounts = $state<ReadonlyMap<string, number>>();
+  let readerMessageId = $state<number | null>(null);
   let messageList = $state<{
     focus(): void;
+    move(direction: 'next-message' | 'previous-message'): Promise<void>;
     resetScroll(): void;
     refresh(): Promise<void>;
   }>();
   let closed = false;
   let delayNextFilter = false;
-  let searchBar = $state<{ focus(): void }>();
+  let searchBar = $state<{ focus(): void; focusAndSelect(): void }>();
+  let readerPane = $state<HTMLElement>();
   let folderCountsRequest = 0;
 
   // The view is made for one archive, so the initial worker is the one to use.
@@ -165,6 +175,7 @@
   let indexOpened = $state(false);
   let storageRefresh = $state(0);
   let detailsOpen = $state(false);
+  let shortcutsOpen = $state(false);
 
   // The view is made for one archive, so the initial worker and id are the ones to use.
   const lifecycle = untrack(
@@ -247,6 +258,7 @@
       closed = true;
       refreshWhileIndexing.cancel();
       applyFilterLater.cancel();
+      showSelectedLater.cancel();
       lifecycle.dispose();
     };
   });
@@ -257,6 +269,51 @@
   }
 
   const applyFilterLater = debounce(applyFilter, FOLDER_KEY_DELAY_MS);
+
+  // Holding a key through the list must not read every message passed.
+  const showSelectedLater = debounce(
+    (id: number | null) => (readerMessageId = id),
+    READER_SELECT_DELAY_MS,
+  );
+
+  $effect(() => {
+    showSelectedLater(selectedId);
+  });
+
+  function focusAreaOf(active: Element | null): FocusArea {
+    if (document.querySelector('dialog:modal')) return 'dialog';
+    if (!active) return 'other';
+    const inside = (testId: string) =>
+      active.closest(`[data-testid="${testId}"]`) !== null;
+    if (inside('search-input')) return 'search';
+    if (
+      inside('advanced-search') ||
+      active.matches('input, textarea, select, [contenteditable]')
+    ) {
+      return 'text-field';
+    }
+    if (inside('folder-tree')) return 'tree';
+    if (inside('message-list')) return 'list';
+    if (inside('reader-pane')) return 'reader';
+    return 'other';
+  }
+
+  const commands: Record<Command, () => void> = {
+    'focus-search': () => searchBar?.focusAndSelect(),
+    'next-message': () => void messageList?.move('next-message'),
+    'previous-message': () => void messageList?.move('previous-message'),
+    'open-message': () => readerPane?.focus(),
+    'back-to-list': () => messageList?.focus(),
+    'show-shortcuts': () => (shortcutsOpen = true),
+  };
+
+  function keydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.isComposing) return;
+    const command = commandFor(event, focusAreaOf(document.activeElement));
+    if (!command) return;
+    event.preventDefault();
+    commands[command]();
+  }
 
   function selectFolder(path: string, viaKeyboard: boolean) {
     if (path === selectedFolder) return;
@@ -304,10 +361,17 @@
   });
 </script>
 
-<ArchiveLayout {layout} onLayout={changeLayout}>
+<svelte:document onkeydown={keydown} />
+
+<ArchiveLayout
+  {layout}
+  onLayout={changeLayout}
+  onFocusList={() => messageList?.focus()}
+  bind:readerPane
+>
   {#snippet topBar()}
     <div class="top-bar">
-      <strong data-testid="archive-name">{rootName}</strong>
+      <h1 data-testid="archive-name">{rootName}</h1>
       <SearchBar
         bind:this={searchBar}
         {query}
@@ -345,6 +409,15 @@
         </svg>
         <span class="visually-hidden">Reading pane</span>
       </button>
+      <button
+        type="button"
+        data-testid="open-shortcuts"
+        aria-label="Keyboard shortcuts"
+        onclick={() => (shortcutsOpen = true)}
+      >
+        ?
+      </button>
+      <ShortcutsDialog bind:open={shortcutsOpen} />
       <button type="button" data-testid="close-archive" onclick={close}>
         Close
       </button>
@@ -413,7 +486,7 @@
   {#snippet reader()}
     <ReaderPane
       {worker}
-      messageId={selectedId}
+      messageId={readerMessageId}
       reloadKey={indexRuns}
       {query}
       onReindex={startIndexing}
@@ -454,6 +527,11 @@
     gap: 0.5rem;
     align-items: center;
     padding: 0.5rem 1rem;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1rem;
   }
 
   .top-bar button svg {

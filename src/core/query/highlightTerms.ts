@@ -26,31 +26,93 @@ function foldTerm(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
-interface FoldedText {
-  folded: string;
-  /** Per UTF-16 unit of `folded`, the span of the original text it came from. */
-  starts: number[];
-  ends: number[];
+/** A stretch of the folded text and the original text it came from. */
+interface Piece {
+  foldedStart: number;
+  foldedLength: number;
+  originalStart: number;
+  /** An ASCII run keeps its length, so every unit maps to one original unit. */
+  identity: boolean;
+  originalEnd: number;
+  /** Where the combining marks that follow the last unit end. */
+  marksEnd: number;
 }
 
+interface FoldedText {
+  folded: string;
+  pieces: Piece[];
+}
+
+const ASCII_LIMIT = 0x80;
+
+function asciiRunEnd(text: string, start: number): number {
+  let end = start;
+  while (end < text.length && text.charCodeAt(end) < ASCII_LIMIT) end++;
+  return end;
+}
+
+/** ASCII runs are folded natively; only other characters go through `normalize`, one by one. */
 function foldWithOffsets(text: string): FoldedText {
-  const result: FoldedText = { folded: '', starts: [], ends: [] };
+  const parts: string[] = [];
+  const pieces: Piece[] = [];
+  let foldedLength = 0;
   let offset = 0;
-  for (const character of text) {
-    const end = offset + character.length;
-    const folded = foldTerm(character);
-    if (folded === '' && result.ends.length > 0) {
+  while (offset < text.length) {
+    const runEnd = asciiRunEnd(text, offset);
+    const end =
+      runEnd > offset
+        ? runEnd
+        : offset + ((text.codePointAt(offset) ?? 0) > 0xffff ? 2 : 1);
+    const identity = runEnd > offset;
+    const folded = identity
+      ? text.slice(offset, end).toLowerCase()
+      : foldTerm(text.slice(offset, end));
+    if (folded === '') {
       // A dropped mark belongs to the letter before it.
-      result.ends[result.ends.length - 1] = end;
+      const previous = pieces.at(-1);
+      if (previous) previous.marksEnd = end;
+    } else {
+      pieces.push({
+        foldedStart: foldedLength,
+        foldedLength: folded.length,
+        originalStart: offset,
+        identity,
+        originalEnd: end,
+        marksEnd: end,
+      });
+      parts.push(folded);
+      foldedLength += folded.length;
     }
-    for (let unit = 0; unit < folded.length; unit++) {
-      result.starts.push(offset);
-      result.ends.push(end);
-    }
-    result.folded += folded;
     offset = end;
   }
-  return result;
+  return { folded: parts.join(''), pieces };
+}
+
+function pieceAt(pieces: readonly Piece[], index: number): Piece {
+  let low = 0;
+  let high = pieces.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (elementAt(pieces, middle).foldedStart <= index) low = middle;
+    else high = middle - 1;
+  }
+  return elementAt(pieces, low);
+}
+
+function originalStartOf(pieces: readonly Piece[], index: number): number {
+  const piece = pieceAt(pieces, index);
+  return piece.identity
+    ? piece.originalStart + (index - piece.foldedStart)
+    : piece.originalStart;
+}
+
+function originalEndOf(pieces: readonly Piece[], index: number): number {
+  const piece = pieceAt(pieces, index);
+  const end = piece.identity
+    ? piece.originalStart + (index - piece.foldedStart) + 1
+    : piece.originalEnd;
+  const isLast = index === piece.foldedStart + piece.foldedLength - 1;
+  return isLast ? Math.max(end, piece.marksEnd) : end;
 }
 
 function isWordStart(folded: string, index: number): boolean {
@@ -76,9 +138,9 @@ export function findHighlightRanges(
   text: string,
   terms: readonly string[],
 ): TextRange[] {
-  const foldedTerms = terms.map(foldTerm).filter((term) => term !== '');
+  const foldedTerms = terms.map(foldTerm).filter((term) => /\S/.test(term));
   if (foldedTerms.length === 0) return [];
-  const { folded, starts, ends } = foldWithOffsets(text);
+  const { folded, pieces } = foldWithOffsets(text);
   const ranges: TextRange[] = [];
   for (const term of foldedTerms) {
     const anywhere = [...term].length >= MIN_ANYWHERE_LENGTH;
@@ -89,8 +151,8 @@ export function findHighlightRanges(
     ) {
       if (anywhere || isWordStart(folded, index)) {
         ranges.push({
-          start: elementAt(starts, index),
-          end: elementAt(ends, index + term.length - 1),
+          start: originalStartOf(pieces, index),
+          end: originalEndOf(pieces, index + term.length - 1),
         });
       }
     }

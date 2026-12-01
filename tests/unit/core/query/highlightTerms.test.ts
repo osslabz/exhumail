@@ -66,5 +66,16 @@ describe('findHighlightRanges', () => {
   it('returns nothing without terms', () => {
     expect(findHighlightRanges('anything', [])).toEqual([]);
     expect(findHighlightRanges('anything', [''])).toEqual([]);
+    expect(findHighlightRanges(' a\tb', [' ', '\t'])).toEqual([]);
+  });
+
+  it('folds a large text in linear time', () => {
+    const text = 'Lorem ipsum dolor sit amet, Müller Rechnung 2020. '.repeat(
+      36_000,
+    );
+    const started = performance.now();
+    const ranges = findHighlightRanges(text, ['rechnung', 'muller']);
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(ranges).toHaveLength(72_000);
   });
 });

@@ -302,7 +302,7 @@
           aria-pressed={showSource}
           onclick={() => (showSource = !showSource)}
         >
-          {showSource ? 'Message' : 'Source'}
+          Source
         </button>
       </div>
     {/if}

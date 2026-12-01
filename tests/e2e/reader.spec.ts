@@ -237,7 +237,7 @@ test('shows the raw source', async ({ page, appUrl }) => {
   const toggle = page.getByTestId('toggle-source');
   await expect(toggle).toHaveText('Source');
   await toggle.click();
-  await expect(toggle).toHaveText('Message');
+  await expect(toggle).toHaveText('Source');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   const source = page.getByTestId('message-source');
   await expect(source).toContainText('Subject: Plain text note');
@@ -247,6 +247,8 @@ test('shows the raw source', async ({ page, appUrl }) => {
   await toggle.click();
   await expect(page.getByTestId('message-text')).toBeVisible();
   await expect(page.getByTestId('message-source')).toHaveCount(0);
+  await expect(toggle).toHaveText('Source');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('lists the other locations of a shared message', async ({

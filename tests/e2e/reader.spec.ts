@@ -131,6 +131,7 @@ test('renders the sanitized HTML body in a sandboxed frame', async ({
   for (const forbidden of ['script', 'iframe', 'link', 'base']) {
     await expect(body.locator(forbidden)).toHaveCount(0);
   }
+  await expect(body.locator('img[alt=""]')).toHaveCount(1);
   await expect(body.locator('[onerror]')).toHaveCount(0);
   await expect
     .poll(() =>
@@ -163,6 +164,9 @@ test('blocks remote images until the user loads them for this message', async ({
   await expect(page.getByTestId('remote-banner')).toContainText(
     'Remote images in this message are blocked.',
   );
+  await expect(
+    page.locator('[aria-live="polite"]').getByTestId('remote-banner'),
+  ).toHaveCount(1);
 
   await page.getByTestId('load-remote').click();
   await expect(page.getByTestId('load-remote')).toHaveCount(0);

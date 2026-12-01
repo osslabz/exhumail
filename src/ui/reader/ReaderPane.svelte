@@ -50,8 +50,8 @@
   const REMOTE_IMAGES_TITLE =
     'Loads remote images for this message only. Remote stylesheets, fonts and CSS backgrounds stay blocked.';
 
-  let outcome = $state<MessageOutcome>();
-  let raw = $state<RawMessageOutcome>();
+  let outcome = $state.raw<MessageOutcome>();
+  let raw = $state.raw<RawMessageOutcome>();
   let showSource = $state(false);
   let allowRemoteImages = $state(false);
   let attachmentLinks = $state<
@@ -154,7 +154,7 @@
       : [],
   );
   const showBanner = $derived(
-    !allowRemoteImages && (html?.parts?.loadableImages ?? 0) > 0,
+    !showSource && !allowRemoteImages && (html?.parts?.loadableImages ?? 0) > 0,
   );
   const locations = $derived<LocationInfo[]>(
     outcome && 'locations' in outcome ? outcome.locations : [],
@@ -220,14 +220,30 @@
   {/if}
 {/snippet}
 
-{#if messageId === null}
-  <p class="placeholder" data-testid="reader-placeholder">
-    Select a message to read it.
-  </p>
-{:else if outcome === undefined}
-  <p class="placeholder" data-testid="reader-loading">Loading message…</p>
-{:else}
-  <div class="reader">
+<div class="reader">
+  <!-- Always present, so a banner that appears with a message is announced. -->
+  <div class="live" aria-live="polite">
+    {#if showBanner}
+      <p data-testid="remote-banner" class="banner">
+        Remote images in this message are blocked.
+        <button
+          type="button"
+          data-testid="load-remote"
+          title={REMOTE_IMAGES_TITLE}
+          onclick={() => (allowRemoteImages = true)}
+        >
+          Load remote images
+        </button>
+      </p>
+    {/if}
+  </div>
+  {#if messageId === null}
+    <p class="placeholder" data-testid="reader-placeholder">
+      Select a message to read it.
+    </p>
+  {:else if outcome === undefined}
+    <p class="placeholder" data-testid="reader-loading">Loading message…</p>
+  {:else}
     {#if outcome.kind === 'loaded'}
       <div data-testid="message-headers" class="headers">
         <h2 data-testid="header-subject">
@@ -307,53 +323,50 @@
       </div>
     {/if}
 
-    {#if showSource}
-      {#if raw === undefined}
-        <p class="placeholder" data-testid="reader-loading">Loading message…</p>
-      {:else if raw.kind === 'loaded'}
-        {#if raw.truncated}
-          <p data-testid="source-truncated" class="note">
-            Showing the first {formatBytes(RAW_SOURCE_LIMIT)} of {formatBytes(
-              raw.size,
-            )}.
+    <div class="body">
+      {#if showSource}
+        {#if raw === undefined}
+          <p class="placeholder" data-testid="reader-loading">
+            Loading message…
           </p>
+        {:else if raw.kind === 'loaded'}
+          {#if raw.truncated}
+            <p data-testid="source-truncated" class="note">
+              Showing the first {formatBytes(RAW_SOURCE_LIMIT)} of {formatBytes(
+                raw.size,
+              )}.
+            </p>
+          {/if}
+          <pre data-testid="message-source" class="text source">{raw.text}</pre>
+        {:else}
+          {@render failure(
+            raw.kind,
+            raw.kind === 'unreadable' ? raw.reason : '',
+          )}
         {/if}
-        <pre data-testid="message-source" class="text source">{raw.text}</pre>
+      {:else if outcome.kind === 'loaded'}
+        {#if html?.parts}
+          <MessageFrame
+            srcdoc={messageDocument(html.parts, { allowRemoteImages })}
+          />
+        {:else if html?.failure !== undefined}
+          {@render failure('unreadable', html.failure)}
+        {:else}
+          <pre
+            data-testid="message-text"
+            class="text">{#each textBody as segment, index (index)}{#if segment.marked}<mark
+                  >{segment.text}</mark
+                >{:else}{segment.text}{/if}{/each}</pre>
+        {/if}
       {:else}
-        {@render failure(raw.kind, raw.kind === 'unreadable' ? raw.reason : '')}
+        {@render failure(
+          outcome.kind,
+          'reason' in outcome ? outcome.reason : '',
+        )}
       {/if}
-    {:else if outcome.kind === 'loaded'}
-      {#if showBanner}
-        <p data-testid="remote-banner" class="banner">
-          Remote images in this message are blocked.
-          <button
-            type="button"
-            data-testid="load-remote"
-            title={REMOTE_IMAGES_TITLE}
-            onclick={() => (allowRemoteImages = true)}
-          >
-            Load remote images
-          </button>
-        </p>
-      {/if}
-      {#if html?.parts}
-        <MessageFrame
-          srcdoc={messageDocument(html.parts, { allowRemoteImages })}
-        />
-      {:else if html?.failure !== undefined}
-        {@render failure('unreadable', html.failure)}
-      {:else}
-        <pre
-          data-testid="message-text"
-          class="text">{#each textBody as segment, index (index)}{#if segment.marked}<mark
-                >{segment.text}</mark
-              >{:else}{segment.text}{/if}{/each}</pre>
-      {/if}
-    {:else}
-      {@render failure(outcome.kind, 'reason' in outcome ? outcome.reason : '')}
-    {/if}
-  </div>
-{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
   .reader {
@@ -367,7 +380,9 @@
     padding: 1rem;
   }
 
+  /* The live region comes first in the markup, but shows between the bar and the body. */
   .headers {
+    order: 1;
     padding: 1rem 1rem 0.5rem;
     border-bottom: 1px solid var(--border);
   }
@@ -396,6 +411,7 @@
   }
 
   .locations {
+    order: 2;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
   }
@@ -416,6 +432,7 @@
   }
 
   .bar {
+    order: 3;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -444,6 +461,17 @@
 
   .bar button {
     margin-left: auto;
+  }
+
+  .live {
+    order: 4;
+  }
+
+  .body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    order: 5;
   }
 
   .banner {

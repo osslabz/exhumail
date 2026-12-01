@@ -49,6 +49,7 @@ async function tryLocation(
     return { kind: 'loaded', raw, bytes, location };
   } catch (error) {
     // The browser refuses to read a file snapshot whose file changed since it was taken.
+    // NotReadableError also covers lock and permission failures, which therefore read as stale.
     if (error instanceof Error && error.name === 'NotReadableError') {
       return { kind: 'stale' };
     }

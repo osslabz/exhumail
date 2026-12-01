@@ -36,7 +36,7 @@ const FRAGMENT_REFERENCE =
 // inside a URL, so it would split the candidates differently from `parseSrcset`.
 const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
-// The body's own 8px margin is outside the wrapper; the source style may still override this.
+// 16px is the default body margin (8px per side), which is outside the wrapper; the source style may still override this.
 const WRAPPER_FILL = 'min-height: calc(100vh - 16px); box-sizing: border-box;';
 const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOUR_NAME = /^[a-z]{3,20}$/i;
@@ -46,6 +46,7 @@ const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 /**
  * Chromium reports every parsed `<base>` against the app's `base-uri 'none'`, so the tag gets the name
  * of an inert head element that the sanitizer drops. Only the name changes: attributes stay the parser's job.
+ * The rename also applies in raw-text contexts and attribute values.
  */
 export function hideBaseElements(html: string): string {
   return html.replace(BASE_START_TAG, '<basefont');

@@ -87,6 +87,22 @@ describe('attachmentDownloads', () => {
     ]);
   });
 
+  it('strips line separators and invisible characters from filenames', () => {
+    const downloads = attachmentDownloads(
+      view(
+        [
+          part({ filename: 'a b c.pdf' }),
+          part({ filename: 'in​vo‌ice‍﻿.pdf­' }),
+        ],
+        { text: 'x' },
+      ),
+    );
+    expect(downloads.map(({ filename }) => filename)).toEqual([
+      'abc.pdf',
+      'invoice.pdf',
+    ]);
+  });
+
   it('names attachments with a blank filename', () => {
     const downloads = attachmentDownloads(
       view([part({ filename: '' }), part({ filename: ' \u202E\t ' })], {

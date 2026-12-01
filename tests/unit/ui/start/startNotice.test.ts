@@ -30,6 +30,12 @@ describe('describeStartNotice', () => {
     ).toBe('Exhumail has no permission to read mail.');
   });
 
+  it('gives the reason the archive could not be closed', () => {
+    expect(
+      describeStartNotice({ kind: 'close-failed', reason: 'Error: busy' }),
+    ).toBe('Exhumail could not close the archive: Error: busy');
+  });
+
   it('shows folder names in NFC', () => {
     const nfd = 'München'.normalize('NFD');
 

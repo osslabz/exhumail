@@ -79,10 +79,15 @@
   }
 
   async function close() {
-    await worker.closeArchive();
+    let notice: StartNotice | undefined;
+    try {
+      await worker.closeArchive();
+    } catch (error) {
+      notice = { kind: 'close-failed', reason: describeError(error) };
+    }
     showArchiveParam(null);
     remembered = await listArchivesOrEmpty();
-    view = { kind: 'start' };
+    view = { kind: 'start', notice };
   }
 
   async function open(source: FolderSource) {

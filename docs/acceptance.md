@@ -15,7 +15,7 @@ npm run acceptance:render
 
 The spec runs in hosted Chromium. It writes `acceptance-results/<label>.json` (git-ignored). `acceptance:render` rewrites the table between the markers in `docs/superpowers/acceptance.md`, which Git also ignores, and creates the file if it is missing. A failed run still writes the JSON, so the numbers are there when an assertion fails. `<label>.mismatches.json` lists the paths that disagree with the oracle. It is for local debugging only.
 
-Only counts, timings and error classes are recorded. Subjects, addresses, bodies and file or folder names never go into a result, a log line or a report. Traces, screenshots and videos are off.
+Only counts, timings and error classes are recorded. Subjects, addresses, bodies and file or folder names never go into a result, a log line or a report. Traces, screenshots and videos are off. Delete `test-results/` after every acceptance run, pass or fail: Playwright's `error-context.md` can hold message text.
 
 ## What it checks
 

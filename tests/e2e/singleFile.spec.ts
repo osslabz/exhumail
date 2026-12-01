@@ -16,7 +16,10 @@ for (const entry of ['index.html', 'probe.html']) {
     }
     expect(html).not.toMatch(/<script[^>]*\ssrc=/);
     expect(html).not.toMatch(/\.wasm"/);
-    expect(html.match(/http-equiv="Content-Security-Policy"/g)).toHaveLength(1);
+    // The message frame's own policy meta sits in the script, with a computed `content`.
+    expect(
+      html.match(/http-equiv="Content-Security-Policy" content="default-src/g),
+    ).toHaveLength(1);
   });
 }
 

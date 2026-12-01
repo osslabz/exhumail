@@ -6,8 +6,10 @@ import {
 import { resolveCidUrl } from './cidImages';
 import type { MessageDocumentParts } from './messageDocument';
 import {
+  holdsFetchingFunction,
   neutraliseDeclarations,
   neutraliseStyleSheet,
+  remoteUrlsIn,
   type NeutralCss,
 } from './neutraliseCss';
 import { textSegments } from './textSegments';
@@ -19,14 +21,13 @@ export interface SanitizeOptions {
 }
 
 export interface SanitizedHtml extends MessageDocumentParts {
-  /** Remote URLs held back: image URLs until the opt-in, CSS URLs always. */
+  /** Distinct remote URLs held back: image URLs until the opt-in, CSS and SVG references always. */
   remoteImages: number;
 }
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 const FRAGMENT_URL = /url\(\s*["']?#[^)"']*["']?\s*\)/gi;
-const URL_FUNCTION = /url\s*\(/i;
 const CSS_ESCAPE = /\\/;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
@@ -102,7 +103,8 @@ function isImageAttribute(tag: string, name: string): boolean {
 /** SVG presentation attributes are CSS values, so an escape can hide a `url(`. */
 function leavesDocument(value: string): boolean {
   return (
-    CSS_ESCAPE.test(value) || URL_FUNCTION.test(value.replace(FRAGMENT_URL, ''))
+    CSS_ESCAPE.test(value) ||
+    holdsFetchingFunction(value.replace(FRAGMENT_URL, ''))
   );
 }
 
@@ -139,7 +141,11 @@ function parseSrcset(value: string): SrcsetCandidate[] {
 }
 
 class ImagePolicy {
-  remoteImages = 0;
+  private readonly held = new Set<string>();
+
+  get remoteImages(): number {
+    return this.held.size;
+  }
 
   constructor(private readonly options: SanitizeOptions) {}
 
@@ -151,7 +157,7 @@ class ImagePolicy {
     if (cid !== undefined) return cid;
     if (REMOTE_IMAGE_URL.test(url)) {
       if (this.options.allowRemoteImages) return url;
-      this.remoteImages++;
+      this.held.add(url);
     }
     return undefined;
   }
@@ -197,6 +203,7 @@ class ImagePolicy {
     ) {
       event.keepAttr = false;
     } else if (node.namespaceURI === SVG_NAMESPACE && leavesDocument(value)) {
+      remoteUrlsIn(value).forEach((url) => this.held.add(url));
       event.keepAttr = false;
     }
   }
@@ -209,7 +216,7 @@ class ImagePolicy {
   }
 
   private counted(neutral: NeutralCss | undefined): string | undefined {
-    if (neutral) this.remoteImages += neutral.remoteUrls;
+    neutral?.remoteUrls.forEach((url) => this.held.add(url));
     return neutral?.css;
   }
 }

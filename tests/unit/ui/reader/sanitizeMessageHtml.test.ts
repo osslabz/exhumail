@@ -114,6 +114,26 @@ describe('sanitizeMessageHtml', () => {
     expect(body.querySelector('#js')?.hasAttribute('xlink:href')).toBe(false);
   });
 
+  it.each([
+    "image-set('https://remote.exhumail.test/x.png' 1x)",
+    "-webkit-image-set('https://remote.exhumail.test/x.png' 1x)",
+    "cross-fade(url(#a), 'x.png')",
+    "src('https://remote.exhumail.test/x.png')",
+  ])('drops the SVG mask value %s', (value) => {
+    const body = bodyOf(
+      `<svg width="20" height="20"><rect id="r" width="20" height="20" mask="${value}"/></svg>`,
+    );
+    expect(body.querySelector('#r')?.hasAttribute('mask')).toBe(false);
+  });
+
+  it('counts remote URLs dropped from SVG attributes once each', () => {
+    const result = sanitize(
+      `<svg width="20" height="20"><rect width="20" height="20" fill="url(${REMOTE}/x.svg#p)" stroke="url(${REMOTE}/x.svg#p)"/>` +
+        `<rect width="20" height="20" mask="image-set('${REMOTE}/y.png' 1x)"/></svg>`,
+    );
+    expect(result.remoteImages).toBe(2);
+  });
+
   it.each(['fill', 'stroke', 'mask', 'clip-path', 'filter', 'marker-end'])(
     'drops a remote url() in the SVG %s attribute and keeps a fragment',
     (name) => {

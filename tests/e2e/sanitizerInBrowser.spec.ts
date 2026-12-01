@@ -10,7 +10,7 @@ import { injectMessageFrame, routeRemoteContent } from './remoteContent';
 import { sanitizerBundle } from './sanitizerBundle';
 
 skipFileOriginOutsideChromium();
-// The bundle is injected as a script; the frame keeps its own policy meta.
+// bypassCSP also turns off the frame's meta policy, so these tests measure the sanitizer alone.
 test.use({ bypassCSP: true });
 
 const R = REMOTE_ORIGIN;
@@ -72,6 +72,7 @@ const OTHER_BODY = [
   `<video><source src="${R}/vec-source-element.png"></video>`,
 ];
 
+// page.route cannot observe preconnect and dns-prefetch; the 'leaves no link' test guards them.
 const HEAD =
   `<meta http-equiv="refresh" content="0;url=${R}/vec-refresh">` +
   `<link rel="stylesheet" href="${R}/vec-link.css">` +
@@ -147,6 +148,13 @@ const CSS_PAYLOADS: Record<string, string> = {
   'image functions': `<style>p{background:-webkit-image-set(url(${R}/vec-wk-set.png) 1x); b:image("${R}/vec-image.png"); c:cross-fade(url(${R}/vec-fade.png),url(x)); d:src("${R}/vec-src.png")}</style><p>x</p>`,
   'style attribute functions': `<p style="background:image-set('${R}/vec-attr-set.png' 1x); cursor:url(${R}/vec-attr-cursor.png),auto">x</p>`,
   namespace: `<style>@namespace url(${R}/vec-ns); p{color:red}</style><p>x</p>`,
+  'function default': `<style>@function --f(--a: url(${R}/vec-fn-url.png)) { result: var(--a); } p{background-image:--f()}</style><p>x</p>`,
+  'function image-set default': `<style>@function --f(--a: image-set("${R}/vec-fn-set.png" 1x)) { result: var(--a); } p{background-image:--f()}</style><p>x</p>`,
+  'function escaped default': `<style>@function --f(--a: u\\72l(${R}/vec-fn-esc.png)) { result: var(--a); } p{background-image:--f()}</style><p>x</p>`,
+  'function in media': `<style>@media (min-width:1px) { @function --f(--a: url(${R}/vec-fn-media.png)) { result: var(--a); } } p{background-image:--f()}</style><p>x</p>`,
+  'function in layer': `<style>@layer a { @function --f(--a: url(${R}/vec-fn-layer.png)) { result: var(--a); } } p{background-image:--f()}</style><p>x</p>`,
+  'function in list style': `<style>@function --f(--a: url(${R}/vec-fn-list.png)) { result: var(--a); } p{list-style-image:--f()}</style><p>x</p>`,
+  'function used from a style attribute': `<style>@function --f(--a: url(${R}/vec-fn-attr.png)) { result: var(--a); }</style><p style="background-image:--f()">x</p>`,
   'markup in a string': `<style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-styleout.png\\3e "}</style><p>x</p>`,
   'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
 };
@@ -226,6 +234,8 @@ test('drops SVG presentation URLs that leave the document', async ({
           `<rect width="9" height="9" ${name}="url(${R}/vec-svg-${name}.svg#x)"/>`,
       )
       .join('') +
+    `<rect width="9" height="9" mask="image-set('${R}/vec-svg-set.png' 1x)"/>` +
+    `<rect width="9" height="9" mask="-webkit-image-set('${R}/vec-svg-wk-set.png' 1x)"/>` +
     '<rect id="local" width="9" height="9" fill="url(#g)"/></svg>';
   const { parts } = await render(page, html, { allowRemoteImages: true });
   expect([...requests]).toEqual([]);
@@ -254,4 +264,18 @@ test('does not mark text inside SVG', async ({ page }) => {
   );
   await expect(frame.locator('#t')).toHaveText('rechnung');
   await expect(frame.locator('mark')).toHaveCount(0);
+});
+
+test('counts each held-back remote URL once', async ({ page }) => {
+  const html =
+    `<img src="${R}/vec-count-a.png"><img srcset="${R}/vec-count-a.png 1x">` +
+    `<style>.b{background:url(${R}/vec-count-b.png)} ` +
+    `@keyframes k{from{background:url(${R}/vec-count-c.png)}to{background:url(${R}/vec-count-c.png)}} ` +
+    `@font-face{font-family:f;src:url(${R}/vec-count-f.woff)}</style>` +
+    `<svg width="9" height="9"><rect width="9" height="9" fill="url(${R}/vec-count-e.svg#p)"/>` +
+    `<rect width="9" height="9" mask="image-set('${R}/vec-count-g.png' 1x)"/></svg>`;
+  const blocked = await render(page, html, { allowRemoteImages: false });
+  expect(blocked.parts.remoteImages).toBe(6);
+  const allowed = await render(page, html, { allowRemoteImages: true });
+  expect(allowed.parts.remoteImages).toBe(5);
 });

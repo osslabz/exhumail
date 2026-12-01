@@ -1,6 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  folderCount,
+  folderItem,
+  folderRow,
   openViaInput,
   readFolderOutline,
   waitForIndex,
@@ -55,17 +58,6 @@ const subjectsOfRows = (page: Page, count: number) =>
       row(page, index).getByTestId('row-subject').textContent(),
     ),
   );
-
-const folderItem = (page: Page, name: string) =>
-  page.locator(
-    `[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("${name}"))`,
-  );
-
-const folderRow = (page: Page, name: string) =>
-  folderItem(page, name).locator(':scope > [data-testid="folder-select"]');
-
-const folderCount = (page: Page, name: string) =>
-  folderRow(page, name).getByTestId('folder-count');
 
 async function openReaderCases(page: Page, appUrl: string): Promise<void> {
   await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));

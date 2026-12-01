@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  folderCount,
   openIndexDetails,
   openViaInput,
   waitForIndex,
@@ -143,14 +144,7 @@ test.describe('cancel and resume', () => {
     const dialog = await openIndexDetails(page);
     const indexed = await messagesOf(sourceRow(dialog, 'Inbox'));
     await page.keyboard.press('Escape');
-    await expect(
-      page
-        .locator(
-          '[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("Inbox"))',
-        )
-        .locator(':scope > [data-testid="folder-select"]')
-        .getByTestId('folder-count'),
-    ).toHaveText(String(indexed));
+    await expect(folderCount(page, 'Inbox')).toHaveText(String(indexed));
   });
 
   test('cancels and resumes indexing', async ({ page, appUrl }) => {

@@ -1,5 +1,10 @@
 import type { Page } from '@playwright/test';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import {
+  FIXTURE_DIRS,
+  folderItem,
+  openViaInput,
+  waitForIndex,
+} from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
@@ -324,11 +329,10 @@ test('sets the folder scope from Search in', async ({ page, appUrl }) => {
   await page.getByTestId('adv-folder').selectOption(ARCHIV);
 
   await expect(page.getByTestId('search-scope')).toHaveText('Archiv');
-  await expect(
-    page.locator(
-      '[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("Archiv"))',
-    ),
-  ).toHaveAttribute('aria-selected', 'true');
+  await expect(folderItem(page, 'Archiv')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
 
   await page.getByTestId('adv-folder').selectOption('');

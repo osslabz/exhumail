@@ -67,3 +67,14 @@ export async function openIndexDetails(page: Page): Promise<Locator> {
   await expect(dialog).toHaveJSProperty('open', true);
   return dialog;
 }
+
+export const folderItem = (page: Page, name: string) =>
+  page.locator(
+    `[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("${name}"))`,
+  );
+
+export const folderRow = (page: Page, name: string) =>
+  folderItem(page, name).locator(':scope > [data-testid="folder-select"]');
+
+export const folderCount = (page: Page, name: string) =>
+  folderRow(page, name).getByTestId('folder-count');

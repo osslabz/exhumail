@@ -50,6 +50,7 @@ describe('raw 8-bit headers', () => {
     expect(parsed.from?.name).toBe('Jürgen');
   });
 
+  // https://github.com/postalsys/postal-mime/issues/125
   it('reads raw koi8-r header bytes as windows-1252 (known limitation)', async () => {
     const parsed = await parseMessage(FIXTURE_MESSAGES.raw8bitKoi8r());
     expect(parsed.subject).toBe('ðÒÉ×ÅÔ');

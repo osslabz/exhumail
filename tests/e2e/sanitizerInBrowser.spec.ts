@@ -418,3 +418,46 @@ for (const [name, html] of Object.entries(SRCSET_PAYLOADS)) {
     });
   }
 }
+
+// A CSS escape reads as `<` once the engine re-serialises the sheet, so the style element must not break out.
+const BREAKOUT = `\\3c /style>\\3c img src=${R}/vec-breakout.png>`;
+const BREAKOUT_STYLES = [
+  [
+    'an HTML style in the head',
+    'head',
+    `<style>p::after { content: "${BREAKOUT}" }</style>`,
+  ],
+  [
+    'an HTML style in the body',
+    'body',
+    `<style>p::after { content: "${BREAKOUT}" }</style>`,
+  ],
+  [
+    'an SVG style',
+    'body',
+    `<svg><style>text { font-family: "${BREAKOUT}" }</style><text>x</text></svg>`,
+  ],
+  ['a custom property', 'head', `<style>p { --x: "${BREAKOUT}" }</style>`],
+  [
+    'an attribute selector',
+    'head',
+    `<style>p[title="${BREAKOUT}"] { color: red }</style>`,
+  ],
+] as const;
+
+for (const allowRemoteImages of [false, true]) {
+  for (const [name, place, style] of BREAKOUT_STYLES) {
+    test(`keeps a CSS-escaped style breakout in ${name} inert (images ${allowRemoteImages ? 'allowed' : 'blocked'})`, async ({
+      page,
+    }) => {
+      const html =
+        place === 'head'
+          ? `<html><head>${style}</head><body><p>x</p></body></html>`
+          : `<html><body><p>x</p>${style}</body></html>`;
+      const { parts, frame } = await render(page, html, { allowRemoteImages });
+      expect(parts.head + parts.body).not.toContain('<img');
+      await expect(frame.locator('img')).toHaveCount(0);
+      expect([...requests]).toEqual([]);
+    });
+  }
+}

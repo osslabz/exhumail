@@ -389,6 +389,19 @@ describe('sanitizeMessageHtml', () => {
     expect(sanitize('').remoteImages).toBe(0);
   });
 
+  it.each([
+    ['an HTML style', 'p::after { content: "BREAKOUT" }'],
+    ['a custom property', 'p { --x: "BREAKOUT" }'],
+    ['an attribute selector', 'p[title="BREAKOUT"] { color: red }'],
+  ])('keeps a CSS-escaped style breakout in %s inert', (_name, css) => {
+    const breakout = `\\3c /style>\\3c img src=${REMOTE}/breakout.png>`;
+    const result = sanitize(
+      `<html><head><style>${css.replace('BREAKOUT', breakout)}</style></head><body><p>x</p></body></html>`,
+      { allowRemoteImages: true },
+    );
+    expect(result.head + result.body).not.toContain('<img');
+  });
+
   describe('loadable images', () => {
     it('counts only the image URLs the opt-in would load', () => {
       const html =

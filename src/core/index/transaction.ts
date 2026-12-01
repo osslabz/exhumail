@@ -13,7 +13,7 @@ export function trackTransactions(sqlite3: Sqlite3Static, db: Database): void {
   );
 }
 
-// Works around oo1 transaction()'s unconditional ROLLBACK, which masks the original error; upstream report pending.
+// Works around oo1 transaction()'s unconditional ROLLBACK, which masks the original error: https://sqlite.org/bugs/forumpost/970ffc07485ca280153b803a775408eac14e43c9ee82ce7c1d49ae46c8325e62
 export function inTransaction<T>(db: Database, work: () => T): T {
   const isAutocommit = autocommitChecks.get(db);
   if (isAutocommit === undefined) {

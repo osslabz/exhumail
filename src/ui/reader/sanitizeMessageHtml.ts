@@ -350,7 +350,7 @@ export function sanitizeMessageHtml(
   const policy = new ImagePolicy(options);
   purify.addHook('uponSanitizeElement', (node, event) => {
     // DOMPurify removes a childless element whose markup holds `<`, which a comment child adds;
-    // it would take a text-only `body` with it.
+    // it would take a text-only `body` with it: https://github.com/cure53/DOMPurify/pull/1759
     for (const child of [...node.childNodes]) {
       if (child.nodeType === window.Node.COMMENT_NODE) child.remove();
     }

@@ -1,0 +1,251 @@
+import DOMPurify, { type UponSanitizeAttributeHookEvent } from 'dompurify';
+import {
+  findHighlightRanges,
+  type TextRange,
+} from '../../core/query/highlightTerms';
+import { resolveCidUrl } from './cidImages';
+import type { MessageDocumentParts } from './messageDocument';
+import { neutraliseCss } from './neutraliseCss';
+import { textSegments } from './textSegments';
+
+export interface SanitizeOptions {
+  allowRemoteImages: boolean;
+  cidImages: ReadonlyMap<string, string>;
+  highlightTerms: readonly string[];
+}
+
+export interface SanitizedHtml extends MessageDocumentParts {
+  /** Remote image URLs held back; always 0 after the opt-in. */
+  remoteImages: number;
+}
+
+const EMPTY: SanitizedHtml = { head: '', body: '', remoteImages: 0 };
+
+const SPACE_CODE = 0x20;
+const DATA_IMAGE_URL = /^data:image\//i;
+const REMOTE_IMAGE_URL = /^https?:/i;
+const ABSOLUTE_OR_PROTOCOL_RELATIVE_URL = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
+// Attributes whose value the browser may fetch or navigate to, other than the image ones.
+const URL_ATTRIBUTES = new Set([
+  'src',
+  'href',
+  'xlink:href',
+  'action',
+  'formaction',
+  'data',
+  'cite',
+  'longdesc',
+  'codebase',
+  'manifest',
+  'ping',
+  'icon',
+  'profile',
+  'classid',
+  'archive',
+  'code',
+  'lowsrc',
+  'dynsrc',
+]);
+const LINK_TAGS = new Set(['a', 'area']);
+// Their attributes never reach the output, which keeps only the children of body.
+const DISCARDED_ATTRIBUTE_TAGS = new Set(['html', 'head', 'body']);
+const UNMARKED_TEXT_PARENTS = new Set([
+  'style',
+  'title',
+  'script',
+  'textarea',
+  'xmp',
+  'noscript',
+  'noembed',
+  'noframes',
+  'iframe',
+  'plaintext',
+]);
+
+/** Removes what the URL parser ignores, so a split-up scheme is still seen. */
+function compactUrl(value: string): string {
+  const withoutLineBreaks = value.replace(/[\t\n\r]/g, '');
+  let start = 0;
+  while (
+    start < withoutLineBreaks.length &&
+    withoutLineBreaks.charCodeAt(start) <= SPACE_CODE
+  ) {
+    start++;
+  }
+  return withoutLineBreaks.slice(start).trimEnd();
+}
+
+function isImageAttribute(tag: string, name: string): boolean {
+  return (
+    name === 'background' ||
+    name === 'srcset' ||
+    (name === 'src' && (tag === 'img' || tag === 'input')) ||
+    (name === 'poster' && tag === 'video') ||
+    ((name === 'href' || name === 'xlink:href') &&
+      (tag === 'image' || tag === 'feimage'))
+  );
+}
+
+function isLinkHref(tag: string, name: string): boolean {
+  return LINK_TAGS.has(tag) && (name === 'href' || name === 'xlink:href');
+}
+
+interface SrcsetCandidate {
+  url: string;
+  descriptor: string;
+}
+
+function parseSrcset(value: string): SrcsetCandidate[] {
+  const candidates: SrcsetCandidate[] = [];
+  let index = 0;
+  while (index < value.length) {
+    while (/[\s,]/.test(value.charAt(index))) index++;
+    const urlStart = index;
+    while (index < value.length && !/\s/.test(value.charAt(index))) index++;
+    const token = value.slice(urlStart, index);
+    if (token === '') break;
+    if (token.endsWith(',')) {
+      candidates.push({ url: token.replace(/,+$/, ''), descriptor: '' });
+      continue;
+    }
+    const descriptorStart = index;
+    while (index < value.length && value.charAt(index) !== ',') index++;
+    candidates.push({
+      url: token,
+      descriptor: value.slice(descriptorStart, index).trim(),
+    });
+  }
+  return candidates;
+}
+
+class ImagePolicy {
+  remoteImages = 0;
+
+  constructor(private readonly options: SanitizeOptions) {}
+
+  /** The URL to keep, or undefined to drop the attribute. */
+  imageUrl(value: string): string | undefined {
+    const url = compactUrl(value);
+    if (DATA_IMAGE_URL.test(url)) return url;
+    const cid = resolveCidUrl(url, this.options.cidImages);
+    if (cid !== undefined) return cid;
+    if (REMOTE_IMAGE_URL.test(url)) {
+      if (this.options.allowRemoteImages) return url;
+      this.remoteImages++;
+    }
+    return undefined;
+  }
+
+  srcset(value: string): string | undefined {
+    const kept: string[] = [];
+    for (const { url, descriptor } of parseSrcset(value)) {
+      const allowed = this.imageUrl(url);
+      if (allowed !== undefined) {
+        kept.push(descriptor === '' ? allowed : `${allowed} ${descriptor}`);
+      }
+    }
+    return kept.length === 0 ? undefined : kept.join(', ');
+  }
+
+  attribute(
+    node: Element,
+    event: UponSanitizeAttributeHookEvent,
+    tag: string,
+  ): void {
+    const { attrName: name, attrValue: value } = event;
+    if (name === 'style') {
+      event.attrValue = neutraliseCss(value);
+    } else if (isImageAttribute(tag, name)) {
+      const vetted =
+        name === 'srcset' ? this.srcset(value) : this.imageUrl(value);
+      if (vetted === undefined) {
+        event.keepAttr = false;
+        return;
+      }
+      // Kept without DOMPurify's own check, which refuses data URLs on most tags;
+      // the value is already vetted, and the hook's value is not written back in this case.
+      event.attrValue = vetted;
+      event.forceKeepAttr = true;
+      const attribute = node.getAttributeNode(name);
+      if (attribute) attribute.value = vetted;
+    } else if (
+      URL_ATTRIBUTES.has(name) &&
+      !isLinkHref(tag, name) &&
+      ABSOLUTE_OR_PROTOCOL_RELATIVE_URL.test(compactUrl(value))
+    ) {
+      event.keepAttr = false;
+    }
+  }
+}
+
+function markTerms(body: HTMLElement, terms: readonly string[]): void {
+  if (terms.length === 0) return;
+  const document = body.ownerDocument;
+  const walker = document.createTreeWalker(body, window.NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !UNMARKED_TEXT_PARENTS.has(parent.nodeName.toLowerCase())) {
+      textNodes.push(node as Text);
+    }
+  }
+  for (const node of textNodes) {
+    const ranges: TextRange[] = findHighlightRanges(node.data, terms);
+    if (ranges.length === 0) continue;
+    const fragment = document.createDocumentFragment();
+    for (const { text, marked } of textSegments(node.data, ranges)) {
+      if (marked) {
+        const mark = document.createElement('mark');
+        mark.textContent = text;
+        fragment.append(mark);
+      } else {
+        fragment.append(text);
+      }
+    }
+    node.replaceWith(fragment);
+  }
+}
+
+/** Sanitises untrusted message HTML for the sandboxed frame. Needs a DOM (`window`). */
+export function sanitizeMessageHtml(
+  html: string,
+  options: SanitizeOptions,
+): SanitizedHtml {
+  if (html === '') return EMPTY;
+  const purify = DOMPurify(window);
+  if (!purify.isSupported) {
+    throw new Error('This browser cannot sanitise message HTML.');
+  }
+  const policy = new ImagePolicy(options);
+  purify.addHook('uponSanitizeElement', (node, event) => {
+    if (event.tagName === 'style') {
+      node.textContent = neutraliseCss(node.textContent ?? '');
+    }
+  });
+  purify.addHook('uponSanitizeAttribute', (node, event) => {
+    const tag = node.nodeName.toLowerCase();
+    if (!DISCARDED_ATTRIBUTE_TAGS.has(tag)) policy.attribute(node, event, tag);
+  });
+  purify.addHook('afterSanitizeAttributes', (node) => {
+    if (
+      LINK_TAGS.has(node.nodeName.toLowerCase()) &&
+      node.hasAttribute('href')
+    ) {
+      node.setAttribute('target', '_blank');
+      node.setAttribute('rel', 'noopener noreferrer');
+    }
+  });
+  const root = purify.sanitize(html, {
+    WHOLE_DOCUMENT: true,
+    RETURN_DOM: true,
+  });
+  const { head, body } = root.ownerDocument;
+  markTerms(body, options.highlightTerms);
+  return {
+    head: [...head.querySelectorAll('style')]
+      .map((style) => style.outerHTML)
+      .join(''),
+    body: body.innerHTML,
+    remoteImages: policy.remoteImages,
+  };
+}

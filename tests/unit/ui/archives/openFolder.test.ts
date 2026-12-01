@@ -83,15 +83,47 @@ describe('openFolder', () => {
     const worker = workerReturning(() => Promise.resolve(scanWith(2)));
     await openFolder(worker, source);
 
-    const other = workerReturning(() =>
+    const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
       Promise.resolve({ ...scanWith(2), rootName: 'Mail' }),
     );
-    await openFolder(other, { ...source, rootName: 'Mail' });
+    const outcome = await openFolder(workerReturning(scanFolder), {
+      ...source,
+      rootName: 'Mail',
+    });
 
     expect((await listArchives()).map((r) => r.id).sort()).toEqual([
       'mail',
       'mail-2',
     ]);
+    expect(scanFolder.mock.calls[0]?.[1]).toBe('mail-2');
+    expect(outcome).toMatchObject({ archiveId: 'mail-2' });
+  });
+
+  it('does not remember a folder it could not compare with the stored one', async () => {
+    const stored = {
+      kind: 'directory',
+      name: 'mail',
+    } as unknown as FileSystemDirectoryHandle;
+    const worker = workerReturning(() => Promise.resolve(scanWith(2)));
+    await openFolder(worker, { kind: 'handle', handle: stored });
+    const [before] = await listArchives();
+    const unverifiable = {
+      kind: 'directory',
+      name: 'mail',
+      isSameEntry: () => Promise.reject(new Error('gone')),
+    } as unknown as FileSystemDirectoryHandle;
+
+    const outcome = await openFolder(worker, {
+      kind: 'handle',
+      handle: unverifiable,
+    });
+
+    expect(await listArchives()).toEqual([before]);
+    expect(outcome).toEqual({
+      kind: 'opened',
+      scan: scanWith(2),
+      archiveId: 'mail-2',
+    });
   });
 
   it('scans the folder under the archive id it reports', async () => {

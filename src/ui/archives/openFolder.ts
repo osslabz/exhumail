@@ -34,29 +34,47 @@ const handleToKeep = (source: FolderSource, existing?: ArchiveRecord) => {
 interface ArchiveIdentity {
   id: string;
   existing?: ArchiveRecord;
+  /** False when the remembered archives could not be listed or compared with the folder. */
+  verified: boolean;
 }
+
+const NEVER_SAME = () => Promise.resolve(false);
 
 // Remembering is a convenience: a failing database must not block a readable folder.
 async function identify(
   source: FolderSource,
   rootName: string,
 ): Promise<ArchiveIdentity> {
+  let remembered: ArchiveRecord[];
   try {
-    return await resolveArchiveId(
-      rootName,
-      await listArchives(),
-      sameFolderAs(source, rootName),
-    );
+    remembered = await listArchives();
   } catch {
-    return resolveArchiveId(rootName, [], sameFolderAs(source, rootName));
+    return {
+      ...(await resolveArchiveId(rootName, [], NEVER_SAME)),
+      verified: false,
+    };
   }
+  let verified = true;
+  const compare = sameFolderAs(source, rootName);
+  // An unverifiable folder gets an id of its own, so it can neither reach nor replace a stored one.
+  const isSameFolder = async (record: ArchiveRecord) => {
+    try {
+      return await compare(record);
+    } catch {
+      verified = false;
+      return false;
+    }
+  };
+  const resolved = await resolveArchiveId(rootName, remembered, isSameFolder);
+  return { ...resolved, verified };
 }
 
 async function tryRemember(
   source: FolderSource,
-  { id, existing }: ArchiveIdentity,
+  { id, existing, verified }: ArchiveIdentity,
   rootName: string,
 ): Promise<ArchiveRecord | undefined> {
+  if (!verified) return undefined;
   const record: ArchiveRecord = {
     id,
     rootName,

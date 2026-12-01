@@ -169,6 +169,7 @@ function firstDayOf(atom: Extract<Atom, { kind: 'date' }>): Day {
 function fillField(form: QueryForm, term: Term): boolean {
   if (term.negated) return false;
   const { atom } = term;
+  // From, To and Subject print before Has the words, so the first fitting clause is the one a re-read finds again.
   switch (atom.kind) {
     case 'substring':
       if (

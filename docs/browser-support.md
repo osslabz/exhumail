@@ -127,7 +127,7 @@ Its worker is a same-origin file, and a meta tag does not apply a CSP to a worke
 
 Both builds also allow what the message frame needs. The reader renders mail HTML in a `srcdoc` iframe, and a `srcdoc` document inherits the policy of the app page:
 
-- `img-src ... http: https:` in both builds: remote images, once the user opts in for a message. The frame's own CSP meta (`default-src 'none'; img-src data:; ...`) keeps them blocked until then. A meta policy can only narrow the inherited one, so the app policy has to permit them.
+- `img-src ... http: https:` in both builds: remote images, once the user opts in for a message. The sanitizer holds them back until then. The frame's own CSP meta (`default-src 'none'; img-src data:; ...`) is a second layer that the app does not rely on. A meta policy can only narrow the inherited one, so the app policy has to permit them.
 - `style-src 'unsafe-inline'` in the hosted build (the single build had it): mail uses `<style>` blocks and `style` attributes, and without it all three engines drop them in the frame.
 
 No `frame-src` source was needed. A `srcdoc` frame is governed by `default-src` and rendered without a `frame-src` or `child-src` report in the hosted build in Chromium, Firefox and WebKit, and in the single-file build in Chromium.
@@ -156,3 +156,4 @@ The single-file build is only run in Chromium (see Findings). Remote `<link>` st
 
 - A violation inside the frame (the blocked remote image) is reported in the console of each engine, but `securitypolicyviolation` does not reach a listener on the app document. `collectCspViolations` therefore stays empty for a frame that blocks something, and cannot be used to detect blocked mail content.
 - Playwright reads the DOM of the sandboxed frame without `allow-same-origin` in all three engines (`frameLocator`, `toHaveCSS`, `evaluate`).
+- The sanitizer is what guards remote content before the opt-in. The frame's `<meta>` CSP is a second layer that the app does not rely on.

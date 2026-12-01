@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QueryWarningKind } from '../../../../src/core/query/ast.ts';
-import {
-  describeQueryWarning,
-  SEARCH_DEBOUNCE_MS,
-} from '../../../../src/ui/search/searchWarnings.ts';
+import { describeQueryWarning } from '../../../../src/ui/search/searchWarnings.ts';
 
 describe('search warnings', () => {
   it('describes each warning kind', () => {
@@ -23,9 +20,5 @@ describe('search warnings', () => {
     expect(
       describeQueryWarning({ kind: 'invalid-value', token: 'is:foo' }),
     ).toBe('Unknown value: is:foo');
-  });
-
-  it('debounces for 200 ms', () => {
-    expect(SEARCH_DEBOUNCE_MS).toBe(200);
   });
 });

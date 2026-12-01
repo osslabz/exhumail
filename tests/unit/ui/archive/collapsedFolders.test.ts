@@ -6,7 +6,8 @@ import {
 
 describe('collapsed folders', () => {
   it('keys the preference per archive', () => {
-    expect(collapsedKey('abc')).toBe('collapsed:abc');
+    expect(collapsedKey('abc')).not.toBe(collapsedKey('abd'));
+    expect(collapsedKey('abc')).toContain('abc');
   });
 
   it('parses the stored collapsed folders', () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   sanitizeMessageHtml,
   type SanitizeOptions,
@@ -37,20 +37,27 @@ const NON_REMOTE_VECTORS =
   '<img id="file" src="file:///f.png">';
 
 describe('sanitizeMessageHtml', () => {
-  it('keeps inline styles and style elements', () => {
-    const { head, body } = sanitize(
-      '<html><head><style>.a{color:red}</style></head><body><p class="a" style="color: blue">x</p></body></html>',
+  it('drops style elements and attributes when the browser cannot parse CSS', () => {
+    vi.stubGlobal(
+      'CSSStyleSheet',
+      class {
+        constructor() {
+          throw new Error('no CSS parser');
+        }
+      },
     );
-    expect(head).toContain('<style>.a{color:red}</style>');
-    expect(body).toContain('style="color: blue"');
-    expect(body).not.toContain('<style');
-  });
-
-  it('puts only style elements into the head', () => {
-    const { head } = sanitize(
-      '<html><head><title>t</title><meta charset="x"><style>p{}</style></head><body>b</body></html>',
+    vi.spyOn(
+      window.document.implementation,
+      'createHTMLDocument',
+    ).mockImplementation(() => {
+      throw new Error('no inert document');
+    });
+    const result = sanitize(
+      '<html><head><style>p{}</style></head><body><style>q{}</style><p style="color: red">x</p></body></html>',
     );
-    expect(head).toBe('<style>p{}</style>');
+    expect(result.head).toBe('');
+    expect(result.body).not.toContain('<style');
+    expect(result.body).toContain('<p>x</p>');
   });
 
   it('drops active and navigating elements', () => {
@@ -92,6 +99,34 @@ describe('sanitizeMessageHtml', () => {
     }
     expect(body.querySelector('#js')?.hasAttribute('href')).toBe(false);
   });
+
+  it('opens SVG links in a new browsing context too', () => {
+    const body = bodyOf(
+      `<svg width="20" height="20"><a id="x" xlink:href="${REMOTE}/phish"><rect width="20" height="20"/></a>` +
+        `<a id="h" href="${REMOTE}/phish"><rect width="20" height="20"/></a>` +
+        '<a id="js" xlink:href="javascript:alert(1)"><rect width="20" height="20"/></a></svg>',
+    );
+    for (const id of ['x', 'h']) {
+      const link = body.querySelector(`#${id}`);
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    }
+    expect(body.querySelector('#js')?.hasAttribute('xlink:href')).toBe(false);
+  });
+
+  it.each(['fill', 'stroke', 'mask', 'clip-path', 'filter', 'marker-end'])(
+    'drops a remote url() in the SVG %s attribute and keeps a fragment',
+    (name) => {
+      const body = bodyOf(
+        `<svg width="20" height="20"><rect id="remote" width="20" height="20" ${name}="url(${REMOTE}/x.svg#m)"/>` +
+          `<rect id="escaped" width="20" height="20" ${name}="u&#92;72l(${REMOTE}/x.svg#m)"/>` +
+          `<rect id="local" width="20" height="20" ${name}="url(#m)"/></svg>`,
+      );
+      expect(body.querySelector('#remote')?.hasAttribute(name)).toBe(false);
+      expect(body.querySelector('#escaped')?.hasAttribute(name)).toBe(false);
+      expect(body.querySelector('#local')?.getAttribute(name)).toBe('url(#m)');
+    },
+  );
 
   it('resolves cid images to data URIs', () => {
     const body = bodyOf(
@@ -179,40 +214,6 @@ describe('sanitizeMessageHtml', () => {
     );
   });
 
-  describe('CSS URLs', () => {
-    const css = (mode: boolean) =>
-      sanitize(
-        `<style>@import url("${REMOTE}/a.css"); .a { background: url(${REMOTE}/b.png) } .b { background: url(//remote.exhumail.test/c.png) } .c { background: url(x.png) } .d { background: url(${DATA_IMAGE}) }</style>` +
-          `<p style="background: url(${REMOTE}/d.png); color: red">x</p>`,
-        { allowRemoteImages: mode },
-      );
-
-    it.each([false, true])(
-      'neutralises CSS URLs and imports with allowRemoteImages %s',
-      (mode) => {
-        const { head, body } = css(mode);
-        const out = head + body;
-        expect(out).not.toContain('@import');
-        expect(out).not.toContain('exhumail.test');
-        expect(out).not.toContain('x.png');
-        expect(out).toContain(`url(${DATA_IMAGE})`);
-        expect(out).toContain('url("data:,")');
-        expect(out).toContain('color: red');
-      },
-    );
-
-    it('does not count CSS URLs as remote images', () => {
-      expect(css(false).remoteImages).toBe(0);
-    });
-
-    it('neutralises a style element inside the body and inside svg', () => {
-      const { body } = sanitize(
-        `<p>x</p><style>p { background: url(${REMOTE}/a.png) }</style><svg><style>rect { fill: url(${REMOTE}/b.png) }</style></svg>`,
-      );
-      expect(body).not.toContain('exhumail.test');
-    });
-  });
-
   it('marks query terms in text, not in markup', () => {
     const { head, body } = sanitize(
       '<style>.rechnung{}</style><p title="Rechnung">Stromrechnung <b>Rechnung</b></p>',
@@ -221,7 +222,30 @@ describe('sanitizeMessageHtml', () => {
     expect(body.match(/<mark>/g)).toHaveLength(2);
     expect(body).toContain('title="Rechnung"');
     expect(body).toContain('Strom<mark>rechnung</mark>');
-    expect(head + body).toContain('<style>.rechnung{}</style>');
+    expect(head + body).toContain('.rechnung');
+    expect(head).not.toContain('<mark>');
+  });
+
+  it('does not mark text inside SVG', () => {
+    const { body } = sanitize(
+      '<svg><text x="0" y="20">rechnung</text></svg><p>rechnung</p>',
+      { highlightTerms: ['rechnung'] },
+    );
+    expect(body.match(/<mark>/g)).toHaveLength(1);
+    expect(body).toContain('<text x="0" y="20">rechnung</text>');
+  });
+
+  it('marks nothing for a whitespace-only term', () => {
+    const { body } = sanitize('<p> a b</p>', { highlightTerms: [' ', '  '] });
+    expect(body).toBe('<p> a b</p>');
+  });
+
+  it('marks every match in a large text node', () => {
+    const text = 'Lorem ipsum dolor sit amet, Rechnung 2020. '.repeat(42_000);
+    const { body } = sanitize(`<pre>${text}</pre>`, {
+      highlightTerms: ['rechnung'],
+    });
+    expect(body.match(/<mark>/g)).toHaveLength(42_000);
   });
 
   it('escapes text around a mark', () => {
@@ -233,5 +257,11 @@ describe('sanitizeMessageHtml', () => {
 
   it('returns empty parts for empty input', () => {
     expect(sanitize('')).toEqual({ head: '', body: '', remoteImages: 0 });
+  });
+
+  it('returns a fresh result for empty input', () => {
+    const first = sanitize('');
+    first.remoteImages = 3;
+    expect(sanitize('').remoteImages).toBe(0);
   });
 });

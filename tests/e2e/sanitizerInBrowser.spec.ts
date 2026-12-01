@@ -1,0 +1,257 @@
+import type { FrameLocator, Page } from '@playwright/test';
+import {
+  PIXEL_PNG_BASE64,
+  REMOTE_ORIGIN,
+} from '../../scripts/fixtures/remoteContent';
+import { messageDocument } from '../../src/ui/reader/messageDocument';
+import type { SanitizedHtml } from '../../src/ui/reader/sanitizeMessageHtml';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { injectMessageFrame, routeRemoteContent } from './remoteContent';
+import { sanitizerBundle } from './sanitizerBundle';
+
+skipFileOriginOutsideChromium();
+// The bundle is injected as a script; the frame keeps its own policy meta.
+test.use({ bypassCSP: true });
+
+const R = REMOTE_ORIGIN;
+
+interface Rendered {
+  parts: SanitizedHtml;
+  frame: FrameLocator;
+}
+
+/** Remote requests by vector name, filled by `render`. */
+const requests = new Map<string, number>();
+
+async function render(
+  page: Page,
+  html: string,
+  options: { allowRemoteImages: boolean; highlightTerms?: string[] },
+): Promise<Rendered> {
+  requests.clear();
+  const parts = await page.evaluate(
+    ({ html, options }) => {
+      const sanitizer = window.exhumailSanitizer;
+      if (!sanitizer) throw new Error('The sanitizer bundle is not loaded');
+      return sanitizer.sanitize(html, options);
+    },
+    { html, options },
+  );
+  await page.evaluate(() => document.getElementById('spike-frame')?.remove());
+  const frame = await injectMessageFrame(page, messageDocument(parts, options));
+  await expect(frame.locator('body')).toBeAttached();
+  await page.waitForTimeout(600);
+  return { parts, frame };
+}
+
+test.beforeEach(async ({ page, appUrl }) => {
+  page.on('request', (request) => {
+    const name = /\/(vec-[^/?#]+)/.exec(request.url())?.[1];
+    if (name) requests.set(name, (requests.get(name) ?? 0) + 1);
+  });
+  await page.goto(appUrl);
+  await expect(page.getByTestId('storage-mode')).toBeVisible();
+  await routeRemoteContent(page);
+  await page.addScriptTag({ content: await sanitizerBundle() });
+});
+
+const IMAGE_VECTORS = {
+  'vec-img-src.png': `<img src="${R}/vec-img-src.png">`,
+  'vec-img-srcset.png': `<img srcset="${R}/vec-img-srcset.png 1x">`,
+  'vec-picture-source.png': `<picture><source srcset="${R}/vec-picture-source.png"><img src="data:image/png;base64,${PIXEL_PNG_BASE64}"></picture>`,
+  'vec-background.png': `<table background="${R}/vec-background.png"><tr><td>x</td></tr></table>`,
+  'vec-poster.png': `<video poster="${R}/vec-poster.png"></video>`,
+  'vec-input-image.png': `<input type="image" src="${R}/vec-input-image.png">`,
+  'vec-svg-image.png': `<svg width="4" height="4"><image href="${R}/vec-svg-image.png" width="4" height="4"/></svg>`,
+};
+
+const OTHER_BODY = [
+  `<p style="background: url(${R}/vec-style-attr.png)">x</p>`,
+  '<img src="//remote.exhumail.test/vec-protocol-relative.png">',
+  '<img src="vec-relative.png">',
+  `<video><source src="${R}/vec-source-element.png"></video>`,
+];
+
+const HEAD =
+  `<meta http-equiv="refresh" content="0;url=${R}/vec-refresh">` +
+  `<link rel="stylesheet" href="${R}/vec-link.css">` +
+  `<link rel="preconnect" href="${R}/vec-preconnect">` +
+  `<link rel="dns-prefetch" href="${R}/vec-dns-prefetch">` +
+  `<link rel="prefetch" href="${R}/vec-prefetch.png">` +
+  `<base href="${R}/base/">` +
+  `<style>@import url("${R}/vec-import.css"); .a { background: url(${R}/vec-css-style.png) }</style>`;
+
+const MESSAGE_HTML =
+  `<html><head>${HEAD}</head><body><p class="a">sentinel</p>` +
+  [...Object.values(IMAGE_VECTORS), ...OTHER_BODY].join('') +
+  '</body></html>';
+
+// Image vectors (7) plus the two CSS backgrounds; the @import cannot be counted.
+const HELD_BACK_BEFORE_OPT_IN = 9;
+const HELD_BACK_CSS = 2;
+
+test('sends no request for any remote vector before the opt-in', async ({
+  page,
+}) => {
+  const { parts } = await render(page, MESSAGE_HTML, {
+    allowRemoteImages: false,
+  });
+  expect([...requests]).toEqual([]);
+  expect(parts.remoteImages).toBe(HELD_BACK_BEFORE_OPT_IN);
+});
+
+test('lets only images load after the opt-in', async ({ page }) => {
+  const { parts } = await render(page, MESSAGE_HTML, {
+    allowRemoteImages: true,
+  });
+  const allowed = new Set(Object.keys(IMAGE_VECTORS));
+  expect([...requests.keys()].filter((name) => !allowed.has(name))).toEqual([]);
+  expect(requests.get('vec-img-src.png')).toBe(1);
+  expect(parts.remoteImages).toBe(HELD_BACK_CSS);
+});
+
+test('leaves no link, meta or base element in the output', async ({ page }) => {
+  const { parts } = await render(page, MESSAGE_HTML, {
+    allowRemoteImages: true,
+  });
+  for (const element of ['<link', '<meta', '<base']) {
+    expect(parts.head + parts.body).not.toContain(element);
+  }
+});
+
+const CSS_PAYLOADS: Record<string, string> = {
+  control: `<style>p{background:url(${R}/vec-control.png)}</style><p>x</p>`,
+  'bad url swallows the next declaration': `<style>p{a: url(data:'); background: url(${R}/vec-badurl.png); b: ')}</style><p>x</p>`,
+  'comment opener in a string': `<style>p{content:"/*"} p{background:url(${R}/vec-cmtstr.png)} p{content:"*/"}</style><p>x</p>`,
+  'double escaped url': `<style>p{background:url(x)} q{background:u\\5c 72l(${R}/vec-dblesc.png)}</style><q>x</q>`,
+  'double escaped url in style attribute': `<p style="background:url(x); background-image: u\\5c 72l(${R}/vec-dblesc-attr.png)">x</p>`,
+  'double escaped image-set': `<p style="background:url(x); background-image: image-s\\5c 65t('${R}/vec-imgset.png' 1x)">x</p>`,
+  'escape builds a comment': `<style>p{background:url(x)} q{background:url("data:image/png;base64,AA" \\2f\\2a " \\2a\\2f ), url(${R}/vec-mkcomment.png) \\2f\\2a " \\2a\\2f}</style><q>x</q>`,
+  'escaped import': `<style>@i\\5c 6dport "${R}/vec-dblimport.css"; p{background:url(x)}</style><p>x</p>`,
+  'import hidden by comment strings': `<style>@foo "/*"; @import "${R}/vec-cmtimport.css"; @foo "*/";</style><p>x</p>`,
+  'import with url': `<style>@import url(${R}/vec-import-url.css) screen; p{color:red}</style><p>x</p>`,
+  'escaped font source': `<style>@font-face{font-family:zz; src: u\\5c 72l(${R}/vec-font.woff)} p{font-family:zz; background:url(y)}</style><p>x</p>`,
+  'font source': `<style>@font-face{font-family:zz; src: url(${R}/vec-font2.woff)} p{font-family:zz}</style><p>x</p>`,
+  'media rule': `<style>@media screen{p{background:url(${R}/vec-media.png)}}</style><p>x</p>`,
+  'supports rule': `<style>@supports (display:block){p{background:url(${R}/vec-supports.png)}}</style><p>x</p>`,
+  'layer rule': `<style>@layer a{p{background:url(${R}/vec-layer.png)}}</style><p>x</p>`,
+  'container rule': `<style>@container (min-width:1px){p{background:url(${R}/vec-container.png)}}</style><p>x</p>`,
+  'nested rule': `<style>p{color:red; & b{background:url(${R}/vec-nested.png)}}</style><p><b>x</b></p>`,
+  keyframes: `<style>@keyframes k{from{background:url(${R}/vec-keyframes.png)}to{color:red}} p{animation:k 1s}</style><p>x</p>`,
+  'hover rule': `<style>p:hover{background:url(${R}/vec-hover.png)}</style><p>x</p>`,
+  'custom property': `<style>p{--bg:url(${R}/vec-custom.png); background:var(--bg)}</style><p>x</p>`,
+  'escaped custom property': `<style>p{--bg:u\\72l(${R}/vec-custom-esc.png); background:var(--bg)}</style><p>x</p>`,
+  'string in url function': `<style>p{--s:"${R}/vec-varstring.png"; background:url(var(--s))}</style><p>x</p>`,
+  'registered url property': `<style>@property --u{syntax:'<url>';inherits:false;initial-value:url(${R}/vec-property.png)} p{background:var(--u)}</style><p>x</p>`,
+  'cursor and list style': `<style>p{cursor:url(${R}/vec-cursor.png),auto; list-style-image:url(${R}/vec-list.png); border-image:url(${R}/vec-border.png) 1; mask-image:url(${R}/vec-mask.png); content:url(${R}/vec-content.png)}</style><p>x</p>`,
+  'image functions': `<style>p{background:-webkit-image-set(url(${R}/vec-wk-set.png) 1x); b:image("${R}/vec-image.png"); c:cross-fade(url(${R}/vec-fade.png),url(x)); d:src("${R}/vec-src.png")}</style><p>x</p>`,
+  'style attribute functions': `<p style="background:image-set('${R}/vec-attr-set.png' 1x); cursor:url(${R}/vec-attr-cursor.png),auto">x</p>`,
+  namespace: `<style>@namespace url(${R}/vec-ns); p{color:red}</style><p>x</p>`,
+  'markup in a string': `<style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-styleout.png\\3e "}</style><p>x</p>`,
+  'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
+};
+
+for (const [name, html] of Object.entries(CSS_PAYLOADS)) {
+  for (const allowRemoteImages of [false, true]) {
+    test(`sends no CSS request for: ${name} (images ${allowRemoteImages ? 'allowed' : 'blocked'})`, async ({
+      page,
+    }) => {
+      await render(page, html, { allowRemoteImages });
+      expect([...requests]).toEqual([]);
+    });
+  }
+}
+
+test('counts a remote CSS URL as held back in both modes', async ({ page }) => {
+  const html = CSS_PAYLOADS['control'] ?? '';
+  expect(
+    (await render(page, html, { allowRemoteImages: false })).parts.remoteImages,
+  ).toBe(1);
+  expect(
+    (await render(page, html, { allowRemoteImages: true })).parts.remoteImages,
+  ).toBe(1);
+});
+
+test('keeps CSS that holds no URL when a sheet has one', async ({ page }) => {
+  const { frame } = await render(
+    page,
+    '<style>.a\\:b{color:rgb(255, 0, 0)} p{background:url(x)} @media screen{.c{color:rgb(0, 0, 255)}}</style><p id="p" class="a:b c" style="margin-top: 7px; background: url(y)">x</p>',
+    { allowRemoteImages: true },
+  );
+  await expect(frame.locator('#p')).toHaveCSS('margin-top', '7px');
+  await expect(frame.locator('#p')).toHaveCSS('color', 'rgb(0, 0, 255)');
+});
+
+test('keeps data images in CSS', async ({ page }) => {
+  const { frame } = await render(
+    page,
+    `<style>p{background:url(data:image/png;base64,${PIXEL_PNG_BASE64})}</style><p id="p" style="background-image:url(data:image/png;base64,${PIXEL_PNG_BASE64})">x</p>`,
+    { allowRemoteImages: false },
+  );
+  await expect(frame.locator('#p')).toHaveCSS(
+    'background-image',
+    /^url\("data:image\/png/,
+  );
+});
+
+test('keeps a style sheet wrapped in HTML comment markers', async ({
+  page,
+}) => {
+  const { parts, frame } = await render(
+    page,
+    '<html><head><style type="text/css"><!--\n  p { color: rgb(255, 0, 0) }\n  .c { color: rgb(0, 0, 255) }\n--></style></head><body><p id="p">x</p><p id="c" class="c">y</p></body></html>',
+    { allowRemoteImages: false },
+  );
+  expect(parts.head).toContain('<style');
+  await expect(frame.locator('#p')).toHaveCSS('color', 'rgb(255, 0, 0)');
+  await expect(frame.locator('#c')).toHaveCSS('color', 'rgb(0, 0, 255)');
+});
+
+test('drops SVG presentation URLs that leave the document', async ({
+  page,
+}) => {
+  const attributes = [
+    'fill',
+    'stroke',
+    'mask',
+    'clip-path',
+    'filter',
+    'marker-end',
+  ];
+  const html =
+    '<svg width="30" height="30">' +
+    attributes
+      .map(
+        (name) =>
+          `<rect width="9" height="9" ${name}="url(${R}/vec-svg-${name}.svg#x)"/>`,
+      )
+      .join('') +
+    '<rect id="local" width="9" height="9" fill="url(#g)"/></svg>';
+  const { parts } = await render(page, html, { allowRemoteImages: true });
+  expect([...requests]).toEqual([]);
+  expect(parts.body).toContain('fill="url(#g)"');
+  expect(parts.body).not.toContain('exhumail.test');
+});
+
+test('opens an SVG link without navigating the frame', async ({ page }) => {
+  const { parts, frame } = await render(
+    page,
+    `<svg width="200" height="60"><a id="l" xlink:href="${R}/vec-svg-link"><rect width="200" height="60"/></a></svg>`,
+    { allowRemoteImages: false },
+  );
+  expect(parts.body).toContain('target="_blank"');
+  const popup = page.waitForEvent('popup');
+  await frame.locator('rect').click();
+  await (await popup).close();
+  await expect(frame.locator('#l')).toBeAttached();
+});
+
+test('does not mark text inside SVG', async ({ page }) => {
+  const { frame } = await render(
+    page,
+    '<svg width="120" height="30"><text id="t" x="0" y="20">rechnung</text></svg>',
+    { allowRemoteImages: false, highlightTerms: ['rechnung'] },
+  );
+  await expect(frame.locator('#t')).toHaveText('rechnung');
+  await expect(frame.locator('mark')).toHaveCount(0);
+});

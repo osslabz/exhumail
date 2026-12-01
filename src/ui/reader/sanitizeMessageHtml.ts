@@ -5,7 +5,11 @@ import {
 } from '../../core/query/highlightTerms';
 import { resolveCidUrl } from './cidImages';
 import type { MessageDocumentParts } from './messageDocument';
-import { neutraliseCss } from './neutraliseCss';
+import {
+  neutraliseDeclarations,
+  neutraliseStyleSheet,
+  type NeutralCss,
+} from './neutraliseCss';
 import { textSegments } from './textSegments';
 
 export interface SanitizeOptions {
@@ -15,11 +19,20 @@ export interface SanitizeOptions {
 }
 
 export interface SanitizedHtml extends MessageDocumentParts {
-  /** Remote image URLs held back; always 0 after the opt-in. */
+  /** Remote URLs held back: image URLs until the opt-in, CSS URLs always. */
   remoteImages: number;
 }
 
-const EMPTY: SanitizedHtml = { head: '', body: '', remoteImages: 0 };
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
+const FRAGMENT_URL = /url\(\s*["']?#[^)"']*["']?\s*\)/gi;
+const URL_FUNCTION = /url\s*\(/i;
+const CSS_ESCAPE = /\\/;
+const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
+
+function emptyResult(): SanitizedHtml {
+  return { head: '', body: '', remoteImages: 0 };
+}
 
 const SPACE_CODE = 0x20;
 const DATA_IMAGE_URL = /^data:image\//i;
@@ -83,6 +96,13 @@ function isImageAttribute(tag: string, name: string): boolean {
     (name === 'poster' && tag === 'video') ||
     ((name === 'href' || name === 'xlink:href') &&
       (tag === 'image' || tag === 'feimage'))
+  );
+}
+
+/** SVG presentation attributes are CSS values, so an escape can hide a `url(`. */
+function leavesDocument(value: string): boolean {
+  return (
+    CSS_ESCAPE.test(value) || URL_FUNCTION.test(value.replace(FRAGMENT_URL, ''))
   );
 }
 
@@ -154,7 +174,9 @@ class ImagePolicy {
   ): void {
     const { attrName: name, attrValue: value } = event;
     if (name === 'style') {
-      event.attrValue = neutraliseCss(value);
+      const neutral = this.counted(neutraliseDeclarations(value));
+      if (neutral === undefined) event.keepAttr = false;
+      else event.attrValue = neutral;
     } else if (isImageAttribute(tag, name)) {
       const vetted =
         name === 'srcset' ? this.srcset(value) : this.imageUrl(value);
@@ -174,7 +196,21 @@ class ImagePolicy {
       ABSOLUTE_OR_PROTOCOL_RELATIVE_URL.test(compactUrl(value))
     ) {
       event.keepAttr = false;
+    } else if (node.namespaceURI === SVG_NAMESPACE && leavesDocument(value)) {
+      event.keepAttr = false;
     }
+  }
+
+  /** The sheet text without comment markers, neutralised; undefined when it cannot be kept. */
+  styleSheet(text: string): string | undefined {
+    return this.counted(
+      neutraliseStyleSheet(text.replace(HTML_COMMENT_MARKERS, '')),
+    );
+  }
+
+  private counted(neutral: NeutralCss | undefined): string | undefined {
+    if (neutral) this.remoteImages += neutral.remoteUrls;
+    return neutral?.css;
   }
 }
 
@@ -185,7 +221,11 @@ function markTerms(body: HTMLElement, terms: readonly string[]): void {
   const textNodes: Text[] = [];
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const parent = node.parentElement;
-    if (!parent || !UNMARKED_TEXT_PARENTS.has(parent.nodeName.toLowerCase())) {
+    if (
+      !parent ||
+      (parent.namespaceURI === HTML_NAMESPACE &&
+        !UNMARKED_TEXT_PARENTS.has(parent.nodeName.toLowerCase()))
+    ) {
       textNodes.push(node as Text);
     }
   }
@@ -211,16 +251,17 @@ export function sanitizeMessageHtml(
   html: string,
   options: SanitizeOptions,
 ): SanitizedHtml {
-  if (html === '') return EMPTY;
+  if (html === '') return emptyResult();
   const purify = DOMPurify(window);
   if (!purify.isSupported) {
     throw new Error('This browser cannot sanitise message HTML.');
   }
   const policy = new ImagePolicy(options);
   purify.addHook('uponSanitizeElement', (node, event) => {
-    if (event.tagName === 'style') {
-      node.textContent = neutraliseCss(node.textContent ?? '');
-    }
+    if (event.tagName !== 'style') return;
+    const css = policy.styleSheet(node.textContent ?? '');
+    if (css === undefined) (node as Element).remove();
+    else node.textContent = css;
   });
   purify.addHook('uponSanitizeAttribute', (node, event) => {
     const tag = node.nodeName.toLowerCase();
@@ -229,7 +270,7 @@ export function sanitizeMessageHtml(
   purify.addHook('afterSanitizeAttributes', (node) => {
     if (
       LINK_TAGS.has(node.nodeName.toLowerCase()) &&
-      node.hasAttribute('href')
+      (node.hasAttribute('href') || node.hasAttribute('xlink:href'))
     ) {
       node.setAttribute('target', '_blank');
       node.setAttribute('rel', 'noopener noreferrer');

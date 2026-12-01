@@ -1,106 +1,109 @@
-const COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g;
-const ESCAPE =
-  /\\(?:([0-9a-f]{1,6})[ \t\n\r\f]?|([^\n\r\f0-9a-f])|(?:\r\n|[\n\r\f]))/gi;
-const IMPORT_RULE = /@import/gi;
-const URL_FUNCTION = /url\(/gi;
-const REPLACEMENT_URL = 'url("data:,")';
-// Functions that take a bare URL string, which no URL scan sees.
-const URL_STRING_FUNCTION =
-  /(?<![\w-])(?:-[a-z]+-)?(?:image-set|cross-fade|image|src|element|paint)\(/gi;
-const REPLACEMENT_FUNCTION = 'x-blocked(';
-const MAX_CODE_POINT = 0x10ffff;
-const REPLACEMENT_CHARACTER = '�';
+export interface NeutralCss {
+  css: string;
+  /** Declarations dropped because they reference a remote URL. */
+  remoteUrls: number;
+}
 
-function decodeEscapes(css: string): string {
-  return css.replace(
-    ESCAPE,
-    (_match, hex: string | undefined, character: string | undefined) => {
-      if (hex === undefined) return character ?? '';
-      const codePoint = Number.parseInt(hex, 16);
-      const valid =
-        codePoint > 0 &&
-        codePoint <= MAX_CODE_POINT &&
-        !(codePoint >= 0xd800 && codePoint <= 0xdfff);
-      return valid ? String.fromCodePoint(codePoint) : REPLACEMENT_CHARACTER;
-    },
+// Functions that can make the browser fetch something. The CSSOM serialises every URL as `url("…")`.
+const FETCHING_FUNCTION =
+  /(?:url|src|image|image-set|cross-fade|element|paint|attr)\s*\(/i;
+const DATA_URL_FUNCTION = /url\("data:(?:[^"\\]|\\.)*"\)/gi;
+const REMOTE_REFERENCE = /https?:|\/\//i;
+// Their value is raw text that a later `var()` can turn into any of the above.
+const CUSTOM_PROPERTY_PREFIX = '--';
+const OPAQUE_CUSTOM_VALUE = /\\|url|src|image|cross-fade|element|paint|attr/i;
+const FONT_FACE_SOURCE = 'src';
+const KEPT_BARE_RULES = new Set(['CSSNamespaceRule', 'CSSLayerStatementRule']);
+
+function referencesFetch(property: string, value: string): boolean {
+  if (property.startsWith(CUSTOM_PROPERTY_PREFIX)) {
+    return OPAQUE_CUSTOM_VALUE.test(value);
+  }
+  return FETCHING_FUNCTION.test(value.replace(DATA_URL_FUNCTION, ''));
+}
+
+/** Drops every declaration that could fetch a non-`data:` resource. Returns how many held a remote URL. */
+function filterDeclarations(style: CSSStyleDeclaration): number {
+  const properties = Array.from({ length: style.length }, (_, index) =>
+    style.item(index),
   );
-}
-
-function isQuote(character: string | undefined): boolean {
-  return character === '"' || character === "'";
-}
-
-/** Index after the string that opens at `start`, or the end of the text when it never closes. */
-function skipString(css: string, start: number): number {
-  const close = css.indexOf(css.charAt(start), start + 1);
-  return close === -1 ? css.length : close + 1;
-}
-
-/** Index after the parenthesised block that opens at `start`. */
-function skipParentheses(css: string, start: number): number {
-  let index = start + 1;
-  while (index < css.length && css.charAt(index) !== ')') {
-    index = isQuote(css[index]) ? skipString(css, index) : index + 1;
+  let remoteUrls = 0;
+  for (const property of properties) {
+    const value = style.getPropertyValue(property);
+    // An empty value is a shorthand waiting for var(), which could hide a URL.
+    if (value === '' || referencesFetch(property, value)) {
+      style.removeProperty(property);
+      if (REMOTE_REFERENCE.test(value)) remoteUrls++;
+    }
   }
-  return Math.min(index + 1, css.length);
+  return remoteUrls;
 }
 
-/** Index after the at-rule's `;`, or at the `{` or `}` that ends a malformed one. */
-function skipStatement(css: string, start: number): number {
-  let index = start;
-  while (index < css.length) {
-    const character = css.charAt(index);
-    if (character === ';') return index + 1;
-    if (character === '{' || character === '}') return index;
-    if (isQuote(character)) index = skipString(css, index);
-    else if (character === '(') index = skipParentheses(css, index);
-    else index++;
-  }
-  return css.length;
+function hasRules(rule: CSSRule): rule is CSSGroupingRule {
+  return 'cssRules' in rule;
 }
 
-function removeImports(css: string): string {
-  let result = '';
-  let position = 0;
-  for (const match of css.matchAll(IMPORT_RULE)) {
-    if (match.index < position) continue;
-    result += css.slice(position, match.index);
-    position = skipStatement(css, match.index + match[0].length);
-  }
-  return result + css.slice(position);
+function hasStyle(rule: CSSRule): rule is CSSStyleRule {
+  return 'style' in rule;
 }
 
-function replaceUrls(css: string): string {
-  let result = '';
-  let position = 0;
-  for (const match of css.matchAll(URL_FUNCTION)) {
-    if (match.index < position) continue;
-    const open = match.index + match[0].length - 1;
-    const end = skipParentheses(css, open);
-    const argument = css
-      .slice(open + 1, end)
-      .replace(/\)$/, '')
-      .trim()
-      .replace(/^["']/, '');
-    result += css.slice(position, match.index);
-    result += /^data:/i.test(argument)
-      ? css.slice(match.index, end)
-      : REPLACEMENT_URL;
-    position = end;
+function isFontFace(rule: CSSRule): boolean {
+  return rule.constructor.name === 'CSSFontFaceRule';
+}
+
+function filterRules(parent: CSSStyleSheet | CSSGroupingRule): number {
+  let remoteUrls = 0;
+  for (let index = parent.cssRules.length - 1; index >= 0; index--) {
+    const rule = parent.cssRules.item(index);
+    if (!rule) continue;
+    const known =
+      hasRules(rule) ||
+      hasStyle(rule) ||
+      KEPT_BARE_RULES.has(rule.constructor.name);
+    if (!known) {
+      parent.deleteRule(index);
+      continue;
+    }
+    if (hasStyle(rule)) remoteUrls += filterDeclarations(rule.style);
+    if (hasRules(rule)) remoteUrls += filterRules(rule);
+    if (
+      isFontFace(rule) &&
+      hasStyle(rule) &&
+      rule.style.getPropertyValue(FONT_FACE_SOURCE) === ''
+    ) {
+      parent.deleteRule(index);
+    }
   }
-  return result + css.slice(position);
+  return remoteUrls;
 }
 
 /**
- * Removes `@import` rules and turns every `url()` that is not a `data:` URL into an empty
- * data URL. Escapes are decoded to find them, and the decoded text is returned only when
- * something had to change.
+ * Re-serialises a style sheet from the browser's own CSS parser, without declarations that
+ * could fetch a non-`data:` resource and without `@import`. Undefined when the browser cannot
+ * parse it, so the caller drops the sheet.
  */
-export function neutraliseCss(css: string): string {
-  const decoded = decodeEscapes(css.replace(COMMENT, ''));
-  const neutral = replaceUrls(removeImports(decoded)).replace(
-    URL_STRING_FUNCTION,
-    REPLACEMENT_FUNCTION,
-  );
-  return neutral === decoded ? css : neutral;
+export function neutraliseStyleSheet(css: string): NeutralCss | undefined {
+  try {
+    const sheet = new window.CSSStyleSheet();
+    // A constructed sheet never loads anything and ignores @import.
+    sheet.replaceSync(css);
+    const remoteUrls = filterRules(sheet);
+    const serialised = Array.from(sheet.cssRules, (rule) => rule.cssText);
+    return { css: serialised.join('\n'), remoteUrls };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The same for the value of a `style` attribute. */
+export function neutraliseDeclarations(css: string): NeutralCss | undefined {
+  try {
+    const inert = window.document.implementation.createHTMLDocument('');
+    const element = inert.createElement('div');
+    element.setAttribute('style', css);
+    const remoteUrls = filterDeclarations(element.style);
+    return { css: element.style.cssText, remoteUrls };
+  } catch {
+    return undefined;
+  }
 }

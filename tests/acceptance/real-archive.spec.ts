@@ -25,9 +25,6 @@ import { countArchive, type OracleMailbox } from './oracle';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
-const STILL_MS = 1000;
-// A big archive answers a query only after seconds, during which the list still shows the previous filter.
-const CHANGE_WAIT_MS = 60_000;
 const KEY_STEPS = 5;
 const DATE_ROWS = 10;
 const BOUNDED_MS = 5000;
@@ -48,7 +45,7 @@ const test = base.extend<{ page: Page }>({
       hasTouch,
     });
     try {
-      await context.addInitScript(installListSignature);
+      await context.addInitScript(installListAnswers);
       await use(await context.newPage());
     } finally {
       await context.close();
@@ -160,86 +157,89 @@ function compareWithOracle(
 
 interface Settled {
   text: string;
-  /** Time from the click to the last change that preceded the quiet period. */
-  changedAfterMs: number;
+  /** Time from the action to the list's answer. */
+  answeredAfterMs: number;
 }
 
 declare global {
   interface Window {
-    listSignature: () => string;
+    listAnswers: number;
+    listIdleSince: (answers: number) => boolean;
   }
 }
 
-const installListSignature = () => {
-  window.listSignature = () => {
-    const read = (id: string) =>
-      document.querySelector(`[data-testid="${id}"]`)?.textContent?.trim() ??
-      '';
-    return [
-      read('message-count'),
-      read('search-scope'),
-      document
-        .querySelector('[data-testid="message-row"]')
-        ?.getAttribute('data-message-id') ?? '',
-    ].join('|');
-  };
+// The list is busy from the start of a query until its pages are shown. Counting the busy to idle changes tells an answer to this action from one that was already there.
+const installListAnswers = () => {
+  window.listAnswers = 0;
+  const pane = () => document.querySelector('[data-testid="message-pane"]');
+  new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.oldValue === 'true') window.listAnswers++;
+    }
+  }).observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['aria-busy'],
+    attributeOldValue: true,
+  });
+  window.listIdleSince = (answers) =>
+    window.listAnswers > answers &&
+    pane()?.getAttribute('aria-busy') === 'false';
 };
 
-// One in-page clock, so the click and the settle see the same time. With `changeFrom`, the quiet period starts only after the list left that signature (or CHANGE_WAIT_MS passed, for a filter that changes nothing).
-async function settle(
-  page: Page,
-  options: { folderIndex?: number; changeFrom?: string } = {},
-): Promise<Settled> {
-  return page.evaluate(
-    async ({ folderIndex: index, changeFrom, stillMs, changeWaitMs }) => {
-      const started = performance.now();
-      if (index !== undefined) {
-        const folders = document.querySelectorAll(
-          '[data-testid="folder-select"]',
-        );
-        (folders.item(index) as HTMLElement).click();
-      }
-      let last = window.listSignature();
-      let changed = performance.now();
-      for (;;) {
-        await new Promise((resolve) => setTimeout(resolve, 20));
-        const now = window.listSignature();
-        if (now !== last) {
-          last = now;
-          changed = performance.now();
-        }
-        const quiet = performance.now() - changed >= stillMs;
-        const moved =
-          changeFrom === undefined ||
-          last !== changeFrom ||
-          performance.now() - started >= changeWaitMs;
-        if (quiet && moved) break;
-      }
-      return {
-        text:
-          document
-            .querySelector('[data-testid="message-count"]')
-            ?.textContent?.trim() ?? '',
-        changedAfterMs: changed - started,
-      };
-    },
-    {
-      folderIndex: options.folderIndex,
-      changeFrom: options.changeFrom,
-      stillMs: STILL_MS,
-      changeWaitMs: CHANGE_WAIT_MS,
-    },
+async function waitUntilIdle(page: Page): Promise<number> {
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="message-pane"]')
+        ?.getAttribute('aria-busy') === 'false',
+    undefined,
+    { timeout: OUTCOME_TIMEOUT_MS },
   );
+  return page.evaluate(() => window.listAnswers);
 }
 
-// Runs the action, then waits for the list to answer it.
+const messageCountText = async (page: Page) =>
+  (await page.getByTestId('message-count').textContent())?.trim() ?? '';
+
+// A list that never answers fails the run: waitForFunction times out.
 async function settleAfter(
   page: Page,
   action: () => Promise<unknown>,
 ): Promise<Settled> {
-  const changeFrom = await page.evaluate(() => window.listSignature());
+  const answers = await waitUntilIdle(page);
+  const started = Date.now();
   await action();
-  return settle(page, { changeFrom });
+  await page.waitForFunction((since) => window.listIdleSince(since), answers, {
+    timeout: OUTCOME_TIMEOUT_MS,
+  });
+  return {
+    text: await messageCountText(page),
+    answeredAfterMs: Date.now() - started,
+  };
+}
+
+// The click and the clock run in the page, so the timing holds no test round trips.
+async function openFolder(page: Page, folderIndex: number): Promise<Settled> {
+  const answers = await waitUntilIdle(page);
+  const answeredAfterMs = await page.evaluate(
+    async ({ index, since, timeoutMs }) => {
+      const started = performance.now();
+      const folders = document.querySelectorAll(
+        '[data-testid="folder-select"]',
+      );
+      (folders.item(index) as HTMLElement).click();
+      while (!window.listIdleSince(since)) {
+        if (performance.now() - started > timeoutMs) {
+          throw new Error('The list did not answer the folder click.');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return performance.now() - started;
+    },
+    { index: folderIndex, since: answers, timeoutMs: OUTCOME_TIMEOUT_MS },
+  );
+  return { text: await messageCountText(page), answeredAfterMs };
 }
 
 const countOf = (text: string) => (text === 'No messages' ? 0 : digits(text));
@@ -357,10 +357,8 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     );
   for (const [folder, count] of counts.entries()) {
     if (count === 0) continue;
-    const { text, changedAfterMs } = await settle(page, {
-      folderIndex: folder,
-    });
-    sampling.folderOpenMs.push(changedAfterMs);
+    const { text, answeredAfterMs } = await openFolder(page, folder);
+    sampling.folderOpenMs.push(answeredAfterMs);
     const total = countOf(text);
     if (total === 0) continue;
     sampling.foldersSampled++;

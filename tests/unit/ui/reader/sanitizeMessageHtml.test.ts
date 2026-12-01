@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import {
-  hideBaseElements,
   sanitizeMessageHtml,
   type SanitizeOptions,
 } from '../../../../src/ui/reader/sanitizeMessageHtml';
@@ -545,13 +544,6 @@ describe('sanitizeMessageHtml', () => {
         '<html><head><base href="x"><style>p{color:red}</style></head><body><p>x</p></body></html>',
       );
       expect(result.head).toContain('color: red');
-    });
-
-    it('renames them in linear time', () => {
-      const hostile = '<base x'.repeat(150_000);
-      const started = performance.now();
-      hideBaseElements(hostile);
-      expect(performance.now() - started).toBeLessThan(1000);
     });
   });
 

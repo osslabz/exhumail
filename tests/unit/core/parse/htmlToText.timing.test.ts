@@ -1,27 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { htmlToText } from '../../../../src/core/parse/htmlToText.ts';
+import { growthRatio, MAX_LINEAR_GROWTH_RATIO } from '../../growthRatio.ts';
 
 // Runs in the `timing` Vitest project, alone, so other test files cannot distort the clock.
 describe('htmlToText', () => {
-  // Linear work grows 4x when the input does and quadratic work 16x, so a ratio under 8 separates them without a wall-clock budget.
-  // Each sample repeats the call until it lasts several ms, so timer resolution never decides the ratio.
-  const MIN_SAMPLE_MS = 5;
-  const sample = (html: string, calls: number) => {
-    const started = performance.now();
-    for (let call = 0; call < calls; call++) htmlToText(html);
-    return performance.now() - started;
-  };
-  const callsPerSample = (html: string) => {
-    const single = sample(html, 1);
-    return Math.max(1, Math.ceil(MIN_SAMPLE_MS / Math.max(single, 0.01)));
-  };
-  const bestOf = (runs: number, html: string, calls: number) => {
-    let best = Infinity;
-    for (let run = 0; run < runs; run++)
-      best = Math.min(best, sample(html, calls));
-    return best;
-  };
-
   it.each([
     ['<<<<', (n: number) => '<'.repeat(n), 1_000_000],
     [
@@ -45,10 +27,8 @@ describe('htmlToText', () => {
     ['unterminated heads', (n: number) => '<head>'.repeat(n), 150_000],
     ['ampersands', (n: number) => '&#'.repeat(n), 500_000],
   ])('runs in linear time on %s', (_name, build, size) => {
-    const smallInput = build(size / 4);
-    const calls = callsPerSample(smallInput);
-    const small = bestOf(3, smallInput, calls);
-    const large = bestOf(3, build(size), calls);
-    expect(large / small).toBeLessThan(8);
+    expect(growthRatio(htmlToText, build(size / 4), build(size))).toBeLessThan(
+      MAX_LINEAR_GROWTH_RATIO,
+    );
   });
 });

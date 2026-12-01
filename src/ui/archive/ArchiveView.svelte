@@ -17,6 +17,7 @@
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
+  import { folderOptions } from './folderOptions';
   import { folderTreeFromReport } from './indexedTree';
   import { folderNameAt } from './treeNavigation';
   import {
@@ -100,6 +101,7 @@
   let indexRuns = $state(0);
   let folderCounts = $state<ReadonlyMap<string, number>>();
   let messageList = $state<{
+    focus(): void;
     resetScroll(): void;
     refresh(): Promise<void>;
   }>();
@@ -141,6 +143,7 @@
     scan?.tree ??
       folderTreeFromReport(rootName, view.report ?? { sources: [] }),
   );
+  const searchFolders = $derived(folderOptions(tree));
   const folderLabel = (path: string | null) =>
     path === null || path === '' ? null : folderNameAt(tree, path);
   const scopeName = $derived(folderLabel(selectedFolder));
@@ -306,6 +309,10 @@
         {scopeName}
         onClearScope={() => selectFolder('', false)}
         {warnings}
+        folders={searchFolders}
+        folderPath={selectedFolder === '' ? null : selectedFolder}
+        onFolder={(path: string | null) => selectFolder(path ?? '', false)}
+        onFocusList={() => messageList?.focus()}
       />
       <button
         type="button"

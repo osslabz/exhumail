@@ -1,0 +1,254 @@
+<script lang="ts">
+  import { onMount, untrack } from 'svelte';
+  import type { FolderOption } from '../archive/folderOptions';
+  import {
+    EMPTY_QUERY_FORM,
+    formFromQuery,
+    formToQuery,
+    formWithinTermLimit,
+    type QueryForm,
+  } from './queryForm';
+
+  interface Props {
+    /** The search box text when the panel opens; later edits arrive through `sync`. */
+    query: string;
+    onQuery: (text: string) => void;
+    folders: FolderOption[];
+    folderPath: string | null;
+    onFolder: (path: string | null) => void;
+    onClose: (focusList: boolean) => void;
+  }
+
+  const { query, onQuery, folders, folderPath, onFolder, onClose }: Props =
+    $props();
+
+  let form = $state<QueryForm>(untrack(() => formFromQuery(query)));
+  let firstField: HTMLInputElement;
+
+  const queryText = $derived(formToQuery(form));
+  const tooManyTerms = $derived(!formWithinTermLimit(form));
+
+  onMount(() => firstField.focus());
+
+  /** Follows an edit of the search box. */
+  export function sync(text: string) {
+    form = formFromQuery(text);
+  }
+
+  function formChanged(event: Event) {
+    if (event.target instanceof HTMLSelectElement || tooManyTerms) return;
+    onQuery(queryText);
+  }
+
+  function clear() {
+    form = { ...EMPTY_QUERY_FORM };
+    onQuery('');
+  }
+
+  function keydown(event: KeyboardEvent) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      onClose(false);
+    } else if (
+      event.key === 'Enter' &&
+      event.target instanceof HTMLInputElement
+    ) {
+      event.preventDefault();
+      onClose(true);
+    }
+  }
+</script>
+
+<div
+  id="advanced-search"
+  class="panel"
+  role="dialog"
+  aria-label="Search options"
+  tabindex="-1"
+  data-testid="advanced-search"
+  oninput={formChanged}
+  onkeydown={keydown}
+>
+  <label class="row">
+    <span>From</span>
+    <input
+      type="text"
+      data-testid="adv-from"
+      bind:this={firstField}
+      bind:value={form.from}
+    />
+  </label>
+  <label class="row">
+    <span>To</span>
+    <input type="text" data-testid="adv-to" bind:value={form.to} />
+  </label>
+  <label class="row">
+    <span>Subject</span>
+    <input type="text" data-testid="adv-subject" bind:value={form.subject} />
+  </label>
+  <label class="row">
+    <span>Has the words</span>
+    <input type="text" data-testid="adv-words" bind:value={form.words} />
+  </label>
+  <label class="row">
+    <span>Doesn't have</span>
+    <input type="text" data-testid="adv-exclude" bind:value={form.exclude} />
+  </label>
+  {#if tooManyTerms}
+    <p class="problem" role="alert" data-testid="adv-too-many">
+      Too many search terms. Remove some to search.
+    </p>
+  {/if}
+  <div class="row">
+    <span>Date</span>
+    <span class="dates">
+      <input
+        type="date"
+        aria-label="Date from"
+        data-testid="adv-date-from"
+        bind:value={form.dateFrom}
+      />
+      to
+      <input
+        type="date"
+        aria-label="Date to"
+        data-testid="adv-date-to"
+        bind:value={form.dateTo}
+      />
+    </span>
+  </div>
+  <div class="row">
+    <label for="adv-folder-select">Search in</label>
+    <select
+      id="adv-folder-select"
+      data-testid="adv-folder"
+      value={folderPath ?? ''}
+      onchange={(event) => onFolder(event.currentTarget.value || null)}
+    >
+      <option value="">All folders</option>
+      {#each folders as folder (folder.value)}
+        <option value={folder.value}>{folder.label}</option>
+      {/each}
+    </select>
+  </div>
+  <fieldset class="row">
+    <legend>Only messages</legend>
+    <label>
+      <input
+        type="checkbox"
+        data-testid="adv-attachment"
+        bind:checked={form.attachment}
+      />
+      with attachments
+    </label>
+    <label>
+      <input
+        type="checkbox"
+        data-testid="adv-unread"
+        bind:checked={form.unread}
+      />
+      unread
+    </label>
+    <label>
+      <input
+        type="checkbox"
+        data-testid="adv-flagged"
+        bind:checked={form.flagged}
+      />
+      flagged
+    </label>
+    <label>
+      <input
+        type="checkbox"
+        data-testid="adv-deleted"
+        bind:checked={form.deleted}
+      />
+      deleted
+    </label>
+  </fieldset>
+  <div class="row">
+    <label for="adv-query-text">Query</label>
+    <output id="adv-query-text" aria-live="off" data-testid="adv-query">
+      {queryText || '(empty)'}
+    </output>
+  </div>
+  <div class="actions">
+    <button type="button" data-testid="adv-clear" onclick={clear}>Clear</button>
+    <button
+      type="button"
+      data-testid="adv-search"
+      onclick={() => onClose(true)}
+    >
+      Search
+    </button>
+  </div>
+</div>
+
+<style>
+  .panel {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.25rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    background: var(--pane);
+    box-shadow: 0 4px 16px var(--backdrop);
+  }
+
+  .row {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    gap: 0.5rem;
+    align-items: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    width: 8rem;
+    padding: 0;
+  }
+
+  fieldset.row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  fieldset label {
+    display: inline-flex;
+    gap: 0.25rem;
+    align-items: center;
+  }
+
+  .dates {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+
+  output {
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+  }
+
+  .problem {
+    margin: 0;
+    font-weight: 600;
+  }
+
+  .actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+  }
+</style>

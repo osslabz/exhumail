@@ -144,6 +144,10 @@
     scrollTop = 0;
   }
 
+  export function focus() {
+    viewport?.focus();
+  }
+
   export function refresh(): Promise<void> {
     return model.refresh(range);
   }

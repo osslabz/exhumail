@@ -1,0 +1,309 @@
+import type { Page } from '@playwright/test';
+import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'UTC',
+  viewport: { width: 1600, height: 900 },
+});
+
+const ARCHIV = 'Mail/Local Folders/Inbox/Archiv';
+
+const panel = (page: Page) => page.getByTestId('advanced-search');
+const searchInput = (page: Page) => page.getByTestId('search-input');
+const toggle = (page: Page) => page.getByTestId('advanced-search-toggle');
+
+async function openReaderCases(page: Page, appUrl: string): Promise<void> {
+  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+async function openPanel(page: Page): Promise<void> {
+  await toggle(page).click();
+  await expect(panel(page)).toBeVisible();
+}
+
+test('opens from the search box and closes with Escape', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await expect(toggle(page)).toHaveAttribute(
+    'aria-label',
+    'Show search options',
+  );
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await toggle(page).click();
+
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page)).toHaveAttribute('role', 'dialog');
+  await expect(panel(page)).toHaveAttribute('aria-label', 'Search options');
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('adv-from')).toBeFocused();
+
+  await page.keyboard.press('Escape');
+
+  await expect(panel(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(searchInput(page)).toBeFocused();
+});
+
+test('labels every field', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  const labelled: [string, string][] = [
+    ['adv-from', 'From'],
+    ['adv-to', 'To'],
+    ['adv-subject', 'Subject'],
+    ['adv-words', 'Has the words'],
+    ['adv-exclude', "Doesn't have"],
+    ['adv-date-from', 'Date from'],
+    ['adv-date-to', 'Date to'],
+    ['adv-folder', 'Search in'],
+    ['adv-attachment', 'with attachments'],
+    ['adv-unread', 'unread'],
+    ['adv-flagged', 'flagged'],
+    ['adv-deleted', 'deleted'],
+  ];
+  for (const [id, label] of labelled) {
+    await expect(
+      panel(page).getByLabel(label, { exact: true }),
+      id,
+    ).toHaveAttribute('data-testid', id);
+  }
+  await expect(
+    panel(page).getByRole('group', { name: 'Only messages' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('adv-query')).toHaveAccessibleName('Query');
+});
+
+test('builds the query from the form and searches live', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-from').fill('ada');
+  await page.getByTestId('adv-attachment').check();
+  await page.getByTestId('adv-date-from').fill('2020-03-01');
+  await page.getByTestId('adv-date-to').fill('2020-03-10');
+
+  const text = 'from:ada after:2020-03-01 before:2020-03-11 has:attachment';
+  await expect(searchInput(page)).toHaveValue(text);
+  await expect(page.getByTestId('adv-query')).toHaveText(text);
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+  await expect(
+    page
+      .locator('[data-testid="message-row"][data-index="0"]')
+      .getByTestId('row-subject'),
+  ).toHaveText('HTML showcase');
+  await expect(panel(page)).toBeVisible();
+});
+
+test('fills the form from the typed query', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await searchInput(page).fill('from:carol -bulk is:flagged');
+  await openPanel(page);
+
+  await expect(page.getByTestId('adv-from')).toHaveValue('carol');
+  await expect(page.getByTestId('adv-exclude')).toHaveValue('bulk');
+  await expect(page.getByTestId('adv-flagged')).toBeChecked();
+  await expect(page.getByTestId('adv-words')).toHaveValue('');
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+});
+
+test('keeps unrepresentable terms in Has the words', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await searchInput(page).fill('from:ada OR from:carol text');
+  await openPanel(page);
+
+  await expect(page.getByTestId('adv-from')).toHaveValue('');
+  await expect(page.getByTestId('adv-words')).toHaveValue(
+    'from:ada OR from:carol text',
+  );
+
+  await page.getByTestId('adv-subject').fill('Shared');
+
+  await expect(searchInput(page)).toHaveValue(
+    'subject:Shared from:ada OR from:carol text',
+  );
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+});
+
+test('follows edits of the search box while open', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await page.getByTestId('adv-from').fill('ada');
+
+  await searchInput(page).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' to:bob');
+
+  await expect(page.getByTestId('adv-to')).toHaveValue('bob');
+  await expect(page.getByTestId('adv-from')).toHaveValue('ada');
+  await expect(panel(page)).toBeVisible();
+});
+
+test('keeps quotes, spaces, colons and umlauts in every field', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-from').fill('a"b c:d');
+  await page.getByTestId('adv-to').fill('Müller');
+  await page.getByTestId('adv-subject').fill('Müller Büro');
+  await expect(searchInput(page)).toHaveValue(
+    'from:"ab c:d" to:Müller subject:"Müller Büro"',
+  );
+
+  await page.keyboard.press('Escape');
+  await openPanel(page);
+
+  await expect(page.getByTestId('adv-from')).toHaveValue('ab c:d');
+  await expect(page.getByTestId('adv-to')).toHaveValue('Müller');
+  await expect(page.getByTestId('adv-subject')).toHaveValue('Müller Büro');
+  await expect(page.getByTestId('adv-words')).toHaveValue('');
+});
+
+test('does not build a query of 500 terms or more', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await page.getByTestId('adv-from').fill('ada');
+  await expect(searchInput(page)).toHaveValue('from:ada');
+
+  await page
+    .getByTestId('adv-words')
+    .fill(Array.from({ length: 500 }, () => 'w').join(' '));
+
+  await expect(page.getByTestId('adv-too-many')).toHaveText(
+    'Too many search terms. Remove some to search.',
+  );
+  await expect(searchInput(page)).toHaveValue('from:ada');
+
+  await page.getByTestId('adv-words').fill('w');
+
+  await expect(page.getByTestId('adv-too-many')).toHaveCount(0);
+  await expect(searchInput(page)).toHaveValue('from:ada w');
+});
+
+test('sets the folder scope from Search in', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-folder').selectOption(ARCHIV);
+
+  await expect(page.getByTestId('search-scope')).toHaveText('Archiv');
+  await expect(
+    page.locator('[data-testid="folder"][aria-label="Archiv"]'),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+
+  await page.getByTestId('adv-folder').selectOption('');
+
+  await expect(page.getByTestId('search-scope')).toHaveText('All folders');
+});
+
+test('lists the folders in tree order with display labels', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  const options = page.getByTestId('adv-folder').locator('option');
+  await expect(options).toHaveText([
+    'All folders',
+    'Mail',
+    'Mail / Local Folders',
+    'Mail / Local Folders / Bulk',
+    'Mail / Local Folders / Inbox',
+    'Mail / Local Folders / Inbox / Archiv',
+  ]);
+  await expect(options.first()).toHaveAttribute('value', '');
+  await expect(options.last()).toHaveAttribute('value', ARCHIV);
+});
+
+test('Search closes the panel and focuses the list', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-from').fill('ada');
+  await page.getByTestId('adv-search').click();
+
+  await expect(panel(page)).toBeHidden();
+  await expect(page.getByTestId('message-list')).toBeFocused();
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+});
+
+test('Enter in a field searches and focuses the list', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-from').fill('ada');
+  await page.keyboard.press('Enter');
+
+  await expect(panel(page)).toBeHidden();
+  await expect(page.getByTestId('message-list')).toBeFocused();
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+});
+
+test('Clear empties the form and the query', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await page.getByTestId('adv-from').fill('ada');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+
+  await page.getByTestId('adv-clear').click();
+
+  await expect(page.getByTestId('adv-from')).toHaveValue('');
+  await expect(searchInput(page)).toHaveValue('');
+  await expect(page.getByTestId('adv-query')).toHaveText('(empty)');
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+});
+
+test('closes on a click outside', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('status-bar').click({ position: { x: 4, y: 4 } });
+
+  await expect(panel(page)).toBeHidden();
+  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the panel causes no CSP violations', async ({ page, appUrl }) => {
+  const violations = await collectCspViolations(page);
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await page.getByTestId('adv-from').fill('ada');
+  await page.getByTestId('adv-date-from').fill('2020-03-01');
+  await page.getByTestId('adv-search').click();
+
+  expect(await violations()).toEqual([]);
+});

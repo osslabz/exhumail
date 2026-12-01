@@ -70,4 +70,32 @@ describe('attachmentDownloads', () => {
     );
     expect(downloads.map(({ filename }) => filename)).toEqual(['inline.png']);
   });
+
+  it('strips bidi and control characters from filenames', () => {
+    const downloads = attachmentDownloads(
+      view(
+        [
+          part({ filename: 'invoice\u202Efdp.exe' }),
+          part({ filename: 'a\u0000b\nc\u200F.pdf' }),
+        ],
+        { text: 'x' },
+      ),
+    );
+    expect(downloads.map(({ filename }) => filename)).toEqual([
+      'invoicefdp.exe',
+      'abc.pdf',
+    ]);
+  });
+
+  it('names attachments with a blank filename', () => {
+    const downloads = attachmentDownloads(
+      view([part({ filename: '' }), part({ filename: ' \u202E\t ' })], {
+        text: 'x',
+      }),
+    );
+    expect(downloads.map(({ filename }) => filename)).toEqual([
+      'attachment-1',
+      'attachment-2',
+    ]);
+  });
 });

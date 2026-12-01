@@ -89,7 +89,7 @@ const htmlMessage = (subject: string, messageId: string, html: string) =>
     '',
   ].join('\n');
 
-/** An Inbox with a newsletter on a coloured body and one HTML message whose only remote references are CSS. */
+/** An Inbox with a newsletter on a coloured body, an HTML message whose only remote references are CSS, and one with hostile base elements. */
 export function writeNewsletterArchive(
   parentDir: string,
   remoteOrigin: string,
@@ -110,6 +110,13 @@ export function writeNewsletterArchive(
           'Styled only',
           '<styled@example.org>',
           `<html><head><style>@import url("${remoteOrigin}/import.css");</style></head><body><p id="copy" style="background-image: url('${remoteOrigin}/bg.png')">Hello</p></body></html>`,
+        ),
+      ),
+      entryOf(
+        htmlMessage(
+          'Base tricks',
+          '<base-tricks@example.org>',
+          `<html><head><base x"y></head><body><base href=x'y><p id="copy">Don't lose this</p></body></html>`,
         ),
       ),
     ]),

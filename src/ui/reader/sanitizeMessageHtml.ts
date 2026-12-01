@@ -38,9 +38,16 @@ const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
 const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOUR_NAME = /^[a-z]{3,20}$/i;
-// The app policy forbids `base-uri`, so parsing a `<base>` in the app document is reported as a violation.
-const BASE_ELEMENT = /<base\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+const BASE_START_TAG = /<base(?=[\t\n\f\r />])/gi;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
+
+/**
+ * Chromium reports every parsed `<base>` against the app's `base-uri 'none'`, so the tag gets the name
+ * of an inert head element that the sanitizer drops. Only the name changes: attributes stay the parser's job.
+ */
+export function hideBaseElements(html: string): string {
+  return html.replace(BASE_START_TAG, '<basefont');
+}
 
 function emptyResult(): SanitizedHtml {
   return { head: '', body: '', remoteImages: 0, loadableImages: 0 };
@@ -349,7 +356,7 @@ export function sanitizeMessageHtml(
     }
   });
   // DOMPurify returns null when nothing was parsed, and may remove `head` or `body`.
-  const root: Element | null = purify.sanitize(html.replace(BASE_ELEMENT, ''), {
+  const root: Element | null = purify.sanitize(hideBaseElements(html), {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
   });

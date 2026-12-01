@@ -38,12 +38,12 @@ describe('readMessageLocations', () => {
         db.selectValue(`SELECT content_hash FROM message WHERE id = ?`, [id]),
       );
       const stored = db.selectObjects(
-        `SELECT byte_offset, byte_len, flags FROM message_location WHERE message_id = ? ORDER BY id`,
+        `SELECT id, byte_offset, byte_len, flags FROM message_location WHERE message_id = ? ORDER BY id`,
         [id],
       );
       expect(found?.locations).toEqual([
         {
-          id: expect.any(Number),
+          id: stored[0]?.id,
           path: 'Mail/Local Folders/Inbox',
           format: 'mbox',
           folderPath: 'Mail/Local Folders/Inbox',
@@ -52,7 +52,7 @@ describe('readMessageLocations', () => {
           flags: stored[0]?.flags,
         },
         {
-          id: expect.any(Number),
+          id: stored[1]?.id,
           path: 'Mail/Local Folders/Inbox.sbd/Archiv',
           format: 'mbox',
           folderPath: 'Mail/Local Folders/Inbox/Archiv',

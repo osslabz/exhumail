@@ -369,6 +369,22 @@ test.describe('generated archives', () => {
     ]);
   });
 
+  test('reads a message with hostile base elements without a policy violation', async ({
+    page,
+    appUrl,
+  }) => {
+    await routeRemoteContent(page);
+    const violations = await collectCspViolations(page);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, 'Base tricks');
+
+    await expect(frame(page).locator('#copy')).toHaveText("Don't lose this");
+    await expect(frame(page).locator('basefont, base')).toHaveCount(0);
+    expect(await violations()).toEqual([]);
+  });
+
   test('offers no button when only CSS references were blocked', async ({
     page,
     appUrl,

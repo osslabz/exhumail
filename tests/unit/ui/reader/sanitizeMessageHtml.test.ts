@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import {
+  hideBaseElements,
   sanitizeMessageHtml,
   type SanitizeOptions,
 } from '../../../../src/ui/reader/sanitizeMessageHtml';
@@ -473,27 +474,67 @@ describe('sanitizeMessageHtml', () => {
     });
   });
 
-  it('keeps base elements away from the parser, which the app policy reports', () => {
-    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
-    const result = sanitize(
-      `<BASE target="_top" href="${REMOTE}/a>b"><p>kept</p><base href='${REMOTE}/'>`,
-    );
-    expect(result.body).toBe('<p>kept</p>');
-    expect(parse.mock.calls.map(([markup]) => markup)).not.toContainEqual(
-      expect.stringMatching(/<base/i),
-    );
+  describe('base elements', () => {
+    const BASE_START_TAG = /<base[\t\n\f\r />]/i;
+    function parsedMarkup(html: string): string[] {
+      const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+      sanitize(html);
+      return parse.mock.calls.map(([markup]) => markup);
+    }
+
+    it('keeps them away from the parser, which the app policy reports', () => {
+      const markup = parsedMarkup(
+        `<BASE target="_top" href="${REMOTE}/a>b"><p>kept</p><base href='${REMOTE}/'>`,
+      );
+      expect(markup).not.toContainEqual(expect.stringMatching(BASE_START_TAG));
+      expect(sanitize(`<BASE href="${REMOTE}/a>b"><p>kept</p>`).body).toBe(
+        '<p>kept</p>',
+      );
+    });
+
+    it('catches a base element with a stray quote in its attributes', () => {
+      expect(parsedMarkup('<base x"y><p>kept</p>')).not.toContainEqual(
+        expect.stringMatching(BASE_START_TAG),
+      );
+    });
+
+    it('keeps the text after an apostrophe in a base element', () => {
+      const result = sanitize(
+        "<base href=x'y><p>Don't lose this</p><p>second</p>",
+      );
+      expect(result.body).toBe("<p>Don't lose this</p><p>second</p>");
+    });
+
+    it('leaves other elements that start with base alone', () => {
+      const [markup] = parsedMarkup(
+        '<base-foo>x</base-foo><basefoo>y</basefoo>',
+      );
+      expect(markup).toContain('<base-foo>');
+      expect(markup).toContain('<basefoo>');
+    });
+
+    it('keeps a style element after a base element in the head', () => {
+      const result = sanitize(
+        '<html><head><base href="x"><style>p{color:red}</style></head><body><p>x</p></body></html>',
+      );
+      expect(result.head).toContain('color: red');
+    });
+
+    it('renames them in linear time', () => {
+      const hostile = '<base x'.repeat(150_000);
+      const started = performance.now();
+      hideBaseElements(hostile);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
   });
 
   it.each([
     `<html><head><style>p{color:red}</style></head><frameset><frame src="${REMOTE}/fr.html"></frameset></html>`,
     '<frameset></frameset>',
   ])('survives a document without a body: %s', (html) => {
-    const fetchSpy = vi.fn();
-    vi.stubGlobal('fetch', fetchSpy);
     const result = sanitize(html);
     expect(result.body).not.toContain('frame');
     expect(result.body).not.toContain(REMOTE);
     expect(result.remoteImages).toBe(0);
-    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -69,6 +69,14 @@ describe('keyboard shortcuts', () => {
     }
   });
 
+  it('moves through the list with j and k from other controls', () => {
+    expect(commandFor(k('j'), 'other')).toBe('next-message');
+    expect(commandFor(k('k'), 'other')).toBe('previous-message');
+    for (const key of ['Enter', ' ', 'ArrowDown', 'o', 'u', 'Escape']) {
+      expect(commandFor(k(key), 'other')).toBeUndefined();
+    }
+  });
+
   it('leaves the tree to its own keys', () => {
     expect(commandFor(k('j'), 'tree')).toBeUndefined();
     expect(commandFor(k('Enter'), 'tree')).toBeUndefined();

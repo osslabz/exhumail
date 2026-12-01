@@ -280,16 +280,32 @@
     showSelectedLater(selectedId);
   });
 
+  const NON_TEXT_INPUT_TYPES = [
+    'button',
+    'checkbox',
+    'color',
+    'file',
+    'hidden',
+    'image',
+    'radio',
+    'range',
+    'reset',
+    'submit',
+  ];
+  const TEXT_ENTRY_CONTROLS = [
+    `input${NON_TEXT_INPUT_TYPES.map((type) => `:not([type="${type}" i])`).join('')}`,
+    'textarea',
+    'select',
+    '[contenteditable]:not([contenteditable="false" i])',
+  ].join(', ');
+
   function focusAreaOf(active: Element | null): FocusArea {
     if (document.querySelector('dialog:modal')) return 'dialog';
     if (!active) return 'other';
     const inside = (testId: string) =>
       active.closest(`[data-testid="${testId}"]`) !== null;
     if (inside('search-input')) return 'search';
-    if (
-      inside('advanced-search') ||
-      active.matches('input, textarea, select, [contenteditable]')
-    ) {
+    if (inside('advanced-search') || active.matches(TEXT_ENTRY_CONTROLS)) {
       return 'text-field';
     }
     if (inside('folder-tree')) return 'tree';

@@ -34,6 +34,12 @@ export const SHORTCUTS: readonly {
 /** The reading pane follows the selection after this long without movement. */
 export const READER_SELECT_DELAY_MS = 100;
 
+// Enter, Space and the arrows keep their native meaning on a button, checkbox or range.
+const OTHER_KEYS: Readonly<Record<string, Command>> = {
+  j: 'next-message',
+  k: 'previous-message',
+};
+
 const SINGLE_KEYS: Partial<
   Record<FocusArea, Readonly<Record<string, Command>>>
 > = {
@@ -43,6 +49,7 @@ const SINGLE_KEYS: Partial<
     Enter: 'open-message',
     o: 'open-message',
   },
+  other: OTHER_KEYS,
   reader: {
     j: 'next-message',
     k: 'previous-message',

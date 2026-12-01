@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
@@ -6,6 +9,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { writeLargeArchive } from './generatedArchives';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -39,6 +43,77 @@ const keepsIndex = ({
   browserName: string;
   origin: string;
 }) => browserName !== 'webkit' && origin === 'http';
+
+const MISMATCH_QUESTION =
+  "This folder isn't the one this archive was made from. Use it anyway?";
+
+interface StoredRecord {
+  id: string;
+  rootName: string;
+  hasHandle: boolean;
+}
+
+const readRecords = (page: Page): Promise<StoredRecord[]> =>
+  page.evaluate(
+    () =>
+      new Promise<StoredRecord[]>((resolve, reject) => {
+        const opening = indexedDB.open('exhumail');
+        opening.onerror = () => reject(new Error(String(opening.error)));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const reading = db
+            .transaction('archives')
+            .objectStore('archives')
+            .getAll();
+          reading.onerror = () => reject(new Error(String(reading.error)));
+          reading.onsuccess = () => {
+            db.close();
+            resolve(
+              (
+                reading.result as {
+                  id: string;
+                  rootName: string;
+                  handle?: unknown;
+                }[]
+              ).map(({ id, rootName, handle }) => ({
+                id,
+                rootName,
+                hasHandle: handle !== undefined,
+              })),
+            );
+          };
+        };
+      }),
+  );
+
+/** A remembered archive without a handle whose index was never written. */
+const rememberWithoutIndex = (page: Page, id: string): Promise<void> =>
+  page.evaluate(
+    (archiveId) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('exhumail', 1);
+        opening.onupgradeneeded = () => {
+          opening.result.createObjectStore('archives', { keyPath: 'id' });
+        };
+        opening.onerror = () => reject(new Error(String(opening.error)));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const transaction = db.transaction('archives', 'readwrite');
+          transaction.objectStore('archives').put({
+            id: archiveId,
+            rootName: archiveId,
+            lastOpenedAt: Date.now(),
+          });
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onerror = () =>
+            reject(new Error(String(transaction.error)));
+        };
+      }),
+    id,
+  );
 
 async function openReaderCases(page: Page, appUrl: string): Promise<string[]> {
   await page.goto(appUrl);
@@ -101,7 +176,29 @@ test.describe('with a persistent index', () => {
     );
   });
 
-  test('keeps the archive when another folder is picked', async ({
+  test('binds a folder with the same name without asking', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'HTML showcase').click();
+
+    await page
+      .getByTestId('reopen-folder-input')
+      .setInputFiles(FIXTURE_DIRS.readerCases);
+    await waitForIndex(page);
+
+    await expect(page.getByTestId('folder-mismatch-dialog')).toHaveJSProperty(
+      'open',
+      false,
+    );
+    expect(await readRecords(page)).toEqual([
+      { id: 'reader-cases', rootName: 'reader-cases', hasHandle: false },
+    ]);
+  });
+
+  test('asks before binding another folder and does nothing on cancel', async ({
     page,
     appUrl,
   }) => {
@@ -112,11 +209,139 @@ test.describe('with a persistent index', () => {
     await page
       .getByTestId('reopen-folder-input')
       .setInputFiles(FIXTURE_DIRS.thebat);
+    const dialog = page.getByTestId('folder-mismatch-dialog');
+    await expect(dialog).toHaveJSProperty('open', true);
+    await expect(dialog).toContainText(MISMATCH_QUESTION);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await expect(dialog).toHaveJSProperty('open', false);
+    await expect(page.getByTestId('reader-needs-folder')).toBeVisible();
+    await expect(page.getByTestId('scan-summary')).toHaveCount(0);
+    await expect(page.getByTestId('index-status')).toHaveCount(0);
+    expect(archiveParam(page)).toBe('reader-cases');
+    expect(await readRecords(page)).toEqual([
+      { id: 'reader-cases', rootName: 'reader-cases', hasHandle: false },
+    ]);
+  });
+
+  test('binds another folder once accepted and keeps the display name', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'HTML showcase').click();
+
+    await page
+      .getByTestId('reopen-folder-input')
+      .setInputFiles(FIXTURE_DIRS.thebat);
+    await page
+      .getByTestId('folder-mismatch-dialog')
+      .getByRole('button', { name: 'Use this folder' })
+      .click();
     await waitForIndex(page);
 
+    await expect(page.getByTestId('archive-name')).toHaveText('reader-cases');
     expect(archiveParam(page)).toBe('reader-cases');
-    await page.getByTestId('close-archive').click();
-    await expect(page.getByTestId('remembered-archive')).toHaveCount(1);
+    expect(await readRecords(page)).toEqual([
+      { id: 'reader-cases', rootName: 'reader-cases', hasHandle: false },
+    ]);
+  });
+
+  test('says so when the index is gone and indexes the folder again', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await rememberWithoutIndex(page, 'reader-cases');
+    await page.goto(appUrl);
+    await page.getByRole('button', { name: 'Reopen reader-cases' }).click();
+
+    await expect(page.getByTestId('index-missing')).toContainText(
+      'The index for this archive is gone. Open the folder to index it again.',
+    );
+    await page
+      .getByTestId('open-folder-again-input')
+      .setInputFiles(FIXTURE_DIRS.readerCases);
+    await waitForIndex(page);
+
+    await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+    await expect(page.getByTestId('index-missing')).toHaveCount(0);
+  });
+
+  test('shows the picker error until the next attempt', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await page.addInitScript(() => {
+      (
+        window as unknown as { showDirectoryPicker: unknown }
+      ).showDirectoryPicker = () =>
+        Promise.reject(new DOMException('denied', 'SecurityError'));
+    });
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'HTML showcase').click();
+    await page.getByTestId('reopen-folder').click();
+    await expect(page.getByTestId('reopen-folder-error')).toContainText(
+      'denied',
+    );
+
+    await page.evaluate(() => {
+      (
+        window as unknown as { showDirectoryPicker: unknown }
+      ).showDirectoryPicker = () =>
+        Promise.reject(new DOMException('cancelled', 'AbortError'));
+    });
+    await page.getByTestId('reopen-folder').click();
+
+    await expect(page.getByTestId('reopen-folder-error')).toHaveCount(0);
+  });
+});
+
+test.describe('after cancelled indexing', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('lists the partial index and offers to finish it', async ({
+    page,
+    appUrl,
+  }) => {
+    test.setTimeout(180_000);
+    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-index-only-'));
+    try {
+      const archiveDir = writeLargeArchive(tempDir, 20_000);
+      await page.goto(appUrl);
+      await openViaInput(page, archiveDir);
+      await expect(page.getByTestId('index-progress')).toContainText(
+        /, [1-9]\d* messages?,/,
+      );
+      await page.getByTestId('cancel-index').click();
+      await expect(page.getByTestId('index-status')).toHaveText(
+        'Indexing cancelled.',
+      );
+
+      await page.goto(appUrl);
+      await page.getByTestId('remembered-archive').getByRole('button').click();
+
+      await expect(page.getByTestId('index-incomplete')).toContainText(
+        'Indexing was not finished. Open the folder again to finish indexing.',
+      );
+      await page
+        .getByTestId('open-folder-again-input')
+        .setInputFiles(archiveDir);
+      await expect(page.getByTestId('index-status')).toHaveText(
+        'Index complete.',
+        { timeout: 120_000 },
+      );
+      await expect(page.getByTestId('message-count')).toHaveText(
+        '20000 messages',
+      );
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -145,6 +370,36 @@ test.describe('with the directory picker', () => {
     await expect(page.getByTestId('header-subject')).toHaveText(
       'HTML showcase',
     );
+  });
+});
+
+test.describe('with the directory picker and another folder', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('stores the handle of an accepted folder and keeps the name', async ({
+    page,
+    appUrl,
+  }) => {
+    await stubDirectoryPicker(page);
+    await openReaderCases(page, appUrl);
+    await copyFixtureToOpfs(page, FIXTURE_DIRS.thebat);
+    await reopenFromIndex(page, appUrl);
+    await setPickerTarget(page, 'thebat-mail');
+    await rowBySubject(page, 'HTML showcase').click();
+
+    await page.getByTestId('reopen-folder').click();
+    await page
+      .getByTestId('folder-mismatch-dialog')
+      .getByRole('button', { name: 'Use this folder' })
+      .click();
+    await waitForIndex(page);
+
+    expect(await readRecords(page)).toEqual([
+      { id: 'reader-cases', rootName: 'reader-cases', hasHandle: true },
+    ]);
   });
 });
 

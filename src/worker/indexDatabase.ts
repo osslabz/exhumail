@@ -6,7 +6,13 @@ export type InstalledStorage = Awaited<ReturnType<typeof installStoragePool>>;
 
 export type OpenedIndexDatabase =
   | { kind: 'opened'; db: Database; storage: 'opfs-sahpool' | 'memory' }
-  | { kind: 'locked'; reason: string };
+  | { kind: 'locked'; reason: string }
+  | { kind: 'missing' };
+
+export interface OpenIndexOptions {
+  /** Opens an index that already exists and never creates one. */
+  existingOnly?: boolean;
+}
 
 const ARCHIVE_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -25,10 +31,15 @@ export async function openIndexDatabase(
   sqlite3: Sqlite3Static,
   { status, pool }: InstalledStorage,
   archiveId: string,
+  { existingOnly = false }: OpenIndexOptions = {},
 ): Promise<OpenedIndexDatabase> {
   const fileName = indexDatabaseFileName(archiveId);
   if (status.mode === 'locked') {
     return { kind: 'locked', reason: status.reason };
+  }
+  // Memory storage keeps nothing between sessions, so there is never an index to find.
+  if (existingOnly && !pool?.getFileNames().includes(fileName)) {
+    return { kind: 'missing' };
   }
   let db: Database;
   if (pool) {

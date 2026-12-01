@@ -13,7 +13,7 @@
   import { IndexLifecycle } from './indexLifecycle';
   import IndexStatus from './IndexStatus.svelte';
   import type { IndexView } from './indexState';
-  import { summarizeIssues } from './indexText';
+  import { isIndexUnfinished, summarizeIssues } from './indexText';
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
@@ -32,6 +32,7 @@
     MessageListModel,
     type ListFilter,
   } from '../list/messageListModel';
+  import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
   import SearchBar from '../search/SearchBar.svelte';
   import { debounce, throttle } from '../timing';
@@ -134,7 +135,8 @@
     sort,
   });
   let view = $state<IndexView>({ state: { kind: 'idle' } });
-  const rootName = $derived(scan?.tree.name ?? record?.rootName ?? archiveId);
+  const rootName = $derived(record?.rootName ?? scan?.tree.name ?? archiveId);
+  const indexOnly = $derived(scan === undefined);
   const tree = $derived(
     scan?.tree ??
       folderTreeFromReport(rootName, view.report ?? { sources: [] }),
@@ -160,6 +162,7 @@
     () =>
       new IndexLifecycle(worker, {
         archiveId,
+        existingOnly: scan === undefined,
         indexInMemoryConfirmed: () => indexInMemoryConfirmed,
         progressIntervalMs: PROGRESS_INTERVAL_MS,
         onChange: (next) => {
@@ -189,6 +192,10 @@
     view.report
       ? summarizeIssues(view.report).reduce((sum, { count }) => sum + count, 0)
       : 0,
+  );
+
+  const indexUnfinished = $derived(
+    indexOnly && view.report !== undefined && isIndexUnfinished(view.report),
   );
 
   function startIndexing() {
@@ -330,6 +337,30 @@
     </div>
   {/snippet}
   {#snippet banner()}
+    {#if indexOnly && view.state.kind === 'missing'}
+      <p class="banner" data-testid="index-missing">
+        The index for this archive is gone. Open the folder to index it again.
+        <ReopenFolder
+          testId="open-folder-again"
+          label="Open folder"
+          onpick={onpickfolder}
+        />
+      </p>
+    {:else if indexUnfinished}
+      <p class="banner" data-testid="index-incomplete">
+        Indexing was not finished. Open the folder again to finish indexing.
+        <ReopenFolder
+          testId="open-folder-again"
+          label="Open folder again"
+          onpick={onpickfolder}
+        />
+      </p>
+    {/if}
+    {#if indexOnly && view.reportError}
+      <p class="banner" data-testid="index-report-error" role="alert">
+        The folders could not be listed: {view.reportError}
+      </p>
+    {/if}
     {#if showMemoryWarning && scan}
       <p class="memory-warning" data-testid="memory-warning" role="alert">
         This archive has {formatBytes(scan.counts.mailboxBytes)} of mailboxes. This
@@ -420,6 +451,7 @@
     stroke-width: 1.5;
   }
 
+  .banner,
   .memory-warning {
     margin: 0;
     padding: 0.5rem 1rem;

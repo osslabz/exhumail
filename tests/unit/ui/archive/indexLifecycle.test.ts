@@ -57,10 +57,11 @@ function fakeWorker(
   };
 }
 
-function lifecycleFor(worker: IndexLifecycleWorker) {
+function lifecycleFor(worker: IndexLifecycleWorker, existingOnly = false) {
   const views: IndexView[] = [];
   const lifecycle = new IndexLifecycle(worker, {
     archiveId: 'mail',
+    existingOnly,
     indexInMemoryConfirmed: () => false,
     progressIntervalMs: 0,
     onChange: (view) => views.push(view),
@@ -90,6 +91,20 @@ describe('IndexLifecycle.open', () => {
     expect(await lifecycle.open()).toBe(false);
 
     expect(last()?.state).toEqual({ kind });
+  });
+
+  it('opens an index that exists only when told so', async () => {
+    const openIndex = vi.fn<IndexLifecycleWorker['openIndex']>(() =>
+      Promise.resolve({ kind: 'missing' }),
+    );
+    const { lifecycle, last } = lifecycleFor(fakeWorker({ openIndex }), true);
+
+    expect(await lifecycle.open()).toBe(false);
+
+    expect(openIndex).toHaveBeenCalledExactlyOnceWith('mail', {
+      existingOnly: true,
+    });
+    expect(last()?.state).toEqual({ kind: 'missing' });
   });
 
   it('still opens when the report cannot be loaded', async () => {

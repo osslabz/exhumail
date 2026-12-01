@@ -12,6 +12,7 @@ import type {
   OpenIndexOutcome,
   StartIndexOptions,
 } from './indexSession';
+import type { OpenIndexOptions } from './indexDatabase';
 import type { StorageStatus } from './storagePool';
 
 export interface PickedFile {
@@ -58,7 +59,10 @@ export interface AppWorkerApi {
   initStorage(): Promise<StorageStatus>;
   /** `archiveId` is the archive the folder belongs to; `startIndex` refuses the scan for any other open index. */
   scanFolder(source: FolderSource, archiveId: string): Promise<ScanResult>;
-  openIndex(archiveId: string): Promise<OpenIndexOutcome>;
+  openIndex(
+    archiveId: string,
+    options?: OpenIndexOptions,
+  ): Promise<OpenIndexOutcome>;
   /** The UI passes `Comlink.proxy(onProgress)`; the worker releases it after the run. */
   startIndex(
     options: StartIndexOptions,

@@ -8,6 +8,7 @@ import {
   describeIssue,
   describeProgress,
   describeStorageEstimate,
+  isIndexUnfinished,
   summarizeIssues,
 } from '../../../../src/ui/archive/indexText.ts';
 
@@ -98,6 +99,33 @@ describe('summarizeIssues', () => {
 
   it('is empty without issues', () => {
     expect(summarizeIssues({ sources: [source('a', [])] })).toEqual([]);
+  });
+});
+
+describe('isIndexUnfinished', () => {
+  const source = (complete: boolean) => ({
+    path: 'Inbox',
+    format: 'mbox' as const,
+    size: 1,
+    lastModified: 0,
+    folderPath: 'Inbox',
+    messages: 1,
+    complete,
+    issues: [],
+  });
+
+  it('holds for an index without sources', () => {
+    expect(isIndexUnfinished({ sources: [] })).toBe(true);
+  });
+
+  it('holds when any source is incomplete', () => {
+    expect(isIndexUnfinished({ sources: [source(true), source(false)] })).toBe(
+      true,
+    );
+  });
+
+  it('does not hold when every source is complete', () => {
+    expect(isIndexUnfinished({ sources: [source(true)] })).toBe(false);
   });
 });
 

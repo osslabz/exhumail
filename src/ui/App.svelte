@@ -4,10 +4,16 @@
   import { describeError } from '../core/errors';
   import type { FolderSource } from '../worker/api';
   import type { StorageStatus } from '../worker/storagePool';
+  import FolderMismatchDialog from './folderAccess/FolderMismatchDialog.svelte';
   import ArchiveView from './archive/ArchiveView.svelte';
   import { listArchives, type ArchiveRecord } from './archives/archiveStore';
   import { readArchiveParam, withArchiveParam } from './archives/archiveUrl';
-  import { openFolder, rootNameOf } from './archives/openFolder';
+  import {
+    openFolder,
+    reopenFolder,
+    rootNameOf,
+    type OpenOutcome,
+  } from './archives/openFolder';
   import { chooseStartup } from './archives/startup';
   import StartScreen, {
     type NoArchiveResult,
@@ -37,6 +43,7 @@
   let storage = $state<Exclude<StorageStatus, { mode: 'locked' }>>();
   let remembered = $state<ArchiveRecord[]>([]);
   let openCount = 0;
+  let folderMismatch = $state<{ answer(accepted: boolean): void }>();
 
   onMount(async () => {
     try {
@@ -112,11 +119,35 @@
     };
   }
 
-  /** `reopenedId` is the archive whose folder the user picks again. */
-  async function open(source: FolderSource, reopenedId?: string) {
+  async function open(source: FolderSource) {
     if (view.kind === 'scanning') return;
     view = { kind: 'scanning', rootName: rootNameOf(source) };
-    const outcome = await openFolder(worker, source, reopenedId);
+    show(await openFolder(worker, source));
+  }
+
+  // The archive stays on screen while the user is asked, so declining changes nothing.
+  async function reopen(source: FolderSource, archiveId: string) {
+    if (view.kind !== 'archive' || folderMismatch) return;
+    const outcome = await reopenFolder(
+      worker,
+      source,
+      archiveId,
+      askToUseFolder,
+      () => (view = { kind: 'scanning', rootName: rootNameOf(source) }),
+    );
+    if (outcome.kind !== 'declined') show(outcome);
+  }
+
+  function askToUseFolder(): Promise<boolean> {
+    return new Promise((resolve) => (folderMismatch = { answer: resolve }));
+  }
+
+  function answerFolderMismatch(accepted: boolean) {
+    folderMismatch?.answer(accepted);
+    folderMismatch = undefined;
+  }
+
+  function show(outcome: OpenOutcome) {
     switch (outcome.kind) {
       case 'opened':
         if (outcome.record) showArchiveParam(outcome.record.id);
@@ -155,7 +186,7 @@
   <p data-testid="startup-error" role="alert">
     Exhumail could not start: {view.reason}
   </p>
-{:else}
+{:else if storage}
   <div class="shell">
     {#if view.kind === 'archive' && storage}
       {#key view.openCount}
@@ -171,7 +202,7 @@
             if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
           }}
           onclose={close}
-          onpickfolder={(source: FolderSource) => open(source, archiveId)}
+          onpickfolder={(source: FolderSource) => reopen(source, archiveId)}
         />
       {/key}
     {:else}
@@ -180,15 +211,19 @@
         notice={view.kind === 'start' ? view.notice : undefined}
         noArchive={view.kind === 'start' ? view.noArchive : undefined}
         scanningName={view.kind === 'scanning' ? view.rootName : undefined}
-        storageMode={storage?.mode}
+        storageMode={storage.mode}
         onopen={open}
         onopenindexed={openIndexed}
         onnotice={showNotice}
       />
       <footer>
-        Storage: <span data-testid="storage-mode">{storage?.mode}</span>
+        Storage: <span data-testid="storage-mode">{storage.mode}</span>
       </footer>
     {/if}
+    <FolderMismatchDialog
+      open={folderMismatch !== undefined}
+      onanswer={answerFolderMismatch}
+    />
   </div>
 {/if}
 

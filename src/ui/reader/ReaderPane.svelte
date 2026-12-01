@@ -15,11 +15,7 @@
     RawMessageOutcome,
   } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
-  import {
-    pickDirectory,
-    supportsDirectoryPicker,
-  } from '../folderAccess/directoryPicker';
-  import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
+  import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import { subjectLabel } from '../list/rowText';
   import { countLabel } from '../text/countLabel';
   import { formatLongDate, isoDate } from '../text/formatDate';
@@ -61,8 +57,6 @@
   let attachmentLinks = $state<
     { filename: string; size: number; url: string }[]
   >([]);
-  let folderInput: HTMLInputElement | undefined = $state();
-  let pickFailure = $state<string>();
 
   // Reading a message starts from a clean slate: no opt-in, no source view.
   $effect(() => {
@@ -170,27 +164,6 @@
   const hasSource = $derived(
     outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed',
   );
-
-  async function chooseFolder(): Promise<void> {
-    if (!supportsDirectoryPicker()) {
-      folderInput?.click();
-      return;
-    }
-    try {
-      const handle = await pickDirectory(
-        window.showDirectoryPicker!.bind(window),
-      );
-      if (handle) onPickFolder({ kind: 'handle', handle });
-    } catch (error) {
-      pickFailure = describeError(error);
-    }
-  }
-
-  function folderChosen(): void {
-    const folder = pickedFolderFromFiles(folderInput?.files ?? []);
-    if (folderInput) folderInput.value = '';
-    if (folder) onPickFolder({ kind: 'files', ...folder });
-  }
 </script>
 
 {#snippet failure(
@@ -201,21 +174,10 @@
   {#if kind === 'files-unavailable'}
     <div data-testid="reader-needs-folder" class="notice">
       <p>Open the folder again to read messages.</p>
-      <button type="button" data-testid="reopen-folder" onclick={chooseFolder}>
-        Open folder again
-      </button>
-      {#if pickFailure !== undefined}
-        <p role="alert">Exhumail could not open the folder: {pickFailure}</p>
-      {/if}
-      <input
-        type="file"
-        webkitdirectory
-        data-testid="reopen-folder-input"
-        tabindex="-1"
-        aria-hidden="true"
-        class="visually-hidden"
-        bind:this={folderInput}
-        onchange={folderChosen}
+      <ReopenFolder
+        testId="reopen-folder"
+        label="Open folder again"
+        onpick={onPickFolder}
       />
     </div>
   {:else}

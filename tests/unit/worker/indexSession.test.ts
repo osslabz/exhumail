@@ -1,5 +1,5 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { detectArchive } from '../../../src/core/archive/detectArchive';
 import type { ScanResult } from '../../../src/core/archive/model';
 import { readIndexReport } from '../../../src/core/index/indexReport';
@@ -19,6 +19,7 @@ import { trackTransactions } from '../../../src/core/index/transaction';
 import type { OpenedIndexDatabase } from '../../../src/worker/indexDatabase';
 import {
   IndexSession,
+  type IndexSessionDeps,
   type StartIndexOptions,
 } from '../../../src/worker/indexSession';
 import {
@@ -75,7 +76,7 @@ describe('IndexSession', () => {
   }
 
   function newSession(
-    openDatabase: () => Promise<OpenedIndexDatabase> = () =>
+    openDatabase: IndexSessionDeps['openDatabase'] = () =>
       Promise.resolve(memoryDatabase()),
   ): IndexSession {
     return new IndexSession({
@@ -93,6 +94,19 @@ describe('IndexSession', () => {
       kind: 'opened',
       storage: 'memory',
       messageCount: 0,
+    });
+  });
+
+  it('reports a missing index without creating one', async () => {
+    const openDatabase = vi.fn<IndexSessionDeps['openDatabase']>(() =>
+      Promise.resolve({ kind: 'missing' }),
+    );
+
+    await expect(
+      newSession(openDatabase).open('archive', { existingOnly: true }),
+    ).resolves.toEqual({ kind: 'missing' });
+    expect(openDatabase).toHaveBeenCalledExactlyOnceWith('archive', {
+      existingOnly: true,
     });
   });
 

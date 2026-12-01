@@ -28,7 +28,7 @@
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
     scanningName?: string;
-    storageMode?: 'opfs-sahpool' | 'memory';
+    storageMode: 'opfs-sahpool' | 'memory';
     onopen: (source: FolderSource) => void;
     onopenindexed: (record: ArchiveRecord) => void;
     onnotice: (notice: StartNotice) => void;

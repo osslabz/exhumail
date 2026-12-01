@@ -31,10 +31,10 @@ function sourceTreeOf(source: FolderSource): SourceTree {
 }
 
 const session = new IndexSession({
-  openDatabase: async (archiveId) => {
+  openDatabase: async (archiveId, options) => {
     storage ??= startStorage();
     const installed = await storage;
-    return openIndexDatabase(installed.sqlite3, installed, archiveId);
+    return openIndexDatabase(installed.sqlite3, installed, archiveId, options);
   },
   indexer: {
     readers: MAILBOX_READERS,
@@ -54,7 +54,7 @@ const api: AppWorkerApi = {
     session.useScan(tree, result, archiveId);
     return result;
   },
-  openIndex: (archiveId) => session.open(archiveId),
+  openIndex: (archiveId, options) => session.open(archiveId, options),
   async startIndex(options, onProgress) {
     const remote = onProgress as unknown as Comlink.Remote<typeof onProgress>;
     try {

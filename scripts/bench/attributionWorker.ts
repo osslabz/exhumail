@@ -98,7 +98,8 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     throw new Error(`Storage is ${installed.status.mode}, not opfs-sahpool`);
   }
   const opened = await openIndexDatabase(sqlite3, installed, 'attribution');
-  if (opened.kind !== 'opened') throw new Error(opened.reason);
+  if (opened.kind !== 'opened')
+    throw new Error('reason' in opened ? opened.reason : opened.kind);
   const { db } = opened;
   try {
     migrate(db);

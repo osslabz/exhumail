@@ -46,6 +46,17 @@ describe('openIndexDatabase', () => {
     opened.db.close();
   });
 
+  it('has no existing index to open in memory storage', async () => {
+    await expect(
+      openIndexDatabase(
+        sqlite3,
+        { status: { mode: 'memory', reason: 'x' } },
+        'archive',
+        { existingOnly: true },
+      ),
+    ).resolves.toEqual({ kind: 'missing' });
+  });
+
   it('reports a locked pool without opening a database', async () => {
     const reason = 'NoModificationAllowedError: held';
     await expect(

@@ -3,7 +3,10 @@ import type * as Comlink from 'comlink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../../src/core/archive/model.ts';
 import { listArchives } from '../../../../src/ui/archives/archiveStore.ts';
-import { openFolder } from '../../../../src/ui/archives/openFolder.ts';
+import {
+  openFolder,
+  reopenFolder,
+} from '../../../../src/ui/archives/openFolder.ts';
 import type { AppWorkerApi, FolderSource } from '../../../../src/worker/api.ts';
 import { counts } from '../../helpers/counts.ts';
 
@@ -154,23 +157,138 @@ describe('openFolder', () => {
     expect(second).toMatchObject({ archiveId: 'archive-a' });
   });
 
-  it('rebinds a picked folder to the archive it is reopened for', async () => {
-    const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
-      Promise.resolve(scanWith(2)),
-    );
-    const worker = workerReturning(scanFolder);
-    await openFolder(worker, { ...source, rootName: 'Archive A' });
-    const other: FolderSource = { ...source, rootName: 'Something else' };
+  describe('reopening the folder of an archive', () => {
+    const archiveSource: FolderSource = {
+      ...source,
+      rootName: 'Archive A',
+    };
 
-    const outcome = await openFolder(worker, other, 'archive-a');
+    // Cloneable, so fake-indexeddb stores it like a real handle; the method stays out of the clone.
+    const handleNamed = (name: string, sameEntry: boolean) => {
+      const handle = { kind: 'directory', name };
+      Object.defineProperty(handle, 'isSameEntry', {
+        value: () => Promise.resolve(sameEntry),
+      });
+      return handle as unknown as FileSystemDirectoryHandle;
+    };
 
-    expect(scanFolder).toHaveBeenLastCalledWith(other, 'archive-a');
-    expect(outcome).toMatchObject({
-      kind: 'opened',
-      archiveId: 'archive-a',
-      record: { id: 'archive-a' },
+    async function rememberArchiveA() {
+      const scanFolder = vi.fn<AppWorkerApi['scanFolder']>((folder) =>
+        Promise.resolve({
+          ...scanWith(2),
+          rootName: folder.kind === 'handle' ? folder.handle.name : 'Archive A',
+        }),
+      );
+      const worker = workerReturning(scanFolder);
+      await openFolder(worker, archiveSource);
+      scanFolder.mockClear();
+      return { worker, scanFolder };
+    }
+
+    it('binds a folder with the same name without asking', async () => {
+      const { worker, scanFolder } = await rememberArchiveA();
+      const confirm = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await reopenFolder(
+        worker,
+        archiveSource,
+        'archive-a',
+        confirm,
+      );
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(scanFolder).toHaveBeenCalledExactlyOnceWith(
+        archiveSource,
+        'archive-a',
+      );
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'archive-a' });
+      expect(
+        (await listArchives()).map(({ id, rootName }) => ({ id, rootName })),
+      ).toEqual([{ id: 'archive-a', rootName: 'Archive A' }]);
     });
-    expect((await listArchives()).map(({ id }) => id)).toEqual(['archive-a']);
+
+    it('binds the stored folder under another name without asking', async () => {
+      const worker = workerReturning((folder) =>
+        Promise.resolve({
+          ...scanWith(2),
+          rootName: folder.kind === 'handle' ? folder.handle.name : 'Archive A',
+        }),
+      );
+      await openFolder(worker, {
+        kind: 'handle',
+        handle: handleNamed('Archive A', true),
+      });
+      const confirm = vi.fn(() => Promise.resolve(false));
+      const renamed = handleNamed('Renamed', true);
+
+      const outcome = await reopenFolder(
+        worker,
+        { kind: 'handle', handle: renamed },
+        'archive-a',
+        confirm,
+      );
+
+      expect(confirm).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'archive-a' });
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        id: 'archive-a',
+        rootName: 'Archive A',
+      });
+      expect(records[0]?.handle).toMatchObject({ name: 'Renamed' });
+    });
+
+    it('asks before binding a different folder', async () => {
+      const { worker, scanFolder } = await rememberArchiveA();
+      const confirm = vi.fn(() => Promise.resolve(true));
+      const other: FolderSource = { ...source, rootName: 'Something else' };
+
+      await reopenFolder(worker, other, 'archive-a', confirm);
+
+      expect(confirm).toHaveBeenCalledOnce();
+      expect(scanFolder).toHaveBeenCalledExactlyOnceWith(other, 'archive-a');
+    });
+
+    it('changes nothing when the user declines', async () => {
+      const { worker, scanFolder } = await rememberArchiveA();
+      const before = await listArchives();
+
+      const outcome = await reopenFolder(
+        worker,
+        { kind: 'handle', handle: handleNamed('Other', false) },
+        'archive-a',
+        () => Promise.resolve(false),
+      );
+
+      expect(outcome).toEqual({ kind: 'declined' });
+      expect(scanFolder).not.toHaveBeenCalled();
+      expect(await listArchives()).toEqual(before);
+    });
+
+    it('binds an accepted folder, stores its handle and keeps the display name', async () => {
+      const { worker } = await rememberArchiveA();
+
+      const outcome = await reopenFolder(
+        worker,
+        { kind: 'handle', handle: handleNamed('Other', false) },
+        'archive-a',
+        () => Promise.resolve(true),
+      );
+
+      expect(outcome).toMatchObject({
+        kind: 'opened',
+        archiveId: 'archive-a',
+        record: { id: 'archive-a', rootName: 'Archive A' },
+      });
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        id: 'archive-a',
+        rootName: 'Archive A',
+      });
+      expect(records[0]?.handle).toMatchObject({ name: 'Other' });
+    });
   });
 
   it('reports no archive for a folder without mailboxes', async () => {

@@ -93,6 +93,50 @@ async function tryRemember(
 }
 
 /** `reopenedId` binds the folder to an archive that is already open, whatever folder the user picked. */
+export type ReopenOutcome = OpenOutcome | { kind: 'declined' };
+
+const isArchiveFolder = async (
+  source: FolderSource,
+  record: ArchiveRecord,
+): Promise<boolean> => {
+  if (rootNameOf(source) === record.rootName) return true;
+  if (source.kind !== 'handle' || !record.handle) return false;
+  try {
+    return await source.handle.isSameEntry(record.handle);
+  } catch {
+    return false;
+  }
+};
+
+async function rememberedArchive(
+  archiveId: string,
+): Promise<ArchiveRecord | undefined> {
+  try {
+    return (await listArchives()).find(({ id }) => id === archiveId);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Binds the picked folder to the archive that is open. A folder that isn't the archive's own
+ * needs the user's yes first; `onBind` runs once the answer is yes and before the scan starts.
+ */
+export async function reopenFolder(
+  worker: Comlink.Remote<AppWorkerApi>,
+  source: FolderSource,
+  archiveId: string,
+  confirmDifferent: () => Promise<boolean>,
+  onBind: () => void = () => undefined,
+): Promise<ReopenOutcome> {
+  const record = await rememberedArchive(archiveId);
+  const isOwnFolder = record && (await isArchiveFolder(source, record));
+  if (!isOwnFolder && !(await confirmDifferent())) return { kind: 'declined' };
+  onBind();
+  return openFolder(worker, source, archiveId);
+}
+
+/** `reopenedId` binds the folder to an archive that already exists, which keeps its display name. */
 export async function openFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
@@ -106,7 +150,13 @@ export async function openFolder(
       kind: 'opened',
       scan,
       archiveId: identity.id,
-      record: await tryRemember(source, identity, scan.rootName),
+      record: await tryRemember(
+        source,
+        identity,
+        reopenedId === undefined
+          ? scan.rootName
+          : (identity.existing?.rootName ?? scan.rootName),
+      ),
     };
   } catch (error) {
     return {

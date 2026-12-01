@@ -14,6 +14,8 @@ export type IndexLifecycleWorker = Pick<
 
 export interface IndexLifecycleOptions {
   archiveId: string;
+  /** Opens the index only if an earlier session left one. */
+  existingOnly?: boolean;
   indexInMemoryConfirmed(): boolean;
   progressIntervalMs: number;
   onChange(view: IndexView): void;
@@ -31,7 +33,9 @@ export class IndexLifecycle {
   /** True when the index is open and ready to be filled. */
   async open(): Promise<boolean> {
     try {
-      const outcome = await this.worker.openIndex(this.options.archiveId);
+      const outcome = await this.worker.openIndex(this.options.archiveId, {
+        existingOnly: this.options.existingOnly ?? false,
+      });
       if (outcome.kind !== 'opened') {
         this.update({ state: { kind: outcome.kind } });
         return false;

@@ -36,6 +36,11 @@ export function summarizeIssues(report: IndexReport): IssueCount[] {
     .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 }
 
+/** An index that no run finished: it lists what the last run reached and nothing more. */
+export const isIndexUnfinished = (report: IndexReport): boolean =>
+  report.sources.length === 0 ||
+  report.sources.some(({ complete }) => !complete);
+
 export function describeStorageEstimate(
   { usage, quota }: { usage: number; quota: number },
   persisted: boolean,

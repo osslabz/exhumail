@@ -8,6 +8,7 @@ export type IndexState =
   | { kind: 'complete' }
   | { kind: 'cancelled' }
   | { kind: 'locked' }
+  | { kind: 'missing' }
   | { kind: 'newer-schema' }
   | { kind: 'write-failed'; reason: string }
   | { kind: 'failed'; reason: string };

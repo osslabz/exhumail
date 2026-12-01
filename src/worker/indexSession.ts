@@ -37,11 +37,12 @@ import {
 } from '../core/query/searchMessages';
 import type { ByteSource, SourceTree } from '../core/source/sourceTree';
 import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
-import type { OpenedIndexDatabase } from './indexDatabase';
+import type { OpenedIndexDatabase, OpenIndexOptions } from './indexDatabase';
 
 export type OpenIndexOutcome =
   | { kind: 'opened'; storage: 'opfs-sahpool' | 'memory'; messageCount: number }
   | { kind: 'locked'; reason: string }
+  | { kind: 'missing' }
   | { kind: 'newer-schema'; found: number; supported: number };
 
 export interface StartIndexOptions {
@@ -55,7 +56,10 @@ export type IndexOutcome =
   | { kind: 'write-failed'; reason: string };
 
 export interface IndexSessionDeps {
-  openDatabase(archiveId: string): Promise<OpenedIndexDatabase>;
+  openDatabase(
+    archiveId: string,
+    options: OpenIndexOptions,
+  ): Promise<OpenedIndexDatabase>;
   indexer: Omit<IndexerDeps, 'db'>;
 }
 
@@ -145,8 +149,11 @@ export class IndexSession {
   constructor(private readonly deps: IndexSessionDeps) {}
 
   // Opens and closes run one after another, so two of them can never leave a database handle behind.
-  open(archiveId: string): Promise<OpenIndexOutcome> {
-    return this.inLifecycleOrder(() => this.openNow(archiveId));
+  open(
+    archiveId: string,
+    options: OpenIndexOptions = {},
+  ): Promise<OpenIndexOutcome> {
+    return this.inLifecycleOrder(() => this.openNow(archiveId, options));
   }
 
   close(): Promise<void> {
@@ -176,13 +183,16 @@ export class IndexSession {
     this.sources = undefined;
   }
 
-  private async openNow(archiveId: string): Promise<OpenIndexOutcome> {
+  private async openNow(
+    archiveId: string,
+    options: OpenIndexOptions,
+  ): Promise<OpenIndexOutcome> {
     // A scan from before this open may be of another folder, so only a fresh one carries over.
     if (!this.folderIsFresh) this.forgetFolder();
     this.folderIsFresh = false;
     await this.closeIndex();
-    const opened = await this.deps.openDatabase(archiveId);
-    if (opened.kind === 'locked') return opened;
+    const opened = await this.deps.openDatabase(archiveId, options);
+    if (opened.kind !== 'opened') return opened;
     try {
       migrate(opened.db);
     } catch (error) {

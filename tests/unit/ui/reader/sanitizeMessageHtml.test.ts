@@ -126,6 +126,37 @@ describe('sanitizeMessageHtml', () => {
     expect(body.querySelector('#r')?.hasAttribute('mask')).toBe(false);
   });
 
+  it.each([
+    '/*url(#*/url(https://remote.exhumail.test/x.png)',
+    "/* url( '#a */ url(https://remote.exhumail.test/x.png)",
+    '/*url(#*/image-set(url(https://remote.exhumail.test/x.png) 1x)',
+    'url(#a) url(https://remote.exhumail.test/x.png)',
+    'url(#a)/**/url(https://remote.exhumail.test/x.png)',
+    'url(#a), url(https://remote.exhumail.test/x.png)',
+  ])('drops and counts the SVG fill value %s', (value) => {
+    const result = sanitize(
+      `<svg width="20" height="20"><rect id="r" width="20" height="20" fill="${value.replaceAll('"', '&quot;')}"/></svg>`,
+    );
+    expect(result.body).not.toContain('exhumail.test');
+    expect(result.remoteImages).toBe(1);
+  });
+
+  it.each([
+    'url(#a)',
+    ' url( #a ) ',
+    'url("#a")',
+    "url('#a')",
+    'url(#a) none',
+    'url(#a) currentColor',
+    'url(#a) red',
+    'url(#a) #f0c',
+  ])('keeps the SVG fill value %s that is a fragment', (value) => {
+    const body = bodyOf(
+      `<svg width="20" height="20"><rect id="r" width="20" height="20" fill="${value.replaceAll('"', '&quot;')}"/></svg>`,
+    );
+    expect(body.querySelector('#r')?.hasAttribute('fill')).toBe(true);
+  });
+
   it('counts remote URLs dropped from SVG attributes once each', () => {
     const result = sanitize(
       `<svg width="20" height="20"><rect width="20" height="20" fill="url(${REMOTE}/x.svg#p)" stroke="url(${REMOTE}/x.svg#p)"/>` +

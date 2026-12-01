@@ -155,6 +155,9 @@ const CSS_PAYLOADS: Record<string, string> = {
   'function in layer': `<style>@layer a { @function --f(--a: url(${R}/vec-fn-layer.png)) { result: var(--a); } } p{background-image:--f()}</style><p>x</p>`,
   'function in list style': `<style>@function --f(--a: url(${R}/vec-fn-list.png)) { result: var(--a); } p{list-style-image:--f()}</style><p>x</p>`,
   'function used from a style attribute': `<style>@function --f(--a: url(${R}/vec-fn-attr.png)) { result: var(--a); }</style><p style="background-image:--f()">x</p>`,
+  'var fallback hides a url behind a data comment': `<style>p{background-image:var(--n, /*url("data:*/url(${R}/vec-var-comment.png)/*")*/)}</style><p style="width:50px;height:20px">x</p>`,
+  'var fallback hides a url in a style attribute': `<p style="width:50px;height:20px;background-image:var(--n, /*url(&quot;data:*/url(${R}/vec-var-attr.png)/*&quot;)*/)">x</p>`,
+  'var fallback hides a url behind data strings': `<style>p::before{content:var(--n, 'url("data:' url(${R}/vec-var-string.png) '")')}</style><p>x</p>`,
   'markup in a string': `<style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-styleout.png\\3e "}</style><p>x</p>`,
   'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
 };
@@ -279,3 +282,41 @@ test('counts each held-back remote URL once', async ({ page }) => {
   const allowed = await render(page, html, { allowRemoteImages: true });
   expect(allowed.parts.remoteImages).toBe(5);
 });
+
+const SVG_COMMENT_PAYLOADS: Record<string, string> = {
+  mask: `<rect width="9" height="9" mask="/*url(#*/url(${R}/vec-svg-c-mask.png)"/>`,
+  'mask with image-set': `<rect width="9" height="9" mask="/*url(#*/image-set(url(${R}/vec-svg-c-set.png) 1x)"/>`,
+  'mask with a spaced comment': `<rect width="9" height="9" mask="/* url( '#a */ url(${R}/vec-svg-c-spaced.png)"/>`,
+  fill: `<rect width="9" height="9" fill="/*url(#*/url(${R}/vec-svg-c-fill.svg#p)"/>`,
+};
+
+for (const [name, rect] of Object.entries(SVG_COMMENT_PAYLOADS)) {
+  test(`drops and counts an SVG ${name} that hides a url in a comment`, async ({
+    page,
+  }) => {
+    const { parts } = await render(
+      page,
+      `<svg width="20" height="20">${rect}</svg>`,
+      { allowRemoteImages: true },
+    );
+    expect([...requests]).toEqual([]);
+    expect(parts.body).not.toContain('exhumail.test');
+    expect(parts.remoteImages).toBe(1);
+  });
+}
+
+for (const name of [
+  'var fallback hides a url behind a data comment',
+  'var fallback hides a url in a style attribute',
+  'var fallback hides a url behind data strings',
+]) {
+  test(`counts the URL of: ${name}`, async ({ page, browserName }) => {
+    const { parts } = await render(page, CSS_PAYLOADS[name] ?? '', {
+      allowRemoteImages: true,
+    });
+    // WebKit's parser drops these declarations before the walk sees them.
+    if (browserName === 'webkit')
+      expect(parts.remoteImages).toBeLessThanOrEqual(1);
+    else expect(parts.remoteImages).toBe(1);
+  });
+}

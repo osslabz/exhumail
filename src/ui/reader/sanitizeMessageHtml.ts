@@ -27,7 +27,9 @@ export interface SanitizedHtml extends MessageDocumentParts {
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
-const FRAGMENT_URL = /url\(\s*["']?#[^)"']*["']?\s*\)/gi;
+// The whole value, nothing stripped from it: a same-document reference and an optional paint fallback.
+const FRAGMENT_REFERENCE =
+  /^\s*url\(\s*(?:"#[^"\\]*"|'#[^'\\]*'|#[^\s"'()\\]*)\s*\)(?:\s+(?:[a-z]+|#[0-9a-f]{3,8}))?\s*$/i;
 const CSS_ESCAPE = /\\/;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
@@ -100,12 +102,10 @@ function isImageAttribute(tag: string, name: string): boolean {
   );
 }
 
-/** SVG presentation attributes are CSS values, so an escape can hide a `url(`. */
+/** SVG presentation attributes are CSS values, so a comment or an escape can hide a `url(`. */
 function leavesDocument(value: string): boolean {
-  return (
-    CSS_ESCAPE.test(value) ||
-    holdsFetchingFunction(value.replace(FRAGMENT_URL, ''))
-  );
+  if (FRAGMENT_REFERENCE.test(value)) return false;
+  return CSS_ESCAPE.test(value) || holdsFetchingFunction(value);
 }
 
 function isLinkHref(tag: string, name: string): boolean {

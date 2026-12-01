@@ -43,6 +43,8 @@ function emptyResult(): SanitizedHtml {
 const SPACE_CODE = 0x20;
 const DATA_IMAGE_URL = /^data:image\//i;
 const REMOTE_IMAGE_URL = /^https?:/i;
+// The URL parser reads `\` as `/`, so each of these reaches another host.
+const PROTOCOL_RELATIVE_URL = /^[\\/]{2}/;
 const ABSOLUTE_OR_PROTOCOL_RELATIVE_URL = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
 // Attributes whose value the browser may fetch or navigate to, other than the image ones.
 const URL_ATTRIBUTES = new Set([
@@ -160,6 +162,8 @@ class ImagePolicy {
     if (REMOTE_IMAGE_URL.test(url)) {
       if (this.options.allowRemoteImages) return url;
       this.held.add(url);
+    } else if (PROTOCOL_RELATIVE_URL.test(url)) {
+      this.held.add(url);
     }
     return undefined;
   }
@@ -274,6 +278,11 @@ export function sanitizeMessageHtml(
   }
   const policy = new ImagePolicy(options);
   purify.addHook('uponSanitizeElement', (node, event) => {
+    // DOMPurify removes a childless element whose markup holds `<`, which a comment child adds;
+    // it would take a text-only `body` with it.
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === window.Node.COMMENT_NODE) child.remove();
+    }
     if (event.tagName !== 'style') return;
     const css = policy.styleSheet(node.textContent ?? '');
     if (css === undefined) (node as Element).remove();
@@ -292,17 +301,19 @@ export function sanitizeMessageHtml(
       node.setAttribute('rel', 'noopener noreferrer');
     }
   });
-  const root = purify.sanitize(html, {
+  // DOMPurify returns null when nothing was parsed, and may remove `head` or `body`.
+  const root: Element | null = purify.sanitize(html, {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
   });
-  const { head, body } = root.ownerDocument;
-  markTerms(body, options.highlightTerms);
+  const head: HTMLHeadElement | null = root?.ownerDocument.head ?? null;
+  const body: HTMLElement | null = root?.ownerDocument.body ?? null;
+  if (body) markTerms(body, options.highlightTerms);
   return {
-    head: [...head.querySelectorAll('style')]
+    head: [...(head?.querySelectorAll('style') ?? [])]
       .map((style) => style.outerHTML)
       .join(''),
-    body: body.innerHTML,
+    body: body?.innerHTML ?? '',
     remoteImages: policy.remoteImages,
   };
 }

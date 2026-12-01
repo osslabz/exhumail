@@ -87,9 +87,10 @@ const MESSAGE_HTML =
   [...Object.values(IMAGE_VECTORS), ...OTHER_BODY].join('') +
   '</body></html>';
 
-// Image vectors (7) plus the two CSS backgrounds; the @import cannot be counted.
-const HELD_BACK_BEFORE_OPT_IN = 9;
-const HELD_BACK_CSS = 2;
+// Image vectors (7), the protocol-relative image and the two CSS backgrounds; the @import
+// cannot be counted. Only the image vectors load after the opt-in.
+const HELD_BACK_BEFORE_OPT_IN = 10;
+const HELD_BACK_AFTER_OPT_IN = 3;
 
 test('sends no request for any remote vector before the opt-in', async ({
   page,
@@ -108,7 +109,7 @@ test('lets only images load after the opt-in', async ({ page }) => {
   const allowed = new Set(Object.keys(IMAGE_VECTORS));
   expect([...requests.keys()].filter((name) => !allowed.has(name))).toEqual([]);
   expect(requests.get('vec-img-src.png')).toBe(1);
-  expect(parts.remoteImages).toBe(HELD_BACK_CSS);
+  expect(parts.remoteImages).toBe(HELD_BACK_AFTER_OPT_IN);
 });
 
 test('leaves no link, meta or base element in the output', async ({ page }) => {
@@ -218,6 +219,48 @@ test('keeps data images in CSS', async ({ page }) => {
     /^url\("data:image\/png/,
   );
 });
+
+test('keeps an inline SVG data image in CSS without counting it', async ({
+  page,
+}) => {
+  const svg = `data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3e%3c/svg%3e`;
+  const { parts, frame } = await render(
+    page,
+    `<style>.s{background-image:url("${svg}")}</style><p id="s" class="s">x</p><p id="a" style="background-image:url(&quot;${svg}&quot;)">y</p>`,
+    { allowRemoteImages: false },
+  );
+  for (const id of ['#s', '#a']) {
+    await expect(frame.locator(id)).toHaveCSS(
+      'background-image',
+      /^url\("data:image\/svg\+xml/,
+    );
+  }
+  expect(parts.remoteImages).toBe(0);
+});
+
+test('renders a body that holds only text and a comment', async ({ page }) => {
+  const { frame } = await render(
+    page,
+    '<html><body><!-- x -->Reply to &lt;john@example.com&gt;</body></html>',
+    { allowRemoteImages: false },
+  );
+  await expect(frame.locator('body')).toHaveText('Reply to <john@example.com>');
+});
+
+for (const allowRemoteImages of [false, true]) {
+  test(`leaves no template contents in the output (images ${allowRemoteImages ? 'allowed' : 'blocked'})`, async ({
+    page,
+  }) => {
+    const { parts } = await render(
+      page,
+      `<template><img srcset="${R}/vec-template.png 1x"><p>t</p></template><p>x</p>`,
+      { allowRemoteImages },
+    );
+    expect([...requests]).toEqual([]);
+    expect(parts.body).not.toContain('template');
+    expect(parts.body).not.toContain('exhumail.test');
+  });
+}
 
 test('keeps a style sheet wrapped in HTML comment markers', async ({
   page,

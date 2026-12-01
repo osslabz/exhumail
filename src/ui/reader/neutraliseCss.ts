@@ -8,10 +8,12 @@ export interface NeutralCss {
 const FETCHING_FUNCTION =
   /(?:url|src|image|image-set|cross-fade|element|paint|attr)\s*\(/i;
 const URL_OPENER = 'url(';
-// The engine keeps the text of substitution functions as written. Escapes, comments and single
-// quotes are what the string scanner below cannot read, so they count as unnormalised too.
+// The engine keeps the text of substitution functions as written. Escapes and comments are what
+// the string scanner below cannot read, so they count as unnormalised too.
 const UNNORMALISED_VALUE =
-  /(?:var|env|attr|if|inherit)\s*\(|--[^\s(]*\(|\/\*|\\|'/i;
+  /(?:var|env|attr|if|inherit)\s*\(|--[^\s(]*\(|\/\*|\\/i;
+// Canonical text quotes strings with `"`; a `'` outside one is raw text the scanner cannot read.
+const SINGLE_QUOTE = "'";
 const CSS_ESCAPE = /\\/;
 const LINE_BREAK = /[\n\r\f]/;
 // `//` also occurs inside base64, never after a word character, `+`, `/` or `=`.
@@ -92,6 +94,8 @@ function withoutDataUrls(value: string): string | undefined {
       if (stringEnd === -1) return undefined;
       rest += value.slice(index, stringEnd);
       index = stringEnd;
+    } else if (value.charAt(index) === SINGLE_QUOTE) {
+      return undefined;
     } else {
       rest += value.charAt(index);
       index++;

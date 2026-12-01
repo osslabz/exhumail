@@ -38,6 +38,10 @@ describe('referencesFetch', () => {
   it.each([
     ['background-image', 'url("data:image/png;base64,AAAA")'],
     ['src', 'url("data:font/woff2;base64,AAAA") format("woff2")'],
+    [
+      'background-image',
+      `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg'%3e%3c/svg%3e")`,
+    ],
     ['content', '"it\'s"'],
     ['color', 'var(--accent)'],
     ['font-family', '"Bob\'s Font", serif'],

@@ -232,7 +232,7 @@ describe('sanitizeMessageHtml', () => {
     const result = sanitize(REMOTE_VECTORS + NON_REMOTE_VECTORS);
     expect(result.body).not.toContain('exhumail.test');
     expect(result.body).not.toContain('f.png');
-    expect(result.remoteImages).toBe(5);
+    expect(result.remoteImages).toBe(6);
   });
 
   it('keeps remote image URLs after the opt-in', () => {
@@ -245,7 +245,34 @@ describe('sanitizeMessageHtml', () => {
     expect(result.body).not.toContain('//remote.exhumail.test/f.png"');
     expect(result.body).not.toContain('file:');
     expect(result.body).not.toContain('"f.png"');
-    expect(result.remoteImages).toBe(0);
+    expect(result.remoteImages).toBe(1);
+  });
+
+  it.each([
+    '<img src="//remote.exhumail.test/a.png">',
+    '<img srcset="//remote.exhumail.test/a.png 1x">',
+    '<img srcset="\\\\remote.exhumail.test/a.png 1x">',
+    '<img src="/\\remote.exhumail.test/a.png">',
+    '<table background="//remote.exhumail.test/a.png"><tr><td>x</td></tr></table>',
+  ])('drops and counts the protocol-relative image URL in %s', (html) => {
+    for (const allowRemoteImages of [false, true]) {
+      const result = sanitize(html, { allowRemoteImages });
+      expect(result.body).not.toContain('exhumail.test');
+      expect(result.remoteImages).toBe(1);
+    }
+  });
+
+  it('keeps the text of a body that holds only text and a comment', () => {
+    const result = sanitize(
+      '<html><body><!-- x -->Reply to &lt;john@example.com&gt;</body></html>',
+    );
+    expect(result.body).toBe('Reply to &lt;john@example.com&gt;');
+  });
+
+  it('keeps the text of an element that holds only text and a comment', () => {
+    expect(sanitize('<p id="p">&lt;a&gt;<!--c--></p>').body).toBe(
+      '<p id="p">&lt;a&gt;</p>',
+    );
   });
 
   it('counts held-back remote URLs of a srcset one by one and keeps the rest', () => {

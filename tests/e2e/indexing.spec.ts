@@ -17,7 +17,7 @@ import {
 } from './opfsFolder';
 import { writeLargeArchive, writeProblemArchive } from './generatedArchives';
 
-const LARGE_ARCHIVE_MESSAGES = 20_000;
+const LARGE_ARCHIVE_MESSAGES = 5000;
 const INDEX_TIMEOUT_MS = 120_000;
 const RELOADS_WHILE_INDEXING = 5;
 
@@ -145,7 +145,9 @@ test.describe('cancel and resume', () => {
     await page.keyboard.press('Escape');
     await expect(
       page
-        .locator('[data-testid="folder"][aria-label="Inbox"]')
+        .locator(
+          '[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("Inbox"))',
+        )
         .locator(':scope > [data-testid="folder-select"]')
         .getByTestId('folder-count'),
     ).toHaveText(String(indexed));

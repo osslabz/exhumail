@@ -24,6 +24,9 @@ test.use({
   viewport: { width: 1600, height: 900 },
 });
 
+// Large enough that the cancel lands mid-run, small enough to finish within the timeout when four workers index at once.
+const PARTIAL_ARCHIVE_MESSAGES = 3000;
+
 const INDEX_ONLY_COPY =
   'Lists messages from the index. Open the folder again to read them.';
 
@@ -312,9 +315,10 @@ test.describe('after cancelled indexing', () => {
     test.setTimeout(180_000);
     const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-index-only-'));
     try {
-      const archiveDir = writeLargeArchive(tempDir, 20_000);
+      const archiveDir = writeLargeArchive(tempDir, PARTIAL_ARCHIVE_MESSAGES);
       await page.goto(appUrl);
       await openViaInput(page, archiveDir);
+      // The cancel lands at a progress point the run has reached, with most of the archive still to go.
       await expect(page.getByTestId('index-progress')).toContainText(
         /, [1-9]\d* messages?,/,
       );
@@ -326,6 +330,12 @@ test.describe('after cancelled indexing', () => {
       await page.goto(appUrl);
       await page.getByTestId('remembered-archive').getByRole('button').click();
 
+      await expect(page.getByTestId('message-count')).toHaveText(
+        /^[1-9]\d* messages?$/,
+      );
+      await expect(page.getByTestId('message-count')).not.toHaveText(
+        `${PARTIAL_ARCHIVE_MESSAGES} messages`,
+      );
       await expect(page.getByTestId('index-incomplete')).toContainText(
         'Indexing was not finished. Open the folder again to finish indexing.',
       );
@@ -337,7 +347,7 @@ test.describe('after cancelled indexing', () => {
         { timeout: 120_000 },
       );
       await expect(page.getByTestId('message-count')).toHaveText(
-        '20000 messages',
+        `${PARTIAL_ARCHIVE_MESSAGES} messages`,
       );
     } finally {
       rmSync(tempDir, { recursive: true, force: true });

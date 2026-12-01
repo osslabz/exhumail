@@ -473,6 +473,17 @@ describe('sanitizeMessageHtml', () => {
     });
   });
 
+  it('keeps base elements away from the parser, which the app policy reports', () => {
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    const result = sanitize(
+      `<BASE target="_top" href="${REMOTE}/a>b"><p>kept</p><base href='${REMOTE}/'>`,
+    );
+    expect(result.body).toBe('<p>kept</p>');
+    expect(parse.mock.calls.map(([markup]) => markup)).not.toContainEqual(
+      expect.stringMatching(/<base/i),
+    );
+  });
+
   it.each([
     `<html><head><style>p{color:red}</style></head><frameset><frame src="${REMOTE}/fr.html"></frameset></html>`,
     '<frameset></frameset>',

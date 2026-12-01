@@ -38,6 +38,8 @@ const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
 const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOUR_NAME = /^[a-z]{3,20}$/i;
+// The app policy forbids `base-uri`, so parsing a `<base>` in the app document is reported as a violation.
+const BASE_ELEMENT = /<base\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
 function emptyResult(): SanitizedHtml {
@@ -347,7 +349,7 @@ export function sanitizeMessageHtml(
     }
   });
   // DOMPurify returns null when nothing was parsed, and may remove `head` or `body`.
-  const root: Element | null = purify.sanitize(html, {
+  const root: Element | null = purify.sanitize(html.replace(BASE_ELEMENT, ''), {
     WHOLE_DOCUMENT: true,
     RETURN_DOM: true,
   });

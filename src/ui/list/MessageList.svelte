@@ -76,6 +76,7 @@
       error: model.error,
       filter: model.filter,
       busy: model.busy,
+      searching: model.searching,
     };
   });
   // Stable across refreshes, which keep the filter object of the list they replace.
@@ -248,14 +249,21 @@
   }
 </script>
 
-<div class="list" aria-busy={snapshot.busy} data-testid="message-pane">
+<div
+  class="list"
+  aria-busy={snapshot.busy}
+  data-searching={snapshot.searching ? 'true' : undefined}
+  data-testid="message-pane"
+>
   <div class="summary">
-    {#if snapshot.total !== undefined}
+    {#if snapshot.searching}
+      <span class="muted" data-testid="list-searching">Searching…</span>
+    {:else if snapshot.total !== undefined}
       <span data-testid="message-count">
         {describeMessageCount(snapshot.total)}
       </span>
     {/if}
-    {#if snapshot.hiddenDeleted > 0}
+    {#if snapshot.hiddenDeleted > 0 && !snapshot.searching}
       <span class="muted" data-testid="deleted-hidden">
         {snapshot.hiddenDeleted} deleted hidden
       </span>
@@ -512,6 +520,12 @@
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
+  }
+
+  /* The delay keeps quick queries from flashing; leaving the state is immediate. */
+  .list[data-searching='true'] .viewport {
+    opacity: 0.5;
+    transition: opacity 150ms 300ms;
   }
 
   .spacer {

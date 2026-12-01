@@ -229,6 +229,79 @@ describe('MessageListModel', () => {
     expect(model.busy).toBe(false);
   });
 
+  describe('searching', () => {
+    const visible = { start: 0, end: 10 };
+
+    it('is true only while a different filter is pending', async () => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), visible);
+      expect(model.searching).toBe(false);
+      calls[0]?.resolve();
+      await first;
+
+      const next = model.setFilter(filterOf({ query: 'b' }), visible);
+      expect(model.searching).toBe(true);
+      calls[1]?.resolve();
+      await next;
+      expect(model.searching).toBe(false);
+    });
+
+    it.each([
+      ['folder', { folderPath: 'Inbox' }],
+      ['deleted switch', { includeDeleted: true }],
+      ['sort', { sort: 'oldest' as const }],
+    ])('is true for a changed %s', async (_name, change) => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), visible);
+      calls[0]?.resolve();
+      await first;
+
+      void model.setFilter(filterOf(change), visible);
+      expect(model.searching).toBe(true);
+    });
+
+    it('stays false while the same filter refreshes', async () => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), visible);
+      calls[0]?.resolve();
+      await first;
+
+      const refresh = model.refresh(visible);
+      expect(model.busy).toBe(true);
+      expect(model.searching).toBe(false);
+      calls[1]?.resolve();
+      await refresh;
+    });
+
+    it('stays true when a refresh interrupts a pending search', async () => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), visible);
+      calls[0]?.resolve();
+      await first;
+
+      void model.setFilter(filterOf({ query: 'b' }), visible);
+      void model.refresh(visible);
+      expect(model.searching).toBe(true);
+    });
+
+    it('is false after the search failed', async () => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), visible);
+      calls[0]?.resolve();
+      await first;
+
+      const failing = model.setFilter(filterOf({ query: 'b' }), visible);
+      calls[1]?.reject(new Error('boom'));
+      await failing;
+      expect(model.searching).toBe(false);
+    });
+  });
+
   it('is not busy after a generation failed', async () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});

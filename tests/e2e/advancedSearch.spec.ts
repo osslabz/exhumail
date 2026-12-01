@@ -276,6 +276,29 @@ test('shows the live result count next to the query', async ({
   await expect(page.getByTestId('adv-count')).toHaveText('2 messages');
 });
 
+test('blanks the result count while the new query is in flight', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+  await expect(page.getByTestId('adv-count')).toHaveText('1204 messages');
+  await page.getByTestId('adv-count').evaluate((count) => {
+    const seen = [count.textContent];
+    count.dataset.seen = JSON.stringify(seen);
+    new MutationObserver(() => {
+      seen.push(count.textContent);
+      count.dataset.seen = JSON.stringify(seen);
+    }).observe(count, { childList: true, characterData: true, subtree: true });
+  });
+
+  await page.getByTestId('adv-from').fill('ada');
+
+  await expect(page.getByTestId('adv-count')).toHaveText('2 messages');
+  const seen = await page.getByTestId('adv-count').getAttribute('data-seen');
+  expect(JSON.parse(seen ?? '[]')).toEqual(['1204 messages', '', '2 messages']);
+});
+
 test('keeps the panel in the page while closed', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

@@ -37,6 +37,12 @@ interface Generation {
   failure: string | undefined;
 }
 
+const sameFilter = (a: ListFilter, b: ListFilter) =>
+  a.query === b.query &&
+  a.folderPath === b.folderPath &&
+  a.includeDeleted === b.includeDeleted &&
+  a.sort === b.sort;
+
 const pageOf = (index: number) => Math.floor(index / PAGE_SIZE);
 
 function pagesCovering({ start, end }: RowRange): number[] {
@@ -66,6 +72,16 @@ export class MessageListModel {
   /** True from the start of a generation until its visible pages have swapped in. */
   get busy(): boolean {
     return this.pending !== undefined;
+  }
+
+  /** True while the rows on screen answer an older filter than the one pending; refreshes of the same filter don't count. */
+  get searching(): boolean {
+    const { current, pending } = this;
+    return (
+      current !== undefined &&
+      pending !== undefined &&
+      !sameFilter(current.filter, pending.filter)
+    );
   }
 
   get total(): number | undefined {

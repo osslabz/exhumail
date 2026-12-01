@@ -165,11 +165,13 @@
   const resultCount = $derived.by(() => {
     void listRevision;
     const total = model.total;
-    return total === undefined ? null : describeMessageCount(total);
+    return total === undefined || model.searching
+      ? null
+      : describeMessageCount(total);
   });
   const warnings = $derived.by(() => {
     void listRevision;
-    return model.warnings;
+    return model.searching ? [] : model.warnings;
   });
 
   let indexOpened = $state(false);

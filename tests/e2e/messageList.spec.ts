@@ -631,6 +631,48 @@ async function recordBusy(page: Page): Promise<void> {
 const busyLog = async (page: Page) =>
   (await page.getByTestId('message-pane').getAttribute('data-busy-log')) ?? '';
 
+test('shows Searching in place of the old count while a query is in flight', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const pane = page.getByTestId('message-pane');
+  await pane.evaluate((element) => {
+    const summary = () =>
+      element
+        .querySelector(
+          '[data-testid="message-count"], [data-testid="list-searching"]',
+        )
+        ?.textContent?.trim() ?? '';
+    const seen = [summary()];
+    const dimmed: boolean[] = [];
+    const record = () => {
+      const text = summary();
+      if (text !== seen[seen.length - 1]) seen.push(text);
+      dimmed.push(element.getAttribute('data-searching') === 'true');
+      element.dataset.seen = JSON.stringify({ seen, dimmed });
+    };
+    new MutationObserver(record).observe(element, {
+      attributeFilter: ['data-searching'],
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+  });
+
+  await search(page, 'Stromrechnung');
+
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(pane).toHaveAttribute('aria-busy', 'false');
+  const { seen, dimmed } = JSON.parse(
+    (await pane.getAttribute('data-seen')) ?? '{}',
+  ) as { seen: string[]; dimmed: boolean[] };
+  expect(seen).toEqual(['1204 messages', 'Searching…', '2 messages']);
+  expect(dimmed).toContain(true);
+  await expect(pane).not.toHaveAttribute('data-searching', 'true');
+  await expect(page.getByTestId('list-searching')).toHaveCount(0);
+});
+
 test('marks the list busy while a search and a folder click load', async ({
   page,
   appUrl,

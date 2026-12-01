@@ -74,6 +74,8 @@ test('reports problems per kind', async ({ page, appUrl }) => {
   await openViaInput(page, writeProblemArchive(tempDir));
   await waitForIndex(page);
 
+  // No retrying: the details must already be those of the finished run.
+  expect(await page.getByTestId('index-problem-count').count()).toBe(1);
   await expect(page.getByTestId('index-problem-count')).toHaveText('1 problem');
   const dialog = await openIndexDetails(page);
   const problems = dialog.getByTestId('index-problem');
@@ -136,7 +138,9 @@ test.describe('cancel and resume', () => {
     await page.keyboard.press('Escape');
 
     await page.getByTestId('resume-index').click();
-    await expect(progress).toBeVisible();
+    await expect(progress).toContainText(
+      /^Indexing: \d+ of 1 mailbox, [1-9]\d* messages?,/,
+    );
     await expect(page.getByTestId('index-status')).toHaveText(
       'Index complete.',
       { timeout: INDEX_TIMEOUT_MS },
@@ -147,6 +151,73 @@ test.describe('cancel and resume', () => {
     await expect(row.getByTestId('index-source-state')).toHaveText('complete');
     await expect(row.getByTestId('index-source-messages')).toHaveText(
       String(LARGE_ARCHIVE_MESSAGES),
+    );
+  });
+});
+
+test.describe('closing while indexing', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('shows no index error after Close', async ({ page, appUrl }) => {
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(
+        mkdtempSync(join(tempDir, 'closing-')),
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+    await expect(page.getByTestId('index-progress')).toContainText(
+      /, [1-9]\d* messages?,/,
+    );
+    await page.evaluate(() => {
+      const seen = window as Window & { __indexErrors?: number };
+      seen.__indexErrors = 0;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="index-error"]')) {
+          seen.__indexErrors = (seen.__indexErrors ?? 0) + 1;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+
+    await page.getByTestId('close-archive').click();
+
+    await expect(page.getByTestId('open-folder')).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => (window as Window & { __indexErrors?: number }).__indexErrors,
+      ),
+    ).toBe(0);
+  });
+});
+
+test.describe('a second tab', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
+  );
+
+  test('stops with the locked message while the first holds the archive', async ({
+    context,
+    appUrl,
+  }) => {
+    const pageA = await context.newPage();
+    await pageA.goto(appUrl);
+    await openViaInput(pageA, FIXTURE_DIRS.readerCases);
+    await waitForIndex(pageA);
+
+    const pageB = await context.newPage();
+    await pageB.goto(pageA.url());
+
+    await expect(pageB.getByTestId('storage-locked')).toHaveText(
+      'Exhumail is already open in another tab.',
+    );
+    await expect(pageB.getByTestId('status-bar')).toHaveCount(0);
+    await expect(pageA.getByTestId('index-status')).toHaveText(
+      'Index complete.',
     );
   });
 });

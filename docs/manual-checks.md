@@ -24,3 +24,10 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 ## macOS
 
 - [ ] Open a folder whose name contains umlauts, for example `Büro`, with subfolders named the same way. The tree shows the names composed (NFC), not as base letter plus combining mark.
+
+## Indexing states that need a broken environment
+
+The e2e tests cannot produce these in a real browser without test hooks in product code. The logic behind them has unit tests.
+
+- [ ] Newer schema: open an archive, then raise the `schema_version` row of the `meta` table in its index database above the supported version. Open the archive again. The status bar shows `This index was written by a newer version of Exhumail.` and no indexing starts.
+- [ ] Write failed: index a large archive on a volume with little free space (or in a profile with a small storage quota). The status bar shows `The index could not be saved: <reason>. Free some disk space, then resume indexing.` with `Resume indexing`. After freeing space, `Resume indexing` finishes the run.

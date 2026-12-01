@@ -8,7 +8,7 @@
     state: IndexState;
     progress?: IndexProgress;
     problemCount: number;
-    hasReport: boolean;
+    hasDetails: boolean;
     oncancel: () => void;
     onresume: () => void;
     onshowdetails: () => void;
@@ -18,7 +18,7 @@
     state,
     progress,
     problemCount,
-    hasReport,
+    hasDetails,
     oncancel,
     onresume,
     onshowdetails,
@@ -72,7 +72,7 @@
     {countLabel(problemCount, 'problem', 'problems')}
   </span>
 {/if}
-{#if hasReport}
+{#if hasDetails}
   <button
     type="button"
     data-testid="open-index-details"

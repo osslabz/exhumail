@@ -1,20 +1,17 @@
 <script lang="ts">
-  import * as Comlink from 'comlink';
+  import type * as Comlink from 'comlink';
   import { onMount, untrack } from 'svelte';
   import {
     exceedsMemoryModeLimit,
     type ScanResult,
   } from '../../core/archive/model';
-  import { describeError } from '../../core/errors';
-  import type { IndexReport } from '../../core/index/indexReport';
-  import type { IndexProgress } from '../../core/index/types';
   import type { AppWorkerApi } from '../../worker/api';
   import { requestPersistenceOnce } from '../storage/persistence';
-  import { throttle } from '../timing';
   import { describeScan } from './describeScan';
   import IndexDetailsDialog from './IndexDetailsDialog.svelte';
+  import { IndexLifecycle } from './indexLifecycle';
   import IndexStatus from './IndexStatus.svelte';
-  import type { IndexState } from './indexState';
+  import type { IndexView } from './indexState';
   import { summarizeIssues } from './indexText';
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
@@ -66,96 +63,58 @@
     if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
-  const showMemoryWarning = $derived(
-    storageMode === 'memory' &&
-      !indexInMemoryConfirmed &&
-      exceedsMemoryModeLimit(scan.counts),
-  );
-
-  let indexState = $state<IndexState>({ kind: 'idle' });
-  let progress = $state<IndexProgress>();
-  let report = $state<IndexReport>();
+  let view = $state<IndexView>({ state: { kind: 'idle' } });
   let indexOpened = $state(false);
   let storageRefresh = $state(0);
   let detailsOpen = $state(false);
-  let closed = false;
+
+  // The view is made for one archive, so the initial worker and id are the ones to use.
+  const lifecycle = untrack(
+    () =>
+      new IndexLifecycle(worker, {
+        archiveId,
+        indexInMemoryConfirmed: () => indexInMemoryConfirmed,
+        progressIntervalMs: PROGRESS_INTERVAL_MS,
+        onChange: (next) => {
+          if (next.report !== view.report) storageRefresh += 1;
+          view = next;
+        },
+      }),
+  );
+
+  // The worker can want the confirmation even where the scan alone did not call for it.
+  const showMemoryWarning = $derived(
+    !indexInMemoryConfirmed &&
+      (view.state.kind === 'needs-memory-confirmation' ||
+        (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
+  );
 
   const problemCount = $derived(
-    report
-      ? summarizeIssues(report).reduce((sum, { count }) => sum + count, 0)
+    view.report
+      ? summarizeIssues(view.report).reduce((sum, { count }) => sum + count, 0)
       : 0,
   );
 
-  async function refreshDetails() {
-    report = await worker.getIndexReport();
-    storageRefresh += 1;
-  }
-
-  async function openIndex() {
-    const outcome = await worker.openIndex(archiveId);
-    if (closed) return;
-    if (outcome.kind === 'opened') {
-      await refreshDetails();
-      indexOpened = true;
-    } else {
-      indexState = { kind: outcome.kind };
-    }
-  }
-
-  async function runIndex() {
-    if (indexState.kind === 'running') return;
-    indexState = { kind: 'running' };
-    progress = undefined;
+  function startIndexing() {
     if (storageMode === 'opfs-sahpool') {
       void requestPersistenceOnce(navigator.storage);
     }
-    const onProgress = throttle((next: IndexProgress) => {
-      progress = next;
-    }, PROGRESS_INTERVAL_MS);
-    try {
-      const outcome = await worker.startIndex(
-        { indexInMemoryConfirmed },
-        Comlink.proxy(onProgress),
-      );
-      if (closed) return;
-      if (outcome.kind === 'finished') {
-        indexState = {
-          kind:
-            outcome.summary.status === 'cancelled' ? 'cancelled' : 'complete',
-        };
-        await refreshDetails();
-      } else if (outcome.kind === 'write-failed') {
-        indexState = { kind: 'write-failed', reason: outcome.reason };
-        await refreshDetails();
-      } else {
-        indexState = { kind: 'idle' };
-      }
-    } finally {
-      onProgress.cancel();
-    }
+    void lifecycle.run();
   }
 
-  async function guarded(action: () => Promise<void>) {
-    try {
-      await action();
-    } catch (error) {
-      if (!closed)
-        indexState = { kind: 'failed', reason: describeError(error) };
-    }
+  function close() {
+    lifecycle.dispose();
+    onclose();
   }
 
   onMount(() => {
-    void guarded(openIndex);
-    return () => {
-      closed = true;
-    };
+    void lifecycle.open().then((opened) => (indexOpened = opened));
+    return () => lifecycle.dispose();
   });
 
   // Indexing waits for the user's answer to the memory warning.
   $effect(() => {
-    if (indexOpened && !showMemoryWarning) {
-      untrack(() => void guarded(runIndex));
-    }
+    if (indexOpened && !showMemoryWarning) untrack(startIndexing);
   });
 </script>
 
@@ -188,7 +147,7 @@
         </svg>
         <span class="visually-hidden">Reading pane</span>
       </button>
-      <button type="button" data-testid="close-archive" onclick={onclose}>
+      <button type="button" data-testid="close-archive" onclick={close}>
         Close
       </button>
     </div>
@@ -221,12 +180,13 @@
     <StatusBar {storageMode} scanSummary={describeScan(scan.counts)}>
       {#snippet index()}
         <IndexStatus
-          state={indexState}
-          {progress}
+          state={view.state}
+          progress={view.progress}
           {problemCount}
-          hasReport={report !== undefined}
-          oncancel={() => void worker.cancelIndex()}
-          onresume={() => void guarded(runIndex)}
+          hasDetails={view.report !== undefined ||
+            view.reportError !== undefined}
+          oncancel={() => lifecycle.cancel()}
+          onresume={startIndexing}
           onshowdetails={() => (detailsOpen = true)}
         />
       {/snippet}
@@ -234,8 +194,12 @@
         <StorageUsage storage={navigator.storage} refresh={storageRefresh} />
       {/snippet}
     </StatusBar>
-    {#if report}
-      <IndexDetailsDialog bind:open={detailsOpen} {report} />
+    {#if view.report || view.reportError}
+      <IndexDetailsDialog
+        bind:open={detailsOpen}
+        report={view.report}
+        reportError={view.reportError}
+      />
     {/if}
   {/snippet}
 </ArchiveLayout>

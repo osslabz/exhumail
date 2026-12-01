@@ -3,11 +3,12 @@
   import { describeIssue, summarizeIssues } from './indexText';
 
   interface Props {
-    report: IndexReport;
+    report?: IndexReport;
+    reportError?: string;
     open: boolean;
   }
 
-  let { report, open = $bindable() }: Props = $props();
+  let { report, reportError, open = $bindable() }: Props = $props();
 
   let dialog: HTMLDialogElement;
 
@@ -16,7 +17,7 @@
     if (open && !dialog.open) dialog.showModal();
   });
 
-  const problems = $derived(summarizeIssues(report));
+  const problems = $derived(report ? summarizeIssues(report) : []);
 </script>
 
 <dialog
@@ -25,6 +26,11 @@
   onclose={() => (open = false)}
 >
   <h2>Index details</h2>
+  {#if reportError}
+    <p data-testid="index-details-error" role="alert">
+      The index details could not be loaded: {reportError}
+    </p>
+  {/if}
   {#if problems.length > 0}
     <ul data-testid="index-problems">
       {#each problems as { kind, count } (kind)}
@@ -34,32 +40,34 @@
       {/each}
     </ul>
   {/if}
-  <table data-testid="index-details">
-    <thead>
-      <tr>
-        <th scope="col">Folder</th>
-        <th scope="col">Messages</th>
-        <th scope="col">Problems</th>
-        <th scope="col">State</th>
-      </tr>
-    </thead>
-    <tbody>
-      {#each report.sources as source (source.path)}
-        <tr data-testid="index-source" data-path={source.path}>
-          <td data-testid="index-source-folder">
-            {source.folderPath.normalize('NFC')}
-          </td>
-          <td data-testid="index-source-messages">{source.messages}</td>
-          <td data-testid="index-source-problems">
-            {source.issues.reduce((sum, { count }) => sum + count, 0)}
-          </td>
-          <td data-testid="index-source-state">
-            {source.complete ? 'complete' : 'incomplete'}
-          </td>
+  {#if report}
+    <table data-testid="index-details">
+      <thead>
+        <tr>
+          <th scope="col">Folder</th>
+          <th scope="col">Messages</th>
+          <th scope="col">Problems</th>
+          <th scope="col">State</th>
         </tr>
-      {/each}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {#each report.sources as source (source.path)}
+          <tr data-testid="index-source" data-path={source.path}>
+            <td data-testid="index-source-folder">
+              {source.folderPath.normalize('NFC')}
+            </td>
+            <td data-testid="index-source-messages">{source.messages}</td>
+            <td data-testid="index-source-problems">
+              {source.issues.reduce((sum, { count }) => sum + count, 0)}
+            </td>
+            <td data-testid="index-source-state">
+              {source.complete ? 'complete' : 'incomplete'}
+            </td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {/if}
   <form method="dialog">
     <button type="submit">Close</button>
   </form>
@@ -76,7 +84,7 @@
   }
 
   dialog::backdrop {
-    background: rgb(0 0 0 / 40%);
+    background: var(--backdrop);
   }
 
   h2 {

@@ -5,7 +5,7 @@
     exceedsMemoryModeLimit,
     type ScanResult,
   } from '../../core/archive/model';
-  import type { AppWorkerApi } from '../../worker/api';
+  import type { AppWorkerApi, FolderSource } from '../../worker/api';
   import { requestPersistenceOnce } from '../storage/persistence';
   import { describeScan } from './describeScan';
   import IndexDetailsDialog from './IndexDetailsDialog.svelte';
@@ -30,6 +30,7 @@
     MessageListModel,
     type ListFilter,
   } from '../list/messageListModel';
+  import ReaderPane from '../reader/ReaderPane.svelte';
   import SearchBar from '../search/SearchBar.svelte';
   import { debounce, throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
@@ -60,6 +61,7 @@
     indexInMemoryConfirmed: boolean;
     onconfirmmemory: () => void;
     onclose: () => void;
+    onpickfolder: (source: FolderSource) => void;
   }
 
   const {
@@ -70,6 +72,7 @@
     indexInMemoryConfirmed,
     onconfirmmemory,
     onclose,
+    onpickfolder,
   }: Props = $props();
 
   const preferenceStore = browserPreferenceStore();
@@ -347,9 +350,13 @@
     />
   {/snippet}
   {#snippet reader()}
-    <p class="placeholder" data-testid="reader-placeholder">
-      Select a message to read it.
-    </p>
+    <ReaderPane
+      {worker}
+      messageId={selectedId}
+      {query}
+      onReindex={startIndexing}
+      onPickFolder={onpickfolder}
+    />
   {/snippet}
   {#snippet statusBar()}
     <StatusBar {storageMode} scanSummary={describeScan(scan.counts)}>
@@ -400,10 +407,5 @@
     margin: 0;
     padding: 0.5rem 1rem;
     border-bottom: 1px solid var(--border);
-  }
-
-  .placeholder {
-    margin: 0;
-    padding: 1rem;
   }
 </style>

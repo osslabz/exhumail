@@ -74,3 +74,45 @@ export function writeLongFolderNameArchive(parentDir: string): string {
   );
   return archiveDir;
 }
+
+const htmlMessage = (subject: string, messageId: string, html: string) =>
+  [
+    'From: news@example.org',
+    'To: reader@example.org',
+    `Subject: ${subject}`,
+    'Date: Fri, 13 Mar 2020 12:00:00 +0000',
+    `Message-ID: ${messageId}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/html; charset=utf-8',
+    '',
+    html,
+    '',
+  ].join('\n');
+
+/** An Inbox with a newsletter on a coloured body and one HTML message whose only remote references are CSS. */
+export function writeNewsletterArchive(
+  parentDir: string,
+  remoteOrigin: string,
+): string {
+  const archiveDir = createArchiveDir(parentDir, 'newsletter-archive');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(
+        htmlMessage(
+          'Newsletter',
+          '<newsletter@example.org>',
+          '<html><body bgcolor="#102030" text="#ffffff"><p id="copy">Hello</p></body></html>',
+        ),
+      ),
+      entryOf(
+        htmlMessage(
+          'Styled only',
+          '<styled@example.org>',
+          `<html><head><style>@import url("${remoteOrigin}/import.css");</style></head><body><p id="copy" style="background-image: url('${remoteOrigin}/bg.png')">Hello</p></body></html>`,
+        ),
+      ),
+    ]),
+  );
+  return archiveDir;
+}

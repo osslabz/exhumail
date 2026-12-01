@@ -1,0 +1,406 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Locator, Page } from '@playwright/test';
+import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
+import { REMOTE_ORIGIN } from '../../scripts/fixtures/remoteContent';
+import { LONG_DATE_FORMAT } from '../../src/ui/text/formatDate';
+import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
+import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { writeNewsletterArchive } from './generatedArchives';
+import {
+  copyFixtureToOpfs,
+  removeOpfsFolder,
+  setPickerTarget,
+  stubDirectoryPicker,
+} from './opfsFolder';
+import { routeRemoteContent } from './remoteContent';
+
+skipFileOriginOutsideChromium();
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'UTC',
+  viewport: { width: 1600, height: 900 },
+});
+
+const REPORT_PDF = Buffer.from(REPORT_PDF_BASE64, 'base64');
+
+const rowBySubject = (page: Page, subject: string) =>
+  page.getByTestId('message-row').filter({
+    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
+  });
+
+async function openReaderCases(page: Page, appUrl: string): Promise<void> {
+  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+async function openMessage(page: Page, subject: string): Promise<void> {
+  await rowBySubject(page, subject).click();
+  await expect(page.getByTestId('header-subject')).toHaveText(subject);
+}
+
+const frame = (page: Page) => page.frameLocator('[data-testid="message-body"]');
+
+/** The pixel in the bottom right corner of the frame, below the short message. */
+async function emptyCornerOfFrame(page: Page): Promise<number[]> {
+  const png = await page.getByTestId('message-body').screenshot();
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes]));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    return [
+      ...context.getImageData(bitmap.width - 4, bitmap.height - 4, 1, 1).data,
+    ];
+  }, png.toString('base64'));
+}
+
+async function boxOf(locator: Locator) {
+  const box = await locator.boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
+
+test('shows the headers of the HTML showcase', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  await expect(
+    page.getByRole('heading', { name: 'HTML showcase' }),
+  ).toBeVisible();
+  await expect(page.getByTestId('header-from')).toHaveText(
+    'Ada Example <ada@example.com>',
+  );
+  await expect(page.getByTestId('header-to')).toHaveText(
+    'Bob Example <bob@example.com>',
+  );
+  await expect(page.getByTestId('header-cc')).toHaveText('carol@example.com');
+  const expectedDate = await page.evaluate(
+    (format) =>
+      new Intl.DateTimeFormat(undefined, format).format(
+        new Date(Date.UTC(2020, 2, 10, 9, 30)),
+      ),
+    LONG_DATE_FORMAT,
+  );
+  await expect(page.getByTestId('header-date')).toHaveText(expectedDate);
+  await expect(page.getByTestId('header-date')).toHaveAttribute(
+    'datetime',
+    '2020-03-10T09:30:00.000Z',
+  );
+  const headers = page.getByTestId('message-headers');
+  for (const label of ['From', 'To', 'Cc', 'Date']) {
+    await expect(headers.getByText(label, { exact: true })).toBeVisible();
+  }
+
+  await openMessage(page, 'Plain text note');
+  await expect(page.getByTestId('header-cc')).toHaveCount(0);
+});
+
+test('renders the sanitized HTML body in a sandboxed frame', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  await expect(page.getByTestId('message-body')).toHaveAttribute(
+    'sandbox',
+    MESSAGE_FRAME_SANDBOX,
+  );
+  const body = frame(page);
+  await expect(body.locator('#styled')).toHaveCSS('color', 'rgb(1, 2, 3)');
+  await expect(body.locator('#inline')).toHaveCSS('color', 'rgb(4, 5, 6)');
+  for (const forbidden of ['script', 'iframe', 'link', 'base']) {
+    await expect(body.locator(forbidden)).toHaveCount(0);
+  }
+  await expect(body.locator('[onerror]')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      body
+        .locator('#cid-image')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBe(1);
+  await expect(body.locator('#link')).toHaveAttribute('target', '_blank');
+  await expect(body.locator('#link')).toHaveAttribute(
+    'rel',
+    'noopener noreferrer',
+  );
+  await expect(page).toHaveTitle('Exhumail');
+});
+
+test('blocks remote images until the user loads them for this message', async ({
+  page,
+  appUrl,
+}) => {
+  const remote = await routeRemoteContent(page);
+  const violations = await collectCspViolations(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  const body = frame(page);
+  await expect(body.locator('#styled')).toBeVisible();
+  expect(remote.count('/pixel.png')).toBe(0);
+  await expect(body.locator('#remote-image')).not.toHaveAttribute('src', /.*/);
+  await expect(page.getByTestId('remote-banner')).toContainText(
+    'Remote images in this message are blocked.',
+  );
+
+  await page.getByTestId('load-remote').click();
+  await expect(page.getByTestId('load-remote')).toHaveCount(0);
+  await expect(page.getByTestId('remote-banner')).toHaveCount(0);
+  await expect
+    .poll(() =>
+      frame(page)
+        .locator('#remote-image')
+        .evaluate((image: HTMLImageElement) => image.naturalWidth),
+    )
+    .toBe(1);
+  expect(remote.count('/pixel.png')).toBe(1);
+  for (const path of ['/import.css', '/bg.png', '/link.css', '/frame.html']) {
+    expect(remote.count(path)).toBe(0);
+  }
+
+  await openMessage(page, 'Plain text note');
+  await openMessage(page, 'HTML showcase');
+  await expect(frame(page).locator('#styled')).toBeVisible();
+  await expect(frame(page).locator('#remote-image')).not.toHaveAttribute(
+    'src',
+    /.*/,
+  );
+  await expect(page.getByTestId('load-remote')).toBeVisible();
+  expect(remote.count('/pixel.png')).toBe(1);
+  expect(await violations()).toEqual([]);
+});
+
+test('downloads an attachment without opening it', async ({
+  page,
+  appUrl,
+  context,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  const link = page.getByTestId('attachment-link');
+  await expect(link).toHaveCount(1);
+  await expect(link).toHaveText('report.pdf (9 B)');
+  const download = page.waitForEvent('download');
+  await link.click();
+  const received = await download;
+  expect(received.suggestedFilename()).toBe('report.pdf');
+  const path = await received.path();
+  const { readFile } = await import('node:fs/promises');
+  expect(await readFile(path)).toEqual(REPORT_PDF);
+  expect(context.pages()).toHaveLength(1);
+});
+
+test('renders a text body escaped and highlights the search', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('search-input').fill('Stromrechnung');
+  await openMessage(page, 'Plain text note');
+
+  const text = page.getByTestId('message-text');
+  await expect(text).toContainText('<b>not bold</b>');
+  await expect(text.locator('b')).toHaveCount(0);
+  await expect(text.locator('mark')).toHaveCount(1);
+  await expect(text.locator('mark')).toHaveText('Stromrechnung');
+  await expect(text).toContainText('From the archive');
+  await expect(text).not.toContainText('>From');
+});
+
+test('shows the raw source', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'Plain text note');
+
+  const toggle = page.getByTestId('toggle-source');
+  await expect(toggle).toHaveText('Source');
+  await toggle.click();
+  await expect(toggle).toHaveText('Message');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const source = page.getByTestId('message-source');
+  await expect(source).toContainText('Subject: Plain text note');
+  await expect(source).toContainText('>From the archive');
+  await expect(page.getByTestId('message-text')).toHaveCount(0);
+
+  await toggle.click();
+  await expect(page.getByTestId('message-text')).toBeVisible();
+  await expect(page.getByTestId('message-source')).toHaveCount(0);
+});
+
+test('lists the other locations of a shared message', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'Shared message');
+
+  const locations = page.getByTestId('message-locations');
+  await expect(locations.getByRole('heading')).toHaveText('In 2 folders');
+  await expect(page.getByTestId('message-location')).toHaveText([
+    'Mail/Local Folders/Inbox',
+    'Mail/Local Folders/Inbox/Archiv',
+  ]);
+  await expect(
+    page.locator('[data-testid="message-location"][data-shown="true"]'),
+  ).toHaveCount(1);
+  await openMessage(page, 'Plain text note');
+  await expect(page.getByTestId('message-locations')).toHaveCount(0);
+});
+
+test('reads a deleted message', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('show-deleted').check();
+  await openMessage(page, 'Deleted draft');
+
+  await expect(page.getByTestId('message-text')).toHaveText('Draft text.');
+});
+
+test('keeps the message frame light in dark mode', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  await expect(frame(page).locator('#styled')).toBeVisible();
+  const [red, green, blue] = await emptyCornerOfFrame(page);
+  expect(Math.min(red, green, blue)).toBeGreaterThanOrEqual(250);
+
+  await openMessage(page, 'Plain text note');
+  await expect(page.getByTestId('message-text')).toHaveCSS(
+    'color',
+    'rgb(230, 237, 243)',
+  );
+});
+
+test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  const link = await boxOf(page.getByTestId('attachment-link'));
+  const toggle = await boxOf(page.getByTestId('toggle-source'));
+  const body = await boxOf(page.getByTestId('message-body'));
+  expect(link.y + link.height).toBeLessThanOrEqual(body.y);
+  expect(Math.abs(toggle.y - link.y)).toBeLessThanOrEqual(4);
+});
+
+test('the reading pane is a focusable region', async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+
+  const pane = page.getByTestId('reader-pane');
+  await expect(
+    page.getByRole('region', { name: 'Message', exact: true }),
+  ).toHaveCount(1);
+  await expect(pane).toHaveAttribute('tabindex', '0');
+  await openMessage(page, 'Plain text note');
+  await page.getByTestId('message-headers').click();
+  await expect(pane).toBeFocused();
+});
+
+test.describe('generated archives', () => {
+  let tempDir: string;
+  let archiveDir: string;
+
+  test.beforeAll(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-e2e-'));
+    archiveDir = writeNewsletterArchive(tempDir, REMOTE_ORIGIN);
+  });
+
+  test.afterAll(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  test('keeps the background and text colours of a newsletter body', async ({
+    page,
+    appUrl,
+  }) => {
+    await routeRemoteContent(page);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, 'Newsletter');
+
+    const copy = frame(page).locator('#copy');
+    await expect(copy).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(copy.locator('xpath=..')).toHaveCSS(
+      'background-color',
+      'rgb(16, 32, 48)',
+    );
+  });
+
+  test('offers no button when only CSS references were blocked', async ({
+    page,
+    appUrl,
+  }) => {
+    const remote = await routeRemoteContent(page);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, 'Styled only');
+
+    await expect(frame(page).locator('#copy')).toBeVisible();
+    await expect(page.getByTestId('remote-banner')).toHaveCount(0);
+    await expect(page.getByTestId('load-remote')).toHaveCount(0);
+    expect(remote.count('/import.css')).toBe(0);
+    expect(remote.count('/bg.png')).toBe(0);
+  });
+});
+
+test.describe('after the mailbox changed', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  test('reports a mailbox that changed under an open handle', async ({
+    page,
+    appUrl,
+  }) => {
+    await stubDirectoryPicker(page);
+    await page.goto(appUrl);
+    await copyFixtureToOpfs(page, FIXTURE_DIRS.readerCases);
+    await setPickerTarget(page, 'reader-cases');
+    await page.getByTestId('open-folder').click();
+    await waitForIndex(page);
+    await openMessage(page, 'Plain text note');
+
+    await page.evaluate(async () => {
+      const root = await navigator.storage.getDirectory();
+      let folder = await root.getDirectoryHandle('reader-cases');
+      for (const name of ['Mail', 'Local Folders']) {
+        folder = await folder.getDirectoryHandle(name);
+      }
+      const handle = await folder.getFileHandle('Inbox');
+      const bytes = await (await handle.getFile()).arrayBuffer();
+      const writable = await handle.createWritable();
+      await writable.write(new Blob(['\n\n', bytes]));
+      await writable.close();
+    });
+    await rowBySubject(page, 'HTML showcase').click();
+
+    await expect(page.getByTestId('reader-error')).toContainText(
+      'Exhumail could not read this message: ',
+    );
+    await expect(page.getByTestId('header-subject')).toHaveCount(0);
+    await removeOpfsFolder(page, 'reader-cases');
+  });
+});

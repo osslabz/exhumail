@@ -143,6 +143,7 @@
           if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
         }}
         onclose={close}
+        onpickfolder={open}
       />
     {:else}
       <StartScreen

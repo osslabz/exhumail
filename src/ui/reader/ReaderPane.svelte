@@ -172,7 +172,11 @@
   reason: string,
 )}
   {#if kind === 'files-unavailable'}
-    <div data-testid="reader-needs-folder" class="notice">
+    <div
+      data-testid="reader-needs-folder"
+      data-message-id={messageId}
+      class="notice"
+    >
       <p>Open the folder again to read messages.</p>
       <ReopenFolder
         testId="reopen-folder"
@@ -181,7 +185,7 @@
       />
     </div>
   {:else}
-    <div data-testid="reader-error" class="notice">
+    <div data-testid="reader-error" data-message-id={messageId} class="notice">
       {#if kind === 'stale'}
         <p>
           The mailbox changed after it was indexed. Index it again to read this

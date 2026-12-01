@@ -167,6 +167,12 @@ test.describe('with a persistent index', () => {
     await expect(page.getByTestId('reader-needs-folder')).toContainText(
       'Open the folder again to read messages.',
     );
+    await expect(page.getByTestId('reader-needs-folder')).toHaveAttribute(
+      'data-message-id',
+      (await rowBySubject(page, 'HTML showcase').getAttribute(
+        'data-message-id',
+      )) ?? '',
+    );
 
     await page
       .getByTestId('reopen-folder-input')

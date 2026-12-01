@@ -215,15 +215,18 @@ type ReaderOutcome =
   | 'files-unavailable'
   | 'source-timeout';
 
-async function readerOutcome(page: Page): Promise<ReaderOutcome> {
+// Every outcome element carries the id of the message it belongs to, so the previous message's state never counts.
+async function readerOutcome(
+  page: Page,
+  messageId: string,
+): Promise<ReaderOutcome> {
   await page
     .waitForFunction(
-      () =>
-        !document.querySelector('[data-testid="reader-loading"]') &&
+      (id) =>
         document.querySelector(
-          '[data-testid="message-headers"], [data-testid="reader-error"], [data-testid="reader-needs-folder"]',
+          `:is([data-testid="message-headers"], [data-testid="reader-error"], [data-testid="reader-needs-folder"])[data-message-id="${id}"]`,
         ),
-      undefined,
+      messageId,
       { timeout: OUTCOME_TIMEOUT_MS },
     )
     .then((handle) => handle.dispose());
@@ -318,38 +321,28 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     const indices = new Set([0, Math.floor(total / 2), total - 1]);
     for (const index of indices) {
       sampling.rowScrollMs.push(await scrollToRow(page, index, total));
+      const messageId =
+        (await rowAt(page, index).getAttribute('data-message-id')) ?? '';
       const started = Date.now();
       await rowAt(page, index).click();
-      const outcome = await readerOutcome(page);
+      const outcome = await readerOutcome(page, messageId);
       sampling.openMs.push(Date.now() - started);
       sampling.opened++;
       noteError(outcome);
       if (index === 0 && outcome !== 'ok') sampling.firstRowErrors++;
       if (index === 0 && outcome === 'ok') {
-        const messageId = await rowAt(page, index).getAttribute(
-          'data-message-id',
-        );
-        await viewSource(page, messageId ?? '', sampling, noteError);
+        await viewSource(page, sampling, noteError);
       }
     }
   }
   return sampling;
 }
 
-// The reader switches to a new selection after a short delay and starts that message in the text view.
-async function waitForReaderToShow(page: Page, messageId: string) {
-  await page
-    .locator(`[data-testid="message-headers"][data-message-id="${messageId}"]`)
-    .waitFor({ timeout: OUTCOME_TIMEOUT_MS });
-}
-
 async function viewSource(
   page: Page,
-  messageId: string,
   sampling: Sampling,
   noteError: (outcome: ReaderOutcome) => void,
 ): Promise<void> {
-  await waitForReaderToShow(page, messageId);
   const toggle = page.getByTestId('toggle-source');
   await toggle.click();
   const pressed = await expect(toggle)

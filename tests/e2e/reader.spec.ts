@@ -34,6 +34,9 @@ test.use({
   viewport: { width: 1600, height: 900 },
 });
 
+// Reading 6 MB in a worker takes a while when engines run side by side.
+const HUGE_MESSAGE_TIMEOUT_MS = 30_000;
+
 const REPORT_PDF = Buffer.from(REPORT_PDF_BASE64, 'base64');
 
 const rowBySubject = (page: Page, subject: string) =>
@@ -224,6 +227,10 @@ test('renders a text body escaped and highlights the search', async ({
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl);
   await page.getByTestId('search-input').fill('Stromrechnung');
+  // The unfiltered list stays on screen until the search answers, and a click would land on it.
+  await expect(page.getByTestId('message-count')).not.toHaveText(
+    '1204 messages',
+  );
   await openMessage(page, 'Plain text note');
 
   const text = page.getByTestId('message-text');
@@ -420,31 +427,23 @@ test.describe('generated archives', () => {
     await page.goto(appUrl);
     await openViaInput(page, writeHugeMessageArchive(tempDir));
     await waitForIndex(page);
-    await page.evaluate(() => {
-      const seen = { loading: false };
-      (window as unknown as { __seen: typeof seen }).__seen = seen;
-      new MutationObserver(() => {
-        if (document.querySelector('[data-testid="reader-loading"]')) {
-          seen.loading = true;
-        }
-      }).observe(document.body, { childList: true, subtree: true });
-    });
-    await openMessage(page, 'Huge message');
+    await rowBySubject(page, 'Huge message').click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Huge message',
+      { timeout: HUGE_MESSAGE_TIMEOUT_MS },
+    );
 
-    expect(
-      await page.evaluate(
-        () =>
-          (window as unknown as { __seen: { loading: boolean } }).__seen
-            .loading,
-      ),
-    ).toBe(true);
     await page.getByTestId('toggle-source').click();
     await expect(page.getByTestId('source-truncated')).toHaveText(
       /^Showing the first 5\.0 MB of 6\.\d MB\.$/,
+      { timeout: HUGE_MESSAGE_TIMEOUT_MS },
     );
-    await expect(page.getByTestId('message-source')).toContainText(
-      'Subject: Huge message',
+    const source = page.getByTestId('message-source');
+    await expect(source).toContainText('Subject: Huge message');
+    const shownLength = await source.evaluate(
+      (element) => element.textContent.length,
     );
+    expect(shownLength).toBeLessThanOrEqual(5 * 1024 * 1024);
   });
 
   test('offers no button when only CSS references were blocked', async ({

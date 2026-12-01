@@ -1,14 +1,119 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { FolderNode } from '../../core/archive/model';
+  import {
+    browserPreferenceStore,
+    readPreference,
+    writePreference,
+  } from '../preferences/preferences';
+  import { collapsedKey, parseCollapsed } from './collapsedFolders';
+  import { treeKey, visibleNodes } from './treeNavigation';
 
-  const { root }: { root: FolderNode } = $props();
+  interface Props {
+    root: FolderNode;
+    archiveId: string;
+    /** The raw path of the selected folder; the root's is the empty string. */
+    selectedPath: string;
+    /** Messages per raw folder path; a folder without a row has no count. */
+    counts?: ReadonlyMap<string, number>;
+    onSelect: (path: string) => void;
+  }
+
+  const { root, archiveId, selectedPath, counts, onSelect }: Props = $props();
+
+  const store = browserPreferenceStore();
+  const collapsed = new SvelteSet(
+    untrack(() =>
+      readPreference(store, collapsedKey(archiveId), parseCollapsed),
+    ),
+  );
+  let tree: HTMLUListElement;
+
+  const nodes = $derived(visibleNodes(root, collapsed));
+
+  // The selected folder can sit inside a collapsed one, and the tree must stay tabbable.
+  const tabStop = $derived.by(() => {
+    const visible = new Set(nodes.map(({ path }) => path));
+    let path = selectedPath;
+    while (!visible.has(path) && path !== '') {
+      path = path.slice(0, Math.max(path.lastIndexOf('/'), 0));
+    }
+    return path;
+  });
+
+  function setCollapsed(path: string, value: boolean) {
+    if (value) collapsed.add(path);
+    else collapsed.delete(path);
+    writePreference(store, collapsedKey(archiveId), [...collapsed]);
+  }
+
+  const itemOf = (target: EventTarget | null) =>
+    target instanceof Element
+      ? target.closest<HTMLElement>('[role="treeitem"]')
+      : null;
+
+  function focusItem(path: string) {
+    const items = tree.querySelectorAll<HTMLElement>('[role="treeitem"]');
+    [...items].find((item) => item.dataset.path === path)?.focus();
+  }
+
+  function click(event: MouseEvent) {
+    if (!(event.target instanceof Element)) return;
+    const item = itemOf(event.target);
+    if (item?.dataset.path === undefined) return;
+    if (event.target.closest('[data-testid="folder-toggle"]')) {
+      setCollapsed(item.dataset.path, !collapsed.has(item.dataset.path));
+    } else if (event.target.closest('[data-testid="folder-select"]')) {
+      onSelect(item.dataset.path);
+      focusItem(item.dataset.path);
+    }
+  }
+
+  function keydown(event: KeyboardEvent) {
+    const path = itemOf(event.target)?.dataset.path;
+    if (path === undefined) return;
+    const action = treeKey(nodes, path, event.key);
+    if (action.kind === 'none') return;
+    event.preventDefault();
+    if (action.kind === 'focus') {
+      onSelect(action.path);
+      focusItem(action.path);
+    } else {
+      setCollapsed(action.path, action.kind === 'collapse');
+    }
+  }
 </script>
 
 {#snippet branch(node: FolderNode, depth: number)}
-  <li data-testid="folder" data-depth={depth}>
-    <span data-testid="folder-name">{node.name}</span>
-    {#if node.children.length > 0}
-      <ul>
+  {@const count = counts?.get(node.path)}
+  {@const parent = node.children.length > 0}
+  <li
+    role="treeitem"
+    data-testid="folder"
+    data-depth={depth}
+    data-path={node.path}
+    aria-label={node.name}
+    aria-level={depth + 1}
+    aria-selected={node.path === selectedPath}
+    aria-expanded={parent ? !collapsed.has(node.path) : undefined}
+    tabindex={node.path === tabStop ? 0 : -1}
+  >
+    <div class="row" data-testid="folder-select">
+      <span
+        class="toggle"
+        data-testid={parent ? 'folder-toggle' : undefined}
+        aria-hidden="true"
+      >
+        {#if parent}{collapsed.has(node.path) ? '▸' : '▾'}{/if}
+      </span>
+      <span class="name" data-testid="folder-name">{node.name}</span>
+      {#if count !== undefined}
+        <span class="count" data-testid="folder-count">{count}</span>
+      {/if}
+    </div>
+    {#if parent}
+      <ul role="group" hidden={collapsed.has(node.path)}>
         {#each node.children as child (child.path)}
           {@render branch(child, depth + 1)}
         {/each}
@@ -17,14 +122,75 @@
   </li>
 {/snippet}
 
-<ul data-testid="folder-tree">
+<ul
+  role="tree"
+  aria-label="Folders"
+  data-testid="folder-tree"
+  bind:this={tree}
+  onclick={click}
+  onkeydown={keydown}
+>
   {@render branch(root, 0)}
 </ul>
 
 <style>
   ul {
     margin: 0;
-    padding-left: 1rem;
+    padding: 0;
     list-style: none;
+  }
+
+  ul ul {
+    padding-left: 1rem;
+  }
+
+  li {
+    outline-offset: -2px;
+  }
+
+  li:focus-visible {
+    outline: none;
+  }
+
+  .row {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    padding: 0.2rem 0.5rem;
+    cursor: default;
+  }
+
+  li:focus-visible > .row {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  li[aria-selected='true'] > .row {
+    background: var(--selected-inactive);
+  }
+
+  ul:focus-within li[aria-selected='true'] > .row {
+    background: var(--selected);
+  }
+
+  .toggle {
+    flex: none;
+    width: 1rem;
+    text-align: center;
+    color: var(--muted);
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .count {
+    flex: none;
+    color: var(--muted);
+    font-size: 0.8rem;
   }
 </style>

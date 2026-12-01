@@ -26,6 +26,7 @@ test('opens the Thunderbird-like fixture and shows its folder tree', async ({
     '6 mailboxes found, 19 files scanned.',
   );
   await waitForIndex(page);
+  await expect(page.getByTestId('message-list')).toBeVisible();
   await expect(page.getByTestId('reader-placeholder')).toHaveText(
     'Select a message to read it.',
   );

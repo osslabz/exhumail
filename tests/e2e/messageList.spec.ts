@@ -1,0 +1,428 @@
+import type { Locator, Page } from '@playwright/test';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  readFolderOutline,
+  waitForIndex,
+} from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+test.use({
+  locale: 'de-DE',
+  timezoneId: 'UTC',
+  viewport: { width: 1600, height: 900 },
+});
+
+const BULK_MESSAGES = 1200;
+const NEWEST_SUBJECTS = [
+  'Shared message',
+  'Plain text note',
+  'HTML showcase',
+  'Archived only',
+];
+
+const row = (page: Page, index: number) =>
+  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
+
+const rowBySubject = (page: Page, subject: string) =>
+  page.getByTestId('message-row').filter({
+    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
+  });
+
+const subjectsOfRows = (page: Page, count: number) =>
+  Promise.all(
+    Array.from({ length: count }, (_, index) =>
+      row(page, index).getByTestId('row-subject').textContent(),
+    ),
+  );
+
+const folderItem = (page: Page, name: string) =>
+  page.locator(`[data-testid="folder"][aria-label="${name}"]`);
+
+const folderRow = (page: Page, name: string) =>
+  folderItem(page, name).locator(':scope > [data-testid="folder-select"]');
+
+const folderCount = (page: Page, name: string) =>
+  folderRow(page, name).getByTestId('folder-count');
+
+async function openReaderCases(page: Page, appUrl: string): Promise<void> {
+  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+const search = (page: Page, text: string) =>
+  page.getByTestId('search-input').fill(text);
+
+async function expectInside(inner: Locator, outer: Locator): Promise<void> {
+  const [innerBox, outerBox] = await Promise.all([
+    inner.boundingBox(),
+    outer.boundingBox(),
+  ]);
+  expect(innerBox).not.toBeNull();
+  expect(outerBox).not.toBeNull();
+  expect(innerBox!.y).toBeGreaterThanOrEqual(outerBox!.y);
+  expect(innerBox!.y + innerBox!.height).toBeLessThanOrEqual(
+    outerBox!.y + outerBox!.height + 1,
+  );
+}
+
+test('lists the newest messages first', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  expect(await subjectsOfRows(page, 4)).toEqual(NEWEST_SUBJECTS);
+  await expect(row(page, 0).getByTestId('row-date')).toHaveText('07:00');
+  await expect(row(page, 0).getByTestId('row-date')).toHaveAttribute(
+    'datetime',
+    '2020-03-13T07:00:00.000Z',
+  );
+  await expect(row(page, 0).getByTestId('row-locations')).toHaveText('×2');
+  await expect(row(page, 1).getByTestId('row-date')).toHaveText('11.03.2020');
+  await expect(row(page, 1).getByTestId('row-sender')).toHaveText(
+    'Jürgen Müller',
+  );
+  for (const index of [0, 1, 3]) {
+    await expect(row(page, index).getByTestId('row-attachment')).toHaveCount(0);
+  }
+  await expect(row(page, 2).getByTestId('row-attachment')).toHaveAttribute(
+    'aria-label',
+    'Has attachments',
+  );
+});
+
+test('marks unread and flagged messages', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  const plain = rowBySubject(page, 'Plain text note');
+  await expect(plain).toHaveAttribute('data-unread', 'true');
+  await expect(plain.getByTestId('row-subject')).toHaveCSS(
+    'font-weight',
+    '600',
+  );
+  const shared = rowBySubject(page, 'Shared message');
+  await expect(shared).toHaveAttribute('data-unread', 'false');
+  await expect(shared.getByTestId('row-subject')).toHaveCSS(
+    'font-weight',
+    '400',
+  );
+  const archived = rowBySubject(page, 'Archived only');
+  await expect(archived).toHaveAttribute('data-flagged', 'true');
+  await expect(archived.getByTestId('row-flag')).toHaveAttribute(
+    'aria-label',
+    'Flagged',
+  );
+  for (const index of [0, 1, 2]) {
+    await expect(row(page, index).getByTestId('row-flag')).toHaveCount(0);
+  }
+});
+
+test('renders only the visible rows of a long list', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  expect(await page.getByTestId('message-row').count()).toBeLessThan(100);
+  await expect(row(page, 0)).toHaveAttribute('aria-setsize', '1204');
+  await expect(row(page, 0)).toHaveAttribute('aria-posinset', '1');
+
+  await page
+    .getByTestId('message-list')
+    .evaluate((list) => (list.scrollTop = list.scrollHeight));
+  const last = row(page, 1203);
+  await expect(last).toHaveAttribute('aria-posinset', '1204');
+  await expect(last.getByTestId('row-subject')).toHaveText('Bulk message 0001');
+});
+
+test('searches as the user types', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await search(page, 'Stromrechnung');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  expect((await subjectsOfRows(page, 2)).sort()).toEqual([
+    'HTML showcase',
+    'Plain text note',
+  ]);
+
+  await search(page, 'zzzz');
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  await expect(page.getByTestId('list-empty')).toHaveText(
+    'No messages match this search.',
+  );
+
+  await search(page, '');
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+});
+
+test('shows query warnings', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await search(page, 'is:foo');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'Unknown value: is:foo',
+  );
+});
+
+test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const list = page.getByTestId('message-list');
+
+  await row(page, 0).click();
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  const id = await row(page, 1).getAttribute('data-message-id');
+  await expect(list).toHaveAttribute(
+    'aria-activedescendant',
+    `message-row-${id}`,
+  );
+
+  await page.keyboard.press('ArrowUp');
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(row(page, 2)).toHaveAttribute('aria-selected', 'true');
+
+  await page.keyboard.press('End');
+  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await expectInside(row(page, 1203), list);
+
+  await page.keyboard.press('Home');
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('navigates the folder tree with arrow keys', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await page.getByTestId('folder-select').first().click();
+  await page.keyboard.press('ArrowDown');
+  await expect(folderItem(page, 'Mail')).toBeFocused();
+  await expect(folderItem(page, 'Mail')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  await page.keyboard.press('ArrowDown');
+  const local = folderItem(page, 'Local Folders');
+  await expect(local).toBeFocused();
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(local).toHaveAttribute('aria-expanded', 'false');
+  await page.keyboard.press('ArrowRight');
+  await expect(local).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(folderItem(page, 'Bulk')).toBeFocused();
+
+  await page.keyboard.press('End');
+  await expect(folderItem(page, 'Archiv')).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(page.getByRole('treeitem').first()).toBeFocused();
+  await expect(page.getByRole('treeitem').first()).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
+test('filters by folder', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await expect(folderCount(page, 'Inbox')).toHaveText('3');
+  await expect(folderCount(page, 'Archiv')).toHaveText('2');
+  await expect(folderCount(page, 'Bulk')).toHaveText(String(BULK_MESSAGES));
+
+  await folderRow(page, 'Archiv').click();
+  await expect(folderItem(page, 'Archiv')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByTestId('search-scope')).toHaveText('Archiv');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  expect(await subjectsOfRows(page, 2)).toEqual([
+    'Shared message',
+    'Archived only',
+  ]);
+
+  await page.getByTestId('folder-select').first().click();
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('search-scope')).toHaveText('All folders');
+});
+
+test('scopes the search to the selected folder', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Inbox').click();
+  await search(page, 'text');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+
+  await page.getByTestId('clear-scope').click();
+  await expect(page.getByTestId('search-scope')).toHaveText('All folders');
+  await expect(page.getByRole('treeitem').first()).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByTestId('message-count')).toHaveText('3 messages');
+});
+
+test('offers to search all folders when a folder has no match', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Archiv').click();
+  await search(page, 'Stromrechnung');
+  await expect(page.getByTestId('list-empty')).toHaveText(
+    'No messages match this search in Archiv.',
+  );
+  await page.getByTestId('search-all-folders').click();
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(page.getByTestId('search-scope')).toHaveText('All folders');
+});
+
+test('says when a folder is empty', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.thunderbird);
+  await waitForIndex(page);
+
+  await folderRow(page, 'Unsent Messages').click();
+  await expect(page.getByTestId('list-empty')).toHaveText(
+    'This folder is empty.',
+  );
+});
+
+test('lists The Bat! messages', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.thebat);
+  await waitForIndex(page);
+
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Synthetic message 1',
+  );
+  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+    'Synthetic message 0',
+  );
+  await expect(row(page, 1).getByTestId('row-locations')).toHaveText('×3');
+});
+
+test('sorts by date and by relevance', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const byDate = page.getByTestId('sort-date');
+  const byRelevance = page.getByTestId('sort-relevance');
+
+  await expect(byRelevance).toHaveCount(0);
+  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await byDate.click();
+  await expect(byDate).toHaveAttribute('data-direction', 'oldest');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Bulk message 0001',
+  );
+  await byDate.click();
+  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Shared message',
+  );
+
+  await search(page, 'Stromrechnung');
+  await expect(byRelevance).toHaveAttribute('aria-pressed', 'false');
+  await byRelevance.click();
+  await expect(byRelevance).toHaveAttribute('aria-pressed', 'true');
+  await expect(byDate).toHaveAttribute('data-direction', 'none');
+
+  await byDate.click();
+  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Plain text note',
+  );
+  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+    'HTML showcase',
+  );
+  await byDate.click();
+  await expect(byDate).toHaveAttribute('data-direction', 'oldest');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'HTML showcase',
+  );
+  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+    'Plain text note',
+  );
+});
+
+test('collapses folders and remembers it', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const outline = await readFolderOutline(page);
+
+  await folderRow(page, 'Local Folders').getByTestId('folder-toggle').click();
+  await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(folderRow(page, 'Inbox')).toBeHidden();
+  expect(await readFolderOutline(page)).toEqual(outline);
+
+  await page.getByTestId('close-archive').click();
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(folderRow(page, 'Inbox')).toBeHidden();
+
+  await folderRow(page, 'Local Folders').getByTestId('folder-toggle').click();
+  await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  await expect(folderRow(page, 'Inbox')).toBeVisible();
+});
+
+test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await page.getByTestId('show-deleted').check();
+  await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
+  const deleted = row(page, 1);
+  await expect(deleted.getByTestId('row-subject')).toHaveText('Deleted draft');
+  await expect(deleted).toHaveAttribute('data-deleted', 'true');
+  await expect(deleted.getByTestId('row-subject')).toHaveCSS(
+    'text-decoration-line',
+    'line-through',
+  );
+  await expect(folderCount(page, 'Inbox')).toHaveText('4');
+
+  await page.getByTestId('show-deleted').uncheck();
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+});
+
+test('says how many deleted messages are hidden', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await expect(page.getByTestId('deleted-hidden')).toHaveText(
+    '1 deleted hidden',
+  );
+  await page.getByTestId('show-deleted').check();
+  await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
+  await expect(page.getByTestId('deleted-hidden')).toHaveCount(0);
+});
+
+test('the list page has no CSP violations', async ({ page, appUrl }) => {
+  const readViolations = await collectCspViolations(page);
+  await openReaderCases(page, appUrl);
+
+  await page
+    .getByTestId('message-list')
+    .evaluate((list) => (list.scrollTop = list.scrollHeight));
+  await search(page, 'Stromrechnung');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await page.getByTestId('sort-date').click();
+  await folderRow(page, 'Inbox').click();
+  await expect(page.getByTestId('search-scope')).toHaveText('Inbox');
+
+  expect(await readViolations()).toEqual([]);
+});

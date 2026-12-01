@@ -16,6 +16,22 @@
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
+  import { folderNameAt } from './treeNavigation';
+  import {
+    hasRankedTerms,
+    type SearchSort,
+  } from '../../core/query/compileQuery';
+  import { parseQuery } from '../../core/query/parseQuery';
+  import { describeEmptyList } from '../list/emptyList';
+  import { effectiveSort } from '../list/listSort';
+  import MessageList from '../list/MessageList.svelte';
+  import {
+    LIST_REFRESH_MS,
+    MessageListModel,
+    type ListFilter,
+  } from '../list/messageListModel';
+  import SearchBar from '../search/SearchBar.svelte';
+  import { throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
   import {
     DEFAULT_LAYOUT,
@@ -32,6 +48,7 @@
   } from '../preferences/preferences';
 
   const PROGRESS_INTERVAL_MS = 100;
+  const FIRST_ROW = { start: 0, end: 1 };
 
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
@@ -63,6 +80,54 @@
     if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
+  let query = $state('');
+  let selectedFolder = $state('');
+  let includeDeleted = $state(false);
+  let sortChoice = $state<SearchSort>('relevance');
+  let selectedId = $state<number | null>(null);
+  let listRevision = $state(0);
+  let folderCounts = $state<ReadonlyMap<string, number>>();
+  let messageList = $state<{
+    resetScroll(): void;
+    refresh(): Promise<void>;
+  }>();
+  let closed = false;
+  let folderCountsRequest = 0;
+
+  // The view is made for one archive, so the initial worker is the one to use.
+  const model = untrack(
+    () =>
+      new MessageListModel(
+        (filter, offset, limit, withTotal) =>
+          worker.search({
+            query: filter.query,
+            sort: filter.sort,
+            offset,
+            limit,
+            includeDeleted: filter.includeDeleted,
+            withTotal,
+            folderPath: filter.folderPath ?? undefined,
+          }),
+        () => (listRevision += 1),
+      ),
+  );
+
+  const ranked = $derived(hasRankedTerms(parseQuery(query).ast));
+  const sort = $derived(effectiveSort(sortChoice, ranked));
+  const filter = $derived<ListFilter>({
+    query,
+    folderPath: selectedFolder === '' ? null : selectedFolder,
+    includeDeleted,
+    sort,
+  });
+  const scopeName = $derived(
+    selectedFolder === '' ? null : folderNameAt(scan.tree, selectedFolder),
+  );
+  const warnings = $derived.by(() => {
+    void listRevision;
+    return model.warnings;
+  });
+
   let view = $state<IndexView>({ state: { kind: 'idle' } });
   let indexOpened = $state(false);
   let storageRefresh = $state(0);
@@ -89,6 +154,14 @@
         (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
   );
 
+  const emptyList = $derived(
+    describeEmptyList({
+      query,
+      indexing: view.state.kind === 'running',
+      folderName: scopeName,
+    }),
+  );
+
   const problemCount = $derived(
     view.report
       ? summarizeIssues(view.report).reduce((sum, { count }) => sum + count, 0)
@@ -99,8 +172,28 @@
     if (storageMode === 'opfs-sahpool') {
       void requestPersistenceOnce(navigator.storage);
     }
-    void lifecycle.run();
+    void lifecycle.run().then(() => {
+      if (closed) return;
+      void reloadFolderCounts(includeDeleted);
+      void messageList?.refresh();
+    });
   }
+
+  async function reloadFolderCounts(withDeleted: boolean) {
+    const request = ++folderCountsRequest;
+    try {
+      const counts = await worker.listFolders({ includeDeleted: withDeleted });
+      if (request !== folderCountsRequest || closed) return;
+      folderCounts = new Map(counts.map((c) => [c.folderPath, c.messages]));
+    } catch {
+      // The counts only decorate the tree, so a failed read keeps the last ones.
+    }
+  }
+
+  const refreshWhileIndexing = throttle(
+    () => void messageList?.refresh(),
+    LIST_REFRESH_MS,
+  );
 
   function close() {
     lifecycle.dispose();
@@ -109,7 +202,33 @@
 
   onMount(() => {
     void lifecycle.open().then((opened) => (indexOpened = opened));
-    return () => lifecycle.dispose();
+    return () => {
+      closed = true;
+      refreshWhileIndexing.cancel();
+      lifecycle.dispose();
+    };
+  });
+
+  // Every filter change starts over at the top of the list.
+  $effect(() => {
+    if (!indexOpened) return;
+    const next = filter;
+    untrack(() => {
+      messageList?.resetScroll();
+      void model.setFilter(next, FIRST_ROW);
+    });
+  });
+
+  $effect(() => {
+    if (!indexOpened) return;
+    const withDeleted = includeDeleted;
+    untrack(() => void reloadFolderCounts(withDeleted));
+  });
+
+  $effect(() => {
+    if (view.state.kind === 'running' && view.progress) {
+      untrack(refreshWhileIndexing);
+    }
   });
 
   // Indexing waits for the user's answer to the memory warning.
@@ -122,7 +241,13 @@
   {#snippet topBar()}
     <div class="top-bar">
       <strong data-testid="archive-name">{scan.tree.name}</strong>
-      <div class="search-slot"></div>
+      <SearchBar
+        {query}
+        onQuery={(text: string) => (query = text)}
+        {scopeName}
+        onClearScope={() => (selectedFolder = '')}
+        {warnings}
+      />
       <button
         type="button"
         data-testid="toggle-folders"
@@ -164,12 +289,29 @@
     {/if}
   {/snippet}
   {#snippet folders()}
-    <FolderTree root={scan.tree} />
+    <FolderTree
+      root={scan.tree}
+      {archiveId}
+      selectedPath={selectedFolder}
+      counts={folderCounts}
+      onSelect={(path: string) => (selectedFolder = path)}
+    />
   {/snippet}
   {#snippet list()}
-    <p class="placeholder" data-testid="message-list-placeholder">
-      Messages appear here once the archive is indexed.
-    </p>
+    <MessageList
+      bind:this={messageList}
+      {model}
+      revision={listRevision}
+      {selectedId}
+      onSelect={(id: number) => (selectedId = id)}
+      {sort}
+      {ranked}
+      onSort={(choice: SearchSort) => (sortChoice = choice)}
+      {includeDeleted}
+      onIncludeDeleted={(value: boolean) => (includeDeleted = value)}
+      empty={emptyList}
+      onSearchAllFolders={() => (selectedFolder = '')}
+    />
   {/snippet}
   {#snippet reader()}
     <p class="placeholder" data-testid="reader-placeholder">
@@ -210,10 +352,6 @@
     gap: 0.5rem;
     align-items: center;
     padding: 0.5rem 1rem;
-  }
-
-  .search-slot {
-    flex: 1;
   }
 
   .top-bar button svg {

@@ -120,6 +120,37 @@ test.describe('cancel and resume', () => {
       browserName !== 'chromium' || origin !== 'http',
   );
 
+  test('lists messages while indexing', async ({ page, appUrl }) => {
+    test.setTimeout(180_000);
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(
+        mkdtempSync(join(tempDir, 'listing-')),
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+
+    await expect(page.getByTestId('index-progress')).toBeVisible();
+    await expect(page.getByTestId('message-count')).toHaveText(
+      /^[1-9]\d* messages?$/,
+    );
+
+    await page.getByTestId('cancel-index').click();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Indexing cancelled.',
+    );
+    const dialog = await openIndexDetails(page);
+    const indexed = await messagesOf(sourceRow(dialog, 'Inbox'));
+    await page.keyboard.press('Escape');
+    await expect(
+      page
+        .locator('[data-testid="folder"][aria-label="Inbox"]')
+        .locator(':scope > [data-testid="folder-select"]')
+        .getByTestId('folder-count'),
+    ).toHaveText(String(indexed));
+  });
+
   test('cancels and resumes indexing', async ({ page, appUrl }) => {
     test.setTimeout(180_000);
     await page.goto(appUrl);

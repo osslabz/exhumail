@@ -383,4 +383,17 @@ describe('sanitizeMessageHtml', () => {
     first.remoteImages = 3;
     expect(sanitize('').remoteImages).toBe(0);
   });
+
+  it.each([
+    `<html><head><style>p{color:red}</style></head><frameset><frame src="${REMOTE}/fr.html"></frameset></html>`,
+    '<frameset></frameset>',
+  ])('survives a document without a body: %s', (html) => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const result = sanitize(html);
+    expect(result.body).not.toContain('frame');
+    expect(result.body).not.toContain(REMOTE);
+    expect(result.remoteImages).toBe(0);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

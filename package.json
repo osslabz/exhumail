@@ -31,7 +31,9 @@
     "probe": "rm -rf test-results/probe && npm run build && npm run build:single && playwright test tests/e2e/probe.spec.ts && npm run probe:render",
     "probe:render": "node scripts/render-browser-support.ts",
     "fixtures": "node scripts/generate-fixtures.ts",
-    "bench": "node scripts/bench.ts"
+    "bench": "node scripts/bench.ts",
+    "acceptance": "playwright test --project=acceptance",
+    "acceptance:render": "node scripts/render-acceptance.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

@@ -20,6 +20,23 @@ export default defineConfig({
       name: `${name}-file`,
       use: { ...device, origin: 'file' as const },
     })),
+    // Local only: runs against a real archive and never in CI.
+    ...(process.env.EXHUMAIL_ARCHIVE
+      ? [
+          {
+            name: 'acceptance',
+            testDir: 'tests/acceptance',
+            timeout: 6 * 60 * 60 * 1000,
+            retries: 0,
+            use: {
+              ...engines.chromium,
+              trace: 'off' as const,
+              screenshot: 'off' as const,
+              video: 'off' as const,
+            },
+          },
+        ]
+      : []),
   ],
   // Order matters: the subpath server copies the dist/ the first server builds.
   webServer: [

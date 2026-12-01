@@ -8,25 +8,27 @@ Work in progress. See [docs/briefing.md](docs/briefing.md) for scope and roadmap
 
 Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 
-| Script                 | What it does                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------------- |
-| `npm run dev`          | Dev server on port 8087                                                                        |
-| `npm run build`        | Hosted build into `dist/`                                                                      |
-| `npm run build:single` | Single-file build into `dist-single/`                                                          |
-| `npm run preview`      | Serves `dist/` on port 8088 and fails if it is taken                                           |
-| `npm run lint`         | ESLint                                                                                         |
-| `npm run format`       | Prettier                                                                                       |
-| `npm run typecheck`    | `svelte-check`, then `tsc -p src/core` (core has no DOM types)                                 |
-| `npm test`             | Unit tests with Vitest                                                                         |
-| `npm run test:e2e`     | Browser tests with Playwright                                                                  |
-| `npm run probe`        | Builds both flavors, runs the capability probe, updates the table in `docs/browser-support.md` |
-| `npm run probe:render` | Rewrites that table from `test-results/probe/` and any files you pass                          |
-| `npm run bench`        | Benchmarks indexing and search on a generated archive; not part of `npm test`                  |
-| `npm run fixtures`     | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
+| Script                      | What it does                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `npm run dev`               | Dev server on port 8087                                                                        |
+| `npm run build`             | Hosted build into `dist/`                                                                      |
+| `npm run build:single`      | Single-file build into `dist-single/`                                                          |
+| `npm run preview`           | Serves `dist/` on port 8088 and fails if it is taken                                           |
+| `npm run lint`              | ESLint                                                                                         |
+| `npm run format`            | Prettier                                                                                       |
+| `npm run typecheck`         | `svelte-check`, then `tsc -p src/core` (core has no DOM types)                                 |
+| `npm test`                  | Unit tests with Vitest                                                                         |
+| `npm run test:e2e`          | Browser tests with Playwright                                                                  |
+| `npm run probe`             | Builds both flavors, runs the capability probe, updates the table in `docs/browser-support.md` |
+| `npm run probe:render`      | Rewrites that table from `test-results/probe/` and any files you pass                          |
+| `npm run bench`             | Benchmarks indexing and search on a generated archive; not part of `npm test`                  |
+| `npm run acceptance`        | Local only. Runs the real-archive acceptance against `EXHUMAIL_ARCHIVE`; never in CI           |
+| `npm run acceptance:render` | Local only. Rewrites the results table from `acceptance-results/`                              |
+| `npm run fixtures`          | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
 
 `fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it. `thebat-cases` holds intact and corrupt The Bat! bases for the reader tests. `reader-cases` holds the messages the reader and list tests open.
 
-Checks that no automated test covers are listed in [docs/manual-checks.md](docs/manual-checks.md).
+Checks that no automated test covers are listed in [docs/manual-checks.md](docs/manual-checks.md). The real-archive acceptance is described in [docs/acceptance.md](docs/acceptance.md).
 
 Port 8086 is reserved for a local server that serves `dist/` under a subpath.
 

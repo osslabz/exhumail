@@ -21,6 +21,26 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Drag a single file. The notice reads `Drop a single folder.` and nothing is scanned.
 - [ ] Drag two folders. The same notice appears.
 
+## Reader, every browser
+
+- [ ] Open a real folder and read an HTML mail.
+- [ ] Click `Load remote images`. The images load.
+- [ ] Click an attachment. The browser's save flow starts and nothing opens inline.
+- [ ] Firefox: answer the persistent-storage prompt once with allow and once with deny. Indexing finishes either way.
+- [ ] Safari: repeat the reader checks above.
+
+## Storage quota
+
+- [ ] With the browser's storage quota nearly full, indexing shows `The index could not be saved: <reason>. Free some disk space, then resume indexing.` `Resume indexing` continues once space is free.
+
+## Interface, every browser
+
+- [ ] `/` and Cmd+K (Mac) or Ctrl+K focus the search box, and the browser's own shortcut does not open.
+- [ ] Drag both splitters. They follow the pointer directly, and the sizes survive a reload.
+- [ ] Switch the OS to dark mode. The app follows live, and HTML mails stay light.
+- [ ] Run an advanced search round trip with a real query: fill the form, close the panel, reopen it, and the fields and the search box agree.
+- [ ] Use Tab, `j`, `k`, Enter, Esc and `?` with the keyboard only.
+
 ## macOS
 
 - [ ] Open a folder whose name contains umlauts, for example `Büro`, with subfolders named the same way. The tree shows the names composed (NFC), not as base letter plus combining mark.

@@ -3,11 +3,11 @@ import {
   chromium,
   expect,
   test as base,
+  type BrowserContext,
   type Locator,
   type Page,
 } from '@playwright/test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { percentile } from '../../scripts/bench/benchQueries';
 import {
@@ -35,20 +35,24 @@ const test = base.extend<{ page: Page }>({
   page: async (
     { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch },
     use,
+    testInfo,
   ) => {
-    const profile = mkdtempSync(join(tmpdir(), 'exhumail-acceptance-'));
-    const context = await chromium.launchPersistentContext(profile, {
-      viewport,
-      userAgent,
-      deviceScaleFactor,
-      isMobile,
-      hasTouch,
-    });
+    // Inside the output directory, so `npm run acceptance` and the next run both delete what a killed run leaves.
+    const profile = testInfo.outputPath('browser-profile');
+    console.log(`Browser profile: ${profile}`);
+    let context: BrowserContext | undefined;
     try {
+      context = await chromium.launchPersistentContext(profile, {
+        viewport,
+        userAgent,
+        deviceScaleFactor,
+        isMobile,
+        hasTouch,
+      });
       await context.addInitScript(installListAnswers);
       await use(await context.newPage());
     } finally {
-      await context.close();
+      await context?.close();
       rmSync(profile, { recursive: true, force: true });
     }
   },

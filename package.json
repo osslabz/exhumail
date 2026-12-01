@@ -32,7 +32,7 @@
     "probe:render": "node scripts/render-browser-support.ts",
     "fixtures": "node scripts/generate-fixtures.ts",
     "bench": "node scripts/bench.ts",
-    "acceptance": "playwright test --project=acceptance",
+    "acceptance": "node scripts/run-acceptance.ts",
     "acceptance:render": "node scripts/render-acceptance.ts"
   },
   "devDependencies": {

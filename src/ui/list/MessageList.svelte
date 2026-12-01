@@ -75,6 +75,7 @@
       hiddenDeleted: model.hiddenDeleted ?? 0,
       error: model.error,
       filter: model.filter,
+      busy: model.busy,
     };
   });
   // Stable across refreshes, which keep the filter object of the list they replace.
@@ -247,7 +248,7 @@
   }
 </script>
 
-<div class="list">
+<div class="list" aria-busy={snapshot.busy} data-testid="message-pane">
   <div class="summary">
     {#if snapshot.total !== undefined}
       <span data-testid="message-count">

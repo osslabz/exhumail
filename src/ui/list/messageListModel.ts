@@ -63,6 +63,11 @@ export class MessageListModel {
     return this.current?.filter;
   }
 
+  /** True from the start of a generation until its visible pages have swapped in. */
+  get busy(): boolean {
+    return this.pending !== undefined;
+  }
+
   get total(): number | undefined {
     return this.current?.total;
   }
@@ -124,6 +129,7 @@ export class MessageListModel {
     };
     this.pending = generation;
     this.lastRange = visible;
+    this.onChange();
     const pages = pagesCovering(visible);
     if (pages.length === 0) pages.push(0);
     await Promise.all(pages.map((page) => this.ensurePage(generation, page)));

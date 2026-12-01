@@ -609,3 +609,37 @@ test('shows the empty text of the filter on screen', async ({
   );
   expect(seen).not.toContain('No messages match this search.');
 });
+
+// Records every aria-busy value the pane takes, so a short busy phase cannot be missed.
+async function recordBusy(page: Page): Promise<void> {
+  await page.getByTestId('message-pane').evaluate((pane) => {
+    const seen = [pane.getAttribute('aria-busy')];
+    pane.dataset.busyLog = seen.join(',');
+    new MutationObserver(() => {
+      seen.push(pane.getAttribute('aria-busy'));
+      pane.dataset.busyLog = seen.join(',');
+    }).observe(pane, { attributes: true, attributeFilter: ['aria-busy'] });
+  });
+}
+
+const busyLog = async (page: Page) =>
+  (await page.getByTestId('message-pane').getAttribute('data-busy-log')) ?? '';
+
+test('marks the list busy while a search and a folder click load', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const pane = page.getByTestId('message-pane');
+  await expect(pane).toHaveAttribute('aria-busy', 'false');
+  await recordBusy(page);
+
+  await search(page, 'Stromrechnung');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(pane).toHaveAttribute('aria-busy', 'false');
+  expect(await busyLog(page)).toMatch(/true,false$/);
+
+  await folderRow(page, 'Bulk').click();
+  await expect(pane).toHaveAttribute('aria-busy', 'false');
+  expect(await busyLog(page)).toMatch(/true,false,true,false$/);
+});

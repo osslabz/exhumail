@@ -180,12 +180,62 @@ describe('MessageListModel', () => {
     });
     expect(model.rowAt(0)?.id).toBe(0);
     expect(model.filter?.query).toBe('');
-    expect(onChange).not.toHaveBeenCalled();
     calls[1]?.resolve();
     await next;
     expect(model.rowAt(0)?.id).toBe(100_000);
     expect(model.filter?.query).toBe('b');
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it('is busy from the start of a generation until its pages swap in', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    expect(model.busy).toBe(false);
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    expect(model.busy).toBe(true);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    calls[0]?.resolve();
+    await first;
+    expect(model.busy).toBe(false);
+
+    const next = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    expect(model.busy).toBe(true);
+    expect(model.rowAt(0)?.id).toBe(0);
+    calls[1]?.resolve();
+    await next;
+    expect(model.busy).toBe(false);
+  });
+
+  it('stays busy until the latest of several filters has answered', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const slow = model.setFilter(filterOf({ query: 'a' }), {
+      start: 0,
+      end: 10,
+    });
+    const fast = model.setFilter(filterOf({ query: 'b' }), {
+      start: 0,
+      end: 10,
+    });
+    calls[0]?.resolve();
+    await slow;
+    expect(model.busy).toBe(true);
+    calls[1]?.resolve();
+    await fast;
+    expect(model.busy).toBe(false);
+  });
+
+  it('is not busy after a generation failed', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, () => {});
+    const failing = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.reject(new Error('boom'));
+    await failing;
+    expect(model.busy).toBe(false);
   });
 
   it('ignores responses of a superseded filter', async () => {

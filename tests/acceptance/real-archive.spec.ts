@@ -213,7 +213,8 @@ type ReaderOutcome =
   | 'not-found'
   | 'stale'
   | 'files-unavailable'
-  | 'source-timeout';
+  | 'source-timeout'
+  | 'missing-message-id';
 
 // Every outcome element carries the id of the message it belongs to, so the previous message's state never counts.
 async function readerOutcome(
@@ -321,11 +322,14 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     const indices = new Set([0, Math.floor(total / 2), total - 1]);
     for (const index of indices) {
       sampling.rowScrollMs.push(await scrollToRow(page, index, total));
-      const messageId =
-        (await rowAt(page, index).getAttribute('data-message-id')) ?? '';
+      const messageId = await rowAt(page, index).getAttribute(
+        'data-message-id',
+      );
       const started = Date.now();
       await rowAt(page, index).click();
-      const outcome = await readerOutcome(page, messageId);
+      const outcome: ReaderOutcome = messageId
+        ? await readerOutcome(page, messageId)
+        : 'missing-message-id';
       sampling.openMs.push(Date.now() - started);
       sampling.opened++;
       noteError(outcome);
@@ -371,8 +375,11 @@ async function viewSource(
     sampling.sourceViewErrors++;
     noteError(outcome);
   }
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  // A Source view that never came up must not be toggled on by the reset click.
+  if ((await toggle.getAttribute('aria-pressed')) === 'true') {
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  }
 }
 
 interface Box {

@@ -420,7 +420,7 @@ test.describe('generated archives', () => {
     await expect(page.getByTestId('message-source')).toContainText('X-Pad: ');
   });
 
-  test('shows the start of a huge message source with a note', async ({
+  test('caps the source of a huge message and says so', async ({
     page,
     appUrl,
   }) => {

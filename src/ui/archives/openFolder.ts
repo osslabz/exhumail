@@ -26,6 +26,7 @@ const sameFolderAs =
       ? source.handle.isSameEntry(record.handle)
       : Promise.resolve(record.rootName === rootName);
 
+// A file-input reopen carries no handle, so the remembered one stays.
 const handleToKeep = (source: FolderSource, existing?: ArchiveRecord) => {
   const handle = source.kind === 'handle' ? source.handle : existing?.handle;
   return handle && { handle };

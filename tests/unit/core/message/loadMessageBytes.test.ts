@@ -23,6 +23,7 @@ function locationOf(
   offset = 0,
 ): StoredLocation {
   return {
+    id: 1,
     path,
     format,
     folderPath: path,

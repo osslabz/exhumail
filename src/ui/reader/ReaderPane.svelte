@@ -144,6 +144,9 @@
   const locations = $derived<LocationInfo[]>(
     outcome && 'locations' in outcome ? outcome.locations : [],
   );
+  const folderCount = $derived(
+    new Set(locations.map(({ folderPath }) => folderPath)).size,
+  );
   const hasSource = $derived(
     outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed',
   );
@@ -245,9 +248,9 @@
 
     {#if locations.length > 1}
       <section data-testid="message-locations" class="locations">
-        <h3>In {countLabel(locations.length, 'folder', 'folders')}</h3>
+        <h3>In {countLabel(folderCount, 'folder', 'folders')}</h3>
         <ul>
-          {#each locations as location (location.folderPath)}
+          {#each locations as location (location.id)}
             <li
               data-testid="message-location"
               data-shown={location.shown ? 'true' : undefined}

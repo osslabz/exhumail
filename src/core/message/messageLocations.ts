@@ -3,6 +3,8 @@ import type { MailboxFormat } from '../archive/model';
 import { LOCATION_FLAG } from '../index/locationFlags';
 
 export interface StoredLocation {
+  /** The `message_location` row, unique per copy even inside one mailbox. */
+  id: number;
   path: string;
   format: MailboxFormat;
   folderPath: string;
@@ -28,13 +30,14 @@ export function readMessageLocations(
   if (contentHash === undefined) return undefined;
   const locations = db
     .selectObjects(
-      `SELECT s.path, s.format, s.folder_path, l.byte_offset, l.byte_len, l.flags
+      `SELECT l.id, s.path, s.format, s.folder_path, l.byte_offset, l.byte_len, l.flags
       FROM message_location l JOIN source s ON s.id = l.source_id
       WHERE l.message_id = ?
       ORDER BY (l.flags & ${LOCATION_FLAG.deleted}) = ${LOCATION_FLAG.deleted}, l.id`,
       [messageId],
     )
     .map((row): StoredLocation => ({
+      id: row.id as number,
       path: row.path as string,
       format: row.format as MailboxFormat,
       folderPath: row.folder_path as string,

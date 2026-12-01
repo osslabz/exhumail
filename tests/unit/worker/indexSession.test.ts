@@ -592,6 +592,7 @@ describe('IndexSession', () => {
         `${INBOX}/Archiv`,
       ]);
       expect(outcome.locations.filter((l) => l.shown)).toHaveLength(1);
+      expect(new Set(outcome.locations.map((l) => l.id)).size).toBe(2);
     });
 
     it('returns the raw source as stored', async () => {

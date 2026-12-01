@@ -31,6 +31,8 @@ export type FolderSource =
   | ({ kind: 'files' } & PickedFolder);
 
 export interface LocationInfo {
+  /** Unique per copy; two copies in one folder share `folderPath`. */
+  id: number;
   folderPath: string;
   deleted: boolean;
   /** The copy the message was read from. */

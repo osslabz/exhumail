@@ -9,7 +9,10 @@ import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
 import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeNewsletterArchive } from './generatedArchives';
+import {
+  writeDuplicateArchive,
+  writeNewsletterArchive,
+} from './generatedArchives';
 import {
   copyFixtureToOpfs,
   removeOpfsFolder,
@@ -345,6 +348,22 @@ test.describe('generated archives', () => {
       'background-color',
       'rgb(16, 32, 48)',
     );
+  });
+
+  test('lists two copies in one folder', async ({ page, appUrl }) => {
+    await routeRemoteContent(page);
+    await page.goto(appUrl);
+    await openViaInput(page, writeDuplicateArchive(tempDir));
+    await waitForIndex(page);
+    await openMessage(page, 'Stored twice');
+
+    await expect(
+      page.getByTestId('message-locations').getByRole('heading'),
+    ).toHaveText('In 1 folder');
+    await expect(page.getByTestId('message-location')).toHaveText([
+      'Inbox',
+      'Inbox',
+    ]);
   });
 
   test('offers no button when only CSS references were blocked', async ({

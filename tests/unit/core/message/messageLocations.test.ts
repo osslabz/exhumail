@@ -43,6 +43,7 @@ describe('readMessageLocations', () => {
       );
       expect(found?.locations).toEqual([
         {
+          id: expect.any(Number),
           path: 'Mail/Local Folders/Inbox',
           format: 'mbox',
           folderPath: 'Mail/Local Folders/Inbox',
@@ -51,6 +52,7 @@ describe('readMessageLocations', () => {
           flags: stored[0]?.flags,
         },
         {
+          id: expect.any(Number),
           path: 'Mail/Local Folders/Inbox.sbd/Archiv',
           format: 'mbox',
           folderPath: 'Mail/Local Folders/Inbox/Archiv',
@@ -89,6 +91,28 @@ describe('readMessageLocations', () => {
     const found = readMessageLocations(db, id);
 
     expect(found?.locations.map(({ path }) => path)).toEqual(['B', 'A']);
+    db.close();
+  });
+
+  it('gives two copies in one mailbox different ids', async () => {
+    const db = await openTestDatabase();
+    const message = corpusMessage({
+      from: 'a@example.com',
+      to: ['b@example.com'],
+      subject: 'twice',
+      body: 'same body',
+      messageId: '<twice@example.com>',
+    });
+    await indexArchive(
+      [memorySource('A', mbox(message, message))],
+      testDeps(db),
+    );
+    const id = db.selectValue(`SELECT id FROM message`) as number;
+
+    const ids = readMessageLocations(db, id)?.locations.map((l) => l.id);
+
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
     db.close();
   });
 });

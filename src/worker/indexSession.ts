@@ -101,6 +101,7 @@ function describeLocations(
   shown?: LoadedLocation,
 ): LocationInfo[] {
   return stored.locations.map((location) => ({
+    id: location.id,
     folderPath: location.folderPath,
     deleted: (location.flags & LOCATION_FLAG.deleted) !== 0,
     shown: location === shown,

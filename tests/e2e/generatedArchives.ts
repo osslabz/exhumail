@@ -116,3 +116,11 @@ export function writeNewsletterArchive(
   );
   return archiveDir;
 }
+
+/** An Inbox holding the same message twice. */
+export function writeDuplicateArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'duplicate-archive');
+  const twice = entryOf(message('Stored twice', '<twice@example.org>'));
+  writeFileSync(join(archiveDir, 'Inbox'), mboxFile([twice, twice]));
+  return archiveDir;
+}

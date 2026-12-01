@@ -165,6 +165,23 @@ describe('sanitizeMessageHtml', () => {
     expect(result.remoteImages).toBe(2);
   });
 
+  it.each([
+    String.raw`url(https:remote.exhumail.test/x.svg#p)`,
+    String.raw`url(\\\\remote.exhumail.test/x.svg#p)`,
+    String.raw`url(/\\remote.exhumail.test/x.svg#p)`,
+    String.raw`url(https\:\/\/remote.exhumail.test/x.svg#p)`,
+    String.raw`u\72l(other.svg#p)`,
+  ])(
+    'counts a dropped SVG fill value without a readable remote URL: %s',
+    (value) => {
+      const result = sanitize(
+        `<svg width="20" height="20"><rect width="20" height="20" fill="${value}"/></svg>`,
+      );
+      expect(result.body).not.toContain('fill=');
+      expect(result.remoteImages).toBe(1);
+    },
+  );
+
   it.each(['fill', 'stroke', 'mask', 'clip-path', 'filter', 'marker-end'])(
     'drops a remote url() in the SVG %s attribute and keeps a fragment',
     (name) => {
@@ -237,6 +254,30 @@ describe('sanitizeMessageHtml', () => {
     expect(blocked.remoteImages).toBe(2);
     expect(blocked.body).toContain(`srcset="${DATA_IMAGE} 1x"`);
     expect(blocked.body).not.toContain('exhumail.test');
+  });
+
+  it.each([
+    `${DATA_IMAGE} (, data:image/png;x),${REMOTE}/a.png`,
+    `${DATA_IMAGE} 1w (, data:image/png;x),${REMOTE}/a.png 2w`,
+    `${DATA_IMAGE}\u00a0${REMOTE}/a.png 1x`,
+  ])(
+    'drops and counts a srcset whose descriptors a browser reads differently: %s',
+    (srcset) => {
+      for (const allowRemoteImages of [false, true]) {
+        const result = sanitize(`<img srcset="${srcset}">`, {
+          allowRemoteImages,
+        });
+        expect(result.body).toBe('<img>');
+        expect(result.remoteImages).toBe(1);
+      }
+    },
+  );
+
+  it('keeps a srcset with width, density and height descriptors', () => {
+    const srcset = `${DATA_IMAGE} 1.5x, ${DATA_IMAGE} 100w 50h, ${DATA_IMAGE}`;
+    expect(sanitize(`<img srcset="${srcset}">`).body).toBe(
+      `<img srcset="${srcset}">`,
+    );
   });
 
   it('treats scheme spellings the URL parser accepts as remote', () => {

@@ -6,10 +6,10 @@ import {
 import { resolveCidUrl } from './cidImages';
 import type { MessageDocumentParts } from './messageDocument';
 import {
-  holdsFetchingFunction,
+  holdBack,
+  mayFetch,
   neutraliseDeclarations,
   neutraliseStyleSheet,
-  remoteUrlsIn,
   type NeutralCss,
 } from './neutraliseCss';
 import { textSegments } from './textSegments';
@@ -21,7 +21,7 @@ export interface SanitizeOptions {
 }
 
 export interface SanitizedHtml extends MessageDocumentParts {
-  /** Distinct remote URLs held back: image URLs until the opt-in, CSS and SVG references always. */
+  /** Distinct remote URLs held back: image URLs until the opt-in, dropped CSS, SVG and srcset references always. */
   remoteImages: number;
 }
 
@@ -30,7 +30,10 @@ const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 // The whole value, nothing stripped from it: a same-document reference and an optional paint fallback.
 const FRAGMENT_REFERENCE =
   /^\s*url\(\s*(?:"#[^"\\]*"|'#[^'\\]*'|#[^\s"'()\\]*)\s*\)(?:\s+(?:[a-z]+|#[0-9a-f]{3,8}))?\s*$/i;
-const CSS_ESCAPE = /\\/;
+// Density, width and height descriptors only: a parenthesis lets the browser read past a comma
+// inside a URL, so it would split the candidates differently from `parseSrcset`.
+const SRCSET_DESCRIPTORS =
+  /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
 function emptyResult(): SanitizedHtml {
@@ -104,8 +107,7 @@ function isImageAttribute(tag: string, name: string): boolean {
 
 /** SVG presentation attributes are CSS values, so a comment or an escape can hide a `url(`. */
 function leavesDocument(value: string): boolean {
-  if (FRAGMENT_REFERENCE.test(value)) return false;
-  return CSS_ESCAPE.test(value) || holdsFetchingFunction(value);
+  return !FRAGMENT_REFERENCE.test(value) && mayFetch(value);
 }
 
 function isLinkHref(tag: string, name: string): boolean {
@@ -163,8 +165,15 @@ class ImagePolicy {
   }
 
   srcset(value: string): string | undefined {
+    const candidates = parseSrcset(value);
+    if (
+      !candidates.every(({ descriptor }) => SRCSET_DESCRIPTORS.test(descriptor))
+    ) {
+      holdBack(value, this.held);
+      return undefined;
+    }
     const kept: string[] = [];
-    for (const { url, descriptor } of parseSrcset(value)) {
+    for (const { url, descriptor } of candidates) {
       const allowed = this.imageUrl(url);
       if (allowed !== undefined) {
         kept.push(descriptor === '' ? allowed : `${allowed} ${descriptor}`);
@@ -203,7 +212,7 @@ class ImagePolicy {
     ) {
       event.keepAttr = false;
     } else if (node.namespaceURI === SVG_NAMESPACE && leavesDocument(value)) {
-      remoteUrlsIn(value).forEach((url) => this.held.add(url));
+      holdBack(value, this.held);
       event.keepAttr = false;
     }
   }
@@ -216,7 +225,7 @@ class ImagePolicy {
   }
 
   private counted(neutral: NeutralCss | undefined): string | undefined {
-    neutral?.remoteUrls.forEach((url) => this.held.add(url));
+    neutral?.heldBack.forEach((reference) => this.held.add(reference));
     return neutral?.css;
   }
 }

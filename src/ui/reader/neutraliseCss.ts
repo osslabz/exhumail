@@ -1,15 +1,19 @@
 export interface NeutralCss {
   css: string;
-  /** Distinct remote URLs of everything that was dropped. */
-  remoteUrls: string[];
+  /** What was dropped: distinct remote URLs, or the dropped text where no URL can be read. */
+  heldBack: string[];
 }
 
 // Functions that can make the browser fetch something. The CSSOM serialises every URL as `url("…")`.
 const FETCHING_FUNCTION =
   /(?:url|src|image|image-set|cross-fade|element|paint|attr)\s*\(/i;
-const URL_OPENER = /url\(/gi;
-// The engine keeps the text of these as written, comments and strings included.
-const UNNORMALISED_VALUE = /(?:var|env|attr|if)\s*\(|\/\*/i;
+const URL_OPENER = 'url(';
+// The engine keeps the text of substitution functions as written. Escapes, comments and single
+// quotes are what the string scanner below cannot read, so they count as unnormalised too.
+const UNNORMALISED_VALUE =
+  /(?:var|env|attr|if|inherit)\s*\(|--[^\s(]*\(|\/\*|\\|'/i;
+const CSS_ESCAPE = /\\/;
+const LINE_BREAK = /[\n\r\f]/;
 // `//` also occurs inside base64, never after a word character, `+`, `/` or `=`.
 const REMOTE_URL = /https?:\/\/[^\s"'(),\\]+|(?<![\w+/=.-])\/\/[^\s"'(),\\]+/gi;
 const DATA_SCHEME = /^data:/i;
@@ -41,56 +45,92 @@ const ALLOWED_RULES = new Set([
   'CSSNestedDeclarations',
 ]);
 
-/** Whether the value names a function that can fetch a resource. Escapes are not decoded. */
-export function holdsFetchingFunction(value: string): boolean {
-  return FETCHING_FUNCTION.test(value);
+/** Whether raw CSS text could fetch: it names a fetching function, or an escape could hide one. */
+export function mayFetch(text: string): boolean {
+  return CSS_ESCAPE.test(text) || FETCHING_FUNCTION.test(text);
 }
 
-/** The remote and protocol-relative URLs written in a value. */
-export function remoteUrlsIn(value: string): string[] {
-  return value.match(REMOTE_URL) ?? [];
+/** Adds what a dropped text could have fetched: its remote URLs, or the text when none is readable. */
+export function holdBack(text: string, held: Set<string>): void {
+  const urls = text.match(REMOTE_URL) ?? [];
+  if (urls.length > 0) urls.forEach((url) => held.add(url));
+  else if (mayFetch(text)) held.add(text);
 }
 
-/** Index after the double-quoted string that opens at `start`, or -1. */
+/** Index after the double-quoted string that opens at `start`, or -1 if the tokenizer may read it otherwise. */
 function endOfString(value: string, start: number): number {
   if (value.charAt(start) !== '"') return -1;
   for (let index = start + 1; index < value.length; index++) {
     const character = value.charAt(index);
-    if (character === '\\') index++;
-    else if (character === '"') return index + 1;
+    if (character === '"') return index + 1;
+    if (character === '\\' || LINE_BREAK.test(character)) return -1;
   }
   return -1;
 }
 
 /**
- * Every `url(` in a normalised value is the engine's own `url("data:…")` form; returns the
- * rest of the value with those tokens cut out, or undefined when any other url token is there.
+ * Reads strings and `url(` as the tokenizer does and returns the value without its
+ * `url("data:…")` tokens; undefined when it holds another url token or a string it cannot read.
  */
 function withoutDataUrls(value: string): string | undefined {
   let rest = '';
-  let position = 0;
-  for (const match of value.matchAll(URL_OPENER)) {
-    if (match.index < position) continue;
-    const stringStart = match.index + match[0].length;
-    const stringEnd = endOfString(value, stringStart);
-    const closed = stringEnd !== -1 && value.charAt(stringEnd) === ')';
-    const isData = DATA_SCHEME.test(
-      value.slice(stringStart + 1, stringStart + 6),
-    );
-    if (!closed || !isData) return undefined;
-    rest += value.slice(position, match.index);
-    position = stringEnd + 1;
+  let index = 0;
+  while (index < value.length) {
+    const opensUrl =
+      value.slice(index, index + URL_OPENER.length).toLowerCase() ===
+      URL_OPENER;
+    if (opensUrl) {
+      const stringStart = index + URL_OPENER.length;
+      const stringEnd = endOfString(value, stringStart);
+      const closed = stringEnd !== -1 && value.charAt(stringEnd) === ')';
+      if (!closed || !DATA_SCHEME.test(value.slice(stringStart + 1))) {
+        return undefined;
+      }
+      index = stringEnd + 1;
+    } else if (value.charAt(index) === '"') {
+      const stringEnd = endOfString(value, index);
+      if (stringEnd === -1) return undefined;
+      rest += value.slice(index, stringEnd);
+      index = stringEnd;
+    } else {
+      rest += value.charAt(index);
+      index++;
+    }
   }
-  return rest + value.slice(position);
+  return rest;
 }
 
-function referencesFetch(property: string, value: string): boolean {
+/** Whether a declaration, as the CSSOM serialises it, could fetch a non-`data:` resource. */
+export function referencesFetch(property: string, value: string): boolean {
   if (property.startsWith(CUSTOM_PROPERTY_PREFIX)) {
     return OPAQUE_CUSTOM_VALUE.test(value);
   }
-  if (UNNORMALISED_VALUE.test(value)) return holdsFetchingFunction(value);
+  if (UNNORMALISED_VALUE.test(value)) return mayFetch(value);
   const rest = withoutDataUrls(value);
-  return rest === undefined || holdsFetchingFunction(rest);
+  return rest === undefined || mayFetch(rest);
+}
+
+function propertiesOf(style: CSSStyleDeclaration): string[] {
+  return Array.from({ length: style.length }, (_, index) => style.item(index));
+}
+
+function inertStyle(css: string): CSSStyleDeclaration {
+  const inert = window.document.implementation.createHTMLDocument('');
+  const element = inert.createElement('div');
+  element.setAttribute('style', css);
+  return element.style;
+}
+
+/** The declarations of `declared` that set the pending longhands, as text. */
+function pendingShorthands(
+  declared: string,
+  pending: readonly string[],
+): string {
+  const scratch = inertStyle(declared);
+  for (const property of propertiesOf(scratch)) {
+    if (!pending.includes(property)) scratch.removeProperty(property);
+  }
+  return scratch.cssText;
 }
 
 /** Drops every declaration that could fetch a non-`data:` resource. */
@@ -98,16 +138,19 @@ function filterDeclarations(
   style: CSSStyleDeclaration,
   held: Set<string>,
 ): void {
-  const properties = Array.from({ length: style.length }, (_, index) =>
-    style.item(index),
-  );
-  for (const property of properties) {
+  const declared = style.cssText;
+  const pending: string[] = [];
+  for (const property of propertiesOf(style)) {
     const value = style.getPropertyValue(property);
     // An empty value is a shorthand waiting for var(), which could hide a URL.
-    if (value === '' || referencesFetch(property, value)) {
-      style.removeProperty(property);
-      remoteUrlsIn(value).forEach((url) => held.add(url));
-    }
+    const isPending = value === '';
+    if (!isPending && !referencesFetch(property, value)) continue;
+    style.removeProperty(property);
+    if (isPending) pending.push(property);
+    else holdBack(value, held);
+  }
+  if (pending.length > 0) {
+    holdBack(pendingShorthands(declared, pending), held);
   }
 }
 
@@ -132,7 +175,7 @@ function filterRules(
     if (!rule) continue;
     const type = ruleTypeOf(rule);
     if (!ALLOWED_RULES.has(type)) {
-      remoteUrlsIn(rule.cssText).forEach((url) => held.add(url));
+      holdBack(rule.cssText, held);
       parent.deleteRule(index);
       continue;
     }
@@ -161,7 +204,7 @@ export function neutraliseStyleSheet(css: string): NeutralCss | undefined {
     const held = new Set<string>();
     filterRules(sheet, held);
     const serialised = Array.from(sheet.cssRules, (rule) => rule.cssText);
-    return { css: serialised.join('\n'), remoteUrls: [...held] };
+    return { css: serialised.join('\n'), heldBack: [...held] };
   } catch {
     return undefined;
   }
@@ -170,12 +213,10 @@ export function neutraliseStyleSheet(css: string): NeutralCss | undefined {
 /** The same for the value of a `style` attribute. */
 export function neutraliseDeclarations(css: string): NeutralCss | undefined {
   try {
-    const inert = window.document.implementation.createHTMLDocument('');
-    const element = inert.createElement('div');
-    element.setAttribute('style', css);
+    const style = inertStyle(css);
     const held = new Set<string>();
-    filterDeclarations(element.style, held);
-    return { css: element.style.cssText, remoteUrls: [...held] };
+    filterDeclarations(style, held);
+    return { css: style.cssText, heldBack: [...held] };
   } catch {
     return undefined;
   }

@@ -158,6 +158,20 @@ const CSS_PAYLOADS: Record<string, string> = {
   'var fallback hides a url behind a data comment': `<style>p{background-image:var(--n, /*url("data:*/url(${R}/vec-var-comment.png)/*")*/)}</style><p style="width:50px;height:20px">x</p>`,
   'var fallback hides a url in a style attribute': `<p style="width:50px;height:20px;background-image:var(--n, /*url(&quot;data:*/url(${R}/vec-var-attr.png)/*&quot;)*/)">x</p>`,
   'var fallback hides a url behind data strings': `<style>p::before{content:var(--n, 'url("data:' url(${R}/vec-var-string.png) '")')}</style><p>x</p>`,
+  'escaped url in a var fallback': `<style>p{background-image:var(--n, u\\72l(${R}/vec-esc-var.png))}</style><p style="width:50px;height:20px">x</p>`,
+  'escaped url in a var fallback in a style attribute': `<p style="width:50px;height:20px;background-image:var(--n, u\\72l(${R}/vec-esc-var-attr.png))">x</p>`,
+  'escaped var hides a url behind data strings': `<style>p::before{content:v\\61r(--n, 'url("data:' url(${R}/vec-esc-var-strings.png) '")')}</style><p>x</p>`,
+  'escaped url in an if branch': `<style>p{background-image:if(else: u\\72l(${R}/vec-esc-if.png))}</style><p style="width:50px;height:20px">x</p>`,
+  'escaped image-set in a var fallback': `<p style="width:50px;height:20px;background-image:var(--n, im\\61ge-set('${R}/vec-esc-set.png' 1x))">x</p>`,
+  'escaped url in a shorthand var fallback': `<p style="width:50px;height:20px;background:var(--n, u\\72l(${R}/vec-esc-shorthand.png))">x</p>`,
+  'dashed function hides a url behind data strings': `<style>p::before{content:--f('url("data:' url(${R}/vec-dashed.png) '")')}</style><p>x</p>`,
+  'hex escape with a space in an if branch': `<p style="width:50px;height:20px;background-image:var(--n, if(else: \\75 rl(${R}/vec-fz-if.png)))">x</p>`,
+  'upper case escaped var': `<style>p::before{content:V\\41R(--n, 'url("data:' url(${R}/vec-fz-upper.png) '")')}</style><p>x</p>`,
+  'escaped dashed function': `<style>p::before{content:url("data:,a") \\--f(u\\72l(${R}/vec-fz-dashed.png))}</style><p>x</p>`,
+  'remote url without slashes': `<style>p{background-image:url(https:remote.exhumail.test/vec-cnt-noslash.png)}</style><p style="width:50px;height:20px">x</p>`,
+  'backslashes as slashes': `<p style="width:50px;height:20px;background-image:url('\\\\\\\\remote.exhumail.test/vec-cnt-bs.png')">x</p>`,
+  'slash and backslash': `<style>p{background-image:url("/\\\\remote.exhumail.test/vec-cnt-sbs.png")}</style><p style="width:50px;height:20px">x</p>`,
+  'escaped scheme': `<p style="width:50px;height:20px;background-image:var(--n, url(https\\:\\/\\/remote.exhumail.test/vec-cnt-esc.png))">x</p>`,
   'markup in a string': `<style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-styleout.png\\3e "}</style><p>x</p>`,
   'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
 };
@@ -305,18 +319,59 @@ for (const [name, rect] of Object.entries(SVG_COMMENT_PAYLOADS)) {
   });
 }
 
-for (const name of [
-  'var fallback hides a url behind a data comment',
-  'var fallback hides a url in a style attribute',
-  'var fallback hides a url behind data strings',
-]) {
-  test(`counts the URL of: ${name}`, async ({ page, browserName }) => {
+// Payloads with one remote URL each, by the engines whose own parser drops the declaration
+// before the walk can see it, so nothing is there to count.
+const COUNTED_CSS_PAYLOADS: Record<string, string[]> = {
+  'var fallback hides a url behind a data comment': [],
+  'var fallback hides a url in a style attribute': [],
+  'var fallback hides a url behind data strings': [],
+  'escaped url in a var fallback': [],
+  'escaped url in a var fallback in a style attribute': [],
+  'escaped var hides a url behind data strings': [],
+  'escaped url in an if branch': ['firefox'],
+  'escaped image-set in a var fallback': [],
+  'escaped url in a shorthand var fallback': [],
+  'dashed function hides a url behind data strings': ['firefox'],
+  'hex escape with a space in an if branch': [],
+  'upper case escaped var': [],
+  'escaped dashed function': ['firefox'],
+  'remote url without slashes': [],
+  'backslashes as slashes': [],
+  'slash and backslash': [],
+  'escaped scheme': [],
+};
+
+for (const [name, unseenBy] of Object.entries(COUNTED_CSS_PAYLOADS)) {
+  test(`drops and counts the URL of: ${name}`, async ({
+    page,
+    browserName,
+  }) => {
     const { parts } = await render(page, CSS_PAYLOADS[name] ?? '', {
       allowRemoteImages: true,
     });
-    // WebKit's parser drops these declarations before the walk sees them.
-    if (browserName === 'webkit')
-      expect(parts.remoteImages).toBeLessThanOrEqual(1);
-    else expect(parts.remoteImages).toBe(1);
+    expect([...requests]).toEqual([]);
+    expect(parts.head + parts.body).not.toContain('exhumail.test');
+    expect(parts.remoteImages).toBe(unseenBy.includes(browserName) ? 0 : 1);
   });
+}
+
+const PIXEL_DATA_URL = `data:image/png;base64,${PIXEL_PNG_BASE64}`;
+// A parenthesis in a descriptor makes the browser read a comma inside a URL as a separator.
+const SRCSET_PAYLOADS: Record<string, string> = {
+  'parenthesis in a density descriptor': `<img srcset="${PIXEL_DATA_URL} (, data:image/png;x),${R}/vec-srcset-paren.png">`,
+  'parenthesis in a width descriptor': `<img sizes="10px" srcset="${PIXEL_DATA_URL} 1w (, data:image/png;x),${R}/vec-srcset-paren-w.png 2w">`,
+  'parenthesis in a picture source': `<picture><source srcset="${PIXEL_DATA_URL} (, data:image/png;x),${R}/vec-srcset-paren-source.png"><img src="${PIXEL_DATA_URL}"></picture>`,
+};
+
+for (const [name, html] of Object.entries(SRCSET_PAYLOADS)) {
+  for (const allowRemoteImages of [false, true]) {
+    test(`drops and counts a srcset with a ${name} (images ${allowRemoteImages ? 'allowed' : 'blocked'})`, async ({
+      page,
+    }) => {
+      const { parts } = await render(page, html, { allowRemoteImages });
+      expect([...requests]).toEqual([]);
+      expect(parts.body).not.toContain('exhumail.test');
+      expect(parts.remoteImages).toBe(1);
+    });
+  }
 }

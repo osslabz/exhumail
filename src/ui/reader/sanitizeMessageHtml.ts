@@ -23,6 +23,8 @@ export interface SanitizeOptions {
 export interface SanitizedHtml extends MessageDocumentParts {
   /** Distinct remote URLs held back: image URLs until the opt-in, dropped CSS, SVG and srcset references always. */
   remoteImages: number;
+  /** The part of `remoteImages` that the opt-in loads: image URLs only. */
+  loadableImages: number;
 }
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
@@ -34,10 +36,12 @@ const FRAGMENT_REFERENCE =
 // inside a URL, so it would split the candidates differently from `parseSrcset`.
 const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
+const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
+const COLOUR_NAME = /^[a-z]{3,20}$/i;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
 function emptyResult(): SanitizedHtml {
-  return { head: '', body: '', remoteImages: 0 };
+  return { head: '', body: '', remoteImages: 0, loadableImages: 0 };
 }
 
 const SPACE_CODE = 0x20;
@@ -68,7 +72,7 @@ const URL_ATTRIBUTES = new Set([
   'dynsrc',
 ]);
 const LINK_TAGS = new Set(['a', 'area']);
-// Their attributes never reach the output, which keeps only the children of body.
+// Their attributes never reach the output; the body keeps only its presentation, on a wrapper.
 const DISCARDED_ATTRIBUTE_TAGS = new Set(['html', 'head', 'body']);
 const UNMARKED_TEXT_PARENTS = new Set([
   'style',
@@ -146,9 +150,20 @@ function parseSrcset(value: string): SrcsetCandidate[] {
 
 class ImagePolicy {
   private readonly held = new Set<string>();
+  private readonly heldImages = new Set<string>();
+  private bodyDeclarations: string[] = [];
 
   get remoteImages(): number {
     return this.held.size;
+  }
+
+  get loadableImages(): number {
+    return this.heldImages.size;
+  }
+
+  /** The declarations that stand in for the presentational attributes of the source body. */
+  get bodyStyle(): string {
+    return this.bodyDeclarations.join(' ');
   }
 
   constructor(private readonly options: SanitizeOptions) {}
@@ -162,6 +177,7 @@ class ImagePolicy {
     if (REMOTE_IMAGE_URL.test(url)) {
       if (this.options.allowRemoteImages) return url;
       this.held.add(url);
+      this.heldImages.add(url);
     } else if (PROTOCOL_RELATIVE_URL.test(url)) {
       this.held.add(url);
     }
@@ -184,6 +200,21 @@ class ImagePolicy {
       }
     }
     return kept.length === 0 ? undefined : kept.join(', ');
+  }
+
+  /** Keeps `bgcolor`, `text` and `style` of the body, which the output otherwise drops with the element. */
+  bodyAttribute(event: UponSanitizeAttributeHookEvent): void {
+    const { attrName: name, attrValue: value } = event;
+    const colour = value.trim();
+    const isColour = HEX_COLOUR.test(colour) || COLOUR_NAME.test(colour);
+    if (name === 'bgcolor' && isColour) {
+      this.bodyDeclarations.unshift(`background-color: ${cssColour(colour)};`);
+    } else if (name === 'text' && isColour) {
+      this.bodyDeclarations.unshift(`color: ${cssColour(colour)};`);
+    } else if (name === 'style') {
+      const css = this.counted(neutraliseDeclarations(value));
+      if (css !== undefined) this.bodyDeclarations.push(css);
+    }
   }
 
   attribute(
@@ -232,6 +263,18 @@ class ImagePolicy {
     neutral?.heldBack.forEach((reference) => this.held.add(reference));
     return neutral?.css;
   }
+}
+
+function cssColour(colour: string): string {
+  return /^[0-9a-f]{6}$/i.test(colour) ? `#${colour}` : colour;
+}
+
+function wrapBody(body: HTMLElement, style: string): void {
+  if (style === '') return;
+  const wrapper = body.ownerDocument.createElement('div');
+  wrapper.setAttribute('style', style);
+  wrapper.append(...body.childNodes);
+  body.append(wrapper);
 }
 
 function markTerms(body: HTMLElement, terms: readonly string[]): void {
@@ -290,7 +333,9 @@ export function sanitizeMessageHtml(
   });
   purify.addHook('uponSanitizeAttribute', (node, event) => {
     const tag = node.nodeName.toLowerCase();
-    if (!DISCARDED_ATTRIBUTE_TAGS.has(tag)) policy.attribute(node, event, tag);
+    if (tag === 'body') policy.bodyAttribute(event);
+    else if (!DISCARDED_ATTRIBUTE_TAGS.has(tag))
+      policy.attribute(node, event, tag);
   });
   purify.addHook('afterSanitizeAttributes', (node) => {
     if (
@@ -308,12 +353,16 @@ export function sanitizeMessageHtml(
   });
   const head: HTMLHeadElement | null = root?.ownerDocument.head ?? null;
   const body: HTMLElement | null = root?.ownerDocument.body ?? null;
-  if (body) markTerms(body, options.highlightTerms);
+  if (body) {
+    markTerms(body, options.highlightTerms);
+    wrapBody(body, policy.bodyStyle);
+  }
   return {
     head: [...(head?.querySelectorAll('style') ?? [])]
       .map((style) => style.outerHTML)
       .join(''),
     body: body?.innerHTML ?? '',
     remoteImages: policy.remoteImages,
+    loadableImages: policy.loadableImages,
   };
 }

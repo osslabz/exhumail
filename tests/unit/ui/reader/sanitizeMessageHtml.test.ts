@@ -375,13 +375,102 @@ describe('sanitizeMessageHtml', () => {
   });
 
   it('returns empty parts for empty input', () => {
-    expect(sanitize('')).toEqual({ head: '', body: '', remoteImages: 0 });
+    expect(sanitize('')).toEqual({
+      head: '',
+      body: '',
+      remoteImages: 0,
+      loadableImages: 0,
+    });
   });
 
   it('returns a fresh result for empty input', () => {
     const first = sanitize('');
     first.remoteImages = 3;
     expect(sanitize('').remoteImages).toBe(0);
+  });
+
+  describe('loadable images', () => {
+    it('counts only the image URLs the opt-in would load', () => {
+      const html =
+        `<style>@import url("${REMOTE}/import.css");</style>` +
+        `<p style="background-image: url('${REMOTE}/bg.png')">x</p>` +
+        `<img src="${REMOTE}/a.png"><img src="${REMOTE}/a.png">` +
+        `<img src="//remote.exhumail.test/b.png">`;
+      const blocked = sanitize(html);
+      expect(blocked.remoteImages).toBeGreaterThan(blocked.loadableImages);
+      expect(blocked.loadableImages).toBe(1);
+      expect(sanitize(html, { allowRemoteImages: true }).loadableImages).toBe(
+        0,
+      );
+    });
+
+    it('leaves it at zero when only CSS references were held back', () => {
+      const result = sanitize(
+        `<style>@import url("${REMOTE}/import.css");</style><p style="background: url(${REMOTE}/bg.png)">x</p>`,
+      );
+      expect(result.remoteImages).toBeGreaterThan(0);
+      expect(result.loadableImages).toBe(0);
+    });
+
+    it('counts SVG images, which the opt-in loads', () => {
+      const result = sanitize(
+        `<svg width="1" height="1"><image href="${REMOTE}/s.png"/></svg>`,
+      );
+      expect(result.loadableImages).toBe(1);
+    });
+  });
+
+  describe('body presentation', () => {
+    const wrapperOf = (html: string) =>
+      bodyOf(html).firstElementChild as HTMLElement;
+
+    it('carries bgcolor, text and style of the body onto a wrapper', () => {
+      const wrapper = wrapperOf(
+        '<html><body bgcolor="#102030" text="#405060" style="margin: 0"><p id="p">Hi</p></body></html>',
+      );
+      expect(wrapper.tagName).toBe('DIV');
+      expect(wrapper.style.backgroundColor).toBe('rgb(16, 32, 48)');
+      expect(wrapper.style.color).toBe('rgb(64, 80, 96)');
+      expect(wrapper.style.margin).toBe('0px');
+      expect(wrapper.querySelector('#p')?.textContent).toBe('Hi');
+    });
+
+    it('accepts colours without a hash and by name', () => {
+      const wrapper = wrapperOf(
+        '<body bgcolor="ffffff" text="navy"><p>Hi</p></body>',
+      );
+      expect(wrapper.style.backgroundColor).toBe('rgb(255, 255, 255)');
+      expect(wrapper.style.color).toBe('navy');
+    });
+
+    it('ignores values that are not colours', () => {
+      const body = sanitize(
+        '<body bgcolor="red;background:url(x)" text="expression(1)"><p>Hi</p></body>',
+      ).body;
+      expect(body).toBe('<p>Hi</p>');
+    });
+
+    it('neutralises the body style like any other style', () => {
+      const result = sanitize(
+        `<body style="background-image: url('${REMOTE}/bg.png'); color: red"><p>Hi</p></body>`,
+      );
+      expect(result.body).not.toContain(REMOTE);
+      expect(result.body).toContain('color: red');
+      expect(result.remoteImages).toBe(1);
+    });
+
+    it('adds no wrapper to a body without presentation', () => {
+      expect(sanitize('<body class="x"><p>Hi</p></body>').body).toBe(
+        '<p>Hi</p>',
+      );
+    });
+
+    it('keeps the wrapper outside the highlighted text', () => {
+      const result = sanitize('<body bgcolor="#ffffff">Stromrechnung</body>', {
+        highlightTerms: ['strom'],
+      });
+      expect(result.body).toContain('<mark>Strom</mark>rechnung');
+    });
   });
 
   it.each([

@@ -355,6 +355,9 @@ test.describe('generated archives', () => {
       'background-color',
       'rgb(16, 32, 48)',
     );
+    const wrapper = await boxOf(copy.locator('xpath=..'));
+    const frameBox = await boxOf(page.getByTestId('message-body'));
+    expect(wrapper.height).toBeGreaterThanOrEqual(frameBox.height - 17);
   });
 
   test('lists two copies in one folder', async ({ page, appUrl }) => {

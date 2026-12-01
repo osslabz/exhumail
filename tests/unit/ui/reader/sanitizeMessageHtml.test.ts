@@ -460,6 +460,33 @@ describe('sanitizeMessageHtml', () => {
       expect(result.remoteImages).toBe(1);
     });
 
+    it('carries a data or cid background of the body', () => {
+      expect(
+        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).body,
+      ).toContain(`background-image: url(&quot;${DATA_IMAGE}&quot;)`);
+      expect(
+        sanitize('<body background="cid:pixel@example.com"><p>Hi</p></body>')
+          .body,
+      ).toContain(PIXEL_URI);
+    });
+
+    it('drops and counts a remote background of the body, even after the opt-in', () => {
+      const html = `<body background="${REMOTE}/bg.png"><p>Hi</p></body>`;
+      const blocked = sanitize(html);
+      expect(blocked.body).toBe('<p>Hi</p>');
+      expect(blocked.remoteImages).toBe(1);
+      expect(blocked.loadableImages).toBe(0);
+      expect(sanitize(html, { allowRemoteImages: true }).body).toBe(
+        '<p>Hi</p>',
+      );
+    });
+
+    it('makes the wrapper at least as tall as the frame', () => {
+      expect(sanitize('<body bgcolor="#102030"><p>Hi</p></body>').body).toMatch(
+        /^<div style="[^"]*min-height: calc\(100vh - 16px\)/,
+      );
+    });
+
     it('adds no wrapper to a body without presentation', () => {
       expect(sanitize('<body class="x"><p>Hi</p></body>').body).toBe(
         '<p>Hi</p>',

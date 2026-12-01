@@ -36,6 +36,8 @@ const FRAGMENT_REFERENCE =
 // inside a URL, so it would split the candidates differently from `parseSrcset`.
 const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
+// The body's own 8px margin is outside the wrapper; the source style may still override this.
+const WRAPPER_FILL = 'min-height: calc(100vh - 16px); box-sizing: border-box;';
 const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOUR_NAME = /^[a-z]{3,20}$/i;
 const BASE_START_TAG = /<base(?=[\t\n\f\r />])/gi;
@@ -220,9 +222,25 @@ class ImagePolicy {
       this.bodyDeclarations.unshift(`background-color: ${cssColour(colour)};`);
     } else if (name === 'text' && isColour) {
       this.bodyDeclarations.unshift(`color: ${cssColour(colour)};`);
+    } else if (name === 'background') {
+      this.bodyBackground(value);
     } else if (name === 'style') {
       const css = this.counted(neutraliseDeclarations(value));
       if (css !== undefined) this.bodyDeclarations.push(css);
+    }
+  }
+
+  /** Only data and cid images, which need no request; a remote one is counted, never loaded. */
+  private bodyBackground(value: string): void {
+    const url = compactUrl(value);
+    const image = DATA_IMAGE_URL.test(url)
+      ? url
+      : resolveCidUrl(url, this.options.cidImages);
+    if (image !== undefined) {
+      const quoted = image.replace(/["\\]/g, encodeURIComponent);
+      this.bodyDeclarations.unshift(`background-image: url("${quoted}");`);
+    } else if (REMOTE_IMAGE_URL.test(url) || PROTOCOL_RELATIVE_URL.test(url)) {
+      this.held.add(url);
     }
   }
 
@@ -281,7 +299,7 @@ function cssColour(colour: string): string {
 function wrapBody(body: HTMLElement, style: string): void {
   if (style === '') return;
   const wrapper = body.ownerDocument.createElement('div');
-  wrapper.setAttribute('style', style);
+  wrapper.setAttribute('style', `${WRAPPER_FILL} ${style}`);
   wrapper.append(...body.childNodes);
   body.append(wrapper);
 }

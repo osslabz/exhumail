@@ -84,3 +84,33 @@ export async function setPickerTarget(
     (window as PickerWindow).__pickerTarget = target;
   }, name);
 }
+
+/** Replaces the contents of a file inside an OPFS folder, as another program rewriting a mailbox would. */
+export async function writeOpfsFile(
+  page: Page,
+  folderName: string,
+  path: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  await page.evaluate(
+    async ({ folderName, parts, base64 }) => {
+      const root = await navigator.storage.getDirectory();
+      let directory = await root.getDirectoryHandle(folderName);
+      const fileName = parts.pop()!;
+      for (const part of parts) {
+        directory = await directory.getDirectoryHandle(part);
+      }
+      const handle = await directory.getFileHandle(fileName);
+      const writable = await handle.createWritable();
+      await writable.write(
+        Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
+      );
+      await writable.close();
+    },
+    {
+      folderName,
+      parts: path.split('/'),
+      base64: Buffer.from(bytes).toString('base64'),
+    },
+  );
+}

@@ -30,13 +30,22 @@
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
     messageId: number | null;
+    /** Changes when the index changed, so the open message is read again. */
+    reloadKey: number;
     /** The list's current search text, whose terms are marked in the body. */
     query: string;
     onReindex: () => void;
     onPickFolder: (source: FolderSource) => void;
   }
 
-  const { worker, messageId, query, onReindex, onPickFolder }: Props = $props();
+  const {
+    worker,
+    messageId,
+    reloadKey,
+    query,
+    onReindex,
+    onPickFolder,
+  }: Props = $props();
 
   const REMOTE_IMAGES_TITLE =
     'Loads remote images for this message only. Remote stylesheets, fonts and CSS backgrounds stay blocked.';
@@ -52,11 +61,17 @@
 
   // Reading a message starts from a clean slate: no opt-in, no source view.
   $effect(() => {
-    const id = messageId;
+    void messageId;
     outcome = undefined;
-    raw = undefined;
     showSource = false;
     allowRemoteImages = false;
+  });
+
+  // A new run of the index can change what the message resolves to, so the same message loads again.
+  $effect(() => {
+    const id = messageId;
+    void reloadKey;
+    raw = undefined;
     if (id === null) return;
     let selected = true;
     worker

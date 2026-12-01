@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -10,14 +10,17 @@ import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import {
+  twoMessageMailbox,
   writeDuplicateArchive,
   writeNewsletterArchive,
+  writeTwoMessageArchive,
 } from './generatedArchives';
 import {
   copyFixtureToOpfs,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
+  writeOpfsFile,
 } from './opfsFolder';
 import { routeRemoteContent } from './remoteContent';
 
@@ -390,36 +393,80 @@ test.describe('after the mailbox changed', () => {
       browserName !== 'chromium' || origin !== 'http',
   );
 
-  test('reports a mailbox that changed under an open handle', async ({
+  const READER_INBOX = 'Mail/Local Folders/Inbox';
+
+  async function openFromOpfs(
+    page: Page,
+    appUrl: string,
+    dir: string,
+  ): Promise<string> {
+    const name = dir.split('/').pop()!;
+    await stubDirectoryPicker(page);
+    await page.goto(appUrl);
+    await copyFixtureToOpfs(page, dir);
+    await setPickerTarget(page, name);
+    await page.getByTestId('open-folder').click();
+    await waitForIndex(page);
+    return name;
+  }
+
+  test('offers to index again, which reloads the open message', async ({
     page,
     appUrl,
   }) => {
-    await stubDirectoryPicker(page);
-    await page.goto(appUrl);
-    await copyFixtureToOpfs(page, FIXTURE_DIRS.readerCases);
-    await setPickerTarget(page, 'reader-cases');
-    await page.getByTestId('open-folder').click();
-    await waitForIndex(page);
+    const folder = await openFromOpfs(page, appUrl, FIXTURE_DIRS.readerCases);
     await openMessage(page, 'Plain text note');
+    const original = readFileSync(join(FIXTURE_DIRS.readerCases, READER_INBOX));
+    await writeOpfsFile(
+      page,
+      folder,
+      READER_INBOX,
+      Buffer.concat([Buffer.from('\n\n'), original]),
+    );
 
-    await page.evaluate(async () => {
-      const root = await navigator.storage.getDirectory();
-      let folder = await root.getDirectoryHandle('reader-cases');
-      for (const name of ['Mail', 'Local Folders']) {
-        folder = await folder.getDirectoryHandle(name);
-      }
-      const handle = await folder.getFileHandle('Inbox');
-      const bytes = await (await handle.getFile()).arrayBuffer();
-      const writable = await handle.createWritable();
-      await writable.write(new Blob(['\n\n', bytes]));
-      await writable.close();
-    });
     await rowBySubject(page, 'HTML showcase').click();
 
     await expect(page.getByTestId('reader-error')).toContainText(
-      'Exhumail could not read this message: ',
+      'The mailbox changed after it was indexed. Index it again to read this message.',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
-    await removeOpfsFolder(page, 'reader-cases');
+    await page.getByTestId('reindex').click();
+    // Indexing a changed mailbox gives its messages new ids, so the old one is gone.
+    await expect(page.getByTestId('reader-error')).toHaveText(
+      'This message is no longer in the index.',
+    );
+    await rowBySubject(page, 'HTML showcase').click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'HTML showcase',
+    );
+    await removeOpfsFolder(page, folder);
+  });
+
+  test('says so when the message is gone after indexing again', async ({
+    page,
+    appUrl,
+  }) => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-gone-'));
+    try {
+      const folder = await openFromOpfs(
+        page,
+        appUrl,
+        writeTwoMessageArchive(tempDir),
+      );
+      await openMessage(page, 'Keeper');
+      await openMessage(page, 'Doomed');
+      await writeOpfsFile(page, folder, 'Inbox', twoMessageMailbox(false));
+
+      await rowBySubject(page, 'Keeper').click();
+      await rowBySubject(page, 'Doomed').click();
+      await page.getByTestId('reindex').click();
+
+      await expect(page.getByTestId('reader-error')).toHaveText(
+        'This message is no longer in the index.',
+      );
+      await removeOpfsFolder(page, folder);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

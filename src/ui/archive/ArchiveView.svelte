@@ -91,6 +91,7 @@
   let sortChoice = $state<SearchSort>('relevance');
   let selectedId = $state<number | null>(null);
   let listRevision = $state(0);
+  let indexRuns = $state(0);
   let folderCounts = $state<ReadonlyMap<string, number>>();
   let messageList = $state<{
     resetScroll(): void;
@@ -185,6 +186,7 @@
     }
     void lifecycle.run().then(() => {
       if (closed) return;
+      indexRuns += 1;
       void reloadFolderCounts(includeDeleted);
       void messageList?.refresh();
     });
@@ -353,6 +355,7 @@
     <ReaderPane
       {worker}
       messageId={selectedId}
+      reloadKey={indexRuns}
       {query}
       onReindex={startIndexing}
       onPickFolder={onpickfolder}

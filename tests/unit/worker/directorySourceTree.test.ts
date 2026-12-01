@@ -50,7 +50,9 @@ describe('directorySourceTree', () => {
 
     content = 'changed!';
 
-    expect(await (await entry.blob()).text()).toBe('changed!');
+    expect(
+      new TextDecoder().decode(await (await entry.blob()).arrayBuffer()),
+    ).toBe('changed!');
   });
 
   it('never opens a skipped directory', async () => {

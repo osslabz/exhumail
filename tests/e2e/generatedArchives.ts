@@ -124,3 +124,38 @@ export function writeDuplicateArchive(parentDir: string): string {
   writeFileSync(join(archiveDir, 'Inbox'), mboxFile([twice, twice]));
   return archiveDir;
 }
+
+/** The mailbox of `writeTwoMessageArchive`, optionally without the message `Doomed`. */
+export function twoMessageMailbox(withDoomed: boolean): Uint8Array {
+  const keeper = entryOf(message('Keeper', '<keeper@example.org>'));
+  const doomed = entryOf(message('Doomed', '<doomed@example.org>'));
+  return mboxFile(withDoomed ? [keeper, doomed] : [keeper]);
+}
+
+/** An Inbox of the messages `Keeper` and `Doomed`. */
+export function writeTwoMessageArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'two-message-archive');
+  writeFileSync(join(archiveDir, 'Inbox'), twoMessageMailbox(true));
+  return archiveDir;
+}
+
+export const HUGE_MESSAGE_BYTES = 6_000_000;
+
+/** An Inbox with one message of about `HUGE_MESSAGE_BYTES`, more than the Source view shows. */
+export function writeHugeMessageArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'huge-archive');
+  const line = 'x'.repeat(75);
+  const body = Array.from(
+    { length: Math.ceil(HUGE_MESSAGE_BYTES / 76) },
+    () => line,
+  ).join('\n');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(
+        message('Huge message', '<huge@example.org>').replace('Body.', body),
+      ),
+    ]),
+  );
+  return archiveDir;
+}

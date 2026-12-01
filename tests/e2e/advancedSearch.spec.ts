@@ -110,6 +110,19 @@ test('builds the query from the form and searches live', async ({
   await expect(panel(page)).toBeVisible();
 });
 
+test('searches as soon as a checkbox is the only change', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  await page.getByTestId('adv-attachment').check();
+
+  await expect(searchInput(page)).toHaveValue('has:attachment');
+  await expect(page.getByTestId('adv-query')).toHaveText('has:attachment');
+});
+
 test('fills the form from the typed query', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

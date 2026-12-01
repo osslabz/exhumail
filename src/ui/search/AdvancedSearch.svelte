@@ -50,6 +50,7 @@
     form = formFromQuery(text);
   }
 
+  // A checkbox fires input before the bind updates the form; change fires after.
   function formChanged(event: Event) {
     if (event.target instanceof HTMLSelectElement || tooManyTerms) return;
     onQuery(queryText);
@@ -83,6 +84,7 @@
   data-testid="advanced-search"
   hidden={!open}
   oninput={formChanged}
+  onchange={formChanged}
   onkeydown={keydown}
 >
   <label class="row">

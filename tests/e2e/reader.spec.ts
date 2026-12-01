@@ -12,7 +12,9 @@ import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import {
   twoMessageMailbox,
   writeDuplicateArchive,
+  writeHugeMessageArchive,
   writeNewsletterArchive,
+  writeProblemArchive,
   writeTwoMessageArchive,
 } from './generatedArchives';
 import {
@@ -385,6 +387,57 @@ test.describe('generated archives', () => {
     await expect(frame(page).locator('#copy')).toHaveText("Don't lose this");
     await expect(frame(page).locator('basefont, base')).toHaveCount(0);
     expect(await violations()).toEqual([]);
+  });
+
+  test('reports a message that cannot be parsed and still shows its source', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, writeProblemArchive(tempDir));
+    await waitForIndex(page);
+    await rowBySubject(page, '(no subject)').click();
+
+    await expect(page.getByTestId('reader-error')).toContainText(
+      'Exhumail could not parse this message: ',
+    );
+    await expect(page.getByTestId('header-subject')).toHaveCount(0);
+    await page.getByTestId('toggle-source').click();
+    await expect(page.getByTestId('message-source')).toContainText('X-Pad: ');
+  });
+
+  test('shows the start of a huge message source with a note', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, writeHugeMessageArchive(tempDir));
+    await waitForIndex(page);
+    await page.evaluate(() => {
+      const seen = { loading: false };
+      (window as unknown as { __seen: typeof seen }).__seen = seen;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="reader-loading"]')) {
+          seen.loading = true;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await openMessage(page, 'Huge message');
+
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __seen: { loading: boolean } }).__seen
+            .loading,
+      ),
+    ).toBe(true);
+    await page.getByTestId('toggle-source').click();
+    await expect(page.getByTestId('source-truncated')).toHaveText(
+      /^Showing the first 5\.0 MB of 6\.\d MB\.$/,
+    );
+    await expect(page.getByTestId('message-source')).toContainText(
+      'Subject: Huge message',
+    );
   });
 
   test('offers no button when only CSS references were blocked', async ({

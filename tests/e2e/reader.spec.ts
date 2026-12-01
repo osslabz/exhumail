@@ -450,7 +450,10 @@ test.describe('generated archives', () => {
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await page.getByTestId('toggle-source').click();
-    await expect(page.getByTestId('message-source')).toContainText('X-Pad: ');
+    // WebKit needs 5 to 9 s to lay out this 2.2 MB source with wrapping on.
+    await expect(page.getByTestId('message-source')).toContainText('X-Pad: ', {
+      timeout: HUGE_MESSAGE_TIMEOUT_MS,
+    });
   });
 
   test('caps the source of a huge message and says so', async ({
@@ -538,6 +541,12 @@ test.describe('after the mailbox changed', () => {
 
     await expect(page.getByTestId('reader-error')).toContainText(
       'The mailbox changed after it was indexed. Index it again to read this message.',
+    );
+    await expect(page.getByTestId('reader-error')).toHaveAttribute(
+      'data-message-id',
+      (await rowBySubject(page, 'HTML showcase').getAttribute(
+        'data-message-id',
+      )) ?? '',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await page.getByTestId('reindex').click();

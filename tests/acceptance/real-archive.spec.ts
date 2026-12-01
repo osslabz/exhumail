@@ -592,9 +592,11 @@ test('opens, indexes, samples and searches a real archive', async ({
   await expect(details).toHaveJSProperty('open', false);
   const { locations, mismatches } = compareWithOracle(sources, oracle);
 
-  const folders = await page.getByTestId('folder-count').count();
   await page.getByTestId('show-deleted').check();
   const distinctMessages = countOf((await settle(page)).text);
+  // The tree shows counts only after the post-index reload.
+  await expect(page.getByTestId('folder-count').first()).toBeVisible();
+  const folders = await page.getByTestId('folder-count').count();
 
   const sampling = await sampleFolders(page);
   const { ux, total, flawedQueries } = await runUxChecks(page);

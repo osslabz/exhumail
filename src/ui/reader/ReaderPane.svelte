@@ -226,7 +226,11 @@
     <p class="placeholder" data-testid="reader-loading">Loading message…</p>
   {:else}
     {#if outcome.kind === 'loaded'}
-      <div data-testid="message-headers" class="headers">
+      <div
+        data-testid="message-headers"
+        data-message-id={messageId}
+        class="headers"
+      >
         <h2 data-testid="header-subject">
           {subjectLabel(outcome.message.subject)}
         </h2>

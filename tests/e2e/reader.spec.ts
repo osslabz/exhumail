@@ -264,6 +264,39 @@ test('shows the raw source', async ({ page, appUrl }) => {
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('drops a Source press made before the selected message shows', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'Plain text note');
+
+  // Both clicks land inside the delay before the reader switches to the new selection.
+  await page.evaluate(() => {
+    const rows = document.querySelectorAll('[data-testid="message-row"]');
+    (rows[0] as HTMLElement).click();
+    (
+      document.querySelector('[data-testid="toggle-source"]') as HTMLElement
+    ).click();
+  });
+
+  await expect(page.getByTestId('header-subject')).toHaveText('Shared message');
+  const rowId = await page
+    .getByTestId('message-row')
+    .first()
+    .getAttribute('data-message-id');
+  await expect(page.getByTestId('message-headers')).toHaveAttribute(
+    'data-message-id',
+    rowId ?? '',
+  );
+  await expect(page.getByTestId('toggle-source')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(page.getByTestId('message-source')).toHaveCount(0);
+  await expect(page.getByTestId('message-text')).toBeVisible();
+});
+
 test('lists the other locations of a shared message', async ({
   page,
   appUrl,

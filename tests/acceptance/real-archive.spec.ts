@@ -326,38 +326,36 @@ async function sampleFolders(page: Page): Promise<Sampling> {
       noteError(outcome);
       if (index === 0 && outcome !== 'ok') sampling.firstRowErrors++;
       if (index === 0 && outcome === 'ok') {
-        await viewSource(page, sampling, noteError);
+        const messageId = await rowAt(page, index).getAttribute(
+          'data-message-id',
+        );
+        await viewSource(page, messageId ?? '', sampling, noteError);
       }
     }
   }
   return sampling;
 }
 
-// The reader may still be settling on the row when a click lands, so the click is repeated.
-async function pressSourceToggle(
-  toggle: Locator,
-  wanted: 'true' | 'false',
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if ((await toggle.getAttribute('aria-pressed')) !== wanted) {
-      await toggle.click();
-    }
-    const reached = await expect(toggle)
-      .toHaveAttribute('aria-pressed', wanted, { timeout: BOUNDED_MS })
-      .then(() => true)
-      .catch(() => false);
-    if (reached) return true;
-  }
-  return false;
+// The reader switches to a new selection after a short delay and starts that message in the text view.
+async function waitForReaderToShow(page: Page, messageId: string) {
+  await page
+    .locator(`[data-testid="message-headers"][data-message-id="${messageId}"]`)
+    .waitFor({ timeout: OUTCOME_TIMEOUT_MS });
 }
 
 async function viewSource(
   page: Page,
+  messageId: string,
   sampling: Sampling,
   noteError: (outcome: ReaderOutcome) => void,
 ): Promise<void> {
+  await waitForReaderToShow(page, messageId);
   const toggle = page.getByTestId('toggle-source');
-  const pressed = await pressSourceToggle(toggle, 'true');
+  await toggle.click();
+  const pressed = await expect(toggle)
+    .toHaveAttribute('aria-pressed', 'true', { timeout: BOUNDED_MS })
+    .then(() => true)
+    .catch(() => false);
   const shown =
     pressed &&
     (await page
@@ -380,9 +378,8 @@ async function viewSource(
     sampling.sourceViewErrors++;
     noteError(outcome);
   }
-  if (!(await pressSourceToggle(toggle, 'false'))) {
-    throw new Error('The Source toggle did not switch back');
-  }
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 }
 
 interface Box {

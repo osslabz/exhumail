@@ -409,7 +409,7 @@
                 {#if row.locationCount > 1}
                   <span
                     data-testid="row-locations"
-                    title="In {row.locationCount} folders"
+                    title="{row.locationCount} copies"
                   >
                     ×{row.locationCount}
                   </span>

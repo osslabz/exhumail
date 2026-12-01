@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   LONG_FOLDER_NAME,
+  writeDuplicateArchive,
   writeLongFolderNameArchive,
 } from './generatedArchives';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
@@ -505,6 +506,19 @@ test('shows a failed search and recovers', async ({ page, appUrl }) => {
   await search(page, '');
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
   await expect(error).toHaveCount(0);
+});
+
+test('counts copies, not folders, in the location marker', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, writeDuplicateArchive(tempDir));
+  await waitForIndex(page);
+
+  const marker = row(page, 0).getByTestId('row-locations');
+  await expect(marker).toHaveText('×2');
+  await expect(marker).toHaveAttribute('title', '2 copies');
 });
 
 test('keeps the clear button of a long folder name visible', async ({

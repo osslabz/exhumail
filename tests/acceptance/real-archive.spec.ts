@@ -487,7 +487,7 @@ interface UxOutcome {
 }
 
 async function runUxChecks(page: Page): Promise<UxOutcome> {
-  await page.getByTestId('show-deleted').uncheck();
+  await settleAfter(page, () => page.getByTestId('show-deleted').uncheck());
   const total = countOf(
     (
       await settleAfter(page, () =>

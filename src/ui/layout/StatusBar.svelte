@@ -3,7 +3,7 @@
 
   interface Props {
     storageMode: string;
-    scanSummary: string;
+    scanSummary?: string;
     index: Snippet;
     storageUsage: Snippet;
   }
@@ -16,7 +16,9 @@
   <div class="facts">
     {@render storageUsage()}
     <span data-testid="storage-mode">{storageMode}</span>
-    <span data-testid="scan-summary">{scanSummary}</span>
+    {#if scanSummary !== undefined}
+      <span data-testid="scan-summary">{scanSummary}</span>
+    {/if}
   </div>
 </footer>
 

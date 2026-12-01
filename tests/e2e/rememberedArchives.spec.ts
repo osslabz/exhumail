@@ -40,7 +40,12 @@ test.describe('remembered by name', () => {
     await expect(
       entries.getByRole('button', { name: 'Reopen thunderbird-profile' }),
     ).toBeVisible();
-    await expect(entries).toContainText('Choose the folder again.');
+    const storageMode = await page.getByTestId('storage-mode').textContent();
+    await expect(entries).toContainText(
+      storageMode === 'opfs-sahpool'
+        ? 'Lists messages from the index. Open the folder again to read them.'
+        : 'Choose the folder again.',
+    );
   });
 
   test('opening the same folder again keeps one remembered entry', async ({
@@ -101,6 +106,7 @@ test.describe('without a working IndexedDB', () => {
   });
 });
 
+// With a persistent index the same click lists the index instead (indexOnly.spec.ts).
 test('Reopen without a stored handle asks for the folder again', async ({
   page,
   appUrl,
@@ -109,6 +115,9 @@ test('Reopen without a stored handle asks for the folder again', async ({
     Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
   });
   await page.goto(appUrl);
+  test.skip(
+    (await page.getByTestId('storage-mode').textContent()) === 'opfs-sahpool',
+  );
   await openAndClose(page, FIXTURE_DIRS.thunderbird);
 
   const chooser = page.waitForEvent('filechooser');

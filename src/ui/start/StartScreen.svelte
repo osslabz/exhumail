@@ -28,7 +28,9 @@
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
     scanningName?: string;
+    storageMode?: 'opfs-sahpool' | 'memory';
     onopen: (source: FolderSource) => void;
+    onopenindexed: (record: ArchiveRecord) => void;
     onnotice: (notice: StartNotice) => void;
   }
 
@@ -37,7 +39,9 @@
     notice,
     noArchive,
     scanningName,
+    storageMode,
     onopen,
+    onopenindexed,
     onnotice,
   }: Props = $props();
 
@@ -67,8 +71,16 @@
     });
   }
 
+  // Only a persistent index outlives the session that built it.
+  const indexOnly = (record: ArchiveRecord) =>
+    !record.handle && storageMode === 'opfs-sahpool';
+
   function reopen(record: ArchiveRecord) {
     const { handle } = record;
+    if (indexOnly(record)) {
+      onopenindexed(record);
+      return;
+    }
     if (!handle) {
       choose();
       return;
@@ -158,7 +170,11 @@
           >
             Reopen {record.rootName.normalize('NFC')}
           </button>
-          {#if !record.handle}
+          {#if indexOnly(record)}
+            <span>
+              Lists messages from the index. Open the folder again to read them.
+            </span>
+          {:else if !record.handle}
             <span>Choose the folder again.</span>
           {/if}
         </li>

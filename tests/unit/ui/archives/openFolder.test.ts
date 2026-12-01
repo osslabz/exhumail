@@ -154,6 +154,25 @@ describe('openFolder', () => {
     expect(second).toMatchObject({ archiveId: 'archive-a' });
   });
 
+  it('rebinds a picked folder to the archive it is reopened for', async () => {
+    const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+      Promise.resolve(scanWith(2)),
+    );
+    const worker = workerReturning(scanFolder);
+    await openFolder(worker, { ...source, rootName: 'Archive A' });
+    const other: FolderSource = { ...source, rootName: 'Something else' };
+
+    const outcome = await openFolder(worker, other, 'archive-a');
+
+    expect(scanFolder).toHaveBeenLastCalledWith(other, 'archive-a');
+    expect(outcome).toMatchObject({
+      kind: 'opened',
+      archiveId: 'archive-a',
+      record: { id: 'archive-a' },
+    });
+    expect((await listArchives()).map(({ id }) => id)).toEqual(['archive-a']);
+  });
+
   it('reports no archive for a folder without mailboxes', async () => {
     const scan = scanWith(0);
 

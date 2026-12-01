@@ -15,6 +15,10 @@
     RawMessageOutcome,
   } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
+  import {
+    pickDirectory,
+    supportsDirectoryPicker,
+  } from '../folderAccess/directoryPicker';
   import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
   import { subjectLabel } from '../list/rowText';
   import { countLabel } from '../text/countLabel';
@@ -58,6 +62,7 @@
     { filename: string; size: number; url: string }[]
   >([]);
   let folderInput: HTMLInputElement | undefined = $state();
+  let pickFailure = $state<string>();
 
   // Reading a message starts from a clean slate: no opt-in, no source view.
   $effect(() => {
@@ -166,8 +171,19 @@
     outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed',
   );
 
-  function chooseFolder(): void {
-    folderInput?.click();
+  async function chooseFolder(): Promise<void> {
+    if (!supportsDirectoryPicker()) {
+      folderInput?.click();
+      return;
+    }
+    try {
+      const handle = await pickDirectory(
+        window.showDirectoryPicker!.bind(window),
+      );
+      if (handle) onPickFolder({ kind: 'handle', handle });
+    } catch (error) {
+      pickFailure = describeError(error);
+    }
   }
 
   function folderChosen(): void {
@@ -188,6 +204,9 @@
       <button type="button" data-testid="reopen-folder" onclick={chooseFolder}>
         Open folder again
       </button>
+      {#if pickFailure !== undefined}
+        <p role="alert">Exhumail could not open the folder: {pickFailure}</p>
+      {/if}
       <input
         type="file"
         webkitdirectory

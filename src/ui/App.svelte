@@ -23,8 +23,11 @@
     | { kind: 'scanning'; rootName: string }
     | {
         kind: 'archive';
+        /** Remounts the archive view when the same archive is opened again. */
+        openCount: number;
         archiveId: string;
-        scan: ScanResult;
+        scan?: ScanResult;
+        record?: ArchiveRecord;
         indexInMemoryConfirmed: boolean;
       };
 
@@ -33,6 +36,7 @@
   let view = $state<View>({ kind: 'starting' });
   let storage = $state<Exclude<StorageStatus, { mode: 'locked' }>>();
   let remembered = $state<ArchiveRecord[]>([]);
+  let openCount = 0;
 
   onMount(async () => {
     try {
@@ -90,17 +94,38 @@
     view = { kind: 'start', notice };
   }
 
-  async function open(source: FolderSource) {
+  async function openIndexed(record: ArchiveRecord) {
+    if (view.kind === 'scanning') return;
+    try {
+      await worker.closeArchive();
+    } catch (error) {
+      showNotice({ kind: 'close-failed', reason: describeError(error) });
+      return;
+    }
+    showArchiveParam(record.id);
+    view = {
+      kind: 'archive',
+      openCount: (openCount += 1),
+      archiveId: record.id,
+      record,
+      indexInMemoryConfirmed: false,
+    };
+  }
+
+  /** `reopenedId` is the archive whose folder the user picks again. */
+  async function open(source: FolderSource, reopenedId?: string) {
     if (view.kind === 'scanning') return;
     view = { kind: 'scanning', rootName: rootNameOf(source) };
-    const outcome = await openFolder(worker, source);
+    const outcome = await openFolder(worker, source, reopenedId);
     switch (outcome.kind) {
       case 'opened':
         if (outcome.record) showArchiveParam(outcome.record.id);
         view = {
           kind: 'archive',
+          openCount: (openCount += 1),
           archiveId: outcome.archiveId,
           scan: outcome.scan,
+          record: outcome.record,
           indexInMemoryConfirmed: false,
         };
         break;
@@ -133,25 +158,31 @@
 {:else}
   <div class="shell">
     {#if view.kind === 'archive' && storage}
-      <ArchiveView
-        {worker}
-        archiveId={view.archiveId}
-        scan={view.scan}
-        storageMode={storage.mode}
-        indexInMemoryConfirmed={view.indexInMemoryConfirmed}
-        onconfirmmemory={() => {
-          if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
-        }}
-        onclose={close}
-        onpickfolder={open}
-      />
+      {#key view.openCount}
+        {@const archiveId = view.archiveId}
+        <ArchiveView
+          {worker}
+          archiveId={view.archiveId}
+          scan={view.scan}
+          record={view.record}
+          storageMode={storage.mode}
+          indexInMemoryConfirmed={view.indexInMemoryConfirmed}
+          onconfirmmemory={() => {
+            if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
+          }}
+          onclose={close}
+          onpickfolder={(source: FolderSource) => open(source, archiveId)}
+        />
+      {/key}
     {:else}
       <StartScreen
         {remembered}
         notice={view.kind === 'start' ? view.notice : undefined}
         noArchive={view.kind === 'start' ? view.noArchive : undefined}
         scanningName={view.kind === 'scanning' ? view.rootName : undefined}
+        storageMode={storage?.mode}
         onopen={open}
+        onopenindexed={openIndexed}
         onnotice={showNotice}
       />
       <footer>

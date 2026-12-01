@@ -44,15 +44,18 @@ const NEVER_SAME = () => Promise.resolve(false);
 async function identify(
   source: FolderSource,
   rootName: string,
+  reopenedId?: string,
 ): Promise<ArchiveIdentity> {
   let remembered: ArchiveRecord[];
   try {
     remembered = await listArchives();
   } catch {
-    return {
-      ...(await resolveArchiveId(rootName, [], NEVER_SAME)),
-      verified: false,
-    };
+    const resolved = await resolveArchiveId(rootName, [], NEVER_SAME);
+    return { ...resolved, id: reopenedId ?? resolved.id, verified: false };
+  }
+  if (reopenedId !== undefined) {
+    const existing = remembered.find(({ id }) => id === reopenedId);
+    return { id: reopenedId, existing, verified: true };
   }
   let verified = true;
   const compare = sameFolderAs(source, rootName);
@@ -89,12 +92,14 @@ async function tryRemember(
   }
 }
 
+/** `reopenedId` binds the folder to an archive that is already open, whatever folder the user picked. */
 export async function openFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
+  reopenedId?: string,
 ): Promise<OpenOutcome> {
   try {
-    const identity = await identify(source, rootNameOf(source));
+    const identity = await identify(source, rootNameOf(source), reopenedId);
     const scan = await worker.scanFolder(source, identity.id);
     if (scan.counts.mailboxes === 0) return { kind: 'no-archive', scan };
     return {

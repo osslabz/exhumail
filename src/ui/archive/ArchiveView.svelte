@@ -7,6 +7,7 @@
   } from '../../core/archive/model';
   import type { AppWorkerApi, FolderSource } from '../../worker/api';
   import { requestPersistenceOnce } from '../storage/persistence';
+  import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from './describeScan';
   import IndexDetailsDialog from './IndexDetailsDialog.svelte';
   import { IndexLifecycle } from './indexLifecycle';
@@ -16,6 +17,7 @@
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
+  import { folderTreeFromReport } from './indexedTree';
   import { folderNameAt } from './treeNavigation';
   import {
     hasRankedTerms,
@@ -56,7 +58,9 @@
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
     archiveId: string;
-    scan: ScanResult;
+    /** Absent while the archive's folder isn't open: the view then reads the index alone. */
+    scan?: ScanResult;
+    record?: ArchiveRecord;
     storageMode: 'opfs-sahpool' | 'memory';
     indexInMemoryConfirmed: boolean;
     onconfirmmemory: () => void;
@@ -68,6 +72,7 @@
     worker,
     archiveId,
     scan,
+    record,
     storageMode,
     indexInMemoryConfirmed,
     onconfirmmemory,
@@ -128,8 +133,14 @@
     includeDeleted,
     sort,
   });
+  let view = $state<IndexView>({ state: { kind: 'idle' } });
+  const rootName = $derived(scan?.tree.name ?? record?.rootName ?? archiveId);
+  const tree = $derived(
+    scan?.tree ??
+      folderTreeFromReport(rootName, view.report ?? { sources: [] }),
+  );
   const folderLabel = (path: string | null) =>
-    path === null || path === '' ? null : folderNameAt(scan.tree, path);
+    path === null || path === '' ? null : folderNameAt(tree, path);
   const scopeName = $derived(folderLabel(selectedFolder));
   const shownFilter = $derived.by(() => {
     void listRevision;
@@ -140,7 +151,6 @@
     return model.warnings;
   });
 
-  let view = $state<IndexView>({ state: { kind: 'idle' } });
   let indexOpened = $state(false);
   let storageRefresh = $state(0);
   let detailsOpen = $state(false);
@@ -161,7 +171,8 @@
 
   // The worker can want the confirmation even where the scan alone did not call for it.
   const showMemoryWarning = $derived(
-    !indexInMemoryConfirmed &&
+    scan !== undefined &&
+      !indexInMemoryConfirmed &&
       (view.state.kind === 'needs-memory-confirmation' ||
         (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
   );
@@ -181,6 +192,7 @@
   );
 
   function startIndexing() {
+    if (scan === undefined) return;
     if (storageMode === 'opfs-sahpool') {
       void requestPersistenceOnce(navigator.storage);
     }
@@ -270,14 +282,16 @@
 
   // Indexing waits for the user's answer to the memory warning.
   $effect(() => {
-    if (indexOpened && !showMemoryWarning) untrack(startIndexing);
+    if (indexOpened && scan !== undefined && !showMemoryWarning) {
+      untrack(startIndexing);
+    }
   });
 </script>
 
 <ArchiveLayout {layout} onLayout={changeLayout}>
   {#snippet topBar()}
     <div class="top-bar">
-      <strong data-testid="archive-name">{scan.tree.name}</strong>
+      <strong data-testid="archive-name">{rootName}</strong>
       <SearchBar
         bind:this={searchBar}
         {query}
@@ -316,7 +330,7 @@
     </div>
   {/snippet}
   {#snippet banner()}
-    {#if showMemoryWarning}
+    {#if showMemoryWarning && scan}
       <p class="memory-warning" data-testid="memory-warning" role="alert">
         This archive has {formatBytes(scan.counts.mailboxBytes)} of mailboxes. This
         browser keeps the index in memory, and an archive this large may not fit.
@@ -328,7 +342,7 @@
   {/snippet}
   {#snippet folders()}
     <FolderTree
-      root={scan.tree}
+      root={tree}
       {archiveId}
       selectedPath={selectedFolder}
       counts={folderCounts}
@@ -362,7 +376,7 @@
     />
   {/snippet}
   {#snippet statusBar()}
-    <StatusBar {storageMode} scanSummary={describeScan(scan.counts)}>
+    <StatusBar {storageMode} scanSummary={scan && describeScan(scan.counts)}>
       {#snippet index()}
         <IndexStatus
           state={view.state}

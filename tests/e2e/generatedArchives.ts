@@ -61,3 +61,16 @@ export function writeProblemArchive(parentDir: string): string {
   );
   return archiveDir;
 }
+
+export const LONG_FOLDER_NAME =
+  'A folder with a name that is far too long for the search scope chip';
+
+/** One mailbox named `LONG_FOLDER_NAME` holding one message. */
+export function writeLongFolderNameArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'long-folder-archive');
+  writeFileSync(
+    join(archiveDir, LONG_FOLDER_NAME),
+    mboxFile([entryOf(message('Only message', '<only@example.org>'))]),
+  );
+  return archiveDir;
+}

@@ -31,7 +31,7 @@
     type ListFilter,
   } from '../list/messageListModel';
   import SearchBar from '../search/SearchBar.svelte';
-  import { throttle } from '../timing';
+  import { debounce, throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
   import {
     DEFAULT_LAYOUT,
@@ -49,6 +49,8 @@
 
   const PROGRESS_INTERVAL_MS = 100;
   const FIRST_ROW = { start: 0, end: 1 };
+  // Arrowing through folders must not queue a search for every folder passed.
+  const FOLDER_KEY_DELAY_MS = 100;
 
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
@@ -92,6 +94,8 @@
     refresh(): Promise<void>;
   }>();
   let closed = false;
+  let delayNextFilter = false;
+  let searchBar = $state<{ focus(): void }>();
   let folderCountsRequest = 0;
 
   // The view is made for one archive, so the initial worker is the one to use.
@@ -120,9 +124,13 @@
     includeDeleted,
     sort,
   });
-  const scopeName = $derived(
-    selectedFolder === '' ? null : folderNameAt(scan.tree, selectedFolder),
-  );
+  const folderLabel = (path: string | null) =>
+    path === null || path === '' ? null : folderNameAt(scan.tree, path);
+  const scopeName = $derived(folderLabel(selectedFolder));
+  const shownFilter = $derived.by(() => {
+    void listRevision;
+    return model.filter;
+  });
   const warnings = $derived.by(() => {
     void listRevision;
     return model.warnings;
@@ -156,9 +164,9 @@
 
   const emptyList = $derived(
     describeEmptyList({
-      query,
+      query: shownFilter?.query ?? query,
       indexing: view.state.kind === 'running',
-      folderName: scopeName,
+      folderName: shownFilter ? folderLabel(shownFilter.folderPath) : scopeName,
     }),
   );
 
@@ -205,17 +213,41 @@
     return () => {
       closed = true;
       refreshWhileIndexing.cancel();
+      applyFilterLater.cancel();
       lifecycle.dispose();
     };
   });
+
+  function applyFilter(next: ListFilter) {
+    messageList?.resetScroll();
+    void model.setFilter(next, FIRST_ROW);
+  }
+
+  const applyFilterLater = debounce(applyFilter, FOLDER_KEY_DELAY_MS);
+
+  function selectFolder(path: string, viaKeyboard: boolean) {
+    if (path === selectedFolder) return;
+    delayNextFilter = viaKeyboard;
+    selectedFolder = path;
+  }
+
+  function searchAllFolders() {
+    selectFolder('', false);
+    searchBar?.focus();
+  }
 
   // Every filter change starts over at the top of the list.
   $effect(() => {
     if (!indexOpened) return;
     const next = filter;
     untrack(() => {
-      messageList?.resetScroll();
-      void model.setFilter(next, FIRST_ROW);
+      if (delayNextFilter) {
+        delayNextFilter = false;
+        applyFilterLater(next);
+      } else {
+        applyFilterLater.cancel();
+        applyFilter(next);
+      }
     });
   });
 
@@ -242,10 +274,11 @@
     <div class="top-bar">
       <strong data-testid="archive-name">{scan.tree.name}</strong>
       <SearchBar
+        bind:this={searchBar}
         {query}
         onQuery={(text: string) => (query = text)}
         {scopeName}
-        onClearScope={() => (selectedFolder = '')}
+        onClearScope={() => selectFolder('', false)}
         {warnings}
       />
       <button
@@ -294,7 +327,7 @@
       {archiveId}
       selectedPath={selectedFolder}
       counts={folderCounts}
-      onSelect={(path: string) => (selectedFolder = path)}
+      onSelect={selectFolder}
     />
   {/snippet}
   {#snippet list()}
@@ -310,7 +343,7 @@
       {includeDeleted}
       onIncludeDeleted={(value: boolean) => (includeDeleted = value)}
       empty={emptyList}
-      onSearchAllFolders={() => (selectedFolder = '')}
+      onSearchAllFolders={searchAllFolders}
     />
   {/snippet}
   {#snippet reader()}

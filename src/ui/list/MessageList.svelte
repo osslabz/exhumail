@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
+  import { debounce } from '../timing';
   import type { SearchSort } from '../../core/query/compileQuery';
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
   import { dateSortAfterClick } from './listSort';
@@ -53,6 +54,8 @@
     PageDown: 'page-down',
     PageUp: 'page-up',
   };
+  // Scrolling through many positions must not queue a page fetch for each of them.
+  const SCROLL_LOAD_DELAY_MS = 100;
   // How far around the last selected index the selected message is looked for.
   const SELECTION_SEARCH_ROWS = 2 * PAGE_SIZE;
 
@@ -61,6 +64,8 @@
   let viewportHeight = $state(0);
   let lastSelectedIndex: number | null = null;
   let moveCount = 0;
+  let pendingTarget: number | null = null;
+  let announcement = $state('');
 
   const snapshot = $derived.by(() => {
     void revision;
@@ -71,6 +76,8 @@
       filter: model.filter,
     };
   });
+  // Stable across refreshes, which keep the filter object of the list they replace.
+  const listFilter = $derived(snapshot.filter);
   const total = $derived(snapshot.total ?? 0);
   const geometry = $derived(scrollGeometry(total, viewportHeight));
   const range = $derived(
@@ -104,14 +111,32 @@
   const listDate = (seconds: number | null) =>
     formatListDate(seconds, new Date());
 
+  const loadLater = debounce(
+    (visible: RowRange) => void model.load(visible),
+    SCROLL_LOAD_DELAY_MS,
+  );
+  onDestroy(() => loadLater.cancel());
+
   $effect(() => {
-    const visible = range;
-    untrack(() => void model.load(visible));
+    loadLater(range);
   });
 
   $effect(() => {
-    void snapshot.filter;
+    void listFilter;
     lastSelectedIndex = null;
+    untrack(() => {
+      if (snapshot.total === undefined) return;
+      announcement =
+        snapshot.total === 0
+          ? empty.text
+          : describeMessageCount(snapshot.total);
+    });
+  });
+
+  // New messages shift the rows during indexing; the selected one stays where it is on screen.
+  $effect(() => {
+    void revision;
+    untrack(keepSelectionInPlace);
   });
 
   export function resetScroll() {
@@ -121,6 +146,24 @@
 
   export function refresh(): Promise<void> {
     return model.refresh(range);
+  }
+
+  function keepSelectionInPlace() {
+    if (selectedId === null || lastSelectedIndex === null || !viewport) return;
+    const found = findLoaded(selectedId, nearLastSelected());
+    if (found === null || found === lastSelectedIndex) return;
+    const shift = ((found - lastSelectedIndex) * ROW_HEIGHT) / geometry.ratio;
+    lastSelectedIndex = found;
+    viewport.scrollTop += shift;
+    scrollTop = viewport.scrollTop;
+  }
+
+  function nearLastSelected(): RowRange {
+    const center = lastSelectedIndex ?? 0;
+    return {
+      start: center - SELECTION_SEARCH_ROWS,
+      end: center + SELECTION_SEARCH_ROWS,
+    };
   }
 
   function findLoaded(id: number, { start, end }: RowRange): number | null {
@@ -133,10 +176,7 @@
   function indexOfSelected(): number | null {
     if (selectedId === null) return null;
     if (lastSelectedIndex !== null) {
-      const near = findLoaded(selectedId, {
-        start: lastSelectedIndex - SELECTION_SEARCH_ROWS,
-        end: lastSelectedIndex + SELECTION_SEARCH_ROWS,
-      });
+      const near = findLoaded(selectedId, nearLastSelected());
       if (near !== null) return near;
     }
     return findLoaded(selectedId, range);
@@ -168,16 +208,31 @@
     const move = MOVE_KEYS[event.key];
     if (!move || event.ctrlKey || event.metaKey || event.altKey) return;
     event.preventDefault();
-    const target = moveSelection(indexOfSelected(), move, total, pageRows);
+    // A key pressed while an earlier move still loads continues from that move's target.
+    const from = pendingTarget ?? indexOfSelected() ?? lastSelectedIndex;
+    const target = moveSelection(from, move, total, pageRows);
     if (target === null) return;
+    pendingTarget = target;
     const thisMove = ++moveCount;
-    if (!model.rowAt(target)) {
-      await model.load({ start: target, end: target + 1 });
-    }
-    const row = model.rowAt(target);
-    if (thisMove !== moveCount || !row) return;
+    const row = await loadRow(target);
+    if (thisMove !== moveCount) return;
+    pendingTarget = null;
+    if (!row) return;
     select(target, row.id);
     reveal(target);
+  }
+
+  // A refresh can replace the generation while the page loads, so the page is asked for once more.
+  async function loadRow(index: number) {
+    for (let attempt = 0; attempt < 2 && !model.rowAt(index); attempt++) {
+      await model.load({ start: index, end: index + 1 });
+    }
+    return model.rowAt(index);
+  }
+
+  function tryAgain() {
+    viewport?.focus();
+    void refresh();
   }
 </script>
 
@@ -206,9 +261,17 @@
   {#if snapshot.error}
     <div class="error" role="alert">
       <span data-testid="list-error">Search failed: {snapshot.error}</span>
-      <button type="button" onclick={() => void refresh()}>Try again</button>
+      <button type="button" onclick={tryAgain}>Try again</button>
     </div>
   {/if}
+  <div
+    class="visually-hidden"
+    role="status"
+    aria-live="polite"
+    data-testid="list-announcement"
+  >
+    {announcement}
+  </div>
   <div class="columns">
     <span></span>
     <span>From</span>

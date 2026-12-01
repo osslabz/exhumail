@@ -17,6 +17,7 @@
 
   let text = $state(untrack(() => query));
   let lastEmitted = untrack(() => query);
+  let input: HTMLInputElement;
 
   function emit(value: string) {
     lastEmitted = value;
@@ -34,6 +35,10 @@
       text = query;
     }
   });
+
+  export function focus() {
+    input.focus();
+  }
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -63,6 +68,7 @@
       data-testid="search-input"
       placeholder="Search mail"
       aria-label="Search mail"
+      bind:this={input}
       bind:value={text}
       oninput={() => emitLater(text)}
     />
@@ -90,19 +96,26 @@
   }
 
   .scope {
+    display: inline-flex;
     flex: none;
+    align-items: center;
     max-width: 14rem;
-    overflow: hidden;
     padding: 0.15rem 0.5rem;
     border: 1px solid var(--border);
     border-radius: 1rem;
     background: var(--pane);
     font-size: 0.85rem;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
+  .scope span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .clear {
+    flex: none;
     margin-left: 0.25rem;
     padding: 0 0.25rem;
     border: 0;

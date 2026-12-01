@@ -17,7 +17,7 @@
     selectedPath: string;
     /** Messages per raw folder path; a folder without a row has no count. */
     counts?: ReadonlyMap<string, number>;
-    onSelect: (path: string) => void;
+    onSelect: (path: string, viaKeyboard: boolean) => void;
   }
 
   const { root, archiveId, selectedPath, counts, onSelect }: Props = $props();
@@ -65,19 +65,21 @@
     if (event.target.closest('[data-testid="folder-toggle"]')) {
       setCollapsed(item.dataset.path, !collapsed.has(item.dataset.path));
     } else if (event.target.closest('[data-testid="folder-select"]')) {
-      onSelect(item.dataset.path);
+      onSelect(item.dataset.path, false);
       focusItem(item.dataset.path);
     }
   }
 
   function keydown(event: KeyboardEvent) {
     const path = itemOf(event.target)?.dataset.path;
-    if (path === undefined) return;
+    if (path === undefined || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
     const action = treeKey(nodes, path, event.key);
     if (action.kind === 'none') return;
     event.preventDefault();
     if (action.kind === 'focus') {
-      onSelect(action.path);
+      onSelect(action.path, true);
       focusItem(action.path);
     } else {
       setCollapsed(action.path, action.kind === 'collapse');

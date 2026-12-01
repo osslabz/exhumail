@@ -6,9 +6,26 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  LONG_FOLDER_NAME,
+  writeLongFolderNameArchive,
+} from './generatedArchives';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
+
+let tempDir: string;
+
+test.beforeAll(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-list-e2e-'));
+});
+
+test.afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
 
 test.use({
   locale: 'de-DE',
@@ -196,6 +213,35 @@ test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
 
   await page.keyboard.press('Home');
   await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+
+  const pageRows = await list.evaluate((el) =>
+    Math.floor(el.clientHeight / 28),
+  );
+  await page.keyboard.press('PageDown');
+  await expect(row(page, pageRows)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('PageUp');
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('End');
+  await page.keyboard.press('PageDown');
+  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await expect(list).toBeFocused();
+});
+
+test('keeps the selection when the list was scrolled away', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const list = page.getByTestId('message-list');
+
+  await row(page, 5).click();
+  await list.hover();
+  await page.mouse.wheel(0, 100_000);
+  await expect(row(page, 1203)).toBeVisible();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(row(page, 6)).toHaveAttribute('aria-selected', 'true');
+  await expectInside(row(page, 6), list);
 });
 
 test('navigates the folder tree with arrow keys', async ({ page, appUrl }) => {
@@ -425,4 +471,139 @@ test('the list page has no CSP violations', async ({ page, appUrl }) => {
   await expect(page.getByTestId('search-scope')).toHaveText('Inbox');
 
   expect(await readViolations()).toEqual([]);
+});
+
+test('runs the search after 200 ms, or at once on Enter', async ({
+  page,
+  appUrl,
+}) => {
+  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
+  await openReaderCases(page, appUrl);
+  await page.clock.pauseAt(new Date('2020-03-13T13:00:00Z'));
+  const count = page.getByTestId('message-count');
+
+  await search(page, 'Stromrechnung');
+  await page.keyboard.press('Enter');
+  await expect(count).toHaveText('2 messages');
+
+  await search(page, 'zzzz');
+  await page.clock.runFor(199);
+  await expect(count).toHaveText('2 messages');
+  await page.clock.runFor(1);
+  await expect(count).toHaveText('No messages');
+});
+
+test('shows a failed search and recovers', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  // SQLite refuses more than 500 terms in a compound select.
+  await search(page, Array.from({ length: 500 }, () => '-zz').join(' '));
+  const error = page.getByTestId('list-error');
+  await expect(error).toHaveText(
+    'Search failed: SQLite3Error: SQLITE_ERROR: sqlite3 result code 1: too many terms in compound SELECT',
+  );
+  await expect(page.getByRole('alert').filter({ has: error })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await retry.click();
+  await expect(error).toBeVisible();
+
+  await search(page, '');
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(error).toHaveCount(0);
+});
+
+test('keeps the clear button of a long folder name visible', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, writeLongFolderNameArchive(tempDir));
+  await waitForIndex(page);
+
+  await folderRow(page, LONG_FOLDER_NAME).click();
+  await expect(page.getByTestId('search-scope')).toHaveText(LONG_FOLDER_NAME);
+  const [clear, input] = await Promise.all([
+    page.getByTestId('clear-scope').boundingBox(),
+    page.getByTestId('search-input').boundingBox(),
+  ]);
+  expect(clear).not.toBeNull();
+  expect(input).not.toBeNull();
+  expect(clear!.x + clear!.width).toBeLessThanOrEqual(input!.x);
+});
+
+test('returns focus to the search box after searching all folders', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Archiv').click();
+  await search(page, 'Stromrechnung');
+  await page.getByTestId('search-all-folders').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(page.getByTestId('search-input')).toBeFocused();
+});
+
+test('moves focus to the collapsed folder', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Inbox').click();
+  await folderRow(page, 'Local Folders').getByTestId('folder-toggle').click();
+  await expect(folderItem(page, 'Local Folders')).toBeFocused();
+});
+
+test('ignores tree keys with modifiers', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Local Folders').click();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+});
+
+test('announces the result count after a search', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const status = page.getByTestId('list-announcement');
+
+  await search(page, 'Stromrechnung');
+  await expect(status).toHaveText('2 messages');
+  await search(page, 'zzzz');
+  await expect(status).toHaveText('No messages match this search.');
+});
+
+test('shows the empty text of the filter on screen', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Archiv').click();
+  await search(page, 'Stromrechnung');
+  const empty = page.getByTestId('list-empty');
+  await expect(empty).toHaveText('No messages match this search in Archiv.');
+  await page.evaluate(() => {
+    const texts: string[] = [];
+    const observer = new MutationObserver(() => {
+      const text = document.querySelector(
+        '[data-testid="list-empty"]',
+      )?.textContent;
+      if (text) texts.push(text);
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    (window as unknown as { __emptyTexts: string[] }).__emptyTexts = texts;
+  });
+  await page.getByTestId('search-all-folders').click();
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  const seen = await page.evaluate(
+    () => (window as unknown as { __emptyTexts: string[] }).__emptyTexts,
+  );
+  expect(seen).not.toContain('No messages match this search.');
 });

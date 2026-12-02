@@ -1,4 +1,4 @@
-import type { FrameLocator, Page } from '@playwright/test';
+import type { BrowserContext, FrameLocator, Page } from '@playwright/test';
 import {
   PIXEL_PNG_BASE64,
   REMOTE_ORIGIN,
@@ -9,9 +9,12 @@ export interface RemoteRequests {
   count(path: string): number;
 }
 
-export async function routeRemoteContent(page: Page): Promise<RemoteRequests> {
+/** A page that a service worker controls needs the context: its requests may skip page.route. */
+export async function routeRemoteContent(
+  target: Page | BrowserContext,
+): Promise<RemoteRequests> {
   const counts = new Map<string, number>();
-  await page.route(`${REMOTE_ORIGIN}/**`, async (route) => {
+  await target.route(`${REMOTE_ORIGIN}/**`, async (route) => {
     const { pathname } = new URL(route.request().url());
     counts.set(pathname, (counts.get(pathname) ?? 0) + 1);
     if (pathname.endsWith('.png')) {

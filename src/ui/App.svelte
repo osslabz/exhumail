@@ -19,6 +19,8 @@
     type NoArchiveResult,
   } from './start/StartScreen.svelte';
   import type { StartNotice } from './start/startNotice';
+  import UpdateNotice from './pwa/UpdateNotice.svelte';
+  import type { PendingUpdate } from './pwa/updates';
   import { createWorkerClient } from './workerClient';
 
   type View =
@@ -44,6 +46,11 @@
   let remembered = $state<ArchiveRecord[]>([]);
   let openCount = 0;
   let folderMismatch = $state<{ answer(accepted: boolean): void }>();
+  let pendingUpdate = $state<PendingUpdate>();
+
+  export function showUpdate(update: PendingUpdate) {
+    pendingUpdate = update;
+  }
 
   onMount(async () => {
     try {
@@ -176,63 +183,72 @@
   }
 </script>
 
-{#if view.kind === 'starting'}
-  <p>Starting</p>
-{:else if view.kind === 'locked'}
-  <p data-testid="storage-locked" role="alert">
-    Exhumail is already open in another tab.
-  </p>
-{:else if view.kind === 'startup-error'}
-  <p data-testid="startup-error" role="alert">
-    Exhumail could not start: {view.reason}
-  </p>
-{:else if storage}
-  <div class="shell">
-    {#if view.kind === 'archive' && storage}
-      {#key view.openCount}
-        {@const archiveId = view.archiveId}
-        <ArchiveView
-          {worker}
-          archiveId={view.archiveId}
-          scan={view.scan}
-          record={view.record}
+<div class="page">
+  <UpdateNotice update={pendingUpdate} />
+  {#if view.kind === 'starting'}
+    <p>Starting</p>
+  {:else if view.kind === 'locked'}
+    <p data-testid="storage-locked" role="alert">
+      Exhumail is already open in another tab.
+    </p>
+  {:else if view.kind === 'startup-error'}
+    <p data-testid="startup-error" role="alert">
+      Exhumail could not start: {view.reason}
+    </p>
+  {:else if storage}
+    <div class="shell">
+      {#if view.kind === 'archive' && storage}
+        {#key view.openCount}
+          {@const archiveId = view.archiveId}
+          <ArchiveView
+            {worker}
+            archiveId={view.archiveId}
+            scan={view.scan}
+            record={view.record}
+            storageMode={storage.mode}
+            indexInMemoryConfirmed={view.indexInMemoryConfirmed}
+            onconfirmmemory={() => {
+              if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
+            }}
+            onclose={close}
+            onpickfolder={(source: FolderSource) => reopen(source, archiveId)}
+          />
+        {/key}
+      {:else}
+        <StartScreen
+          {remembered}
+          notice={view.kind === 'start' ? view.notice : undefined}
+          noArchive={view.kind === 'start' ? view.noArchive : undefined}
+          scanningName={view.kind === 'scanning' ? view.rootName : undefined}
           storageMode={storage.mode}
-          indexInMemoryConfirmed={view.indexInMemoryConfirmed}
-          onconfirmmemory={() => {
-            if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
-          }}
-          onclose={close}
-          onpickfolder={(source: FolderSource) => reopen(source, archiveId)}
+          onopen={open}
+          onopenindexed={openIndexed}
+          onnotice={showNotice}
         />
-      {/key}
-    {:else}
-      <StartScreen
-        {remembered}
-        notice={view.kind === 'start' ? view.notice : undefined}
-        noArchive={view.kind === 'start' ? view.noArchive : undefined}
-        scanningName={view.kind === 'scanning' ? view.rootName : undefined}
-        storageMode={storage.mode}
-        onopen={open}
-        onopenindexed={openIndexed}
-        onnotice={showNotice}
+        <footer>
+          Storage: <span data-testid="storage-mode">{storage.mode}</span>
+        </footer>
+      {/if}
+      <FolderMismatchDialog
+        open={folderMismatch !== undefined}
+        onanswer={answerFolderMismatch}
       />
-      <footer>
-        Storage: <span data-testid="storage-mode">{storage.mode}</span>
-      </footer>
-    {/if}
-    <FolderMismatchDialog
-      open={folderMismatch !== undefined}
-      onanswer={answerFolderMismatch}
-    />
-  </div>
-{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
+  .page {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100vh;
+    height: 100dvh;
+  }
+
   .shell {
     display: grid;
     grid-template-rows: 1fr auto;
-    min-height: 100vh;
-    min-height: 100dvh;
+    min-height: 0;
   }
 
   footer {

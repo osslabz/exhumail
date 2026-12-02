@@ -153,8 +153,7 @@
   .layout {
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    height: 100vh;
-    height: 100dvh;
+    min-height: 0;
   }
 
   .top-bar,

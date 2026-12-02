@@ -1,0 +1,36 @@
+Exhumail
+
+This product includes the following third-party components in dist/ and
+dist-single/. Each is used under the license named below; the full text is in
+the package's LICENSE file.
+
+@sqlite.org/sqlite-wasm 3.54.1-build1
+  License: Apache-2.0
+  Source: https://github.com/sqlite/sqlite-wasm
+  Includes SQLite, which carries a public-domain blessing instead of a license.
+
+comlink 4.4.2
+  License: Apache-2.0
+  Copyright 2017 Google Inc.
+  Source: https://github.com/GoogleChromeLabs/comlink
+
+dompurify 3.5.0
+  License: MPL-2.0 OR Apache-2.0 (used here under Apache-2.0)
+  Copyright Cure53 and other contributors
+  Source: https://github.com/cure53/DOMPurify
+
+postal-mime 4.2.1
+  License: MIT-0
+  Copyright (c) 2021-2025 Andris Reinman
+  Source: https://github.com/postalsys/postal-mime
+
+svelte 5.59.2 (runtime)
+  License: MIT
+  Copyright (c) 2016-2026 Svelte Contributors
+  Source: https://github.com/sveltejs/svelte
+
+workbox-window, workbox-core, workbox-precaching, workbox-routing and
+workbox-strategies 7.4.1 (the service worker and its registration code)
+  License: MIT
+  Copyright 2018 Google LLC
+  Source: https://github.com/googlechrome/workbox

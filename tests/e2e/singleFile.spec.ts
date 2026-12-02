@@ -31,3 +31,17 @@ test('single-file build output holds only top-level html entries', () => {
   });
   expect(entries.filter((entry) => !/^[^/\\]+\.html$/.test(entry))).toEqual([]);
 });
+
+test('single-file build has no pwa parts', () => {
+  test.skip(test.info().project.name !== 'chromium');
+  const directory = dirname(SINGLE_FILE_PATH);
+  const html = readFileSync(join(directory, 'index.html'), 'utf8');
+  expect(html).not.toContain('rel="manifest"');
+  expect(html).not.toContain('serviceWorker.register');
+  expect(html).not.toContain('sw.js');
+  expect(
+    readdirSync(directory).filter((entry) =>
+      /^(sw\.js|manifest\.webmanifest|icon)/.test(entry),
+    ),
+  ).toEqual([]);
+});

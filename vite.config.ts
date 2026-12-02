@@ -1,8 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cspPlugin } from './build/cspPlugin.ts';
+import pkg from './package.json' with { type: 'json' };
 
 const ENTRIES = ['index', 'probe'] as const;
 type Entry = (typeof ENTRIES)[number];
@@ -28,16 +30,64 @@ const dropSqliteWorker1: Plugin = {
   },
 };
 
+// The single-file build has no icon file to point at, and file:// icon requests violate its img-src.
+const faviconLink: Plugin = {
+  name: 'exhumail-favicon-link',
+  transformIndexHtml: () => [
+    {
+      tag: 'link',
+      attrs: { rel: 'icon', type: 'image/svg+xml', href: './icon.svg' },
+      injectTo: 'head',
+    },
+  ],
+};
+
 export default defineConfig(({ mode }) => {
   const single = mode === 'single';
   const flavor = single ? 'single' : 'hosted';
   const entry = readEntry(process.env.EXHUMAIL_ENTRY);
   return {
     base: './',
+    publicDir: single ? false : 'public',
     plugins: [
       svelte({ configFile: false }),
       cspPlugin(flavor),
-      ...(single ? [viteSingleFile(), dropSqliteWorker1] : []),
+      VitePWA({
+        disable: single,
+        strategies: 'generateSW',
+        registerType: 'prompt',
+        injectRegister: false,
+        workbox: {
+          globPatterns: ['**/*.{html,js,css,wasm,svg,png,ico,webmanifest}'],
+          navigateFallback: 'index.html',
+          cleanupOutdatedCaches: true,
+          inlineWorkboxRuntime: true,
+        },
+        manifest: {
+          name: 'Exhumail',
+          short_name: 'exhumail',
+          description: pkg.description,
+          id: './',
+          start_url: './',
+          scope: './',
+          display: 'standalone',
+          background_color: '#ffffff',
+          theme_color: '#ffffff',
+          icons: [
+            { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
+            { src: 'icon-64.png', sizes: '64x64', type: 'image/png' },
+            { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+            { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+            {
+              src: 'icon-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+      }),
+      ...(single ? [viteSingleFile(), dropSqliteWorker1] : [faviconLink]),
     ],
     resolve: {
       alias: {

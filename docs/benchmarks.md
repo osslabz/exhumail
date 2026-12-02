@@ -114,13 +114,13 @@ Since M6 the changed mailbox is read first and only its stale locations are clea
 
 | Mailbox | Total s | Read and hash s | Parsed | `fts_tri` rows deleted |
 | ------- | ------- | --------------- | ------ | ---------------------- |
-| Box-01  | 7.1     | 1.4             | 1      | 0                      |
-| Box-10  | 7.0     | 1.3             | 1      | 0                      |
-| Box-20  | 6.8     | 1.4             | 1      | 0                      |
+| Box-01  | 2.4     | 2.0             | 1      | 0                      |
+| Box-10  | 2.0     | 1.4             | 1      | 0                      |
+| Box-20  | 2.0     | 1.5             | 1      | 0                      |
 
 No `fts_tri` deletes: met. Each run parsed one message and `fts_tri_docsize` grew by exactly one row.
 
-Total no slower than read and hash: missed, 6.8 to 7.1 s against 1.3 to 1.4 s. The re-index time no longer grows from row to row (14, 33, 46 s before), but the cost beyond reading and hashing is not attributed yet.
+Total no slower than read and hash: missed by 0.4 to 0.6 s (2.0 to 2.4 s against 1.4 to 2.0 s). A first version of the re-index took 6.8 to 7.1 s against 1.3 to 1.4 s. The cause was the per-message delete of the message's stale location, written as `id IN (SELECT location_id FROM temp.stale_location)`: its cost grew with the number of stale locations, so a 5 000-message mailbox did 5 000 deletes over a 5 000-row set. In the Node unit probe, 2 000 messages spent 0.9 of 1.2 s in that statement. Written as `EXISTS (...)` it takes 0.03 s. The remaining 0.4 to 0.6 s is the store writes for the 5 000 unchanged messages (new location, stale delete, hash lookups), which the read-and-hash column leaves out by definition.
 
 ### Query plans (Node)
 

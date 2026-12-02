@@ -1,0 +1,115 @@
+import { AxeBuilder } from '@axe-core/playwright';
+import { collectCspViolations } from './cspViolations';
+import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+
+skipFileOriginOutsideChromium();
+
+test('welcomes the user with a logo, a tagline and three points', async ({
+  page,
+  appUrl,
+}) => {
+  const readViolations = await collectCspViolations(page);
+  await page.goto(appUrl);
+
+  const logo = page.getByTestId('start-logo');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveAttribute('alt', '');
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Exhumail');
+  await expect(page.getByTestId('start-tagline')).toHaveText(
+    'Read and search your old mail archives, right in your browser.',
+  );
+  const points = page.getByTestId('start-points');
+  await expect(points.getByRole('listitem')).toHaveCount(3);
+  await expect(points).toContainText(
+    'Thunderbird, Postbox and other mbox files, and The Bat! message bases.',
+  );
+  await expect(points).toContainText(
+    'Indexed in this browser. Nothing is uploaded, and your files are only read.',
+  );
+  expect(await readViolations()).toEqual([]);
+});
+
+test('says the index outlasts the page only where it does', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  const mode = page.getByTestId('storage-mode');
+  await expect(mode).not.toBeEmpty();
+  const persistent = (await mode.textContent()) === 'opfs-sahpool';
+  await expect(page.getByTestId('start-points')).toContainText(
+    persistent
+      ? 'The index stays, so reopening is instant.'
+      : 'The index is kept only while this page is open.',
+  );
+});
+
+test('the drop card holds the Open folder button', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await expect(
+    page.getByTestId('drop-zone').getByTestId('open-folder'),
+  ).toBeVisible();
+});
+
+test('links to the source on GitHub', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await expect(
+    page.getByRole('link', { name: 'Source on GitHub' }),
+  ).toHaveAttribute('href', 'https://github.com/osslabz/exhumail');
+});
+
+test('offers offline use only in the hosted build', async ({
+  page,
+  appUrl,
+  origin,
+}) => {
+  await page.goto(appUrl);
+  const offline = page.getByTestId('start-footer').getByText('Works offline');
+  if (origin === 'http') await expect(offline).toBeVisible();
+  else await expect(offline).toHaveCount(0);
+});
+
+test('shows a clear state while a folder is dragged over the card', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  const card = page.getByTestId('drop-zone');
+  await expect(card).not.toHaveAttribute('data-dragging', 'true');
+  await card.dispatchEvent('dragenter');
+  await expect(card).toHaveAttribute('data-dragging', 'true');
+  await card.dispatchEvent('dragleave');
+  await expect(card).not.toHaveAttribute('data-dragging', 'true');
+});
+
+test('does not scroll sideways on a phone', async ({ page, appUrl }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(appUrl);
+  await expect(page.getByTestId('open-folder')).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    browserName,
+  }) => {
+    test.skip(
+      browserName !== 'chromium',
+      'axe rules do not depend on the engine',
+    );
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await expect(page.getByTestId('open-folder')).toBeVisible();
+    const results = await new AxeBuilder({ page }).analyze();
+    expect(results.violations.map(({ id }) => id)).toEqual([]);
+  });
+}

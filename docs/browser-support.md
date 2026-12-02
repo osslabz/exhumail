@@ -111,6 +111,8 @@ Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firef
 
 In Chromium, private and incognito windows keep OPFS in memory, so indexing there is several times slower (1.3 to 1.6 MB/s instead of 6.8 MB/s at 100k messages) and the index is gone when the window closes. Firefox and Safari private windows were not tested.
 
+`tests/e2e/singleFileApp.spec.ts` runs the whole flow from `dist-single/index.html`: index a folder, search, read a message and download it as `.eml`. It passes in Chromium and Firefox. It is skipped in Playwright WebKit on Linux: from `file://` the worker cannot read a `File` (`The I/O read operation failed.`), so every file of a picked folder is unreadable and nothing is indexed. The same read works on the main thread. Firefox also keeps the index across a reload, and that test is skipped in the other two engines.
+
 The single-file build is viable as a way to run the app. SQLite and FTS5 work in all three engines. It persists the index only in Firefox. In Chromium, and in WebKit as far as this run shows, the user would have to re-index the archive each session.
 
 ## Offline
@@ -168,7 +170,7 @@ The single build drops the package's unused `sqlite3-worker1` worker, which the 
 | firefox | hosted (http) | yes | yes | yes | yes |
 | webkit | hosted (http) | yes | yes | yes | yes |
 
-The single-file build is only run in Chromium (see Findings). Remote `<link>` stylesheets, `@import` and `@font-face` fonts stay blocked after the opt-in in every row.
+The single-file build is only checked in Chromium here (see Findings). Remote `<link>` stylesheets, `@import` and `@font-face` fonts stay blocked after the opt-in in every row.
 
 - A violation inside the frame (the blocked remote image) is reported in the console of each engine, but `securitypolicyviolation` does not reach a listener on the app document. `collectCspViolations` therefore stays empty for a frame that blocks something, and cannot be used to detect blocked mail content.
 - Playwright reads the DOM of the sandboxed frame without `allow-same-origin` in all three engines (`frameLocator`, `toHaveCSS`, `evaluate`).

@@ -32,6 +32,18 @@ Checks that no automated test covers are listed in [docs/manual-checks.md](docs/
 
 Port 8086 is reserved for a local server that serves `dist/` under a subpath.
 
+## Single-file build
+
+`npm run build:single` writes `dist-single/index.html`. Copy that one file anywhere and open it from disk, with no server.
+
+It works in Chromium and Firefox. The index only persists in Firefox. In Chromium it lives in memory, so indexing runs again each time the page loads. WebKit cannot read picked files from `file://` in Playwright's Linux build, so the single file is untested there. It registers no service worker, so it is never available offline by itself. Details are in [docs/browser-support.md](docs/browser-support.md).
+
+## Install and offline
+
+The hosted app is at https://osslabz.github.io/exhumail/. After the first visit it starts without a network connection. Install it from the browser's own menu in Chrome, Edge or Safari. Firefox works offline without installing.
+
+The service worker caches the app files only. Mail and the index stay on your machine. When a new version is ready, the page shows a notice with a Reload button.
+
 ## Opening a folder
 
 Pick a folder with the folder dialog or drop it onto the start screen. Exhumail only reads it.

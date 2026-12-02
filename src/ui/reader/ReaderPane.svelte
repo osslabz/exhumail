@@ -17,11 +17,10 @@
   import { formatBytes } from '../archive/formatBytes';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import { subjectLabel } from '../list/rowText';
-  import { countLabel } from '../text/countLabel';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { attachmentDownloads } from './attachmentDownloads';
   import { cidImageUris } from './cidImages';
-  import { formatAddresses } from './headerText';
+  import { copiesHeading, formatAddresses } from './headerText';
   import MessageFrame from './MessageFrame.svelte';
   import { messageDocument } from './messageDocument';
   import { sanitizeMessageHtml } from './sanitizeMessageHtml';
@@ -36,6 +35,7 @@
     query: string;
     onReindex: () => void;
     onPickFolder: (source: FolderSource) => void;
+    onSelectFolder: (folderPath: string) => void;
   }
 
   const {
@@ -45,6 +45,7 @@
     query,
     onReindex,
     onPickFolder,
+    onSelectFolder,
   }: Props = $props();
 
   const REMOTE_BANNER_TEXT = 'Remote images in this message are blocked.';
@@ -159,9 +160,6 @@
   const locations = $derived<LocationInfo[]>(
     outcome && 'locations' in outcome ? outcome.locations : [],
   );
-  const folderCount = $derived(
-    new Set(locations.map(({ folderPath }) => folderPath)).size,
-  );
   const hasSource = $derived(
     outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed',
   );
@@ -261,16 +259,21 @@
 
     {#if locations.length > 1}
       <section data-testid="message-locations" class="locations">
-        <h3>In {countLabel(folderCount, 'folder', 'folders')}</h3>
+        <h3>{copiesHeading(locations)}</h3>
         <ul>
           {#each locations as location (location.id)}
-            <li
-              data-testid="message-location"
-              data-shown={location.shown ? 'true' : undefined}
-            >
-              {location.folderPath.normalize('NFC')}{location.deleted
-                ? ' (deleted)'
-                : ''}
+            <li>
+              <button
+                type="button"
+                data-testid="message-location"
+                data-shown={location.shown ? 'true' : undefined}
+                aria-current={location.shown ? 'true' : undefined}
+                onclick={() => onSelectFolder(location.folderPath)}
+              >
+                {location.folderPath.normalize('NFC')}{location.deleted
+                  ? ' (deleted)'
+                  : ''}
+              </button>
             </li>
           {/each}
         </ul>
@@ -420,7 +423,17 @@
     padding-left: 1.25rem;
   }
 
-  .locations li[data-shown='true'] {
+  .locations button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .locations button[data-shown='true'] {
     font-weight: 600;
   }
 

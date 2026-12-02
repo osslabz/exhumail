@@ -509,6 +509,7 @@
       {query}
       onReindex={startIndexing}
       onPickFolder={onpickfolder}
+      onSelectFolder={(path: string) => selectFolder(path, false)}
     />
   {/snippet}
   {#snippet statusBar()}

@@ -6,11 +6,18 @@ import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
 import { REMOTE_ORIGIN } from '../../scripts/fixtures/remoteContent';
 import { LONG_DATE_FORMAT } from '../../src/ui/text/formatDate';
 import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import {
+  FIXTURE_DIRS,
+  folderItem,
+  folderRow,
+  openViaInput,
+  waitForIndex,
+} from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import {
   twoMessageMailbox,
+  writeDeletedCopyArchive,
   writeDuplicateArchive,
   writeHugeMessageArchive,
   writeNewsletterArchive,
@@ -319,6 +326,74 @@ test('lists the other locations of a shared message', async ({
   await expect(page.getByTestId('message-locations')).toHaveCount(0);
 });
 
+test('marks the shown copy for assistive technology', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'Shared message');
+
+  const copies = page.getByTestId('message-location');
+  await expect(copies).toHaveCount(2);
+  await expect(
+    page.locator('[data-testid="message-location"][data-shown="true"]'),
+  ).toHaveAttribute('aria-current', 'true');
+  await expect(
+    page.locator('[data-testid="message-location"]:not([data-shown])'),
+  ).not.toHaveAttribute('aria-current');
+});
+
+test("selects a copy's folder from the reader", async ({ page, appUrl }) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'Shared message');
+
+  await page
+    .getByTestId('message-location')
+    .filter({ hasText: /Archiv$/ })
+    .click();
+
+  await expect(page.getByTestId('search-scope')).toHaveText('Archiv');
+  await expect(rowBySubject(page, 'Shared message')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByTestId('header-subject')).toHaveText('Shared message');
+});
+
+test("selects a deleted copy's folder inside a collapsed one", async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  const violations = await collectCspViolations(page);
+  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-deleted-copy-'));
+  try {
+    await page.goto(appUrl);
+    await openViaInput(page, writeDeletedCopyArchive(tempDir));
+    await waitForIndex(page);
+    await folderRow(page, 'Inbox').getByTestId('folder-toggle').click();
+    await openMessage(page, 'Kept and deleted');
+
+    await page
+      .getByTestId('message-location')
+      .filter({ hasText: / \(deleted\)$/ })
+      .click();
+
+    await expect(page.getByTestId('search-scope')).toHaveText('Old');
+    await expect(page.getByTestId('show-deleted')).not.toBeChecked();
+    await expect(rowBySubject(page, 'Kept and deleted')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(folderItem(page, 'Inbox')).toHaveAttribute('tabindex', '0');
+    expect(await violations()).toEqual([]);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('reads a deleted message', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl);
@@ -429,7 +504,7 @@ test.describe('generated archives', () => {
 
     await expect(
       page.getByTestId('message-locations').getByRole('heading'),
-    ).toHaveText('In 1 folder');
+    ).toHaveText('2 copies in 1 folder');
     await expect(page.getByTestId('message-location')).toHaveText([
       'Inbox',
       'Inbox',

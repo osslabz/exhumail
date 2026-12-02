@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ParsedAddress } from '../../../../src/core/parse/parseMessage';
-import { formatAddresses } from '../../../../src/ui/reader/headerText';
+import {
+  copiesHeading,
+  formatAddresses,
+} from '../../../../src/ui/reader/headerText';
 
 const addresses: ParsedAddress[] = [
   { role: 'from', name: 'Ada Example', email: 'ada@example.com' },
@@ -25,5 +28,21 @@ describe('formatAddresses', () => {
 
   it('is empty for a role without addresses', () => {
     expect(formatAddresses(addresses, 'bcc')).toBe('');
+  });
+});
+
+describe('copiesHeading', () => {
+  const at = (...folderPaths: string[]) =>
+    folderPaths.map((folderPath) => ({ folderPath }));
+
+  it('names the folders when every copy is in its own', () => {
+    expect(copiesHeading(at('Inbox', 'Archiv'))).toBe('In 2 folders');
+  });
+
+  it('counts copies that share a folder', () => {
+    expect(copiesHeading(at('Inbox', 'Inbox'))).toBe('2 copies in 1 folder');
+    expect(copiesHeading(at('Inbox', 'Inbox', 'Archiv'))).toBe(
+      '3 copies in 2 folders',
+    );
   });
 });

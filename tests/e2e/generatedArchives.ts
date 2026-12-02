@@ -132,6 +132,25 @@ export function writeDuplicateArchive(parentDir: string): string {
   return archiveDir;
 }
 
+/** `Kept and deleted` in Inbox and, flagged deleted, in the subfolder Old; Inbox holds one more message. */
+export function writeDeletedCopyArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'deleted-copy-archive');
+  const kept = message('Kept and deleted', '<kept@example.org>');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(kept),
+      entryOf(message('Other message', '<other@example.org>')),
+    ]),
+  );
+  mkdirSync(join(archiveDir, 'Inbox.sbd'));
+  writeFileSync(
+    join(archiveDir, 'Inbox.sbd', 'Old'),
+    mboxFile([entryOf(`X-Mozilla-Status: 0009\n${kept}`)]),
+  );
+  return archiveDir;
+}
+
 /** The mailbox of `writeTwoMessageArchive`, optionally without the message `Doomed`. */
 export function twoMessageMailbox(withDoomed: boolean): Uint8Array {
   const keeper = entryOf(message('Keeper', '<keeper@example.org>'));

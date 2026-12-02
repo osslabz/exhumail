@@ -28,7 +28,7 @@ test.beforeEach(({ origin }) => {
 const chromiumOnly = (name: string) =>
   test.skip(
     ({ browserName }) => browserName !== 'chromium',
-    `${name}: needs Chromium's CDP, or its update check of sw.js`,
+    `${name}: the plan scopes it to Chromium (installability needs its CDP)`,
   );
 
 /** The first visit installs the worker; the reload is the first page it controls. */
@@ -214,6 +214,66 @@ test.describe('in Chromium', () => {
         );
         await expect(page.getByTestId('storage-locked')).toHaveCount(0);
         expect(await violations()).toEqual([]);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    });
+
+    test('reloads only the tab whose Reload was clicked', async ({
+      context,
+      distServer,
+    }) => {
+      test.setTimeout(180_000);
+      const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-pwa-'));
+      try {
+        const indexing = await context.newPage();
+        const waiting = await context.newPage();
+        const markReloadable = (page: Page) =>
+          page.evaluate(() => {
+            (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
+              true;
+          });
+        // The evaluate throws while the page navigates; that is not a settled answer yet.
+        const wasReloaded = (page: Page) =>
+          page
+            .evaluate(
+              () =>
+                (window as unknown as { __beforeUpdate?: boolean })
+                  .__beforeUpdate,
+            )
+            .then(
+              (marker) => !marker,
+              () => false,
+            );
+        await becomeControlled(indexing, distServer.url);
+        await openViaInput(indexing, writeLargeArchive(tempDir, 20_000));
+        await expect(indexing.getByTestId('index-progress')).toBeVisible();
+        // The second tab cannot get the storage pool, which is all it needs to show the notice.
+        await waiting.goto(distServer.url);
+        await expect(waiting.getByTestId('storage-locked')).toBeVisible();
+        await markReloadable(indexing);
+        await markReloadable(waiting);
+
+        await requestUpdate(indexing, distServer);
+        await expect(waiting.getByTestId('update-available')).toBeVisible();
+        await waiting.getByTestId('reload-app').click();
+
+        await expect.poll(() => wasReloaded(waiting)).toBe(true);
+        // A reloaded page queues for the pool lock for a while, and would take it from the tab that reloads next.
+        await expect(waiting.getByTestId('storage-locked')).toBeVisible({
+          timeout: 15_000,
+        });
+        expect(await wasReloaded(indexing)).toBe(false);
+        await expect(indexing.getByTestId('index-progress')).toBeVisible();
+        await expect(indexing.getByTestId('update-available')).toBeVisible();
+
+        await indexing.getByTestId('reload-app').click();
+
+        await expect.poll(() => wasReloaded(indexing)).toBe(true);
+        await expect(indexing.getByTestId('update-available')).toHaveCount(0);
+        await expect(indexing.getByTestId('storage-mode')).toHaveText(
+          'opfs-sahpool',
+        );
       } finally {
         rmSync(tempDir, { recursive: true, force: true });
       }

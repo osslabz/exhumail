@@ -37,7 +37,7 @@ Run these against a hosted build, not the dev server.
 - [ ] Firefox, Safari: start offline by hand. Visit the app, reload once, go offline and reload. Then open a folder and read a message. Repeat under a subpath such as `/exhumail/`.
 - [ ] Firefox, Safari: with a tab open, deploy a changed build and check for updates. `A new version of Exhumail is available.` shows above the page and nothing else changes. Open a message first. After `Reload` the new version runs. While offline with the notice showing, search and open a message.
 - [ ] Do the previous check while an index runs. The run goes on until you click `Reload`. After `Reload` the app starts and the archive opens again, with no `already open in another tab` message.
-- [ ] Open the app in two tabs, deploy a new build and click `Reload` in one. Check what the other tab does and that neither one shows `Exhumail is already open in another tab.` for good.
+- [ ] Open the app in two tabs, deploy a new build and click `Reload` in one. The other tab does not reload and keeps its notice and any running index. `Reload` in it then reloads that tab. Neither shows `Exhumail is already open in another tab.` for good.
 - [ ] Firefox private window: registering may fail. The app still works online and the console shows one warning, `Offline support is unavailable:`.
 
 ## Storage quota

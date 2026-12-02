@@ -22,8 +22,10 @@ function setup() {
   });
   const updates: PendingUpdate[] = [];
   const warn = vi.fn();
-  watchForUpdates(register, (update) => updates.push(update), warn);
+  const reloadPage = vi.fn();
+  watchForUpdates(register, (update) => updates.push(update), warn, reloadPage);
   return {
+    reloadPage,
     register,
     applyUpdate,
     updates,
@@ -62,6 +64,43 @@ describe('watchForUpdates', () => {
     finishReload();
     await reloading;
     expect(settled).toBe(true);
+  });
+
+  it('reloads the page when the new version takes control after this tab asked for it', () => {
+    const { options, updates, reloadPage } = setup();
+    options().onNeedRefresh();
+    void updates[0].reload();
+    expect(reloadPage).not.toHaveBeenCalled();
+
+    options().onNeedReload();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads once when the plugin reports the takeover twice', () => {
+    const { options, updates, reloadPage } = setup();
+    options().onNeedRefresh();
+    void updates[0].reload();
+
+    options().onNeedReload();
+    options().onNeedReload();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the page when another tab took the new version into control', () => {
+    const { options, reloadPage } = setup();
+    options().onNeedRefresh();
+    options().onNeedReload();
+    expect(reloadPage).not.toHaveBeenCalled();
+  });
+
+  it('reloads on its own once another tab has taken the new version into control', async () => {
+    const { options, updates, applyUpdate, reloadPage } = setup();
+    options().onNeedRefresh();
+    options().onNeedReload();
+
+    await updates[0].reload();
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(applyUpdate).not.toHaveBeenCalled();
   });
 
   it('warns once and hands out no update when registration fails', () => {

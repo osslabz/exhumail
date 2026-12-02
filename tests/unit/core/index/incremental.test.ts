@@ -845,10 +845,10 @@ describe('incremental indexing', () => {
             `SELECT s.path, i.kind, i.byte_offset, i.detail FROM index_issue i JOIN source s ON s.id = i.source_id ORDER BY s.path, i.byte_offset`,
           )
           .filter(([, kind]) => kind === 'parse-error');
-      const indexFresh = async (source: IndexSource) => {
+      const indexFresh = async (...sources: IndexSource[]) => {
         const fresh = await openTestDatabase();
         try {
-          await indexArchive([source], failingDeps(fresh));
+          await indexArchive(sources, failingDeps(fresh));
           return issuesOf(fresh);
         } finally {
           fresh.close();
@@ -892,6 +892,40 @@ describe('incremental indexing', () => {
 
         expect(issuesOf(db)).toEqual(await indexFresh(changed));
       });
+
+      it.each([
+        {
+          name: 'moves to a source before the one it left',
+          first: { a: ['x'], b: ['a', 'bad'] },
+          changed: { a: ['x', 'bad'], b: ['a'] },
+        },
+        {
+          name: 'moves to a source after the one it left',
+          first: { a: ['a', 'bad'], b: ['x'] },
+          changed: { a: ['a'], b: ['x', 'bad'] },
+        },
+        {
+          name: 'is left by the first of two sources',
+          first: { a: ['a', 'bad'], b: ['bad', 'x', 'bad'] },
+          changed: { a: ['a'], b: ['bad', 'x', 'bad'] },
+        },
+      ])(
+        'reports what a fresh index reports when the message $name',
+        async ({ first, changed }) => {
+          const sourcesOf = (files: Record<string, string[]>, mtime: number) =>
+            Object.entries(files).map(([name, list]) =>
+              memorySource(`${name}.mbox`, mbox(...names(...list)), {
+                lastModified: mtime,
+              }),
+            );
+          await indexArchive(sourcesOf(first, 1), failingDeps(db));
+          const after = sourcesOf(changed, 2);
+
+          await indexArchive(after, failingDeps(db));
+
+          expect(issuesOf(db)).toEqual(await indexFresh(...after));
+        },
+      );
 
       it('keeps the issue of an unreached message when cancelled', async () => {
         const file = mbox(...names('a', 'b', 'bad', 'd'));

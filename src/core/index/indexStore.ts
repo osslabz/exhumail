@@ -271,6 +271,7 @@ export class IndexStore {
   completeSource(sourceId: number): void {
     inTransaction(this.db, () => {
       this.clearLocations(`SELECT location_id FROM temp.stale_location`, []);
+      this.rehomeStaleParseErrors();
       this.db.exec(
         `DELETE FROM index_issue WHERE rowid IN (SELECT issue_rowid FROM temp.stale_parse_error)`,
       );
@@ -301,6 +302,21 @@ export class IndexStore {
     db.exec(`DELETE FROM attachment WHERE message_id IN (${orphans})`);
     db.exec(`DELETE FROM message WHERE id IN (${orphans})`);
     db.exec(`DELETE FROM temp.affected`);
+  }
+
+  // A message that left this source but is still stored elsewhere keeps its issue where a fresh index records it:
+  // at its first offset in the first source by path.
+  private rehomeStaleParseErrors(): void {
+    this.db.exec(
+      `INSERT INTO index_issue(source_id, kind, byte_offset, detail)
+       SELECT source_id, 'parse-error', byte_offset, detail FROM (
+         SELECT l.source_id, l.byte_offset, e.detail,
+           row_number() OVER (PARTITION BY e.message_id ORDER BY s.path, l.byte_offset, e.issue_rowid) AS position
+         FROM temp.stale_parse_error e
+         JOIN message_location l ON l.message_id = e.message_id
+         JOIN source s ON s.id = l.source_id)
+       WHERE position = 1`,
+    );
   }
 
   // A stored message that failed to parse is not parsed again, so its issue moves to its new offset.

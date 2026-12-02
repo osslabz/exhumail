@@ -6,7 +6,6 @@ test-results/
 playwright-report/
 package-lock.json
 data/
-docs/briefing.md
 docs/browser-support.md
 local-samples/
 docs/plans/

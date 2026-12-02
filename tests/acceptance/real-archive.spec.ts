@@ -645,10 +645,14 @@ const recordIndexProgress = () => {
   });
 };
 
-async function reopenArchive(
-  page: Page,
-  archive: string,
-): Promise<AcceptanceResult['reopen']> {
+interface Reopened {
+  reopen: AcceptanceResult['reopen'];
+  sameArchive: boolean;
+  observedCompletion: boolean;
+}
+
+// Reports what it saw and leaves the assertions to the caller, which writes the results first.
+async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
   const firstId = archiveParam(page);
   await page.getByTestId('close-archive').click();
   await page.getByTestId('folder-input').waitFor({ state: 'attached' });
@@ -661,22 +665,22 @@ async function reopenArchive(
   });
   const indexSeconds = seconds(Date.now() - started);
 
-  const same = firstId !== null && archiveParam(page) === firstId;
-  expect(same, 'reopened the same archive').toBe(true);
+  const sameArchive = firstId !== null && archiveParam(page) === firstId;
   const { texts, statuses } = await page.evaluate(() => ({
     texts: window.progressTexts,
     statuses: window.statusTexts,
   }));
-  expect(statuses, 'the reopen observer saw the status').toContain(
-    'Index complete.',
-  );
   const mailboxesRead = Math.max(
     0,
     ...texts.map((text) =>
       digits(/ of ([\d.,]+) mailbox/.exec(text)?.[1] ?? '0'),
     ),
   );
-  return { indexSeconds, mailboxesRead };
+  return {
+    reopen: { indexSeconds, mailboxesRead },
+    sameArchive,
+    observedCompletion: statuses.includes('Index complete.'),
+  };
 }
 
 // The index of a real archive is large: leave nothing in the profile's pool.
@@ -752,7 +756,10 @@ test('opens, indexes, samples and searches a real archive', async ({
   const sampling = await sampleFolders(page);
   const { ux, total, flawedQueries } = await runUxChecks(page);
 
-  const reopen = await reopenArchive(page, archive);
+  const { reopen, sameArchive, observedCompletion } = await reopenArchive(
+    page,
+    archive,
+  );
 
   const userAgent = await page.evaluate(() => navigator.userAgent);
   const result: AcceptanceResult = {
@@ -808,6 +815,8 @@ test('opens, indexes, samples and searches a real archive', async ({
   expect(result.sample.errors).toEqual({});
   expect(result.pageErrors).toBe(0);
   expect(result.cspViolations).toBe(0);
+  expect(sameArchive, 'reopened the same archive').toBe(true);
+  expect(observedCompletion, 'the reopen observer saw the status').toBe(true);
   expect(result.reopen.mailboxesRead, 'mailboxes read on reopen').toBe(0);
   expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
   if (locations.app > distinctMessages) {

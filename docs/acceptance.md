@@ -26,7 +26,11 @@ Only counts, timings and error classes are recorded. Subjects, addresses, bodies
 5. Page errors and CSP violations are counted. Neither may occur.
 6. With `Show deleted` off, the spec runs five operator-only queries (`has:attachment`, `is:unread`, `is:flagged`, `after:2010`, `-has:attachment`). None may show an error or a warning. It then checks that the advanced search produces the same query and count, that the date sort is ordered, that `j` moves five rows, that `End` reaches the last row inside the list, and that axe finds no violations outside the message frame.
 
-Timings (scan, index, row open, folder open, row scroll) are recorded as 50th and 95th percentiles. They have no thresholds.
+7. During the sample, every opened row that the list marks `×n` counts as a copy check. The reader must show `n` copy buttons and a heading whose numbers match them: the copies and the distinct folders among them. Any disagreement fails the run.
+8. The spec closes the archive, opens the same folder again through `folder-input` and waits for `Index complete.`. It asserts that the archive id is the same and that `index-progress` never reported a mailbox to read, so an unchanged archive reads nothing. The seconds until `Index complete.` are recorded.
+9. Last, it closes the archive and removes it, so the profile's pool holds no index of the archive. Nothing under the archive folder is touched.
+
+Timings of row open, folder open and row scroll are recorded as 50th and 95th percentiles. Scan, index and reopen are single values. None has a threshold.
 
 ## The oracle
 

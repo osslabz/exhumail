@@ -18,6 +18,10 @@ export interface AcceptanceResult {
     sourceViews: number;
     errors: Record<string, number>;
   };
+  /** Closing and reopening the same folder: no mailbox may be read again. */
+  reopen: { indexSeconds: number; mailboxesRead: number };
+  /** Rows marked `×n` against the copies the reader lists. */
+  dedup: { checked: number; mismatched: number };
   cspViolations: number;
   pageErrors: number;
   consoleErrors: number;
@@ -74,11 +78,17 @@ const COLUMNS: { header: string; cell: (r: AcceptanceResult) => string }[] = [
     cell: (r) => `${r.sample.opened}, ${r.sample.sourceViews}`,
   },
   { header: 'Sample errors', cell: (r) => pairs(r.sample.errors) },
+  {
+    header: 'Copies checked/mismatched',
+    cell: ({ dedup }) => `${dedup.checked}/${dedup.mismatched}`,
+  },
   { header: 'CSP violations', cell: (r) => String(r.cspViolations) },
   { header: 'Page errors', cell: (r) => String(r.pageErrors) },
   { header: 'Console errors', cell: (r) => String(r.consoleErrors) },
   { header: 'Scan s', cell: (r) => String(r.timings.scanSeconds) },
   { header: 'Index s', cell: (r) => String(r.timings.indexSeconds) },
+  { header: 'Reopen s', cell: (r) => String(r.reopen.indexSeconds) },
+  { header: 'Reopen read', cell: (r) => String(r.reopen.mailboxesRead) },
   {
     header: 'Open p50/p95 ms',
     cell: ({ timings: t }) => `${t.openP50Ms}/${t.openP95Ms}`,

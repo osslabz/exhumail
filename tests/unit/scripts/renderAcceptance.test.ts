@@ -21,6 +21,8 @@ function result(overrides: Partial<AcceptanceResult>): AcceptanceResult {
     distinctMessages: 8,
     problems: {},
     sample: { opened: 20, sourceViews: 9, errors: {} },
+    reopen: { indexSeconds: 0.4, mailboxesRead: 0 },
+    dedup: { checked: 7, mismatched: 0 },
     cspViolations: 0,
     pageErrors: 0,
     consoleErrors: 0,
@@ -68,11 +70,27 @@ describe('renderAcceptance', () => {
 
     expect(markdown).toBe(
       [
-        '| Label | Ran at | Browser | Mailboxes (app/oracle) | Folders | Locations (app/oracle, compared, mismatched, no oracle) | Distinct messages | Problems | Sampled (opened, source views) | Sample errors | CSP violations | Page errors | Console errors | Scan s | Index s | Open p50/p95 ms | Folder open p50/p95 ms | Row scroll p50/p95 ms | Queries | Advanced round trip | Date sort | Keyboard steps | Last row reached | Axe violations |',
-        '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-        '| a | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 9, 0, 0 | 8 | none | 20, 9 | none | 0 | 0 | 0 | 1.5 | 12 | 30/90 | 40/120 | 20/60 | `has:attachment=3` `is:unread=5` | yes | yes | 5 | yes | 0 |',
-        '| zeta | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 9, 0, 0 | 8 | `parse-failed=2` `stale-index=1` | 4, 2 | `read=1` | 1 | 0 | 0 | 1.5 | 12 | 30/90 | 40/120 | 20/60 | `is:flagged=0` | no | yes | 3 | no | 2 |',
+        '| Label | Ran at | Browser | Mailboxes (app/oracle) | Folders | Locations (app/oracle, compared, mismatched, no oracle) | Distinct messages | Problems | Sampled (opened, source views) | Sample errors | Copies checked/mismatched | CSP violations | Page errors | Console errors | Scan s | Index s | Reopen s | Reopen read | Open p50/p95 ms | Folder open p50/p95 ms | Row scroll p50/p95 ms | Queries | Advanced round trip | Date sort | Keyboard steps | Last row reached | Axe violations |',
+        '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+        '| a | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 9, 0, 0 | 8 | none | 20, 9 | none | 7/0 | 0 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `has:attachment=3` `is:unread=5` | yes | yes | 5 | yes | 0 |',
+        '| zeta | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 9, 0, 0 | 8 | `parse-failed=2` `stale-index=1` | 4, 2 | `read=1` | 7/0 | 1 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `is:flagged=0` | no | yes | 3 | no | 2 |',
       ].join('\n'),
     );
+  });
+
+  it('renders the reopen and copy columns', () => {
+    const [header, , line] = renderAcceptance([
+      result({
+        reopen: { indexSeconds: 2.5, mailboxesRead: 3 },
+        dedup: { checked: 40, mismatched: 2 },
+      }),
+    ]).split('\n');
+
+    const cells = (text: string) => text.split(' | ');
+    const column = (name: string) =>
+      cells(header).findIndex((cell) => cell.replace('| ', '') === name);
+    expect(cells(line)[column('Reopen s')]).toBe('2.5');
+    expect(cells(line)[column('Reopen read')]).toBe('3');
+    expect(cells(line)[column('Copies checked/mismatched')]).toBe('40/2');
   });
 });

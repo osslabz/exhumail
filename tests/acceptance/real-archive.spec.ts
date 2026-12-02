@@ -20,6 +20,7 @@ import {
 } from '../../src/ui/list/scrollGeometry';
 import { openIndexDetails } from '../e2e/archiveFixtures';
 import { collectCspViolations } from '../e2e/cspViolations';
+import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';
 
@@ -329,6 +330,7 @@ interface Sampling {
   /** Errors on a folder's first row, and in its Source view. */
   firstRowErrors: number;
   sourceViewErrors: number;
+  dedup: AcceptanceResult['dedup'];
 }
 
 async function sampleFolders(page: Page): Promise<Sampling> {
@@ -342,6 +344,7 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     foldersSampled: 0,
     firstRowErrors: 0,
     sourceViewErrors: 0,
+    dedup: { checked: 0, mismatched: 0 },
   };
   const noteError = (outcome: ReaderOutcome) => {
     if (outcome !== 'ok') {
@@ -370,6 +373,7 @@ async function sampleFolders(page: Page): Promise<Sampling> {
       sampling.openMs.push(Date.now() - started);
       sampling.opened++;
       noteError(outcome);
+      if (outcome === 'ok') await checkCopies(page, index, sampling.dedup);
       if (index === 0 && outcome !== 'ok') sampling.firstRowErrors++;
       if (index === 0 && outcome === 'ok') {
         await viewSource(page, sampling, noteError);
@@ -377,6 +381,27 @@ async function sampleFolders(page: Page): Promise<Sampling> {
     }
   }
   return sampling;
+}
+
+// The reader's locations come with the message, so they belong to the row that was just opened.
+async function checkCopies(
+  page: Page,
+  index: number,
+  dedup: AcceptanceResult['dedup'],
+): Promise<void> {
+  const marker = rowAt(page, index).getByTestId('row-locations');
+  if ((await marker.count()) === 0) return;
+  dedup.checked++;
+  const buttons = await page.getByTestId('message-location').allTextContents();
+  const heading = page.getByTestId('message-locations').locator('h3');
+  const agree =
+    (await heading.count()) === 1 &&
+    copiesAgree(
+      ((await marker.textContent()) ?? '').trim(),
+      ((await heading.textContent()) ?? '').trim(),
+      buttons.map((text) => text.trim()),
+    );
+  if (!agree) dedup.mismatched++;
 }
 
 async function viewSource(
@@ -590,6 +615,77 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   };
 }
 
+const archiveParam = (page: Page) =>
+  new URL(page.url()).searchParams.get('archive');
+
+declare global {
+  interface Window {
+    progressTexts: string[];
+  }
+}
+
+// An unchanged archive must not show a mailbox to read, however briefly.
+const recordIndexProgress = () => {
+  window.progressTexts = [];
+  new MutationObserver(() => {
+    const text = document.querySelector(
+      '[data-testid="index-progress"]',
+    )?.textContent;
+    if (text && window.progressTexts.at(-1) !== text) {
+      window.progressTexts.push(text);
+    }
+  }).observe(document, {
+    subtree: true,
+    childList: true,
+    characterData: true,
+  });
+};
+
+async function reopenArchive(
+  page: Page,
+  archive: string,
+): Promise<AcceptanceResult['reopen']> {
+  const firstId = archiveParam(page);
+  await page.getByTestId('close-archive').click();
+  await page.getByTestId('folder-input').waitFor({ state: 'attached' });
+  await page.evaluate(recordIndexProgress);
+
+  const started = Date.now();
+  await page.getByTestId('folder-input').setInputFiles(archive);
+  await expect(page.getByTestId('index-status')).toHaveText('Index complete.', {
+    timeout: 0,
+  });
+  const indexSeconds = seconds(Date.now() - started);
+
+  const same = firstId !== null && archiveParam(page) === firstId;
+  expect(same, 'reopened the same archive').toBe(true);
+  const texts = await page.evaluate(() => window.progressTexts);
+  const mailboxesRead = Math.max(
+    0,
+    ...texts.map((text) =>
+      digits(/ of ([\d.,]+) mailbox/.exec(text)?.[1] ?? '0'),
+    ),
+  );
+  return { indexSeconds, mailboxesRead };
+}
+
+// The index of a real archive is large: leave nothing in the profile's pool.
+async function removeArchive(page: Page): Promise<void> {
+  await page.getByTestId('close-archive').click();
+  await page.getByTestId('remove-archive').click();
+  await page.getByTestId('remove-archive-confirm').click();
+  await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
+  // Not matched against the full text, which holds the folder name.
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[data-testid="start-notice"]')
+        ?.textContent?.startsWith('Removed ') === true,
+    undefined,
+    { timeout: OUTCOME_TIMEOUT_MS },
+  );
+}
+
 test('opens, indexes, samples and searches a real archive', async ({
   page,
   baseURL,
@@ -646,6 +742,8 @@ test('opens, indexes, samples and searches a real archive', async ({
   const sampling = await sampleFolders(page);
   const { ux, total, flawedQueries } = await runUxChecks(page);
 
+  const reopen = await reopenArchive(page, archive);
+
   const userAgent = await page.evaluate(() => navigator.userAgent);
   const result: AcceptanceResult = {
     label,
@@ -656,6 +754,8 @@ test('opens, indexes, samples and searches a real archive', async ({
     locations,
     distinctMessages,
     problems,
+    reopen,
+    dedup: sampling.dedup,
     sample: {
       opened: sampling.opened,
       sourceViews: sampling.sourceViews,
@@ -691,11 +791,15 @@ test('opens, indexes, samples and searches a real archive', async ({
     `${JSON.stringify({ mismatches, incompleteSources }, null, 2)}\n`,
   );
 
+  await removeArchive(page);
+
   expect(result.mailboxes.app).toBe(result.mailboxes.oracle);
   expect(result.locations.mismatched).toBe(0);
   expect(result.sample.errors).toEqual({});
   expect(result.pageErrors).toBe(0);
   expect(result.cspViolations).toBe(0);
+  expect(result.reopen.mailboxesRead, 'mailboxes read on reopen').toBe(0);
+  expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
   expect(incompleteSources.length, 'incomplete sources').toBe(0);
   expect(
     sampling.sourceViews + sampling.firstRowErrors + sampling.sourceViewErrors,

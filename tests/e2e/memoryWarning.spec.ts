@@ -1,9 +1,11 @@
 import {
+  closeSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   rmSync,
   truncateSync,
-  writeFileSync,
+  writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +13,10 @@ import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 const LARGE_MAILBOX_BYTES = 1_100_000_000;
+const MESSAGE_COUNT = 1000;
+const MESSAGE_BYTES = LARGE_MAILBOX_BYTES / MESSAGE_COUNT;
+const MESSAGE_HEAD =
+  'From - Mon Jan  1 00:00:00 2024\nFrom: a@example.org\n\nx\n';
 
 let tempDir: string;
 let largeArchiveDir: string;
@@ -20,10 +26,15 @@ test.beforeAll(() => {
   largeArchiveDir = join(tempDir, 'large-archive');
   mkdirSync(largeArchiveDir);
   const inbox = join(largeArchiveDir, 'Inbox');
-  writeFileSync(
-    inbox,
-    'From - Mon Jan  1 00:00:00 2024\nFrom: a@example.org\n\nx\n',
-  );
+  // Many small messages, so a cancel is honoured at the next message boundary
+  // instead of after hashing and parsing one 1.1 GB message.
+  const fd = openSync(inbox, 'w');
+  for (let i = 0; i < MESSAGE_COUNT; i++) {
+    writeSync(fd, MESSAGE_HEAD, i * MESSAGE_BYTES);
+    // The next separator only counts at the start of a line.
+    writeSync(fd, '\n', (i + 1) * MESSAGE_BYTES - 1);
+  }
+  closeSync(fd);
   truncateSync(inbox, LARGE_MAILBOX_BYTES);
 });
 

@@ -1,8 +1,10 @@
 Exhumail
 
 This product includes the following third-party components in dist/ and
-dist-single/. Each is used under the license named below; the full text is in
-the package's LICENSE file.
+dist-single/. Each is used under the license named below. The license texts
+ship as third-party-licenses.md in dist/ and in the comment at the top of
+dist-single/index.html. @sqlite.org/sqlite-wasm has no license file of its own;
+its Apache-2.0 terms are the Apache-2.0 text of the other packages.
 
 @sqlite.org/sqlite-wasm 3.54.1-build1
   License: Apache-2.0

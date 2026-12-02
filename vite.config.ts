@@ -4,7 +4,10 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { cspPlugin } from './build/cspPlugin.ts';
+import { noticesPlugin } from './build/noticesPlugin.ts';
 import pkg from './package.json' with { type: 'json' };
+
+const LICENSES_FILE = 'third-party-licenses.md';
 
 const ENTRIES = ['index', 'probe'] as const;
 type Entry = (typeof ENTRIES)[number];
@@ -52,6 +55,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       svelte({ configFile: false }),
       cspPlugin(flavor),
+      noticesPlugin(flavor, LICENSES_FILE),
       VitePWA({
         disable: single,
         strategies: 'generateSW',
@@ -106,9 +110,11 @@ export default defineConfig(({ mode }) => {
       ? {
           outDir: 'dist-single',
           emptyOutDir: entry === 'index',
+          license: { fileName: LICENSES_FILE },
           rolldownOptions: { input: `${entry}.html` },
         }
       : {
+          license: { fileName: LICENSES_FILE },
           rolldownOptions: {
             input: {
               index: fileURLToPath(new URL('./index.html', import.meta.url)),

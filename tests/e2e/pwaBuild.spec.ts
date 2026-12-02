@@ -1,9 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import {
+  HOSTED_LICENSE_PACKAGES,
+  componentsMissingFrom,
+  readNotice,
+} from './bundledNotices';
 import { expect, test } from './fixtures';
 
 const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
+const LICENSES_FILE = 'third-party-licenses.md';
 
 interface ManifestIcon {
   src: string;
@@ -52,11 +58,16 @@ test('precaches everything the app needs offline', () => {
   const worker = readDist('sw.js');
   const files = distFiles();
   // Vite sourcemaps, when enabled, add sw.js.map, which the page never requests.
+  // The notices are for people reading the deployment, not for the app.
+  const unused = ['sw.js', LICENSES_FILE];
   const missing = files.filter(
     (file) =>
-      file !== 'sw.js' && !file.endsWith('.map') && !worker.includes(file),
+      !unused.includes(file) &&
+      !file.endsWith('.map') &&
+      !worker.includes(file),
   );
   expect(missing).toEqual([]);
+  expect(worker).not.toContain(LICENSES_FILE);
   expect(files.some((file) => /^assets\/sqlite3-.*\.wasm$/.test(file))).toBe(
     true,
   );
@@ -90,4 +101,13 @@ test('describes the installable app', () => {
   const sizes = manifest.icons.map((icon) => icon.sizes);
   expect(sizes).toEqual(expect.arrayContaining(['192x192', '512x512']));
   expect(manifest.icons.some((icon) => icon.purpose === 'maskable')).toBe(true);
+});
+
+test('ships the notices of every bundled component', () => {
+  expect(readDist('NOTICE')).toBe(readNotice());
+  expect(componentsMissingFrom(readDist('NOTICE'))).toEqual([]);
+  const licenses = readDist(LICENSES_FILE);
+  for (const name of HOSTED_LICENSE_PACKAGES) {
+    expect(licenses, name).toMatch(new RegExp(`^## ${name} - `, 'm'));
+  }
 });

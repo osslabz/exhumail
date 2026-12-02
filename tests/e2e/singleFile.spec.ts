@@ -1,5 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import {
+  SINGLE_LICENSE_PACKAGES,
+  componentsMissingFrom,
+} from './bundledNotices';
 import { expect, SINGLE_FILE_PATH, test } from './fixtures';
 
 for (const entry of ['index.html', 'probe.html']) {
@@ -44,4 +48,17 @@ test('single-file build has no pwa parts', () => {
       /^(sw\.js|manifest\.webmanifest|icon)/.test(entry),
     ),
   ).toEqual([]);
+});
+
+test('single-file index carries the notices of every bundled component', () => {
+  test.skip(test.info().project.name !== 'chromium');
+  const html = readFileSync(
+    join(dirname(SINGLE_FILE_PATH), 'index.html'),
+    'utf8',
+  );
+  const notices = /^<!doctype html>\s*<!--([\s\S]*?)-->/i.exec(html)?.[1] ?? '';
+  expect(componentsMissingFrom(notices)).toEqual([]);
+  for (const name of SINGLE_LICENSE_PACKAGES) {
+    expect(notices, name).toMatch(new RegExp(`^## ${name} - `, 'm'));
+  }
 });

@@ -78,9 +78,12 @@ describe('IndexSession', () => {
   function newSession(
     openDatabase: IndexSessionDeps['openDatabase'] = () =>
       Promise.resolve(memoryDatabase()),
+    removeDatabase: IndexSessionDeps['removeDatabase'] = () =>
+      Promise.resolve({ kind: 'removed' }),
   ): IndexSession {
     return new IndexSession({
       openDatabase,
+      removeDatabase,
       indexer: {
         readers: { mbox: mboxReader },
         parse: parseMessage,
@@ -189,6 +192,71 @@ describe('IndexSession', () => {
       kind: 'opened',
       storage: 'memory',
       messageCount: 8,
+    });
+  });
+
+  describe('removeIndex', () => {
+    it('closes the open index before removing its database', async () => {
+      let openWhenRemoved: boolean | undefined;
+      const opened = memoryDatabase();
+      const removeDatabase = vi.fn(() => {
+        openWhenRemoved = opened.kind === 'opened' && opened.db.isOpen();
+        return Promise.resolve({ kind: 'removed' } as const);
+      });
+      const session = newSession(() => Promise.resolve(opened), removeDatabase);
+      await session.open('archive');
+
+      await expect(session.removeIndex('archive')).resolves.toEqual({
+        kind: 'removed',
+      });
+
+      expect(openWhenRemoved).toBe(false);
+      expect(removeDatabase).toHaveBeenCalledTimes(1);
+      expect(removeDatabase).toHaveBeenCalledWith('archive');
+    });
+
+    it('removes only after an open queued before it', async () => {
+      const opened = memoryDatabase();
+      let openWhenRemoved: boolean | undefined;
+      const session = newSession(
+        () => Promise.resolve(opened),
+        () => {
+          openWhenRemoved = opened.kind === 'opened' && opened.db.isOpen();
+          return Promise.resolve({ kind: 'removed' });
+        },
+      );
+
+      const opening = session.open('archive');
+      const removal = session.removeIndex('archive');
+      await opening;
+      await removal;
+
+      expect(openWhenRemoved).toBe(false);
+    });
+
+    it('forgets the folder when it removes the index', async () => {
+      const session = newSession();
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan, 'archive');
+
+      await session.removeIndex('archive');
+      await session.open('archive');
+
+      await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+        'No folder has been scanned',
+      );
+    });
+
+    it('passes a locked removal through', async () => {
+      const session = newSession(undefined, () =>
+        Promise.resolve({ kind: 'locked', reason: 'busy' }),
+      );
+
+      await expect(session.removeIndex('archive')).resolves.toEqual({
+        kind: 'locked',
+        reason: 'busy',
+      });
     });
   });
 
@@ -855,6 +923,28 @@ describe('IndexSession', () => {
       expect(() => session.search(search)).toThrow('No index is open');
     });
 
+    it('cancels a running index before removing the database', async () => {
+      const markers: string[] = [];
+      const session = newSession(undefined, () => {
+        markers.push('removed');
+        return Promise.resolve({ kind: 'removed' });
+      });
+      const { tree, scan } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, scan, 'archive');
+      let removal: Promise<unknown> | undefined;
+
+      const outcome = await session.startIndex(unconfirmed, () => {
+        removal ??= session.removeIndex('archive');
+      });
+      markers.push(
+        `run ${(outcome as { summary: { status: string } }).summary.status}`,
+      );
+      await removal;
+
+      expect(markers).toEqual(['run cancelled', 'removed']);
+    });
+
     it('reports not-found for an unknown id', async () => {
       const session = await indexedSession();
 
@@ -954,6 +1044,7 @@ describe('IndexSession', () => {
     ): Promise<{ session: IndexSession; outcome: Promise<unknown> }> {
       const session = new IndexSession({
         openDatabase: () => Promise.resolve(memoryDatabase()),
+        removeDatabase: () => Promise.resolve({ kind: 'removed' }),
         indexer: {
           readers: { mbox: mboxReader },
           parse: () => Promise.reject(error),

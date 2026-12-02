@@ -3,7 +3,9 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 import {
   indexDatabaseFileName,
+  indexFileNames,
   openIndexDatabase,
+  removeIndexDatabase,
 } from '../../../src/worker/indexDatabase';
 
 const silent = () => undefined;
@@ -21,6 +23,66 @@ describe('indexDatabaseFileName', () => {
       expect(() => indexDatabaseFileName(archiveId)).toThrow(RangeError);
     },
   );
+});
+
+describe('indexFileNames', () => {
+  it('names the side files first and the database last', () => {
+    expect(
+      indexFileNames(
+        [
+          '/exhumail-a.sqlite3',
+          '/exhumail-a.sqlite3-wal',
+          '/exhumail-a.sqlite3-journal',
+          '/exhumail-a-2.sqlite3',
+          '/exhumail-ab.sqlite3-journal',
+        ],
+        'a',
+      ),
+    ).toEqual([
+      '/exhumail-a.sqlite3-journal',
+      '/exhumail-a.sqlite3-wal',
+      '/exhumail-a.sqlite3',
+    ]);
+  });
+
+  it('names a side file left without its database', () => {
+    expect(indexFileNames(['/exhumail-a.sqlite3-journal'], 'a')).toEqual([
+      '/exhumail-a.sqlite3-journal',
+    ]);
+  });
+
+  it('names nothing for an archive without files', () => {
+    expect(indexFileNames(['/exhumail-b.sqlite3'], 'a')).toEqual([]);
+  });
+});
+
+describe('removeIndexDatabase', () => {
+  it('has nothing to remove in memory storage', () => {
+    expect(
+      removeIndexDatabase(
+        { status: { mode: 'memory', reason: 'x' } },
+        'archive',
+      ),
+    ).toEqual({ kind: 'removed' });
+  });
+
+  it('leaves a locked pool alone', () => {
+    expect(
+      removeIndexDatabase(
+        { status: { mode: 'locked', reason: 'busy' } },
+        'archive',
+      ),
+    ).toEqual({ kind: 'locked', reason: 'busy' });
+  });
+
+  it('rejects an id that is not a slug before anything else', () => {
+    expect(() =>
+      removeIndexDatabase(
+        { status: { mode: 'locked', reason: 'busy' } },
+        '../x',
+      ),
+    ).toThrow(RangeError);
+  });
 });
 
 describe('openIndexDatabase', () => {

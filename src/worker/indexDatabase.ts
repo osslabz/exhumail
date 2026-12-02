@@ -71,3 +71,33 @@ export async function openIndexDatabase(
     storage: pool ? 'opfs-sahpool' : 'memory',
   };
 }
+
+export type RemoveIndexOutcome =
+  { kind: 'removed' } | { kind: 'locked'; reason: string };
+
+/** The pool files of one archive's index: the side files (`-journal`, `-wal`) sorted, then the database. */
+export function indexFileNames(
+  poolFileNames: readonly string[],
+  archiveId: string,
+): string[] {
+  const database = indexDatabaseFileName(archiveId);
+  const names = poolFileNames
+    .filter((name) => name.startsWith(`${database}-`))
+    .sort();
+  return poolFileNames.includes(database) ? [...names, database] : names;
+}
+
+/** Unlinks the archive's index files. Memory storage holds none; a locked pool is left alone. Never call it with the database open. */
+export function removeIndexDatabase(
+  { status, pool }: InstalledStorage,
+  archiveId: string,
+): RemoveIndexOutcome {
+  indexDatabaseFileName(archiveId);
+  if (status.mode === 'locked') {
+    return { kind: 'locked', reason: status.reason };
+  }
+  for (const name of indexFileNames(pool?.getFileNames() ?? [], archiveId)) {
+    pool?.unlink(name);
+  }
+  return { kind: 'removed' };
+}

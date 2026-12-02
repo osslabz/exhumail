@@ -6,7 +6,7 @@ import { MAILBOX_READERS } from '../core/readers/registry';
 import { initSqliteModule } from '../core/search/sqliteModule';
 import { listSourceTree, type SourceTree } from '../core/source/sourceTree';
 import type { AppWorkerApi, FolderSource } from './api';
-import { openIndexDatabase } from './indexDatabase';
+import { openIndexDatabase, removeIndexDatabase } from './indexDatabase';
 import { IndexSession } from './indexSession';
 import { directorySourceTree } from './source/directorySourceTree';
 import { installStoragePool } from './storagePool';
@@ -36,6 +36,8 @@ const session = new IndexSession({
     const installed = await storage;
     return openIndexDatabase(installed.sqlite3, installed, archiveId, options);
   },
+  removeDatabase: async (archiveId) =>
+    removeIndexDatabase(await (storage ??= startStorage()), archiveId),
   indexer: {
     readers: MAILBOX_READERS,
     parse: parseMessage,
@@ -74,6 +76,7 @@ const api: AppWorkerApi = {
   getRawMessage: (messageId) => session.getRawMessage(messageId),
   getIndexReport: () => Promise.resolve(session.getIndexReport()),
   closeArchive: () => session.close(),
+  removeArchiveIndex: (archiveId) => session.removeIndex(archiveId),
 };
 
 Comlink.expose(api);

@@ -43,7 +43,11 @@ import {
 } from '../core/sqliteResultCodes';
 import type { ByteSource, SourceTree } from '../core/source/sourceTree';
 import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
-import type { OpenedIndexDatabase, OpenIndexOptions } from './indexDatabase';
+import type {
+  OpenedIndexDatabase,
+  OpenIndexOptions,
+  RemoveIndexOutcome,
+} from './indexDatabase';
 
 export type OpenIndexOutcome =
   | { kind: 'opened'; storage: 'opfs-sahpool' | 'memory'; messageCount: number }
@@ -66,6 +70,7 @@ export interface IndexSessionDeps {
     archiveId: string,
     options: OpenIndexOptions,
   ): Promise<OpenedIndexDatabase>;
+  removeDatabase(archiveId: string): Promise<RemoveIndexOutcome>;
   indexer: Omit<IndexerDeps, 'db'>;
 }
 
@@ -157,6 +162,14 @@ export class IndexSession {
 
   close(): Promise<void> {
     return this.inLifecycleOrder(() => this.closeNow());
+  }
+
+  /** In lifecycle order: closes the open index (cancelling a running one) and forgets the folder, then removes the database. */
+  removeIndex(archiveId: string): Promise<RemoveIndexOutcome> {
+    return this.inLifecycleOrder(async () => {
+      await this.closeNow();
+      return this.deps.removeDatabase(archiveId);
+    });
   }
 
   private inLifecycleOrder<T>(change: () => Promise<T>): Promise<T> {

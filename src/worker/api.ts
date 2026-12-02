@@ -12,7 +12,7 @@ import type {
   OpenIndexOutcome,
   StartIndexOptions,
 } from './indexSession';
-import type { OpenIndexOptions } from './indexDatabase';
+import type { OpenIndexOptions, RemoveIndexOutcome } from './indexDatabase';
 import type { StorageStatus } from './storagePool';
 
 export interface PickedFile {
@@ -86,4 +86,6 @@ export interface AppWorkerApi {
   getRawMessage(messageId: number): Promise<RawMessageOutcome>;
   getIndexReport(): Promise<IndexReport>;
   closeArchive(): Promise<void>;
+  /** Deletes the archive's index from this browser; the mail files are never touched. */
+  removeArchiveIndex(archiveId: string): Promise<RemoveIndexOutcome>;
 }

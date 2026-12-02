@@ -19,6 +19,7 @@
   import { subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { attachmentDownloads } from './attachmentDownloads';
+  import { emlFilename } from './safeFilename';
   import { cidImageUris } from './cidImages';
   import { copiesHeading, formatAddresses } from './headerText';
   import MessageFrame from './MessageFrame.svelte';
@@ -124,6 +125,34 @@
     );
     attachmentLinks = links;
     return () => links.forEach(({ url }) => URL.revokeObjectURL(url));
+  });
+
+  const emlDownload = $derived(
+    outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed'
+      ? {
+          content: outcome.content,
+          filename: emlFilename(
+            outcome.kind === 'loaded' ? outcome.message.subject : '',
+          ),
+        }
+      : null,
+  );
+  let emlLink = $state<{ filename: string; url: string } | null>(null);
+
+  $effect(() => {
+    if (!emlDownload) {
+      emlLink = null;
+      return;
+    }
+    const { content, filename } = emlDownload;
+    // Transferred bytes always sit in an ArrayBuffer, which the worker's Uint8Array type does not say.
+    const url = URL.createObjectURL(
+      new Blob([content as Uint8Array<ArrayBuffer>], {
+        type: 'message/rfc822',
+      }),
+    );
+    emlLink = { filename, url };
+    return () => URL.revokeObjectURL(url);
   });
 
   const terms = $derived(highlightTermsOf(parseQuery(query).ast));
@@ -297,14 +326,25 @@
             {/each}
           </ul>
         {/if}
-        <button
-          type="button"
-          data-testid="toggle-source"
-          aria-pressed={showSource}
-          onclick={() => (showSource = !showSource)}
-        >
-          Source
-        </button>
+        <div class="actions">
+          {#if emlLink}
+            <a
+              data-testid="download-eml"
+              href={emlLink.url}
+              download={emlLink.filename}
+            >
+              Download message
+            </a>
+          {/if}
+          <button
+            type="button"
+            data-testid="toggle-source"
+            aria-pressed={showSource}
+            onclick={() => (showSource = !showSource)}
+          >
+            Source
+          </button>
+        </div>
       </div>
     {/if}
 
@@ -464,8 +504,15 @@
     text-decoration: none;
   }
 
-  .bar button {
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
     margin-left: auto;
+  }
+
+  .actions a {
+    color: var(--accent);
   }
 
   .body {

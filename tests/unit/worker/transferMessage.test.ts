@@ -18,10 +18,14 @@ function attachment(bytes: number[]): MessageView['attachments'][number] {
   };
 }
 
-function loaded(attachments: MessageView['attachments']): MessageOutcome {
+function loaded(
+  attachments: MessageView['attachments'],
+  content: Uint8Array = Uint8Array.from([9, 9]),
+): MessageOutcome {
   return {
     kind: 'loaded',
     message: { subject: 's', addresses: [], attachments },
+    content,
     locations: [],
   };
 }
@@ -74,6 +78,38 @@ describe('transferMessage', () => {
       expect.objectContaining({ content: Uint8Array.from([1, 2]) }),
       expect.objectContaining({ content: Uint8Array.from([3, 4]) }),
     ]);
+  });
+
+  it('moves the message content once when an attachment shares its buffer', async () => {
+    const shared = Uint8Array.from([1, 2, 3, 4]);
+    const content = shared.subarray(0, 3);
+    const first = { ...attachment([]), content: shared.subarray(2) };
+
+    const received = await callThroughChannel(loaded([first], content));
+
+    expect(shared.buffer.byteLength).toBe(0);
+    expect(received.kind === 'loaded' && received.content).toEqual(
+      Uint8Array.from([1, 2, 3]),
+    );
+    expect(received.kind === 'loaded' && received.message.attachments).toEqual([
+      expect.objectContaining({ content: Uint8Array.from([3, 4]) }),
+    ]);
+  });
+
+  it('moves the content of a parse-failed message', async () => {
+    const content = Uint8Array.from([5, 6, 7]);
+
+    const received = await callThroughChannel({
+      kind: 'parse-failed',
+      reason: 'bad',
+      content,
+      locations: [],
+    });
+
+    expect(content.buffer.byteLength).toBe(0);
+    expect(received.kind === 'parse-failed' && received.content).toEqual(
+      Uint8Array.from([5, 6, 7]),
+    );
   });
 
   it('passes an outcome without a message through', async () => {

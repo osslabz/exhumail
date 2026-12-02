@@ -41,8 +41,19 @@ export interface LocationInfo {
 }
 
 export type MessageOutcome =
-  | { kind: 'loaded'; message: MessageView; locations: LocationInfo[] }
-  | { kind: 'parse-failed'; reason: string; locations: LocationInfo[] }
+  | {
+      kind: 'loaded';
+      message: MessageView;
+      /** The message as stored, for download. */
+      content: Uint8Array;
+      locations: LocationInfo[];
+    }
+  | {
+      kind: 'parse-failed';
+      reason: string;
+      content: Uint8Array;
+      locations: LocationInfo[];
+    }
   | { kind: 'files-unavailable'; locations: LocationInfo[] }
   | { kind: 'stale'; locations: LocationInfo[] }
   | { kind: 'unreadable'; reason: string; locations: LocationInfo[] }

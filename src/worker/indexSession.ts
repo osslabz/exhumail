@@ -299,11 +299,17 @@ export class IndexSession {
       return {
         kind: 'loaded',
         message: await readMessage(loaded.bytes),
+        content: loaded.bytes,
         locations,
       };
     } catch (error) {
       if (!(error instanceof MessageParseError)) throw error;
-      return { kind: 'parse-failed', reason: describeError(error), locations };
+      return {
+        kind: 'parse-failed',
+        reason: describeError(error),
+        content: loaded.bytes,
+        locations,
+      };
     }
   }
 

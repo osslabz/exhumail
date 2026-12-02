@@ -432,7 +432,7 @@ test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
   expect(Math.abs(toggle.y - link.y)).toBeLessThanOrEqual(4);
 });
 
-test('tabs through the attachments, then Source, then the remote images button', async ({
+test('tabs through the attachments, the download, Source, then the remote images button', async ({
   page,
   appUrl,
 }) => {
@@ -441,6 +441,8 @@ test('tabs through the attachments, then Source, then the remote images button',
   await openMessage(page, 'HTML showcase');
 
   await page.getByTestId('attachment-link').focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('download-eml')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByTestId('toggle-source')).toBeFocused();
   await page.keyboard.press('Tab');
@@ -640,6 +642,7 @@ test.describe('after the mailbox changed', () => {
       )) ?? '',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
+    await expect(page.getByTestId('download-eml')).toHaveCount(0);
     await page.getByTestId('reindex').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'HTML showcase',

@@ -664,6 +664,26 @@ describe('IndexSession', () => {
       });
     });
 
+    it('hands out the unescaped bytes of the shown copy', async () => {
+      const message = messageBytes(
+        ['Subject: escaped', '', 'Hello', '>From the archive'],
+        'lf',
+      );
+      const session = await indexedSession([
+        { path: 'escaped', bytes: mbox(message) },
+      ]);
+      const [{ id }] = session.search(search).rows;
+
+      const outcome = await session.getMessage(id);
+
+      const text =
+        outcome.kind === 'loaded'
+          ? Buffer.from(outcome.content).toString()
+          : '';
+      expect(text).toContain('\nHello\nFrom the archive\n');
+      expect(text).not.toContain('>From');
+    });
+
     it('reports stale when the mailbox changed after indexing', async () => {
       const session = await indexedSession();
       const id = idOf(session, 'from:müller');

@@ -21,9 +21,9 @@ export interface SanitizeOptions {
 }
 
 export interface SanitizedHtml extends MessageDocumentParts {
-  /** Distinct remote URLs held back: image URLs until the opt-in, dropped CSS, SVG and srcset references always. */
-  remoteImages: number;
-  /** The part of `remoteImages` that the opt-in loads: image URLs only. */
+  /** Every remote URL the sanitizer held back; the in-browser sanitizer tests assert it. */
+  heldBackUrls: number;
+  /** The part of `heldBackUrls` that the opt-in loads: image URLs only. */
   loadableImages: number;
 }
 
@@ -53,7 +53,7 @@ export function hideBaseElements(html: string): string {
 }
 
 function emptyResult(): SanitizedHtml {
-  return { head: '', body: '', remoteImages: 0, loadableImages: 0 };
+  return { head: '', body: '', heldBackUrls: 0, loadableImages: 0 };
 }
 
 const SPACE_CODE = 0x20;
@@ -165,7 +165,7 @@ class ImagePolicy {
   private readonly heldImages = new Set<string>();
   private bodyDeclarations: string[] = [];
 
-  get remoteImages(): number {
+  get heldBackUrls(): number {
     return this.held.size;
   }
 
@@ -390,7 +390,7 @@ export function sanitizeMessageHtml(
       .map((style) => style.outerHTML)
       .join(''),
     body: body?.innerHTML ?? '',
-    remoteImages: policy.remoteImages,
+    heldBackUrls: policy.heldBackUrls,
     loadableImages: policy.loadableImages,
   };
 }

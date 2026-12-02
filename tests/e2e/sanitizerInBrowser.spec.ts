@@ -99,7 +99,7 @@ test('sends no request for any remote vector before the opt-in', async ({
     allowRemoteImages: false,
   });
   expect([...requests]).toEqual([]);
-  expect(parts.remoteImages).toBe(HELD_BACK_BEFORE_OPT_IN);
+  expect(parts.heldBackUrls).toBe(HELD_BACK_BEFORE_OPT_IN);
 });
 
 test('lets only images load after the opt-in', async ({ page }) => {
@@ -109,7 +109,7 @@ test('lets only images load after the opt-in', async ({ page }) => {
   const allowed = new Set(Object.keys(IMAGE_VECTORS));
   expect([...requests.keys()].filter((name) => !allowed.has(name))).toEqual([]);
   expect(requests.get('vec-img-src.png')).toBe(1);
-  expect(parts.remoteImages).toBe(HELD_BACK_AFTER_OPT_IN);
+  expect(parts.heldBackUrls).toBe(HELD_BACK_AFTER_OPT_IN);
 });
 
 test('leaves no link, meta or base element in the output', async ({ page }) => {
@@ -191,10 +191,10 @@ for (const [name, html] of Object.entries(CSS_PAYLOADS)) {
 test('counts a remote CSS URL as held back in both modes', async ({ page }) => {
   const html = CSS_PAYLOADS['control'] ?? '';
   expect(
-    (await render(page, html, { allowRemoteImages: false })).parts.remoteImages,
+    (await render(page, html, { allowRemoteImages: false })).parts.heldBackUrls,
   ).toBe(1);
   expect(
-    (await render(page, html, { allowRemoteImages: true })).parts.remoteImages,
+    (await render(page, html, { allowRemoteImages: true })).parts.heldBackUrls,
   ).toBe(1);
 });
 
@@ -235,7 +235,7 @@ test('keeps an inline SVG data image in CSS without counting it', async ({
       /^url\("data:image\/svg\+xml/,
     );
   }
-  expect(parts.remoteImages).toBe(0);
+  expect(parts.heldBackUrls).toBe(0);
 });
 
 test('renders a body that holds only text and a comment', async ({ page }) => {
@@ -335,9 +335,9 @@ test('counts each held-back remote URL once', async ({ page }) => {
     `<svg width="9" height="9"><rect width="9" height="9" fill="url(${R}/vec-count-e.svg#p)"/>` +
     `<rect width="9" height="9" mask="image-set('${R}/vec-count-g.png' 1x)"/></svg>`;
   const blocked = await render(page, html, { allowRemoteImages: false });
-  expect(blocked.parts.remoteImages).toBe(6);
+  expect(blocked.parts.heldBackUrls).toBe(6);
   const allowed = await render(page, html, { allowRemoteImages: true });
-  expect(allowed.parts.remoteImages).toBe(5);
+  expect(allowed.parts.heldBackUrls).toBe(5);
 });
 
 const SVG_COMMENT_PAYLOADS: Record<string, string> = {
@@ -358,7 +358,7 @@ for (const [name, rect] of Object.entries(SVG_COMMENT_PAYLOADS)) {
     );
     expect([...requests]).toEqual([]);
     expect(parts.body).not.toContain('exhumail.test');
-    expect(parts.remoteImages).toBe(1);
+    expect(parts.heldBackUrls).toBe(1);
   });
 }
 
@@ -394,7 +394,7 @@ for (const [name, unseenBy] of Object.entries(COUNTED_CSS_PAYLOADS)) {
     });
     expect([...requests]).toEqual([]);
     expect(parts.head + parts.body).not.toContain('exhumail.test');
-    expect(parts.remoteImages).toBe(unseenBy.includes(browserName) ? 0 : 1);
+    expect(parts.heldBackUrls).toBe(unseenBy.includes(browserName) ? 0 : 1);
   });
 }
 
@@ -414,7 +414,7 @@ for (const [name, html] of Object.entries(SRCSET_PAYLOADS)) {
       const { parts } = await render(page, html, { allowRemoteImages });
       expect([...requests]).toEqual([]);
       expect(parts.body).not.toContain('exhumail.test');
-      expect(parts.remoteImages).toBe(1);
+      expect(parts.heldBackUrls).toBe(1);
     });
   }
 }

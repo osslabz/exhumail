@@ -138,7 +138,7 @@ describe('sanitizeMessageHtml', () => {
       `<svg width="20" height="20"><rect id="r" width="20" height="20" fill="${value.replaceAll('"', '&quot;')}"/></svg>`,
     );
     expect(result.body).not.toContain('exhumail.test');
-    expect(result.remoteImages).toBe(1);
+    expect(result.heldBackUrls).toBe(1);
   });
 
   it.each([
@@ -162,7 +162,7 @@ describe('sanitizeMessageHtml', () => {
       `<svg width="20" height="20"><rect width="20" height="20" fill="url(${REMOTE}/x.svg#p)" stroke="url(${REMOTE}/x.svg#p)"/>` +
         `<rect width="20" height="20" mask="image-set('${REMOTE}/y.png' 1x)"/></svg>`,
     );
-    expect(result.remoteImages).toBe(2);
+    expect(result.heldBackUrls).toBe(2);
   });
 
   it.each([
@@ -178,7 +178,7 @@ describe('sanitizeMessageHtml', () => {
         `<svg width="20" height="20"><rect width="20" height="20" fill="${value}"/></svg>`,
       );
       expect(result.body).not.toContain('fill=');
-      expect(result.remoteImages).toBe(1);
+      expect(result.heldBackUrls).toBe(1);
     },
   );
 
@@ -232,7 +232,7 @@ describe('sanitizeMessageHtml', () => {
     const result = sanitize(REMOTE_VECTORS + NON_REMOTE_VECTORS);
     expect(result.body).not.toContain('exhumail.test');
     expect(result.body).not.toContain('f.png');
-    expect(result.remoteImages).toBe(6);
+    expect(result.heldBackUrls).toBe(6);
   });
 
   it('keeps remote image URLs after the opt-in', () => {
@@ -245,7 +245,7 @@ describe('sanitizeMessageHtml', () => {
     expect(result.body).not.toContain('//remote.exhumail.test/f.png"');
     expect(result.body).not.toContain('file:');
     expect(result.body).not.toContain('"f.png"');
-    expect(result.remoteImages).toBe(1);
+    expect(result.heldBackUrls).toBe(1);
   });
 
   it.each([
@@ -258,7 +258,7 @@ describe('sanitizeMessageHtml', () => {
     for (const allowRemoteImages of [false, true]) {
       const result = sanitize(html, { allowRemoteImages });
       expect(result.body).not.toContain('exhumail.test');
-      expect(result.remoteImages).toBe(1);
+      expect(result.heldBackUrls).toBe(1);
     }
   });
 
@@ -278,7 +278,7 @@ describe('sanitizeMessageHtml', () => {
   it('counts held-back remote URLs of a srcset one by one and keeps the rest', () => {
     const html = `<img srcset="${DATA_IMAGE} 1x, ${REMOTE}/a.png 2x, ${REMOTE}/b.png 3x">`;
     const blocked = sanitize(html);
-    expect(blocked.remoteImages).toBe(2);
+    expect(blocked.heldBackUrls).toBe(2);
     expect(blocked.body).toContain(`srcset="${DATA_IMAGE} 1x"`);
     expect(blocked.body).not.toContain('exhumail.test');
   });
@@ -295,7 +295,7 @@ describe('sanitizeMessageHtml', () => {
           allowRemoteImages,
         });
         expect(result.body).toBe('<img>');
-        expect(result.remoteImages).toBe(1);
+        expect(result.heldBackUrls).toBe(1);
       }
     },
   );
@@ -312,13 +312,13 @@ describe('sanitizeMessageHtml', () => {
       `<img src="HTTPS://remote.exhumail.test/a.png"><img src="ht&#9;tps://remote.exhumail.test/b.png"><img src="https:remote.exhumail.test/c.png">`,
     );
     expect(result.body).not.toContain('exhumail.test');
-    expect(result.remoteImages).toBe(3);
+    expect(result.heldBackUrls).toBe(3);
   });
 
   it('drops an input image source and counts it', () => {
     const result = sanitize(`<input type="image" src="${REMOTE}/in.png">`);
     expect(result.body).not.toContain('exhumail.test');
-    expect(result.remoteImages).toBe(1);
+    expect(result.heldBackUrls).toBe(1);
   });
 
   it('removes absolute and protocol-relative URLs from other attributes', () => {
@@ -378,15 +378,15 @@ describe('sanitizeMessageHtml', () => {
     expect(sanitize('')).toEqual({
       head: '',
       body: '',
-      remoteImages: 0,
+      heldBackUrls: 0,
       loadableImages: 0,
     });
   });
 
   it('returns a fresh result for empty input', () => {
     const first = sanitize('');
-    first.remoteImages = 3;
-    expect(sanitize('').remoteImages).toBe(0);
+    first.heldBackUrls = 3;
+    expect(sanitize('').heldBackUrls).toBe(0);
   });
 
   it.each([
@@ -410,7 +410,7 @@ describe('sanitizeMessageHtml', () => {
         `<img src="${REMOTE}/a.png"><img src="${REMOTE}/a.png">` +
         `<img src="//remote.exhumail.test/b.png">`;
       const blocked = sanitize(html);
-      expect(blocked.remoteImages).toBeGreaterThan(blocked.loadableImages);
+      expect(blocked.heldBackUrls).toBeGreaterThan(blocked.loadableImages);
       expect(blocked.loadableImages).toBe(1);
       expect(sanitize(html, { allowRemoteImages: true }).loadableImages).toBe(
         0,
@@ -421,7 +421,7 @@ describe('sanitizeMessageHtml', () => {
       const result = sanitize(
         `<style>@import url("${REMOTE}/import.css");</style><p style="background: url(${REMOTE}/bg.png)">x</p>`,
       );
-      expect(result.remoteImages).toBeGreaterThan(0);
+      expect(result.heldBackUrls).toBeGreaterThan(0);
       expect(result.loadableImages).toBe(0);
     });
 
@@ -469,7 +469,7 @@ describe('sanitizeMessageHtml', () => {
       );
       expect(result.body).not.toContain(REMOTE);
       expect(result.body).toContain('color: red');
-      expect(result.remoteImages).toBe(1);
+      expect(result.heldBackUrls).toBe(1);
     });
 
     it('carries a data or cid background of the body', () => {
@@ -486,7 +486,7 @@ describe('sanitizeMessageHtml', () => {
       const html = `<body background="${REMOTE}/bg.png"><p>Hi</p></body>`;
       const blocked = sanitize(html);
       expect(blocked.body).toBe('<p>Hi</p>');
-      expect(blocked.remoteImages).toBe(1);
+      expect(blocked.heldBackUrls).toBe(1);
       expect(blocked.loadableImages).toBe(0);
       expect(sanitize(html, { allowRemoteImages: true }).body).toBe(
         '<p>Hi</p>',
@@ -567,6 +567,6 @@ describe('sanitizeMessageHtml', () => {
     const result = sanitize(html);
     expect(result.body).not.toContain('frame');
     expect(result.body).not.toContain(REMOTE);
-    expect(result.remoteImages).toBe(0);
+    expect(result.heldBackUrls).toBe(0);
   });
 });

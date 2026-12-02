@@ -14,16 +14,18 @@ function sumSingles(size: number): number {
   return sum;
 }
 
+const sizeItself = (size: number) => size;
+
 // Runs in the `timing` Vitest project, alone, so other test files cannot distort the clock.
 describe('growthRatio', () => {
   it('keeps linear work under the limit', () => {
-    expect(growthRatio(sumSingles, 1_000, 4_000)).toBeLessThan(
+    expect(growthRatio(sumSingles, sizeItself, 8_000)).toBeLessThan(
       MAX_LINEAR_GROWTH_RATIO,
     );
   });
 
   it('puts quadratic work over the limit', () => {
-    expect(growthRatio(sumPairs, 1_000, 4_000)).toBeGreaterThan(
+    expect(growthRatio(sumPairs, sizeItself, 8_000)).toBeGreaterThan(
       MAX_LINEAR_GROWTH_RATIO,
     );
   });

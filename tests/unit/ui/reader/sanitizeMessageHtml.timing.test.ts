@@ -6,8 +6,8 @@ import { growthRatio, MAX_LINEAR_GROWTH_RATIO } from '../../growthRatio';
 describe('hideBaseElements', () => {
   it('renames base elements in linear time', () => {
     const hostile = (repeats: number) => '<base x'.repeat(repeats);
-    expect(
-      growthRatio(hideBaseElements, hostile(10_000), hostile(40_000)),
-    ).toBeLessThan(MAX_LINEAR_GROWTH_RATIO);
+    expect(growthRatio(hideBaseElements, hostile, 40_000)).toBeLessThan(
+      MAX_LINEAR_GROWTH_RATIO,
+    );
   });
 });

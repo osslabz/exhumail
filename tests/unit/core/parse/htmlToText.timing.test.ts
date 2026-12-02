@@ -9,14 +9,14 @@ describe('htmlToText', () => {
     [
       'an unterminated comment',
       (n: number) => '<!--' + 'a'.repeat(n),
-      40_000_000,
+      4_000_000,
     ],
     ['unterminated tags', (n: number) => '<a '.repeat(n), 300_000],
     ['unterminated quotes', (n: number) => '<a "'.repeat(n), 300_000],
     [
       'unclosed quoted values',
       (n: number) => '<a b="'.repeat(n) + '>',
-      12_000_000,
+      200_000,
     ],
     [
       'quoted greater-than signs',
@@ -27,7 +27,7 @@ describe('htmlToText', () => {
     ['unterminated heads', (n: number) => '<head>'.repeat(n), 150_000],
     ['ampersands', (n: number) => '&#'.repeat(n), 500_000],
   ])('runs in linear time on %s', (_name, build, size) => {
-    expect(growthRatio(htmlToText, build(size / 4), build(size))).toBeLessThan(
+    expect(growthRatio(htmlToText, build, size)).toBeLessThan(
       MAX_LINEAR_GROWTH_RATIO,
     );
   });

@@ -35,6 +35,7 @@ export interface SourceReport {
   outcome: SourceOutcome;
   /** Raw messages committed, duplicates included. */
   messages: number;
+  /** Messages that were already in the index, from this source or another. */
   duplicates: number;
   parseErrors: number;
   anomalies: number;

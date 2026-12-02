@@ -69,6 +69,7 @@ export class IndexStore {
   private readonly hasMessageStatement: PreparedStatement;
   private readonly insertSource: PreparedStatement;
   private readonly markCompleteStatement: PreparedStatement;
+  private readonly deleteStaleLocations: PreparedStatement;
   private readonly messageIdByHash: PreparedStatement;
   private readonly insertMessage: PreparedStatement;
   private readonly insertAddress: PreparedStatement;
@@ -79,6 +80,10 @@ export class IndexStore {
   private readonly insertIssue: PreparedStatement;
 
   constructor(private readonly db: Database) {
+    db.exec(
+      `CREATE TEMP TABLE IF NOT EXISTS stale_location(location_id INTEGER PRIMARY KEY);
+       CREATE TEMP TABLE IF NOT EXISTS affected(message_id INTEGER PRIMARY KEY)`,
+    );
     const prepare = (sql: string) => {
       const statement = db.prepare(sql);
       this.statements.push(statement);
@@ -92,6 +97,9 @@ export class IndexStore {
     );
     this.markCompleteStatement = prepare(
       `UPDATE source SET indexed_complete = 1 WHERE id = ?`,
+    );
+    this.deleteStaleLocations = prepare(
+      `DELETE FROM message_location WHERE message_id = ? AND id IN (SELECT location_id FROM temp.stale_location)`,
     );
     this.messageIdByHash = prepare(
       `SELECT id FROM message WHERE content_hash = ?`,
@@ -141,10 +149,12 @@ export class IndexStore {
   }
 
   /**
-   * Returns the source id; the row stays `indexed_complete = 0` until `markComplete`.
-   * An existing source loses its index data first.
+   * Returns the source id; the row stays `indexed_complete = 0` until `completeSource`.
+   * An existing source keeps its locations: they are the stale set, cleared by `writeBatch` as
+   * their messages are read again and by `completeSource` for the rest.
    */
   prepareSource(source: IndexSource, existing?: StoredSource): number {
+    this.db.exec(`DELETE FROM temp.stale_location`);
     if (existing === undefined) {
       return this.first(this.insertSource, [
         source.path,
@@ -155,7 +165,10 @@ export class IndexStore {
       ]) as number;
     }
     inTransaction(this.db, () => {
-      this.clearSource(existing.id);
+      this.db.exec({
+        sql: `INSERT INTO temp.stale_location SELECT id FROM message_location WHERE source_id = ?`,
+        bind: [existing.id],
+      });
       this.db.exec({
         sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, indexed_complete = 0 WHERE id = ?`,
         bind: [
@@ -166,13 +179,24 @@ export class IndexStore {
           existing.id,
         ],
       });
+      this.db.exec({
+        sql: `DELETE FROM index_issue WHERE source_id = ?`,
+        bind: [existing.id],
+      });
     });
     return existing.id;
   }
 
   removeSource(sourceId: number): void {
     inTransaction(this.db, () => {
-      this.clearSource(sourceId);
+      this.clearLocations(
+        `SELECT id FROM message_location WHERE source_id = ?`,
+        [sourceId],
+      );
+      this.db.exec({
+        sql: `DELETE FROM index_issue WHERE source_id = ?`,
+        bind: [sourceId],
+      });
       this.db.exec({
         sql: `DELETE FROM source WHERE id = ?`,
         bind: [sourceId],
@@ -180,7 +204,7 @@ export class IndexStore {
     });
   }
 
-  /** One transaction. Locations are only inserted, as the aggregate triggers fire on insert and delete. */
+  /** One transaction. A message that is read again loses its stale locations here, so it never has to leave the index. */
   writeBatch(
     sourceId: number,
     entries: readonly BatchEntry[],
@@ -198,6 +222,7 @@ export class IndexStore {
           entry.length,
           encodeLocationFlags(entry.flags),
         ]);
+        this.run(this.deleteStaleLocations, [messageId]);
       }
       for (const issue of issues) {
         this.run(this.insertIssue, [
@@ -217,8 +242,12 @@ export class IndexStore {
     });
   }
 
-  markComplete(sourceId: number): void {
-    this.run(this.markCompleteStatement, [sourceId]);
+  /** Clears what the read did not reach again, then marks the source complete. */
+  completeSource(sourceId: number): void {
+    inTransaction(this.db, () => {
+      this.clearLocations(`SELECT location_id FROM temp.stale_location`, []);
+      this.run(this.markCompleteStatement, [sourceId]);
+    });
   }
 
   close(): void {
@@ -226,19 +255,16 @@ export class IndexStore {
   }
 
   // Message ids can be reused, so the FTS rows go in the same transaction as their message.
-  private clearSource(sourceId: number): void {
+  private clearLocations(locationIdsSql: string, bind: Binding): void {
     const { db } = this;
-    db.exec(
-      `CREATE TEMP TABLE IF NOT EXISTS affected(message_id INTEGER PRIMARY KEY);
-       DELETE FROM temp.affected`,
-    );
+    db.exec(`DELETE FROM temp.affected`);
     db.exec({
-      sql: `INSERT INTO temp.affected SELECT DISTINCT message_id FROM message_location WHERE source_id = ?`,
-      bind: [sourceId],
+      sql: `INSERT INTO temp.affected SELECT DISTINCT message_id FROM message_location WHERE id IN (${locationIdsSql})`,
+      bind,
     });
     db.exec({
-      sql: `DELETE FROM message_location WHERE source_id = ?`,
-      bind: [sourceId],
+      sql: `DELETE FROM message_location WHERE id IN (${locationIdsSql})`,
+      bind,
     });
     const orphans = `SELECT id FROM message WHERE location_count = 0 AND id IN (SELECT message_id FROM temp.affected)`;
     db.exec(`DELETE FROM fts WHERE rowid IN (${orphans})`);
@@ -246,10 +272,6 @@ export class IndexStore {
     db.exec(`DELETE FROM address WHERE message_id IN (${orphans})`);
     db.exec(`DELETE FROM attachment WHERE message_id IN (${orphans})`);
     db.exec(`DELETE FROM message WHERE id IN (${orphans})`);
-    db.exec({
-      sql: `DELETE FROM index_issue WHERE source_id = ?`,
-      bind: [sourceId],
-    });
     db.exec(`DELETE FROM temp.affected`);
   }
 

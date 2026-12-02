@@ -566,11 +566,6 @@ test.describe('after the mailbox changed', () => {
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await page.getByTestId('reindex').click();
-    // Indexing a changed mailbox gives its messages new ids, so the old one is gone.
-    await expect(page.getByTestId('reader-error')).toHaveText(
-      'This message is no longer in the index.',
-    );
-    await rowBySubject(page, 'HTML showcase').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'HTML showcase',
     );

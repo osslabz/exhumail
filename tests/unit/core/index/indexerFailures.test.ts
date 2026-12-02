@@ -5,13 +5,13 @@ import { indexArchive } from '../../../../src/core/index/indexer';
 import type { IndexSource } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
-import type { ByteSource } from '../../../../src/core/source/sourceTree';
 import {
   corpusMessage,
   mbox,
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
+import { failingOnRead } from '../../helpers/failingSource';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 
 function simple(subject: string) {
@@ -22,26 +22,6 @@ function simple(subject: string) {
     body: `Body of ${subject}`,
     messageId: `<${subject}@example.com>`,
   });
-}
-
-/** Rejects the arrayBuffer() call with the given 1-based number, counted over all slices. */
-function failingOnRead(bytes: Uint8Array, failingCall: number): IndexSource {
-  let calls = 0;
-  const wrap = (start: number, end: number): ByteSource => ({
-    size: end - start,
-    slice: (from = 0, to = end - start) =>
-      wrap(start + from, Math.min(start + to, end)),
-    arrayBuffer: () => {
-      calls += 1;
-      return calls === failingCall
-        ? Promise.reject(new DOMException('changed', 'NotReadableError'))
-        : Promise.resolve(bytes.slice(start, end).buffer);
-    },
-  });
-  return {
-    ...memorySource('a.mbox', bytes),
-    blob: () => Promise.resolve(wrap(0, bytes.length)),
-  };
 }
 
 describe('indexArchive failures', () => {

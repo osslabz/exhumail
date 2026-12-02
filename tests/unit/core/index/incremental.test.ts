@@ -6,6 +6,9 @@ import { readIndexReport } from '../../../../src/core/index/indexReport';
 import type { IndexSource, TreeWalk } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
+import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
+import { migrate } from '../../../../src/core/index/schema';
+import { trackTransactions } from '../../../../src/core/index/transaction';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
@@ -13,6 +16,7 @@ import {
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
+import { failingOnRead } from '../../helpers/failingSource';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 
 function simple(name: string) {
@@ -177,8 +181,8 @@ describe('incremental indexing', () => {
     const summary = await indexArchive([first], testDeps(db));
 
     expect(outcomes(summary)).toEqual([
-      { path: 's2.mbox', outcome: 'removed' },
       { path: 's1.mbox', outcome: 'unchanged' },
+      { path: 's2.mbox', outcome: 'removed' },
     ]);
     expect(summary.status).toBe('completed');
     expect(count('source')).toBe(1);
@@ -373,11 +377,11 @@ describe('incremental indexing', () => {
       });
 
       expect(outcomes(summary)).toEqual([
-        { path: 'Mail/other.mbox', outcome: 'removed' },
         { path: 'Mail/Sub/Deep/b.mbox', outcome: 'failed' },
         { path: 'Mail/Sub/a.mbox', outcome: 'failed' },
+        { path: 'Mail/other.mbox', outcome: 'removed' },
       ]);
-      expect(summary.sources[1].readError).toBe(
+      expect(summary.sources[0].readError).toBe(
         'Error: Folder could not be listed',
       );
       expect(count('message')).toBe(2);
@@ -400,8 +404,8 @@ describe('incremental indexing', () => {
       });
 
       expect(outcomes(summary)).toEqual([
-        { path: 'b.mbox', outcome: 'removed' },
         { path: 'a.mbox', outcome: 'failed' },
+        { path: 'b.mbox', outcome: 'removed' },
       ]);
       expect(matchIds('fts', 'wordb')).toEqual([]);
       expect(matchIds('fts', 'worda')).toHaveLength(1);
@@ -575,6 +579,401 @@ describe('incremental indexing', () => {
       ]);
       expect(count('message_location')).toBe(1);
       expect(count('index_issue')).toBe(0);
+    });
+  });
+
+  describe('a changed source', () => {
+    const countingDeps = () => {
+      const counter = { parses: 0 };
+      const deps = testDeps(db, {
+        parse: (bytes) => {
+          counter.parses += 1;
+          return parseMessage(bytes);
+        },
+      });
+      return { counter, deps };
+    };
+    const names = (...list: string[]) => list.map((name) => simple(name));
+    const countsOf = (database: Database) =>
+      ['message', 'message_location', 'fts_docsize', 'fts_tri_docsize'].map(
+        (table) => database.selectValue(`SELECT count(*) FROM ${table}`),
+      );
+    const doubleLocated = () =>
+      count(
+        `(SELECT message_id FROM message_location GROUP BY message_id HAVING count(*) > 1)`,
+      );
+
+    it('keeps the id of an unchanged message in a changed source', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        testDeps(db),
+      );
+      const ids = [messageId('a'), messageId('b')];
+
+      await indexArchive(
+        [
+          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+            lastModified: 2,
+          }),
+        ],
+        testDeps(db),
+      );
+
+      expect([messageId('a'), messageId('b')]).toEqual(ids);
+      expect(matchIds('fts', 'worda')).toEqual([ids[0]]);
+      expect(count('message')).toBe(3);
+    });
+
+    it('parses only the appended message', async () => {
+      const { counter, deps } = countingDeps();
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        deps,
+      );
+      counter.parses = 0;
+
+      await indexArchive(
+        [
+          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+            lastModified: 2,
+          }),
+        ],
+        deps,
+      );
+
+      expect(counter.parses).toBe(1);
+    });
+
+    it('deletes no FTS rows when no message left', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        testDeps(db),
+      );
+      const docIds = (table: string) =>
+        db.selectValues(`SELECT id FROM ${table} ORDER BY id`);
+      const before = [docIds('fts_docsize'), docIds('fts_tri_docsize')];
+
+      await indexArchive(
+        [
+          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+            lastModified: 2,
+          }),
+        ],
+        testDeps(db),
+      );
+
+      const added = messageId('c');
+      expect(docIds('fts_docsize')).toEqual([...before[0], added]);
+      expect(docIds('fts_tri_docsize')).toEqual([...before[1], added]);
+    });
+
+    it('updates the flags of a re-read message', async () => {
+      const withStatus = (status: string) =>
+        corpusMessage({
+          from: 'a@example.com',
+          to: ['to-a@example.com'],
+          subject: 'subject a',
+          body: 'body worda',
+          messageId: '<a@example.com>',
+          status,
+        });
+      await indexArchive(
+        [memorySource('a.mbox', mbox(withStatus('0000')))],
+        testDeps(db),
+      );
+      const id = messageId('a');
+      expect(db.selectValue(`SELECT is_unread FROM message`)).toBe(1);
+
+      await indexArchive(
+        [memorySource('a.mbox', mbox(withStatus('0001')), { lastModified: 2 })],
+        testDeps(db),
+      );
+
+      expect(messageId('a')).toBe(id);
+      expect(db.selectValue(`SELECT is_unread FROM message`)).toBe(0);
+    });
+
+    it('keeps two locations for a message twice in one file', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...names('a', 'a', 'b')))],
+        testDeps(db),
+      );
+
+      await indexArchive(
+        [
+          memorySource('a.mbox', mbox(...names('a', 'a', 'b', 'c')), {
+            lastModified: 2,
+          }),
+        ],
+        testDeps(db),
+        { batchSize: 1 },
+      );
+
+      expect(
+        db.selectValue(`SELECT location_count FROM message WHERE id = ?`, [
+          messageId('a'),
+        ]),
+      ).toBe(2);
+      expect(count('message_location')).toBe(4);
+    });
+
+    describe('that is cancelled', () => {
+      const abortAfterTwo = () => {
+        const controller = new AbortController();
+        return {
+          signal: controller.signal,
+          onProgress: ({ total }: { total: { messages: number } }) => {
+            if (total.messages === 2) controller.abort();
+          },
+        };
+      };
+
+      it('keeps the unreached old messages when cancelled mid-source', async () => {
+        const six = mbox(...names(...'abcdef'));
+        await indexArchive([memorySource('a.mbox', six)], testDeps(db));
+
+        const summary = await indexArchive(
+          [memorySource('a.mbox', six, { lastModified: 2 })],
+          testDeps(db),
+          { batchSize: 2, ...abortAfterTwo() },
+        );
+
+        expect(summary.status).toBe('cancelled');
+        expect(count('message')).toBe(6);
+        expect(count('message_location')).toBe(6);
+        expect(doubleLocated()).toBe(0);
+        expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
+      });
+
+      it('completes a cancelled re-index like a fresh index', async () => {
+        const changed = memorySource('a.mbox', mbox(...names(...'abcdefg')), {
+          lastModified: 2,
+        });
+        await indexArchive(
+          [memorySource('a.mbox', mbox(...names(...'abcdef')))],
+          testDeps(db),
+        );
+        await indexArchive([changed], testDeps(db), {
+          batchSize: 2,
+          ...abortAfterTwo(),
+        });
+
+        await indexArchive([changed], testDeps(db), { batchSize: 2 });
+
+        const fresh = await openTestDatabase();
+        try {
+          await indexArchive([changed], testDeps(fresh));
+          expect(countsOf(db)).toEqual(countsOf(fresh));
+        } finally {
+          fresh.close();
+        }
+        expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(1);
+      });
+
+      it('removes a vanished source after a cancelled run', async () => {
+        const first = memorySource('s1.mbox', mbox(simple('one')));
+        await indexArchive(
+          [first, memorySource('s2.mbox', mbox(simple('two')))],
+          testDeps(db),
+        );
+
+        const summary = await indexArchive(
+          [first, memorySource('s3.mbox', mbox(...names('x', 'y', 'z')))],
+          testDeps(db),
+          { batchSize: 1, ...abortAfterTwo() },
+        );
+
+        expect(summary.status).toBe('cancelled');
+        expect(outcomes(summary)).toEqual([
+          { path: 's1.mbox', outcome: 'unchanged' },
+          { path: 's3.mbox', outcome: 'cancelled' },
+          { path: 's2.mbox', outcome: 'removed' },
+        ]);
+        expect(
+          db.selectValue(`SELECT count(*) FROM source WHERE path = 's2.mbox'`),
+        ).toBe(0);
+        expect(messageId('two')).toBeUndefined();
+      });
+
+      it('resumes a cancelled first index without parsing what it stored', async () => {
+        const { counter, deps } = countingDeps();
+        const source = memorySource('a.mbox', mbox(...names(...'abcd')));
+        await indexArchive([source], deps, {
+          batchSize: 2,
+          ...abortAfterTwo(),
+        });
+        counter.parses = 0;
+
+        await indexArchive([source], deps, { batchSize: 2 });
+
+        expect(counter.parses).toBe(2);
+        expect(count('message')).toBe(4);
+        expect(count('message_location')).toBe(4);
+      });
+    });
+
+    it('keeps the unreached old messages after a read failure', async () => {
+      const original = mbox(...names(...'abcdef'));
+      await indexArchive([memorySource('a.mbox', original)], testDeps(db));
+      const ids = [...'abcdef'].map(messageId);
+
+      const summary = await indexArchive(
+        [failingOnRead(original, 10, { lastModified: 2 })],
+        testDeps(db),
+        { chunkSize: 64, batchSize: 1 },
+      );
+
+      expect(outcomes(summary)).toEqual([
+        { path: 'a.mbox', outcome: 'failed' },
+      ]);
+      expect([...'abcdef'].map(messageId)).toEqual(ids);
+      expect(doubleLocated()).toBe(0);
+    });
+
+    it('keeps the message ids of a renamed source and parses nothing', async () => {
+      const { counter, deps } = countingDeps();
+      const file = mbox(...names('a', 'b'));
+      await indexArchive([memorySource('a.mbox', file)], deps);
+      const ids = [messageId('a'), messageId('b')];
+      counter.parses = 0;
+
+      const summary = await indexArchive([memorySource('b.mbox', file)], deps);
+
+      expect([messageId('a'), messageId('b')]).toEqual(ids);
+      expect(counter.parses).toBe(0);
+      expect(outcomes(summary)).toEqual([
+        { path: 'b.mbox', outcome: 'indexed' },
+        { path: 'a.mbox', outcome: 'removed' },
+      ]);
+      expect(count('message_location')).toBe(2);
+    });
+
+    it('keeps the old messages when the disk fills mid-source', async () => {
+      const silent = () => undefined;
+      const sqlite3 = await initSqliteModule({
+        print: silent,
+        printErr: silent,
+      });
+      const open = () => {
+        const database = new sqlite3.oo1.DB(':memory:');
+        trackTransactions(sqlite3, database);
+        migrate(database);
+        return database;
+      };
+      const pagesOf = (database: Database) =>
+        database.selectValue('PRAGMA page_count') as number;
+      const large = (name: string) =>
+        corpusMessage({
+          from: `${name}@example.com`,
+          to: [`to-${name}@example.com`],
+          subject: `subject ${name}`,
+          body: Array.from({ length: 3000 }, (_, i) => `${name}${i}`).join(' '),
+          messageId: `<${name}@example.com>`,
+        });
+      const original = mbox(...['a', 'b', 'c', 'd', 'e', 'f'].map(large));
+      const changed = memorySource(
+        'a.mbox',
+        mbox(...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(large)),
+        { lastModified: 2 },
+      );
+      const messageIdIn = (database: Database, name: string) =>
+        database.selectValue(`SELECT id FROM message WHERE message_id = ?`, [
+          `<${name}@example.com>`,
+        ]);
+      const pagesPerMessage = async () => {
+        const reference = open();
+        try {
+          await indexArchive(
+            [memorySource('a.mbox', original)],
+            testDeps(reference),
+          );
+          const before = pagesOf(reference);
+          await indexArchive([changed], testDeps(reference));
+          return (pagesOf(reference) - before) / 2;
+        } finally {
+          reference.close();
+        }
+      };
+      const perMessage = await pagesPerMessage();
+      const database = open();
+      const warn = sqlite3.config.warn;
+      sqlite3.config.warn = silent;
+      try {
+        await indexArchive(
+          [memorySource('a.mbox', original)],
+          testDeps(database),
+        );
+        const ids = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) =>
+          messageIdIn(database, name),
+        );
+        database.exec(
+          `PRAGMA max_page_count = ${pagesOf(database) + Math.ceil(perMessage * 1.5)}`,
+        );
+
+        const failure: unknown = await indexArchive(
+          [changed],
+          testDeps(database),
+          { batchSize: 1 },
+        ).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+
+        expect(failure).toMatchObject({ name: 'SQLite3Error' });
+        expect((failure as { resultCode: number }).resultCode & 0xff).toBe(
+          sqlite3.capi.SQLITE_FULL,
+        );
+        expect(messageIdIn(database, 'g')).toBeDefined();
+        expect(messageIdIn(database, 'h')).toBeUndefined();
+        expect(
+          ['a', 'b', 'c', 'd', 'e', 'f'].map((name) =>
+            messageIdIn(database, name),
+          ),
+        ).toEqual(ids);
+        expect(
+          database.selectValue(
+            `SELECT count(*) FROM (SELECT 1 FROM message_location GROUP BY message_id HAVING count(*) > 1)`,
+          ),
+        ).toBe(0);
+
+        database.exec('PRAGMA max_page_count = 1000000');
+        await indexArchive([changed], testDeps(database), { batchSize: 1 });
+
+        const fresh = open();
+        try {
+          await indexArchive([changed], testDeps(fresh));
+          expect(countsOf(database)).toEqual(countsOf(fresh));
+        } finally {
+          fresh.close();
+        }
+      } finally {
+        sqlite3.config.warn = warn;
+        database.close();
+      }
+    });
+
+    it('empties a mailbox that lost every message', async () => {
+      await indexArchive(
+        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        testDeps(db),
+      );
+
+      await indexArchive(
+        [memorySource('a.mbox', new Uint8Array(0), { lastModified: 2 })],
+        testDeps(db),
+      );
+
+      expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(1);
+      for (const table of [
+        'message',
+        'message_location',
+        'address',
+        'attachment',
+        'fts_docsize',
+        'fts_tri_docsize',
+      ]) {
+        expect(count(table), table).toBe(0);
+      }
     });
   });
 });

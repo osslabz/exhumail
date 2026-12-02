@@ -310,7 +310,7 @@ class SourceIndexing {
         if (this.batch.isFull(batchSize)) this.flush();
       }
       this.flush();
-      store.markComplete(this.sourceId);
+      store.completeSource(this.sourceId);
     } catch (error) {
       if (error instanceof ReadFailure) {
         this.fail('read-error', error.message);
@@ -394,10 +394,6 @@ export async function indexArchive(
       [...stored.values()],
       options.walk,
     );
-    for (const row of reconciled.removed) {
-      store.removeSource(row.id);
-      reports.push(emptyReport(row.path, 'removed'));
-    }
     const ordered = [...reconciled.sources].sort((a, b) =>
       a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
     );
@@ -434,6 +430,11 @@ export async function indexArchive(
       }
     }
     bytesRead = tracker.bytesRead;
+    // After the read, so a renamed mailbox finds its messages stored and costs no parse.
+    for (const row of reconciled.removed) {
+      store.removeSource(row.id);
+      reports.push(emptyReport(row.path, 'removed'));
+    }
   } finally {
     store.close();
   }

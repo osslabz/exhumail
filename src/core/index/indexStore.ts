@@ -102,7 +102,7 @@ export class IndexStore {
     this.markCompleteStatement = prepare(
       `UPDATE source SET indexed_complete = 1 WHERE id = ?`,
     );
-    // An `id IN (SELECT ...)` here cost time proportional to the whole stale set per message.
+    // Measured: `id IN (SELECT location_id ...)` here made each delete slower the more stale locations the mailbox had.
     this.deleteStaleLocations = prepare(
       `DELETE FROM message_location WHERE message_id = ? AND EXISTS (SELECT 1 FROM temp.stale_location WHERE location_id = message_location.id)`,
     );

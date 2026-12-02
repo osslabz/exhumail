@@ -16,7 +16,7 @@
   } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
-  import { subjectLabel } from '../list/rowText';
+  import { fromLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { attachmentDownloads } from './attachmentDownloads';
   import { emlFilename } from './safeFilename';
@@ -261,7 +261,7 @@
         <dl>
           <dt>From</dt>
           <dd data-testid="header-from">
-            {formatAddresses(outcome.message.addresses, 'from')}
+            {fromLabel(formatAddresses(outcome.message.addresses, 'from'))}
           </dd>
           <dt>To</dt>
           <dd data-testid="header-to">

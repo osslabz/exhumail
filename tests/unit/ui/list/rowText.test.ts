@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeMessageCount,
+  fromLabel,
   senderLabel,
   subjectLabel,
 } from '../../../../src/ui/list/rowText.ts';
@@ -29,6 +30,11 @@ describe('row text', () => {
       '(unknown sender)',
     );
     expect(senderLabel({ fromName: ' Ann ', fromEmail: '' })).toBe('Ann');
+  });
+
+  it('labels a blank sender text', () => {
+    expect(fromLabel('  ')).toBe('(unknown sender)');
+    expect(fromLabel('Ada')).toBe('Ada');
   });
 
   it('describes the message count', () => {

@@ -136,6 +136,21 @@ export function writeNfdNamedArchive(parentDir: string): string {
   return archiveDir;
 }
 
+/** An Inbox of one message `Without sender` whose From header is empty. */
+export function writeNoSenderArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'no-sender-archive');
+  const noSender = simpleMessage({
+    from: '',
+    to: 'reader@example.org',
+    subject: 'Without sender',
+    date: new Date('2020-03-13T12:00:00Z'),
+    messageId: '<no-sender@example.org>',
+    body: 'Body.',
+  });
+  writeFileSync(join(archiveDir, 'Inbox'), mboxFile([entryOf(noSender)]));
+  return archiveDir;
+}
+
 /** An Inbox holding the same message twice. */
 export function writeDuplicateArchive(parentDir: string): string {
   const archiveDir = createArchiveDir(parentDir, 'duplicate-archive');

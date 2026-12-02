@@ -21,6 +21,7 @@ import {
   writeDuplicateArchive,
   writeHugeMessageArchive,
   writeNewsletterArchive,
+  writeNoSenderArchive,
   writeProblemArchive,
   writeTwoMessageArchive,
 } from './generatedArchives';
@@ -360,6 +361,27 @@ test("selects a copy's folder from the reader", async ({ page, appUrl }) => {
     'true',
   );
   await expect(page.getByTestId('header-subject')).toHaveText('Shared message');
+});
+
+test('labels a message without sender in the reader', async ({
+  page,
+  appUrl,
+}) => {
+  const violations = await collectCspViolations(page);
+  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-no-sender-'));
+  try {
+    await page.goto(appUrl);
+    await openViaInput(page, writeNoSenderArchive(tempDir));
+    await waitForIndex(page);
+    await openMessage(page, 'Without sender');
+
+    await expect(page.getByTestId('header-from')).toHaveText(
+      '(unknown sender)',
+    );
+    expect(await violations()).toEqual([]);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });
 
 test("selects a deleted copy's folder inside a collapsed one", async ({

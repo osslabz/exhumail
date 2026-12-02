@@ -1,10 +1,14 @@
 import type { MessageRow } from '../../core/query/searchMessages';
 import { countLabel } from '../text/countLabel';
 
+export function fromLabel(from: string): string {
+  return from.trim() || '(unknown sender)';
+}
+
 export function senderLabel(
   row: Pick<MessageRow, 'fromName' | 'fromEmail'>,
 ): string {
-  return row.fromName.trim() || row.fromEmail.trim() || '(unknown sender)';
+  return fromLabel(row.fromName.trim() || row.fromEmail);
 }
 
 export function subjectLabel(subject: string): string {

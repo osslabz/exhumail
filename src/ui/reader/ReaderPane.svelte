@@ -376,7 +376,14 @@
               )}.
             </p>
           {/if}
-          <pre data-testid="message-source" class="text source">{raw.text}</pre>
+          <!-- A scrollable region must be focusable to scroll by keyboard. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <pre
+            data-testid="message-source"
+            class="text source"
+            role="region"
+            aria-label="Message source"
+            tabindex="0">{raw.text}</pre>
         {:else}
           {@render failure(
             raw.kind,
@@ -542,10 +549,6 @@
     margin: 0 0 0.5rem;
   }
 
-  .source {
-    font-family: ui-monospace, monospace;
-  }
-
   .text {
     flex: 1 1 auto;
     margin: 0;
@@ -553,5 +556,13 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-family: inherit;
+  }
+
+  /* After .text: wrapping very long lines froze WebKit for seconds. */
+  .source {
+    overflow-x: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+    font-family: ui-monospace, monospace;
   }
 </style>

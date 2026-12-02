@@ -543,10 +543,37 @@ test.describe('generated archives', () => {
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await page.getByTestId('toggle-source').click();
-    // WebKit needs 5 to 9 s to lay out this 2.2 MB source with wrapping on.
-    await expect(page.getByTestId('message-source')).toContainText('X-Pad: ', {
-      timeout: HUGE_MESSAGE_TIMEOUT_MS,
-    });
+    await expect(page.getByTestId('message-source')).toContainText('X-Pad: ');
+  });
+
+  test('scrolls long source lines sideways', async ({ page, appUrl }) => {
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeProblemArchive(mkdtempSync(join(tempDir, 'sideways-'))),
+    );
+    await waitForIndex(page);
+
+    await rowBySubject(page, 'Fine message').click();
+    await expect(page.getByTestId('message-text')).toHaveCSS(
+      'white-space',
+      'pre-wrap',
+    );
+
+    await rowBySubject(page, '(no subject)').click();
+    await expect(page.getByTestId('reader-error')).toBeVisible();
+    await page.getByTestId('toggle-source').click();
+    const source = page.getByTestId('message-source');
+    await expect(source).toContainText('X-Pad: ');
+    await expect(source).toHaveCSS('white-space', 'pre');
+    await expect(source).toHaveCSS('overflow-x', 'auto');
+    const overflows = await source.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    );
+    expect(overflows).toBe(true);
+    const region = page.getByRole('region', { name: 'Message source' });
+    await region.focus();
+    await expect(region).toBeFocused();
   });
 
   test('caps the source of a huge message and says so', async ({

@@ -27,7 +27,7 @@ test('indexes, searches, reads and exports from disk', async ({
 }) => {
   test.skip(
     browserName === 'webkit',
-    'WebKit from file:// cannot read a File inside the worker (I/O read operation failed).',
+    'WebKit from file:// cannot read a File inside the worker (I/O read operation failed); see docs/browser-support.md, Findings.',
   );
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);

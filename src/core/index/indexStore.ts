@@ -70,6 +70,9 @@ export class IndexStore {
   private readonly insertSource: PreparedStatement;
   private readonly markCompleteStatement: PreparedStatement;
   private readonly deleteStaleLocations: PreparedStatement;
+  private readonly staleParseErrorDetail: PreparedStatement;
+  private readonly deleteStaleParseErrorIssues: PreparedStatement;
+  private readonly forgetStaleParseError: PreparedStatement;
   private readonly messageIdByHash: PreparedStatement;
   private readonly insertMessage: PreparedStatement;
   private readonly insertAddress: PreparedStatement;
@@ -82,6 +85,7 @@ export class IndexStore {
   constructor(private readonly db: Database) {
     db.exec(
       `CREATE TEMP TABLE IF NOT EXISTS stale_location(location_id INTEGER PRIMARY KEY);
+       CREATE TEMP TABLE IF NOT EXISTS stale_parse_error(issue_rowid INTEGER PRIMARY KEY, message_id INTEGER, detail TEXT NOT NULL);
        CREATE TEMP TABLE IF NOT EXISTS affected(message_id INTEGER PRIMARY KEY)`,
     );
     const prepare = (sql: string) => {
@@ -100,6 +104,15 @@ export class IndexStore {
     );
     this.deleteStaleLocations = prepare(
       `DELETE FROM message_location WHERE message_id = ? AND id IN (SELECT location_id FROM temp.stale_location)`,
+    );
+    this.staleParseErrorDetail = prepare(
+      `SELECT detail FROM temp.stale_parse_error WHERE message_id = ? LIMIT 1`,
+    );
+    this.deleteStaleParseErrorIssues = prepare(
+      `DELETE FROM index_issue WHERE rowid IN (SELECT issue_rowid FROM temp.stale_parse_error WHERE message_id = ?)`,
+    );
+    this.forgetStaleParseError = prepare(
+      `DELETE FROM temp.stale_parse_error WHERE message_id = ?`,
     );
     this.messageIdByHash = prepare(
       `SELECT id FROM message WHERE content_hash = ?`,
@@ -151,10 +164,13 @@ export class IndexStore {
   /**
    * Returns the source id; the row stays `indexed_complete = 0` until `completeSource`.
    * An existing source keeps its locations: they are the stale set, cleared by `writeBatch` as
-   * their messages are read again and by `completeSource` for the rest.
+   * their messages are read again and by `completeSource` for the rest. Parse errors follow
+   * their location the same way; the issues the read itself records are cleared here.
    */
   prepareSource(source: IndexSource, existing?: StoredSource): number {
-    this.db.exec(`DELETE FROM temp.stale_location`);
+    this.db.exec(
+      `DELETE FROM temp.stale_location; DELETE FROM temp.stale_parse_error`,
+    );
     if (existing === undefined) {
       return this.first(this.insertSource, [
         source.path,
@@ -170,6 +186,12 @@ export class IndexStore {
         bind: [existing.id],
       });
       this.db.exec({
+        sql: `INSERT INTO temp.stale_parse_error
+              SELECT i.rowid, (SELECT l.message_id FROM message_location l WHERE l.source_id = i.source_id AND l.byte_offset = i.byte_offset), i.detail
+              FROM index_issue i WHERE i.source_id = ? AND i.kind = 'parse-error'`,
+        bind: [existing.id],
+      });
+      this.db.exec({
         sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, indexed_complete = 0 WHERE id = ?`,
         bind: [
           source.format,
@@ -180,7 +202,7 @@ export class IndexStore {
         ],
       });
       this.db.exec({
-        sql: `DELETE FROM index_issue WHERE source_id = ?`,
+        sql: `DELETE FROM index_issue WHERE source_id = ? AND kind != 'parse-error'`,
         bind: [existing.id],
       });
     });
@@ -222,6 +244,9 @@ export class IndexStore {
           entry.length,
           encodeLocationFlags(entry.flags),
         ]);
+        if (entry.parsed === undefined) {
+          this.moveParseError(sourceId, messageId, entry.offset);
+        }
         this.run(this.deleteStaleLocations, [messageId]);
       }
       for (const issue of issues) {
@@ -246,6 +271,9 @@ export class IndexStore {
   completeSource(sourceId: number): void {
     inTransaction(this.db, () => {
       this.clearLocations(`SELECT location_id FROM temp.stale_location`, []);
+      this.db.exec(
+        `DELETE FROM index_issue WHERE rowid IN (SELECT issue_rowid FROM temp.stale_parse_error)`,
+      );
       this.run(this.markCompleteStatement, [sourceId]);
     });
   }
@@ -273,6 +301,20 @@ export class IndexStore {
     db.exec(`DELETE FROM attachment WHERE message_id IN (${orphans})`);
     db.exec(`DELETE FROM message WHERE id IN (${orphans})`);
     db.exec(`DELETE FROM temp.affected`);
+  }
+
+  // A stored message that failed to parse is not parsed again, so its issue moves to its new offset.
+  private moveParseError(
+    sourceId: number,
+    messageId: number,
+    offset: number,
+  ): void {
+    const detail = this.first(this.staleParseErrorDetail, [messageId]) as
+      string | undefined;
+    if (detail === undefined) return;
+    this.run(this.deleteStaleParseErrorIssues, [messageId]);
+    this.run(this.forgetStaleParseError, [messageId]);
+    this.run(this.insertIssue, [sourceId, 'parse-error', offset, detail]);
   }
 
   private addMessage(entry: BatchEntry): number {

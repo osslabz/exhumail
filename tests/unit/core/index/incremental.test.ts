@@ -1,5 +1,6 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { MessageParseError } from '../../../../src/core/errors';
 import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { readIndexReport } from '../../../../src/core/index/indexReport';
@@ -828,6 +829,88 @@ describe('incremental indexing', () => {
       ]);
       expect([...'abcdef'].map(messageId)).toEqual(ids);
       expect(doubleLocated()).toBe(0);
+    });
+
+    describe('with a message that cannot be parsed', () => {
+      const failingDeps = (database: Database) =>
+        testDeps(database, {
+          parse: (bytes) =>
+            new TextDecoder().decode(bytes).includes('wordbad')
+              ? Promise.reject(new MessageParseError('bad'))
+              : parseMessage(bytes),
+        });
+      const issuesOf = (database: Database) =>
+        database
+          .selectArrays(
+            `SELECT s.path, i.kind, i.byte_offset, i.detail FROM index_issue i JOIN source s ON s.id = i.source_id ORDER BY s.path, i.byte_offset`,
+          )
+          .filter(([, kind]) => kind === 'parse-error');
+      const indexFresh = async (source: IndexSource) => {
+        const fresh = await openTestDatabase();
+        try {
+          await indexArchive([source], failingDeps(fresh));
+          return issuesOf(fresh);
+        } finally {
+          fresh.close();
+        }
+      };
+
+      it.each([
+        {
+          name: 'after an append',
+          first: ['a', 'bad'],
+          changed: ['a', 'bad', 'c'],
+        },
+        {
+          name: 'with the same bytes',
+          first: ['a', 'bad'],
+          changed: ['a', 'bad'],
+        },
+        {
+          name: 'when the message moves',
+          first: ['a', 'bad'],
+          changed: ['x', 'a', 'bad'],
+        },
+        {
+          name: 'when the message is twice in the file',
+          first: ['a', 'bad', 'bad'],
+          changed: ['bad', 'a', 'bad', 'bad'],
+        },
+        { name: 'when the message left', first: ['a', 'bad'], changed: ['a'] },
+      ])('reports what a fresh index reports $name', async (scenario) => {
+        await indexArchive(
+          [memorySource('a.mbox', mbox(...names(...scenario.first)))],
+          failingDeps(db),
+        );
+        const changed = memorySource(
+          'a.mbox',
+          mbox(...names(...scenario.changed)),
+          { lastModified: 2 },
+        );
+
+        await indexArchive([changed], failingDeps(db));
+
+        expect(issuesOf(db)).toEqual(await indexFresh(changed));
+      });
+
+      it('keeps the issue of an unreached message when cancelled', async () => {
+        const file = mbox(...names('a', 'b', 'bad', 'd'));
+        await indexArchive([memorySource('a.mbox', file)], failingDeps(db));
+        const changed = memorySource('a.mbox', file, { lastModified: 2 });
+        const controller = new AbortController();
+        await indexArchive([changed], failingDeps(db), {
+          batchSize: 1,
+          signal: controller.signal,
+          onProgress: ({ total }) => {
+            if (total.messages === 1) controller.abort();
+          },
+        });
+        expect(issuesOf(db)).toHaveLength(1);
+
+        await indexArchive([changed], failingDeps(db));
+
+        expect(issuesOf(db)).toEqual(await indexFresh(changed));
+      });
     });
 
     it('keeps the message ids of a renamed source and parses nothing', async () => {

@@ -295,6 +295,27 @@ describe('incremental indexing', () => {
     }
   });
 
+  it('re-reads the unchanged messages in linear time', async () => {
+    const reindexSeconds = async (messages: number, path: string) => {
+      const names = Array.from({ length: messages }, (_, i) => `${path}${i}`);
+      const file = mbox(...names.map(simple));
+      await indexArchive([memorySource(path, file)], testDeps(db));
+      const grown = mbox(...names.map(simple), simple(`${path}new`));
+      const start = performance.now();
+      await indexArchive(
+        [memorySource(path, grown, { lastModified: 2 })],
+        testDeps(db),
+      );
+      return (performance.now() - start) / 1000;
+    };
+
+    const small = await reindexSeconds(500, 'small');
+    const large = await reindexSeconds(2000, 'large');
+
+    // Four times the messages: linear work is about 4x, a per-entry pass over the whole stale set clearly above 6x.
+    expect(large / small).toBeLessThan(6);
+  }, 60_000);
+
   describe('a message shared by two sources', () => {
     const shared = simple('shared');
 

@@ -29,6 +29,17 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Firefox: answer the persistent-storage prompt once with allow and once with deny. Indexing finishes either way.
 - [ ] Safari: repeat the reader checks above.
 
+## Offline and updates, every browser
+
+Run these against a hosted build, not the dev server.
+
+- [ ] Chrome, Edge, Safari: install the app from the browser's menu, turn the network off, start the installed app. It starts and opens an archive.
+- [ ] Firefox, Safari: start offline by hand. Visit the app, reload once, go offline and reload. Then open a folder and read a message. Repeat under a subpath such as `/exhumail/`.
+- [ ] Firefox, Safari: with a tab open, deploy a changed build and check for updates. `A new version of Exhumail is available.` shows above the page and nothing else changes. Open a message first. After `Reload` the new version runs. While offline with the notice showing, search and open a message.
+- [ ] Do the previous check while an index runs. The run goes on until you click `Reload`. After `Reload` the app starts and the archive opens again, with no `already open in another tab` message.
+- [ ] Open the app in two tabs, deploy a new build and click `Reload` in one. Check what the other tab does and that neither one shows `Exhumail is already open in another tab.` for good.
+- [ ] Firefox private window: registering may fail. The app still works online and the console shows one warning, `Offline support is unavailable:`.
+
 ## Storage quota
 
 - [ ] With the browser's storage quota nearly full, indexing shows `The index could not be saved: <reason>. Free some disk space, then resume indexing.` `Resume indexing` continues once space is free.

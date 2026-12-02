@@ -113,6 +113,21 @@ In Chromium, private and incognito windows keep OPFS in memory, so indexing ther
 
 The single-file build is viable as a way to run the app. SQLite and FTS5 work in all three engines. It persists the index only in Firefox. In Chromium, and in WebKit as far as this run shows, the user would have to re-index the archive each session.
 
+## Offline
+
+The hosted build registers a service worker that precaches the app files. `tests/e2e/pwa.spec.ts` runs over `http` only, because the single-file build has no service worker. The engines are Playwright's Chromium, Firefox and WebKit, not the browsers on macOS and Windows.
+
+| Check | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| Starts offline after the first visit, opens an archive | ran | ran | ran |
+| Reopens a `?archive=` URL offline | ran | ran | ran |
+| Caches app files only | ran | ran | ran |
+| Works offline under `/exhumail/` | ran | skipped | skipped |
+| Installable | ran | skipped | skipped |
+| Update flow (`Reload`, old version served while an update waits) | ran | skipped | skipped |
+
+The skipped checks need Chromium's CDP (installability) or a served copy of `dist/` whose `sw.js` changes. Playwright cannot route the browser's update check of `sw.js`, so the update tests serve their own copy of `dist/` and the subpath test uses the server on port 8086, both only run on Chromium. The same checks are in `docs/manual-checks.md` for Firefox and Safari. Installing is only checked by the installability audit, never by installing.
+
 ## CSP
 
 Each build carries one `<meta http-equiv="Content-Security-Policy">`. A source was added only after a recorded violation. The exact policies are in `build/cspPolicies.ts`.

@@ -37,19 +37,22 @@ describe('describeStartNotice', () => {
   });
 
   it('says which archive was removed', () => {
-    expect(describeStartNotice({ kind: 'removed', rootName: 'März' })).toBe(
-      'Removed März from this browser.',
-    );
+    expect(
+      describeStartNotice({
+        kind: 'removed',
+        rootName: 'März'.normalize('NFD'),
+      }),
+    ).toBe('Removed März from this browser.');
   });
 
   it('gives the reason a removal failed', () => {
     expect(
       describeStartNotice({
         kind: 'remove-failed',
-        rootName: 'mail',
+        rootName: 'März'.normalize('NFD'),
         reason: 'busy',
       }),
-    ).toBe('Exhumail could not remove mail: busy');
+    ).toBe('Exhumail could not remove März: busy');
   });
 
   it('shows folder names in NFC', () => {

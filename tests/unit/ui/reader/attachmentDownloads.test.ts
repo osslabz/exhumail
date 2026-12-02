@@ -64,6 +64,19 @@ describe('attachmentDownloads', () => {
     ]);
   });
 
+  it('replaces reserved characters and never cuts a long name', () => {
+    const long = `${'a'.repeat(150)}.pdf`;
+    const downloads = attachmentDownloads(
+      view([part({ filename: 'a/b:c.pdf' }), part({ filename: long })], {
+        text: 'x',
+      }),
+    );
+    expect(downloads.map(({ filename }) => filename)).toEqual([
+      'a_b_c.pdf',
+      long,
+    ]);
+  });
+
   it('lists related parts too when there is no html', () => {
     const downloads = attachmentDownloads(
       view([part({ related: true, filename: 'inline.png' })], { text: 'x' }),

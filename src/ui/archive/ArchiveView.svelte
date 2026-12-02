@@ -1,6 +1,7 @@
 <script lang="ts">
   import type * as Comlink from 'comlink';
   import { onMount, untrack } from 'svelte';
+  import logoUrl from '../../../public/icon.svg';
   import {
     exceedsMemoryModeLimit,
     type ScanResult,
@@ -389,6 +390,7 @@
 >
   {#snippet topBar()}
     <div class="top-bar">
+      <img class="app-logo" data-testid="app-logo" src={logoUrl} alt="" />
       <span class="app-name" data-testid="app-name">Exhumail</span>
       <h1 data-testid="archive-name">{rootName.normalize('NFC')}</h1>
       <SearchBar
@@ -547,6 +549,12 @@
     gap: 0.5rem;
     align-items: center;
     padding: 0.5rem 1rem;
+  }
+
+  .app-logo {
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
   }
 
   .app-name {

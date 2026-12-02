@@ -371,3 +371,22 @@ test('shows the app name before an NFC archive name', async ({
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('shows the logo left of the app name', async ({ page, appUrl }) => {
+  const readViolations = await collectCspViolations(page);
+  await openReaderCases(page, appUrl);
+
+  const logo = page.getByTestId('app-logo');
+  await expect(logo).toHaveAttribute('alt', '');
+  await expect
+    .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
+    .toBeGreaterThan(0);
+  const [logoBox, nameBox] = [
+    await boxOf(logo),
+    await boxOf(page.getByTestId('app-name')),
+  ];
+  expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(nameBox.x);
+  expect(logoBox.height).toBeGreaterThan(8);
+  expect(logoBox.height).toBeLessThanOrEqual(nameBox.height + 8);
+  expect(await readViolations()).toEqual([]);
+});

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Exhumail</title>
+  <defs>
+    <path id="mound" d="M28 420 C36 340 96 296 200 288 C300 280 380 262 424 300 C456 328 484 380 488 420 Z"/>
+    <mask id="buried">
+      <rect width="512" height="512" fill="#fff"/>
+      <use href="#mound" fill="#000" stroke="#000" stroke-width="28" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g mask="url(#buried)">
+    <g transform="rotate(-8 228 216)">
+      <rect x="96" y="120" width="264" height="188" rx="26" fill="#0969da"/>
+      <path d="M116 140 L228 224 L340 140" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(404 344) rotate(18)">
+      <rect x="-15" y="-214" width="30" height="66" rx="15" fill="#9a6a3a"/>
+      <rect x="-6" y="-152" width="12" height="48" fill="#9a6a3a"/>
+      <path d="M-40 -108 L40 -108 L40 -64 C40 -30 18 -10 0 8 C-18 -10 -40 -30 -40 -64 Z" fill="#9a6a3a"/>
+    </g>
+  </g>
+  <use href="#mound" fill="#d4a06a"/>
+  <g fill="#b98250">
+    <circle cx="120" cy="372" r="11"/>
+    <circle cx="232" cy="340" r="9"/>
+    <circle cx="300" cy="388" r="12"/>
+    <circle cx="410" cy="364" r="9"/>
+  </g>
+</svg>

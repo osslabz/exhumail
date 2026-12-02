@@ -25,6 +25,16 @@ export type PageFetcher = (
   withTotal: boolean,
 ) => Promise<SearchResponse>;
 
+export type ListFailure =
+  { kind: 'too-complex' } | { kind: 'failed'; detail: string };
+
+// Matched by name: the error crossed the worker boundary as a plain Error.
+export function listFailureOf(error: unknown): ListFailure {
+  return error instanceof Error && error.name === 'QueryTooComplexError'
+    ? { kind: 'too-complex' }
+    : { kind: 'failed', detail: describeError(error) };
+}
+
 /** The pages of one filter. A response only counts while its generation is current or pending. */
 interface Generation {
   filter: ListFilter;
@@ -34,7 +44,7 @@ interface Generation {
   hiddenDeleted: number | undefined;
   warnings: QueryWarning[];
   totalRequested: boolean;
-  failure: string | undefined;
+  failure: ListFailure | undefined;
 }
 
 const sameFilter = (a: ListFilter, b: ListFilter) =>
@@ -54,7 +64,7 @@ function pagesCovering({ start, end }: RowRange): number[] {
 }
 
 export class MessageListModel {
-  error: string | undefined;
+  error: ListFailure | undefined;
 
   private current: Generation | undefined;
   private pending: Generation | undefined;
@@ -194,7 +204,7 @@ export class MessageListModel {
       },
       (error: unknown) => {
         if (withTotal) generation.totalRequested = false;
-        generation.failure ??= describeError(error);
+        generation.failure ??= listFailureOf(error);
       },
     );
     const tracked = request.finally(() => generation.inFlight.delete(page));

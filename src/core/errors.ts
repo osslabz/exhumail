@@ -33,3 +33,8 @@ export class InvalidSchemaVersionError extends ExhumailError {
     super(`Index schema version "${value}" is not a number`);
   }
 }
+
+export class QueryTooComplexError extends ExhumailError {
+  // Class names are mangled in the production bundle; the literal still matches across the worker boundary.
+  override readonly name = 'QueryTooComplexError';
+}

@@ -281,8 +281,16 @@
   </div>
   {#if snapshot.error}
     <div class="error" role="alert">
-      <span data-testid="list-error">Search failed: {snapshot.error}</span>
-      <button type="button" onclick={tryAgain}>Try again</button>
+      {#if snapshot.error.kind === 'too-complex'}
+        <span data-testid="list-error">
+          This search is too complex. Use fewer terms.
+        </span>
+      {:else}
+        <span data-testid="list-error">
+          Search failed: {snapshot.error.detail}
+        </span>
+        <button type="button" onclick={tryAgain}>Try again</button>
+      {/if}
     </div>
   {/if}
   <div

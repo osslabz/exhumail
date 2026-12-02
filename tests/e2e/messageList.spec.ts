@@ -491,17 +491,18 @@ test('runs the search after 200 ms, or at once on Enter', async ({
 test('shows a failed search and recovers', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  // SQLite refuses more than 500 terms in a compound select.
+  // SQLite refuses 500 terms or more in a compound select.
   await search(page, Array.from({ length: 500 }, () => '-zz').join(' '));
   const error = page.getByTestId('list-error');
   await expect(error).toHaveText(
-    'Search failed: SQLite3Error: SQLITE_ERROR: sqlite3 result code 1: too many terms in compound SELECT',
+    'This search is too complex. Use fewer terms.',
   );
   await expect(page.getByRole('alert').filter({ has: error })).toBeVisible();
-  const retry = page.getByRole('button', { name: 'Try again' });
-  await expect(retry).toBeVisible();
-  await retry.click();
-  await expect(error).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+
+  await search(page, Array.from({ length: 499 }, () => '-zz').join(' '));
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(error).toHaveCount(0);
 
   await search(page, '');
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');

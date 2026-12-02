@@ -412,9 +412,20 @@ describe('MessageListModel', () => {
     const done = model.setFilter(filterOf(), { start: 0, end: 10 });
     calls[0]?.reject(new Error('boom'));
     await done;
-    expect(model.error).toBe('Error: boom');
+    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
     expect(model.filter).toEqual(filterOf());
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it('maps a too-complex failure', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const model = new MessageListModel(fetchPage, vi.fn());
+    const done = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.reject(
+      Object.assign(new Error('x'), { name: 'QueryTooComplexError' }),
+    );
+    await done;
+    expect(model.error).toEqual({ kind: 'too-complex' });
   });
 
   it('asks for the total again after the total fetch failed', async () => {
@@ -443,7 +454,7 @@ describe('MessageListModel', () => {
     });
     calls[1]?.reject(new Error('boom'));
     await next;
-    expect(model.error).toBe('Error: boom');
+    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
     expect(model.filter?.query).toBe('b');
     expect(model.rowAt(0)).toBeUndefined();
   });
@@ -476,7 +487,7 @@ describe('MessageListModel', () => {
     const refreshed = model.refresh({ start: 0, end: 10 });
     calls[1]?.reject(new Error('boom'));
     await refreshed;
-    expect(model.error).toBe('Error: boom');
+    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
     expect(model.rowAt(0)?.id).toBe(0);
     expect(model.total).toBe(1000);
   });
@@ -565,7 +576,7 @@ describe('MessageListModel', () => {
     await failing;
     await model.load({ start: 100, end: 110 });
     expect(calls).toHaveLength(2);
-    expect(model.error).toBe('Error: boom');
+    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
   });
 
   it('retries after an explicit refresh', async () => {

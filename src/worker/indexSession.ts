@@ -35,6 +35,12 @@ import {
   type SearchRequest,
   type SearchResponse,
 } from '../core/query/searchMessages';
+import {
+  SQLITE_FULL,
+  SQLITE_IOERR,
+  SQLITE_NOMEM,
+  sqlitePrimaryCode,
+} from '../core/sqliteResultCodes';
 import type { ByteSource, SourceTree } from '../core/source/sourceTree';
 import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
 import type { OpenedIndexDatabase, OpenIndexOptions } from './indexDatabase';
@@ -83,20 +89,13 @@ interface RunningIndex {
   settled: Promise<void>;
 }
 
-// Result codes (sqlite.org/rescode.html); the low byte of an extended code is its primary code.
-const SQLITE_IOERR = 10;
-const SQLITE_NOMEM = 7;
-const SQLITE_FULL = 13;
-const PRIMARY_CODE_MASK = 0xff;
-
 // The sqlite-wasm error classes are only reachable through an initialised module, which the session never holds.
 function isWriteFailure(error: unknown): boolean {
-  if (!(error instanceof Error)) return false;
-  if (error.name === 'WasmAllocError') return true;
-  if (error.name !== 'SQLite3Error') return false;
-  const { resultCode } = error as Error & { resultCode: number };
-  return [SQLITE_FULL, SQLITE_IOERR, SQLITE_NOMEM].includes(
-    resultCode & PRIMARY_CODE_MASK,
+  if (error instanceof Error && error.name === 'WasmAllocError') return true;
+  const code = sqlitePrimaryCode(error);
+  return (
+    code !== undefined &&
+    [SQLITE_FULL, SQLITE_IOERR, SQLITE_NOMEM].includes(code)
   );
 }
 

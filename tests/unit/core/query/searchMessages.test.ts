@@ -1,5 +1,6 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { QueryTooComplexError } from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import {
   MAX_PAGE_SIZE,
@@ -419,4 +420,76 @@ describe('searchMessages on non-ASCII address case', () => {
       }
     },
   );
+});
+
+describe('searchMessages on a query SQLite cannot run', () => {
+  async function indexedDb() {
+    const db = await openTestDatabase();
+    await indexArchive(
+      [
+        memorySource(
+          'Inbox',
+          mbox(
+            corpusMessage({
+              from: 'a@example.com',
+              to: ['b@example.com'],
+              subject: 'x',
+              body: 'x',
+              messageId: '<x@example.com>',
+            }),
+          ),
+        ),
+      ],
+      testDeps(db),
+    );
+    return db;
+  }
+
+  function failureOf(db: Database, query: string): unknown {
+    try {
+      searchMessages(db, { ...defaults, query });
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  }
+
+  it('reports a 500-term query as too complex', async () => {
+    const db = await indexedDb();
+    try {
+      const failure = failureOf(
+        db,
+        Array.from({ length: 500 }, () => '-zz').join(' '),
+      );
+      expect(failure).toBeInstanceOf(QueryTooComplexError);
+      expect((failure as QueryTooComplexError).cause).toMatchObject({
+        name: 'SQLite3Error',
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('rethrows other SQLite errors unchanged', async () => {
+    const db = await indexedDb();
+    try {
+      db.exec('ALTER TABLE message RENAME TO message_gone');
+      const failure = failureOf(db, 'x');
+      expect(failure).not.toBeInstanceOf(QueryTooComplexError);
+      expect(failure).toMatchObject({ name: 'SQLite3Error' });
+    } finally {
+      db.close();
+    }
+  });
+
+  it('never leaks a raw error for a huge from value', async () => {
+    const db = await indexedDb();
+    try {
+      expect(failureOf(db, `from:${'a'.repeat(60_000)}`)).toBeInstanceOf(
+        QueryTooComplexError,
+      );
+    } finally {
+      db.close();
+    }
+  });
 });

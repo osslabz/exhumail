@@ -1,6 +1,12 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { QueryWarning } from './ast';
 import { compileQuery, type SearchSort } from './compileQuery';
+import { QueryTooComplexError } from '../errors';
+import {
+  SQLITE_ERROR,
+  SQLITE_TOOBIG,
+  sqlitePrimaryCode,
+} from '../sqliteResultCodes';
 import { parseQuery } from './parseQuery';
 
 export const MAX_PAGE_SIZE = 500;
@@ -52,11 +58,39 @@ function assertValidPage({ limit, offset }: SearchRequest): void {
   }
 }
 
+const TOO_COMPLEX_MESSAGES = [
+  'too many terms in compound SELECT',
+  'Expression tree is too large',
+  'parser stack overflow',
+  'too many SQL variables',
+  'LIKE or GLOB pattern too complex',
+  'string or blob too big',
+];
+
+function isTooComplex(error: unknown): boolean {
+  const code = sqlitePrimaryCode(error);
+  return (
+    (code === SQLITE_ERROR || code === SQLITE_TOOBIG) &&
+    TOO_COMPLEX_MESSAGES.some((text) => (error as Error).message.includes(text))
+  );
+}
+
 export function searchMessages(
   db: Database,
   request: SearchRequest,
 ): SearchResponse {
   assertValidPage(request);
+  try {
+    return runSearch(db, request);
+  } catch (error) {
+    if (!isTooComplex(error)) throw error;
+    throw new QueryTooComplexError('The search is too complex', {
+      cause: error,
+    });
+  }
+}
+
+function runSearch(db: Database, request: SearchRequest): SearchResponse {
   const { ast, warnings } = parseQuery(request.query);
   const compiled = compileQuery(ast, request);
   const rows = db

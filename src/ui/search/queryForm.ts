@@ -37,7 +37,7 @@ export const EMPTY_QUERY_FORM: QueryForm = {
   deleted: false,
 };
 
-/** Core rejects a query of 500 terms or more. */
+/** SQLite refuses 500 terms or more, and core reports it as too complex. */
 export const MAX_FORM_TERMS = 499;
 
 const FLAGS: readonly FlagName[] = [

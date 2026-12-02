@@ -131,7 +131,7 @@ The hosted build registers a service worker that precaches the app files. `tests
 | Update flow (`Reload`, old version served while an update waits) | ran | skipped | skipped |
 | `Reload` in one of two tabs leaves the other tab running | ran | skipped | skipped |
 
-The update and subpath checks are scoped to Chromium by the plan, and installability needs its CDP. The update tests serve their own copy of `dist/`, because Playwright cannot route the browser's update check of `sw.js`, so nothing in them is Chromium-only except the scope. The skipped checks are in `docs/manual-checks.md` for Firefox and Safari. Installing is only checked by the installability audit, never by installing.
+The update and subpath checks are scoped to Chromium, and installability needs its CDP. The update tests serve their own copy of `dist/`, because Playwright cannot route the browser's update check of `sw.js`, so nothing in them is Chromium-only except the scope. The skipped checks are in `docs/manual-checks.md` for Firefox and Safari. Installing is only checked by the installability audit, never by installing.
 
 ## CSP
 

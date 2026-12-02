@@ -621,19 +621,23 @@ const archiveParam = (page: Page) =>
 declare global {
   interface Window {
     progressTexts: string[];
+    statusTexts: string[];
   }
 }
 
-// An unchanged archive must not show a mailbox to read, however briefly.
+// An unchanged archive must not show a mailbox to read, however briefly. The status texts prove the observer was alive.
 const recordIndexProgress = () => {
   window.progressTexts = [];
-  new MutationObserver(() => {
+  window.statusTexts = [];
+  const record = (testId: string, into: string[]) => {
     const text = document.querySelector(
-      '[data-testid="index-progress"]',
+      `[data-testid="${testId}"]`,
     )?.textContent;
-    if (text && window.progressTexts.at(-1) !== text) {
-      window.progressTexts.push(text);
-    }
+    if (text && into.at(-1) !== text) into.push(text);
+  };
+  new MutationObserver(() => {
+    record('index-progress', window.progressTexts);
+    record('index-status', window.statusTexts);
   }).observe(document, {
     subtree: true,
     childList: true,
@@ -659,7 +663,13 @@ async function reopenArchive(
 
   const same = firstId !== null && archiveParam(page) === firstId;
   expect(same, 'reopened the same archive').toBe(true);
-  const texts = await page.evaluate(() => window.progressTexts);
+  const { texts, statuses } = await page.evaluate(() => ({
+    texts: window.progressTexts,
+    statuses: window.statusTexts,
+  }));
+  expect(statuses, 'the reopen observer saw the status').toContain(
+    'Index complete.',
+  );
   const mailboxesRead = Math.max(
     0,
     ...texts.map((text) =>

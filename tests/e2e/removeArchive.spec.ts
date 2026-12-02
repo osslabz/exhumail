@@ -134,7 +134,8 @@ test.describe('without confirming', () => {
       await seed(page, appUrl, [['alpha', 1]]);
       const recordsBefore = await readRecords(page);
 
-      await removeButton(page, 'alpha').click();
+      await removeButton(page, 'alpha').focus();
+      await page.keyboard.press('Enter');
       await answer(page);
 
       await expect(page.getByTestId('remove-archive-dialog')).toHaveJSProperty(
@@ -173,15 +174,27 @@ test('removes with the keyboard and moves focus', async ({ page, appUrl }) => {
     page.getByRole('button', { name: 'Reopen gamma' }),
   ).toBeFocused();
 
-  await removeButton(page, 'gamma').click();
-  await page.getByTestId('remove-archive-confirm').click();
+  await page.keyboard.press('Tab');
+  await expect(removeButton(page, 'gamma')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(
+    page.getByTestId('remove-archive-dialog').getByText('Cancel'),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(1);
   await expect(
     page.getByRole('button', { name: 'Reopen alpha' }),
   ).toBeFocused();
 
-  await removeButton(page, 'alpha').click();
-  await page.getByTestId('remove-archive-confirm').click();
+  await page.keyboard.press('Tab');
+  await expect(removeButton(page, 'alpha')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(
+    page.getByTestId('remove-archive-dialog').getByText('Cancel'),
+  ).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
   await expect(page.getByTestId('open-folder')).toBeFocused();
   await expect(page.getByTestId('remembered-archives')).toHaveCount(0);
   expect(await violations()).toEqual([]);

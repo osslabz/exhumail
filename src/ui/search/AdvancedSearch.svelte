@@ -1,11 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { printQuery } from '../../core/query/printQuery';
   import type { FolderOption } from '../archive/folderOptions';
   import {
     EMPTY_QUERY_FORM,
     formFromQuery,
     formToAst,
+    formToQuery,
     withinTermLimit,
     type QueryForm,
   } from './queryForm';
@@ -38,7 +38,7 @@
   let firstField: HTMLInputElement;
 
   const ast = $derived(formToAst(form));
-  const queryText = $derived(printQuery(ast));
+  const queryText = $derived(formToQuery(form));
   const tooManyTerms = $derived(!withinTermLimit(ast));
 
   export function focusFirstField() {

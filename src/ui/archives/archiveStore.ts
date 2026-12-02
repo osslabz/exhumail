@@ -47,6 +47,19 @@ function put(database: IDBDatabase, record: ArchiveRecord): Promise<void> {
   });
 }
 
+function remove(database: IDBDatabase, id: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(failure(transaction.error));
+    transaction.objectStore(STORE_NAME).delete(id);
+  });
+}
+
+export function deleteArchive(id: string): Promise<void> {
+  return withDatabase((database) => remove(database, id));
+}
+
 export function listArchives(): Promise<ArchiveRecord[]> {
   return withDatabase(async (database) => {
     const request: IDBRequest<unknown[]> = database

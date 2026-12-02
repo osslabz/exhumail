@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, test } from './fixtures';
+import { expectIndexGone } from './rememberedRecords';
 
 test.skip(({ origin }) => origin !== 'file');
 
@@ -67,5 +68,32 @@ test('keeps the index across a reload in Firefox', async ({
 
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
   await expect(page.getByTestId('index-progress')).toHaveCount(0);
+  expect(await violations()).toEqual([]);
+});
+
+test('removes a remembered archive from disk', async ({
+  page,
+  appUrl,
+  browserName,
+}) => {
+  test.skip(
+    browserName === 'webkit',
+    'WebKit from file:// cannot read a File inside the worker (I/O read operation failed); see docs/browser-support.md, Findings.',
+  );
+  const violations = await collectCspViolations(page);
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('close-archive').click();
+  const storageMode = await page.getByTestId('storage-mode').innerText();
+
+  await page.getByRole('button', { name: 'Remove reader-cases' }).click();
+  await page.getByTestId('remove-archive-confirm').click();
+
+  await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
+  await expect(page.getByTestId('start-notice')).toHaveText(
+    'Removed reader-cases from this browser.',
+  );
+  if (storageMode === 'opfs-sahpool') {
+    await expectIndexGone(page, appUrl, 'reader-cases');
+  }
   expect(await violations()).toEqual([]);
 });

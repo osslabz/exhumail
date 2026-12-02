@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import { describeError } from '../../core/errors';
   import type { FolderSource } from '../../worker/api';
   import type { ArchiveRecord } from '../archives/archiveStore';
@@ -21,6 +22,8 @@
     readDroppedFolder,
   } from '../folderAccess/droppedFolder';
   import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
+  import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
+  import { focusAfterRemoval } from './removalFocus';
   import { describeStartNotice, type StartNotice } from './startNotice';
 
   interface Props {
@@ -32,6 +35,7 @@
     onopen: (source: FolderSource) => void;
     onopenindexed: (record: ArchiveRecord) => void;
     onnotice: (notice: StartNotice) => void;
+    onremove: (record: ArchiveRecord) => Promise<void>;
   }
 
   const {
@@ -43,11 +47,16 @@
     onopen,
     onopenindexed,
     onnotice,
+    onremove,
   }: Props = $props();
 
   const NO_FOLDER_NAME = 'the selected folder';
 
   let input: HTMLInputElement;
+  let openButton: HTMLButtonElement;
+  let list: HTMLUListElement | undefined = $state();
+  let asking = $state<ArchiveRecord>();
+  let removing = false;
 
   // Reading a folder can fail on a revoked permission or a vanished entry.
   async function reading(rootName: string, read: () => Promise<void>) {
@@ -91,6 +100,37 @@
       if (permission === 'granted') onopen({ kind: 'handle', handle });
       else onnotice({ kind: 'no-permission', rootName: record.rootName });
     });
+  }
+
+  const rowButton = (kind: 'reopen' | 'remove', id: string) =>
+    list?.querySelector<HTMLButtonElement>(
+      `[data-${kind}="${CSS.escape(id)}"]`,
+    );
+
+  async function answerRemoval(accepted: boolean) {
+    const record = asking;
+    asking = undefined;
+    if (!record) return;
+    if (!accepted) {
+      rowButton('remove', record.id)?.focus();
+      return;
+    }
+    // A second confirm while one removal runs would unlink the same files twice.
+    if (removing) return;
+    removing = true;
+    const idsBefore = remembered.map(({ id }) => id);
+    try {
+      await onremove(record);
+      await tick();
+    } finally {
+      removing = false;
+    }
+    if (remembered.some(({ id }) => id === record.id)) {
+      rowButton('remove', record.id)?.focus();
+      return;
+    }
+    const next = focusAfterRemoval(idsBefore, record.id);
+    (next === undefined ? openButton : rowButton('reopen', next))?.focus();
   }
 
   function chosen() {
@@ -141,6 +181,7 @@
   <button
     type="button"
     data-testid="open-folder"
+    bind:this={openButton}
     disabled={scanningName !== undefined}
     onclick={choose}
   >
@@ -160,11 +201,12 @@
 
   {#if remembered.length > 0}
     <h2>Remembered archives</h2>
-    <ul data-testid="remembered-archives">
+    <ul data-testid="remembered-archives" bind:this={list}>
       {#each remembered as record (record.id)}
         <li data-testid="remembered-archive">
           <button
             type="button"
+            data-reopen={record.id}
             disabled={scanningName !== undefined}
             onclick={() => reopen(record)}
           >
@@ -177,6 +219,17 @@
           {:else if !record.handle}
             <span>Choose the folder again.</span>
           {/if}
+          <button
+            type="button"
+            data-testid="remove-archive"
+            data-remove={record.id}
+            disabled={scanningName !== undefined}
+            onclick={() => (asking = record)}
+          >
+            Remove<span class="visually-hidden">
+              {record.rootName.normalize('NFC')}
+            </span>
+          </button>
         </li>
       {/each}
     </ul>
@@ -192,6 +245,13 @@
     Or drop a folder here.
   </div>
 </main>
+
+<RemoveArchiveDialog
+  name={asking?.rootName ?? ''}
+  {storageMode}
+  open={asking !== undefined}
+  onanswer={answerRemoval}
+/>
 
 <style>
   main {

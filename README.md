@@ -52,6 +52,7 @@ Pick a folder with the folder dialog or drop it onto the start screen. Exhumail 
 - A folder that holds only `.tbi` index files has no mailboxes. It is skipped and counted in the scan summary.
 - An archive is identified by the name of its root folder, for example `?archive=mail`. A different folder with the same name gets a suffix (`mail-2`).
 - Archives are remembered in IndexedDB. If IndexedDB fails, the folder still opens and nothing is remembered.
+- `Remove` on the start screen deletes an archive's index and forgets its folder in this browser. The mail files are never touched.
 - If the app is already open in another tab, it shows "Exhumail is already open in another tab." The storage pool allows one tab at a time.
 - When the index has to live in memory and the mailboxes add up to more than 1 GB, the app warns before going on.
 

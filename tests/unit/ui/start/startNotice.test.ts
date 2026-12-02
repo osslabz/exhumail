@@ -36,6 +36,22 @@ describe('describeStartNotice', () => {
     ).toBe('Exhumail could not close the archive: Error: busy');
   });
 
+  it('says which archive was removed', () => {
+    expect(describeStartNotice({ kind: 'removed', rootName: 'März' })).toBe(
+      'Removed März from this browser.',
+    );
+  });
+
+  it('gives the reason a removal failed', () => {
+    expect(
+      describeStartNotice({
+        kind: 'remove-failed',
+        rootName: 'mail',
+        reason: 'busy',
+      }),
+    ).toBe('Exhumail could not remove mail: busy');
+  });
+
   it('shows folder names in NFC', () => {
     const nfd = 'München'.normalize('NFD');
 

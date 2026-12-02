@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  deleteArchive,
   listArchives,
   saveArchive,
   type ArchiveRecord,
@@ -62,5 +63,22 @@ describe('archive store', () => {
     const [stored] = await listArchives();
     expect(stored).toEqual(record('mail', 1));
     expect('handle' in stored).toBe(false);
+  });
+
+  it('deletes one archive and keeps the others', async () => {
+    await saveArchive(record('a', 1));
+    await saveArchive(record('b', 2));
+
+    await deleteArchive('a');
+
+    expect((await listArchives()).map(({ id }) => id)).toEqual(['b']);
+  });
+
+  it('deletes an unknown archive without an error', async () => {
+    await saveArchive(record('a', 1));
+
+    await expect(deleteArchive('x')).resolves.toBeUndefined();
+
+    expect((await listArchives()).map(({ id }) => id)).toEqual(['a']);
   });
 });

@@ -15,6 +15,13 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './opfsFolder';
+import {
+  keepsIndex,
+  openReaderCases,
+  readRecords,
+  rememberWithoutIndex,
+  reopenFromIndex,
+} from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
 
@@ -38,99 +45,8 @@ const rowBySubject = (page: Page, subject: string) =>
     has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
   });
 
-// WebKit keeps the index in memory, so only Chromium and Firefox over http persist it.
-const keepsIndex = ({
-  browserName,
-  origin,
-}: {
-  browserName: string;
-  origin: string;
-}) => browserName !== 'webkit' && origin === 'http';
-
 const MISMATCH_QUESTION =
   "This folder isn't the one this archive was made from. Use it anyway?";
-
-interface StoredRecord {
-  id: string;
-  rootName: string;
-  hasHandle: boolean;
-}
-
-const readRecords = (page: Page): Promise<StoredRecord[]> =>
-  page.evaluate(
-    () =>
-      new Promise<StoredRecord[]>((resolve, reject) => {
-        const opening = indexedDB.open('exhumail');
-        opening.onerror = () => reject(new Error(String(opening.error)));
-        opening.onsuccess = () => {
-          const db = opening.result;
-          const reading = db
-            .transaction('archives')
-            .objectStore('archives')
-            .getAll();
-          reading.onerror = () => reject(new Error(String(reading.error)));
-          reading.onsuccess = () => {
-            db.close();
-            resolve(
-              (
-                reading.result as {
-                  id: string;
-                  rootName: string;
-                  handle?: unknown;
-                }[]
-              ).map(({ id, rootName, handle }) => ({
-                id,
-                rootName,
-                hasHandle: handle !== undefined,
-              })),
-            );
-          };
-        };
-      }),
-  );
-
-/** A remembered archive without a handle whose index was never written. */
-const rememberWithoutIndex = (page: Page, id: string): Promise<void> =>
-  page.evaluate(
-    (archiveId) =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open('exhumail', 1);
-        opening.onupgradeneeded = () => {
-          opening.result.createObjectStore('archives', { keyPath: 'id' });
-        };
-        opening.onerror = () => reject(new Error(String(opening.error)));
-        opening.onsuccess = () => {
-          const db = opening.result;
-          const transaction = db.transaction('archives', 'readwrite');
-          transaction.objectStore('archives').put({
-            id: archiveId,
-            rootName: archiveId,
-            lastOpenedAt: Date.now(),
-          });
-          transaction.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          transaction.onerror = () =>
-            reject(new Error(String(transaction.error)));
-        };
-      }),
-    id,
-  );
-
-async function openReaderCases(page: Page, appUrl: string): Promise<string[]> {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-  return readFolderOutline(page);
-}
-
-async function reopenFromIndex(page: Page, appUrl: string): Promise<void> {
-  await page.goto(appUrl);
-  await page.getByRole('button', { name: 'Reopen reader-cases' }).click();
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
 
 test.describe('with a persistent index', () => {
   test.skip(({ browserName, origin }) => !keepsIndex({ browserName, origin }));
@@ -334,7 +250,10 @@ test.describe('after cancelled indexing', () => {
       );
 
       await page.goto(appUrl);
-      await page.getByTestId('remembered-archive').getByRole('button').click();
+      await page
+        .getByTestId('remembered-archive')
+        .getByRole('button', { name: /^Reopen / })
+        .click();
 
       await expect(page.getByTestId('message-count')).toHaveText(
         /^[1-9]\d* messages?$/,

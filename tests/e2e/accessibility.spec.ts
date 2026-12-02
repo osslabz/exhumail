@@ -6,7 +6,9 @@ import {
   openViaInput,
   waitForIndex,
 } from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { rememberWithoutIndex } from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
 
@@ -76,6 +78,23 @@ test('the start screen has no axe violations', async ({ page, appUrl }) => {
   const results = await new AxeBuilder({ page }).analyze();
 
   expect(results.violations.map(({ id }) => id)).toEqual([]);
+});
+
+test('the remove dialog has no axe violations', async ({ page, appUrl }) => {
+  const violations = await collectCspViolations(page);
+  await page.goto(appUrl);
+  await rememberWithoutIndex(page, 'alpha');
+  await page.goto(appUrl);
+  await page.getByRole('button', { name: 'Remove alpha' }).click();
+  await expect(page.getByTestId('remove-archive-dialog')).toHaveJSProperty(
+    'open',
+    true,
+  );
+
+  const results = await new AxeBuilder({ page }).analyze();
+
+  expect(results.violations.map(({ id }) => id)).toEqual([]);
+  expect(await violations()).toEqual([]);
 });
 
 test('the archive view has no axe violations in light mode', async ({

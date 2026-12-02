@@ -7,6 +7,7 @@
   import FolderMismatchDialog from './folderAccess/FolderMismatchDialog.svelte';
   import ArchiveView from './archive/ArchiveView.svelte';
   import { listArchives, type ArchiveRecord } from './archives/archiveStore';
+  import { removeArchive } from './archives/removeArchive';
   import { readArchiveParam, withArchiveParam } from './archives/archiveUrl';
   import {
     openFolder,
@@ -104,6 +105,18 @@
       notice = { kind: 'close-failed', reason: describeError(error) };
     }
     showArchiveParam(null);
+    remembered = await listArchivesOrEmpty();
+    view = { kind: 'start', notice };
+  }
+
+  async function remove(record: ArchiveRecord) {
+    if (view.kind !== 'start') return;
+    const outcome = await removeArchive(worker, record.id);
+    const { rootName } = record;
+    const notice: StartNotice =
+      outcome.kind === 'removed'
+        ? { kind: 'removed', rootName }
+        : { kind: 'remove-failed', rootName, reason: outcome.reason };
     remembered = await listArchivesOrEmpty();
     view = { kind: 'start', notice };
   }
@@ -224,6 +237,7 @@
           onopen={open}
           onopenindexed={openIndexed}
           onnotice={showNotice}
+          onremove={remove}
         />
         <footer>
           Storage: <span data-testid="storage-mode">{storage.mode}</span>

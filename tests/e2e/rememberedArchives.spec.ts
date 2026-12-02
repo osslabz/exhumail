@@ -61,7 +61,9 @@ test.describe('remembered by name', () => {
     await page.goto(appUrl);
 
     await expect(
-      page.getByTestId('remembered-archive').getByRole('button'),
+      page
+        .getByTestId('remembered-archive')
+        .getByRole('button', { name: /^Reopen / }),
     ).toHaveText(['Reopen thebat-mail', 'Reopen thunderbird-profile']);
   });
 

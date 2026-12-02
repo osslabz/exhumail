@@ -913,6 +913,28 @@ describe('incremental indexing', () => {
       });
     });
 
+    it('keeps the unreached messages of a failed source when a new source follows', async () => {
+      const original = mbox(...names(...'abcdef'));
+      await indexArchive([memorySource('a.mbox', original)], testDeps(db));
+      const ids = [...'abcdef'].map(messageId);
+
+      await indexArchive(
+        [
+          failingOnRead(original, 10, { lastModified: 2 }),
+          memorySource('b.mbox', mbox(...names('f', 'z'))),
+        ],
+        testDeps(db),
+        { chunkSize: 64, batchSize: 1 },
+      );
+
+      expect([...'abcdef'].map(messageId)).toEqual(ids);
+      expect(
+        db.selectValue(
+          `SELECT count(*) FROM message_location l JOIN source s ON s.id = l.source_id WHERE s.path = 'a.mbox'`,
+        ),
+      ).toBe(6);
+    });
+
     it('keeps the message ids of a renamed source and parses nothing', async () => {
       const { counter, deps } = countingDeps();
       const file = mbox(...names('a', 'b'));

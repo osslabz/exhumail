@@ -33,6 +33,8 @@ export async function serveDistCopy(): Promise<DistServer> {
     url: `http://localhost:${port}/`,
     publishUpdate: () => writeFileSync(worker, `${original}\n// next`),
     close: async () => {
+      // Chromium may hold a preconnected socket that never sends a request, and close() waits for it.
+      server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
       rmSync(root, { recursive: true, force: true });
     },

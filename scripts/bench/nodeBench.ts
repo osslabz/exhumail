@@ -5,7 +5,6 @@ import {
   indexArchive,
   type ParseFunction,
 } from '../../src/core/index/indexer.ts';
-import { IndexStore } from '../../src/core/index/indexStore.ts';
 import { migrate } from '../../src/core/index/schema.ts';
 import { trackTransactions } from '../../src/core/index/transaction.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
@@ -56,12 +55,6 @@ export interface PlanReport extends QueryTiming {
   plan: string[];
 }
 
-export interface ClearReport {
-  path: string;
-  locations: number;
-  seconds: number;
-}
-
 /** What the Node run measured beyond the headline numbers. */
 export interface NodeAttribution {
   databaseBytes: number;
@@ -84,7 +77,6 @@ export interface NodeAttribution {
     checkSeconds: number;
     inlinedSeconds: number;
   };
-  clearSource: ClearReport[];
   plans: PlanReport[];
 }
 
@@ -236,33 +228,6 @@ function separatorCheckPass(
   };
 }
 
-/** Re-indexing a changed source clears it in one transaction; this times that transaction per source. */
-function clearEverySource(
-  db: Database,
-  sources: readonly IndexSource[],
-): ClearReport[] {
-  const store = new IndexStore(db);
-  try {
-    const stored = new Map(store.listSources().map((row) => [row.path, row]));
-    return sources.map((source) => {
-      const existing = stored.get(source.path)!;
-      const locations = db.selectValue(
-        'SELECT COUNT(*) FROM message_location WHERE source_id = ?',
-        [existing.id],
-      ) as number;
-      const start = performance.now();
-      store.prepareSource(source, existing);
-      return {
-        path: source.path,
-        locations,
-        seconds: (performance.now() - start) / 1000,
-      };
-    });
-  } finally {
-    store.close();
-  }
-}
-
 function databaseBytes(db: Database): number {
   return (
     (db.selectValue('PRAGMA page_count') as number) *
@@ -357,10 +322,8 @@ export async function runNodeBench(
         parse: { withAttachments, withoutAttachments },
         readerOnly: await readerOnlyPass(sources, bytes),
         separatorCheck: separatorCheckPass(archiveDir, sources[0]),
-        clearSource: [],
         plans,
       };
-      attribution.clearSource = clearEverySource(db, sources);
       onAttribution(attribution);
     }
 

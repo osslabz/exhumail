@@ -56,11 +56,9 @@ export function timedReader(
   };
 }
 
-type TimedStoreMethod = 'writeBatch' | 'prepareSource';
-
 /** The indexer creates its own IndexStore, so the one wrapper goes on the prototype. Returns the undo. */
 export function timeStoreMethod(
-  name: TimedStoreMethod,
+  name: 'writeBatch',
   watch: Stopwatch,
 ): () => void {
   const original = Object.getOwnPropertyDescriptor(IndexStore.prototype, name)!

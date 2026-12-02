@@ -4,6 +4,8 @@ import { indexArchive } from '../../src/core/index/indexer.ts';
 import { collectIndexSources } from '../../src/core/index/indexSources.ts';
 import { migrate } from '../../src/core/index/schema.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
+import { contentHash } from '../../src/core/parse/contentHash.ts';
+import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
 import { MAILBOX_READERS } from '../../src/core/readers/registry.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
@@ -15,9 +17,16 @@ import type {
   ChromiumAttribution,
   ReindexReport,
 } from './chromiumAttribution.ts';
+import { mboxFile, simpleMessage, type Eol } from '../fixtures/mbox.ts';
 import { Stopwatch, timedReaders, timeStoreMethod } from './timing.ts';
 
 const REINDEXED_BOXES = ['Box-01', 'Box-10', 'Box-20'];
+const APPENDED_MESSAGE_DATE = new Date(Date.UTC(2025, 0, 1));
+
+/** Matches the generator: odd boxes use CRLF, even boxes LF. */
+function boxEol(box: string): Eol {
+  return Number(box.slice('Box-'.length)) % 2 === 0 ? 'lf' : 'crlf';
+}
 
 type IndexDeps = Parameters<typeof indexArchive>[1];
 
@@ -34,61 +43,104 @@ function assertIndexed(
   }
 }
 
-/** A changed modification time makes the indexer clear the source and read it again. */
-async function reindexChangedBox(
+function countFtsTriRows(db: IndexDeps['db']): number {
+  return db.selectValue('SELECT COUNT(*) FROM fts_tri_docsize') as number;
+}
+
+/** The box's bytes plus one new message in the box's own line ending. */
+async function withAppendedMessage(
+  source: IndexSource,
+  eol: Eol,
+): Promise<Blob> {
+  const appended = mboxFile([
+    {
+      dialect: 'dash-date',
+      eol,
+      envelopeDate: APPENDED_MESSAGE_DATE,
+      message: simpleMessage({
+        from: 'appended@example.com',
+        to: 'reader@example.com',
+        subject: 'Appended message',
+        date: APPENDED_MESSAGE_DATE,
+        messageId: '<appended@example.com>',
+        body: 'One message the mail client added after the first index.',
+      }),
+    },
+  ]);
+  const original = await (await source.blob()).arrayBuffer();
+  return new Blob([original, appended.slice()]);
+}
+
+/** The reader pass over the box plus the content and hash step per message, without the store. */
+async function readAndHash(
+  source: IndexSource,
+  deps: IndexDeps,
+): Promise<number> {
+  const blob = await source.blob();
+  const start = performance.now();
+  for await (const raw of MAILBOX_READERS[source.format].read(blob)) {
+    await contentHash(messageContent(raw.bytes, source.format), deps.hash);
+  }
+  return (performance.now() - start) / 1000;
+}
+
+/**
+ * Indexes the box with one message appended and everything else unchanged. Afterwards the box
+ * is indexed again from its original bytes, untimed, so the next row starts from an index
+ * whose stored size and modification time match the original archive.
+ */
+async function reindexAppendedBox(
   deps: IndexDeps,
   sources: readonly IndexSource[],
   box: string,
 ): Promise<ReindexReport> {
-  const path = sources.find((source) => source.path.endsWith(`/${box}`))?.path;
-  if (path === undefined) throw new Error(`No mailbox ${box}`);
-  const changed = sources.map((source) =>
-    source.path === path
-      ? { ...source, lastModified: source.lastModified + 1 }
-      : source,
+  const original = sources.find((source) => source.path.endsWith(`/${box}`));
+  if (original === undefined) throw new Error(`No mailbox ${box}`);
+  const grown = await withAppendedMessage(original, boxEol(box));
+  const appended: IndexSource = {
+    ...original,
+    size: grown.size,
+    lastModified: original.lastModified + 1,
+    blob: () => Promise.resolve(grown),
+  };
+  const withAppended = sources.map((source) =>
+    source === original ? appended : source,
   );
 
-  const prepareSource = new Stopwatch();
-  const deleteFtsTri = new Stopwatch();
-  let deleteFtsTriCalls = 0;
-  const { db } = deps;
-  const originalExec = db.exec.bind(db) as (arg: unknown) => unknown;
-  const restorePrepareSource = timeStoreMethod('prepareSource', prepareSource);
-  // clearSource passes the statement as a plain string, the others as an options object.
-  db.exec = ((arg: unknown) => {
-    const begin = performance.now();
-    try {
-      return originalExec(arg);
-    } finally {
-      if (typeof arg === 'string' && arg.startsWith('DELETE FROM fts_tri')) {
-        deleteFtsTriCalls += 1;
-        deleteFtsTri.add(performance.now() - begin);
-      }
-    }
-  }) as typeof db.exec;
+  let parsedMessages = 0;
+  const countingDeps: IndexDeps = {
+    ...deps,
+    parse: (content) => {
+      parsedMessages += 1;
+      return deps.parse(content);
+    },
+  };
+  const ftsTriRowsBefore = countFtsTriRows(deps.db);
   const start = performance.now();
-  try {
-    assertIndexed(await indexArchive(changed, deps));
-    if (deleteFtsTriCalls === 0) {
-      throw new Error(
-        'No DELETE FROM fts_tri statement ran, so its timing is not measured',
-      );
-    }
-  } finally {
-    restorePrepareSource();
-    db.exec = originalExec as typeof db.exec;
+  assertIndexed(await indexArchive(withAppended, countingDeps));
+  const totalSeconds = (performance.now() - start) / 1000;
+  const ftsTriRowsAfter = countFtsTriRows(deps.db);
+  if (parsedMessages !== 1 || ftsTriRowsAfter !== ftsTriRowsBefore + 1) {
+    throw new Error(
+      `Re-indexing ${box} parsed ${parsedMessages} messages and added ${ftsTriRowsAfter - ftsTriRowsBefore} fts_tri rows, expected 1 and 1`,
+    );
   }
+  const readAndHashSeconds = await readAndHash(appended, deps);
+
+  assertIndexed(await indexArchive(sources, deps));
   return {
-    path,
-    prepareSourceSeconds: prepareSource.seconds,
-    deleteFtsTriSeconds: deleteFtsTri.seconds,
-    totalSeconds: (performance.now() - start) / 1000,
+    path: original.path,
+    totalSeconds,
+    readAndHashSeconds,
+    parsedMessages,
+    ftsTriRowsBefore,
+    ftsTriRowsAfter,
   };
 }
 
 /**
  * Indexes the picked folder on OPFS in this worker with every stage timed, then re-indexes
- * single mailboxes whose modification time changed. The product worker would hold the same
+ * single mailboxes with one message appended. The product worker would hold the same
  * pool, so this runs in a page of its own.
  */
 async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
@@ -134,7 +186,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
 
     const reindex: ReindexReport[] = [];
     for (const box of REINDEXED_BOXES) {
-      reindex.push(await reindexChangedBox(deps, sources, box));
+      reindex.push(await reindexAppendedBox(deps, sources, box));
     }
     return {
       indexing: {

@@ -8,7 +8,7 @@
 npm run bench -- [--messages <n>] [--only node|chromium]
 ```
 
-The default is 100 000 messages and both variants. The Chromium variant takes about 10 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and re-index timings.
+The default is 100 000 messages and both variants. The Chromium variant takes about 12 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and the re-index timings.
 
 The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator version>-<messages>-1/` and reuses it while `.complete` exists. Raw results go to `test-results/bench/<variant>.json`. Each variant also writes `<variant>-attribution.json` there, with the read/parse/hash/write split and the other measurements behind the findings below. The table between the markers is rebuilt from the JSON files present.
 
@@ -94,7 +94,9 @@ Candidates, none tried: splitting parsing across workers and cheaper attachment 
 
 On Node, a reader-only pass runs at 67 MB/s, including 6.2 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 30.3 s to parse (3.1 ms each), the others 12.2 s (0.14 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.19 s per 1.33 M lines against 0.15 s for an inlined prefix test.
 
-### Replacing a changed source
+### Re-indexing a changed mailbox
+
+Before M6 a changed mailbox was cleared and read again. The numbers below are from M3.
 
 `clearSource` runs in one transaction. On Node (in memory) 5 000-message mailboxes took 0.2 to 10.1 s each. A probe on the 20k archive located the cost in `DELETE FROM fts_tri WHERE rowid IN (orphans)`: the first delete takes about 6 ms, later ones 0.6 to 1.4 s per 1k-message mailbox, growing with the index size. The aggregate triggers, orphan detection and the delete from `fts` take a few ms each. Chunking the delete, per-rowid deletes, `automerge`, `crisismerge` and `optimize` did not help.
 
@@ -108,10 +110,17 @@ OPFS on a disk profile shows the same pattern at the same size. In the Chromium 
 
 The `fts_tri` delete is 75 to 88% of the clear for the later mailboxes, and the whole re-index grows with each run (14, 33, 46 s), because each re-index adds rows to the same index. It is FTS5 CPU: on the disk profile the Box-10 delete makes 54 reads and 90 writes, which cost 0.2 s of its 5.4 s in an investigation run. In an incognito context the same deletes took 95.9 and 47.3 s, and re-indexing Box-10 and Box-20 took 252 s and 320 s, about 8 and 7 times as long as on the disk profile. A single large changed mailbox still blocks the worker for seconds, and queries on the connection wait for it. This is the decision input for the `fts_tri` fix.
 
-Candidates, not decided:
+Since M6 the changed mailbox is read first and only its stale locations are cleared afterwards. Messages that are still in the file keep their ids and rows, so nothing is deleted from `fts_tri` and only new messages are parsed. The Chromium bench worker indexes the 100 000-message archive, then appends one synthetic message to a 5 000-message mailbox (in that mailbox's line ending), bumps its size and modification time, and runs `indexArchive` over all 20 mailboxes. After each row the mailbox is indexed again from its original bytes, untimed, so every row starts from the same index. "Read and hash" is the reader pass over the changed mailbox plus `messageContent` and `contentHash` per message, without the store.
 
-- Use `AUTOINCREMENT` message ids so ids are never reused, and leave stale trigram rows in place, filtered out by a join to `message`.
-- Rebuild `fts_tri` once when a whole source is replaced.
+| Mailbox | Total s | Read and hash s | Parsed | `fts_tri` rows deleted |
+| ------- | ------- | --------------- | ------ | ---------------------- |
+| Box-01  | 7.1     | 1.4             | 1      | 0                      |
+| Box-10  | 7.0     | 1.3             | 1      | 0                      |
+| Box-20  | 6.8     | 1.4             | 1      | 0                      |
+
+No `fts_tri` deletes: met. Each run parsed one message and `fts_tri_docsize` grew by exactly one row.
+
+Total no slower than read and hash: missed, 6.8 to 7.1 s against 1.3 to 1.4 s. The re-index time no longer grows from row to row (14, 33, 46 s before), but the cost beyond reading and hashing is not attributed yet.
 
 ### Query plans (Node)
 

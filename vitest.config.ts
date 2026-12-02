@@ -29,6 +29,8 @@ export default defineConfig({
           sequence: { groupOrder: 1 },
           fileParallelism: false,
           maxWorkers: 1,
+          // Each ratio takes 18 samples of a large input, which a shared runner can stretch past the default.
+          testTimeout: 30_000,
         },
       },
     ],

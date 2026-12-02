@@ -1,4 +1,6 @@
 // Linear work grows 4x when the input does and quadratic work 16x, so a ratio under 8 separates them without a wall-clock budget.
+// Samples count CPU time, not wall time: a runner that preempts the process for a few ms stretches the large input's long samples
+// more often than the small input's short ones, which inflates a wall-clock ratio far past 4x.
 // Each sample repeats the call until it lasts several ms, so timer resolution never decides the ratio.
 const MIN_SAMPLE_MS = 5;
 const RUNS = 9;
@@ -11,9 +13,10 @@ export function growthRatio<T>(
   largeInput: T,
 ): number {
   const sample = (input: T, calls: number) => {
-    const started = performance.now();
+    const started = process.cpuUsage();
     for (let call = 0; call < calls; call++) work(input);
-    return performance.now() - started;
+    const used = process.cpuUsage(started);
+    return (used.user + used.system) / 1000;
   };
   const bestOf = (runs: number, input: T, calls: number) => {
     let best = Infinity;

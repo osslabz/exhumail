@@ -21,6 +21,11 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Drag a single file. The notice reads `Drop a single folder.` and nothing is scanned.
 - [ ] Drag two folders. The same notice appears.
 
+## Single-file build, Safari
+
+- [ ] Open `dist-single/index.html` from disk, pick `fixtures/reader-cases` and index it. Search, open a message and download its `.eml`.
+- [ ] Do the same with the folder dropped onto the start screen.
+
 ## Reader, every browser
 
 - [ ] Open a real folder and read an HTML mail.

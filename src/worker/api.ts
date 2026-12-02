@@ -13,6 +13,7 @@ import type {
   StartIndexOptions,
 } from './indexSession';
 import type { OpenIndexOptions, RemoveIndexOutcome } from './indexDatabase';
+import type { FileReadMode, ReadBlob } from './source/fileReads';
 import type { StorageStatus } from './storagePool';
 
 export interface PickedFile {
@@ -67,6 +68,8 @@ export type RawMessageOutcome =
   | { kind: 'not-found' };
 
 export interface AppWorkerApi {
+  /** Called once at start with a sample Blob and `Comlink.proxy(readBlobOnMainThread)`; the worker keeps the proxy only when it cannot read the sample. */
+  setUpFileReads(sample: Blob, readBlob: ReadBlob): Promise<FileReadMode>;
   initStorage(): Promise<StorageStatus>;
   /** `archiveId` is the archive the folder belongs to; `startIndex` refuses the scan for any other open index. */
   scanFolder(source: FolderSource, archiveId: string): Promise<ScanResult>;

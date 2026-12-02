@@ -36,7 +36,7 @@ Port 8086 is reserved for a local server that serves `dist/` under a subpath.
 
 `npm run build:single` writes `dist-single/index.html`. Copy that one file anywhere and open it from disk, with no server.
 
-It works in Chromium and Firefox. The index only persists in Firefox. In Chromium it lives in memory, so indexing runs again each time the page loads. WebKit cannot read picked files from `file://` in Playwright's Linux build, so the single file is untested there. It needs no network, and it has no service worker and cannot be installed. Details are in [docs/browser-support.md](docs/browser-support.md).
+It works in Chromium, Firefox and Playwright's WebKit on Linux. The index only persists in Firefox. In Chromium and WebKit it lives in memory, so indexing runs again each time the page loads. WebKit cannot read a Blob inside a worker started from `file://`, so there the app reads picked files on the main thread and passes the bytes to the worker. It needs no network, and it has no service worker and cannot be installed. Details are in [docs/browser-support.md](docs/browser-support.md).
 
 ## Install and offline
 

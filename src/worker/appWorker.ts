@@ -9,6 +9,12 @@ import type { AppWorkerApi, FolderSource } from './api';
 import { openIndexDatabase, removeIndexDatabase } from './indexDatabase';
 import { IndexSession } from './indexSession';
 import { directorySourceTree } from './source/directorySourceTree';
+import {
+  relayBlobReads,
+  workerReadsBlobs,
+  type FileReadMode,
+  type ReadBlob,
+} from './source/fileReads';
 import { installStoragePool } from './storagePool';
 import { transferMessage } from './transferMessage';
 
@@ -20,6 +26,9 @@ async function startStorage() {
 // The pool stays installed for the worker lifetime: the index database lives on it.
 let storage: ReturnType<typeof startStorage> | undefined;
 
+// `scanFolder` waits for it so a scan sent at start reads the right way.
+let fileReadsReady: Promise<unknown> = Promise.resolve();
+
 function sourceTreeOf(source: FolderSource): SourceTree {
   return source.kind === 'handle'
     ? directorySourceTree(source.handle)
@@ -28,6 +37,18 @@ function sourceTreeOf(source: FolderSource): SourceTree {
         source.files,
         source.unreadableDirectories,
       );
+}
+
+async function chooseFileReads(
+  sample: Blob,
+  remote: Comlink.Remote<ReadBlob>,
+): Promise<FileReadMode> {
+  if (await workerReadsBlobs(sample)) {
+    remote[Comlink.releaseProxy]();
+    return 'worker';
+  }
+  relayBlobReads(remote);
+  return 'main-thread';
 }
 
 const session = new IndexSession({
@@ -46,11 +67,20 @@ const session = new IndexSession({
 });
 
 const api: AppWorkerApi = {
+  setUpFileReads(sample, readBlob) {
+    const mode = chooseFileReads(
+      sample,
+      readBlob as unknown as Comlink.Remote<ReadBlob>,
+    );
+    fileReadsReady = mode;
+    return mode;
+  },
   async initStorage() {
     storage ??= startStorage();
     return (await storage).status;
   },
   async scanFolder(source, archiveId) {
+    await fileReadsReady;
     const tree = sourceTreeOf(source);
     const result = await detectArchive(tree);
     session.useScan(tree, result, archiveId);

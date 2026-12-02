@@ -810,6 +810,12 @@ test('opens, indexes, samples and searches a real archive', async ({
   expect(result.cspViolations).toBe(0);
   expect(result.reopen.mailboxesRead, 'mailboxes read on reopen').toBe(0);
   expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
+  if (locations.app > distinctMessages) {
+    expect(
+      result.dedup.checked,
+      'copies checked where the archive holds duplicates',
+    ).toBeGreaterThan(0);
+  }
   expect(incompleteSources.length, 'incomplete sources').toBe(0);
   expect(
     sampling.sourceViews + sampling.firstRowErrors + sampling.sourceViewErrors,

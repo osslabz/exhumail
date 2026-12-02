@@ -110,7 +110,8 @@
   }
 
   async function remove(record: ArchiveRecord) {
-    if (view.kind !== 'start') return;
+    const startView = view;
+    if (startView.kind !== 'start') return;
     const outcome = await removeArchive(worker, record.id);
     const { rootName } = record;
     const notice: StartNotice =
@@ -118,7 +119,8 @@
         ? { kind: 'removed', rootName }
         : { kind: 'remove-failed', rootName, reason: outcome.reason };
     remembered = await listArchivesOrEmpty();
-    view = { kind: 'start', notice };
+    // A Reopen or Open folder during the removal owns the view now.
+    if (view === startView) view = { kind: 'start', notice };
   }
 
   async function openIndexed(record: ArchiveRecord) {

@@ -7,9 +7,6 @@ import { readIndexReport } from '../../../../src/core/index/indexReport';
 import type { IndexSource, TreeWalk } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
-import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
-import { migrate } from '../../../../src/core/index/schema';
-import { trackTransactions } from '../../../../src/core/index/transaction';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
@@ -18,7 +15,11 @@ import {
   testDeps,
 } from '../../helpers/corpusMessage';
 import { failingOnRead } from '../../helpers/failingSource';
-import { openTestDatabase } from '../../helpers/indexTestDb';
+import {
+  initTestSqlite,
+  openMigratedDatabase,
+  openTestDatabase,
+} from '../../helpers/indexTestDb';
 
 function simple(name: string) {
   return corpusMessage({
@@ -988,17 +989,8 @@ describe('incremental indexing', () => {
     });
 
     it('keeps the old messages when the disk fills mid-source', async () => {
-      const silent = () => undefined;
-      const sqlite3 = await initSqliteModule({
-        print: silent,
-        printErr: silent,
-      });
-      const open = () => {
-        const database = new sqlite3.oo1.DB(':memory:');
-        trackTransactions(sqlite3, database);
-        migrate(database);
-        return database;
-      };
+      const sqlite3 = await initTestSqlite();
+      const open = () => openMigratedDatabase(sqlite3);
       const pagesOf = (database: Database) =>
         database.selectValue('PRAGMA page_count') as number;
       const large = (name: string) =>
@@ -1012,7 +1004,7 @@ describe('incremental indexing', () => {
       const original = mbox(...['a', 'b', 'c', 'd', 'e', 'f'].map(large));
       const changed = memorySource(
         'a.mbox',
-        mbox(...['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(large)),
+        mbox(...['a', 'g', 'h', 'b', 'c', 'd', 'e', 'f'].map(large)),
         { lastModified: 2 },
       );
       const messageIdIn = (database: Database, name: string) =>
@@ -1036,7 +1028,10 @@ describe('incremental indexing', () => {
       const perMessage = await pagesPerMessage();
       const database = open();
       const warn = sqlite3.config.warn;
-      sqlite3.config.warn = silent;
+      const warnings: string[] = [];
+      sqlite3.config.warn = (...args: unknown[]) => {
+        warnings.push(args.join(' '));
+      };
       try {
         await indexArchive(
           [memorySource('a.mbox', original)],
@@ -1062,6 +1057,9 @@ describe('incremental indexing', () => {
         expect((failure as { resultCode: number }).resultCode & 0xff).toBe(
           sqlite3.capi.SQLITE_FULL,
         );
+        expect(warnings).toEqual([
+          'sqlite3_step() rc= 13 SQLITE_FULL SQL = INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?)',
+        ]);
         expect(messageIdIn(database, 'g')).toBeDefined();
         expect(messageIdIn(database, 'h')).toBeUndefined();
         expect(
@@ -1074,6 +1072,14 @@ describe('incremental indexing', () => {
             `SELECT count(*) FROM (SELECT 1 FROM message_location GROUP BY message_id HAVING count(*) > 1)`,
           ),
         ).toBe(0);
+        expect(
+          ids.map((id) =>
+            database.selectValue(
+              `SELECT count(*) FROM message_location WHERE message_id = ?`,
+              [id],
+            ),
+          ),
+        ).toEqual(ids.map(() => 1));
 
         database.exec('PRAGMA max_page_count = 1000000');
         await indexArchive([changed], testDeps(database), { batchSize: 1 });

@@ -96,7 +96,7 @@ On Node, a reader-only pass runs at 67 MB/s, including 6.2 s to unescape and nor
 
 ### Re-indexing a changed mailbox
 
-Before M6 a changed mailbox was cleared and read again. The numbers below are from M3.
+With a full clear before re-reading, a changed mailbox was cleared in one transaction and then read again. The numbers in this part are from that approach.
 
 `clearSource` runs in one transaction. On Node (in memory) 5 000-message mailboxes took 0.2 to 10.1 s each. A probe on the 20k archive located the cost in `DELETE FROM fts_tri WHERE rowid IN (orphans)`: the first delete takes about 6 ms, later ones 0.6 to 1.4 s per 1k-message mailbox, growing with the index size. The aggregate triggers, orphan detection and the delete from `fts` take a few ms each. Chunking the delete, per-rowid deletes, `automerge`, `crisismerge` and `optimize` did not help.
 
@@ -108,9 +108,9 @@ OPFS on a disk profile shows the same pattern at the same size. In the Chromium 
 | Box-10                 | 6.4               | 4.8                           | 32.5             |
 | Box-20                 | 10.0              | 8.8                           | 46.1             |
 
-The `fts_tri` delete is 75 to 88% of the clear for the later mailboxes, and the whole re-index grows with each run (14, 33, 46 s), because each re-index adds rows to the same index. It is FTS5 CPU: on the disk profile the Box-10 delete makes 54 reads and 90 writes, which cost 0.2 s of its 5.4 s in an investigation run. In an incognito context the same deletes took 95.9 and 47.3 s, and re-indexing Box-10 and Box-20 took 252 s and 320 s, about 8 and 7 times as long as on the disk profile. A single large changed mailbox still blocks the worker for seconds, and queries on the connection wait for it. This is the decision input for the `fts_tri` fix.
+The `fts_tri` delete is 75 to 88% of the clear for the later mailboxes, and the whole re-index grows with each run (14, 33, 46 s), because each re-index adds rows to the same index. It is FTS5 CPU: on the disk profile the Box-10 delete makes 54 reads and 90 writes, which cost 0.2 s of its 5.4 s in an investigation run. In an incognito context the same deletes took 95.9 and 47.3 s, and re-indexing Box-10 and Box-20 took 252 s and 320 s, about 8 and 7 times as long as on the disk profile. A single large changed mailbox still blocks the worker for seconds, and queries on the connection wait for it.
 
-Since M6 the changed mailbox is read first and only its stale locations are cleared afterwards. Messages that are still in the file keep their ids and rows, so nothing is deleted from `fts_tri` and only new messages are parsed. The Chromium bench worker indexes the 100 000-message archive, then appends one synthetic message to a 5 000-message mailbox (in that mailbox's line ending), bumps its size and modification time, and runs `indexArchive` over all 20 mailboxes. After each row the mailbox is indexed again from its original bytes, untimed, so every row starts from the same index. "Read and hash" is the reader pass over the changed mailbox plus `messageContent` and `contentHash` per message, without the store.
+Re-reading first, the changed mailbox is read before anything is cleared, and only the locations the read did not reach again are cleared afterwards. Messages that are still in the file keep their ids and rows, so nothing is deleted from `fts_tri` and only new messages are parsed. The Chromium bench worker indexes the 100 000-message archive, then appends one synthetic message to a 5 000-message mailbox (in that mailbox's line ending), bumps its size and modification time, and runs `indexArchive` over all 20 mailboxes. After each row the mailbox is indexed again from its original bytes, untimed, so every row starts from the same index. "Read and hash" is the reader pass over the changed mailbox plus `messageContent` and `contentHash` per message, without the store.
 
 | Mailbox | Total s | Read and hash s | Parsed | `fts_tri` rows deleted |
 | ------- | ------- | --------------- | ------ | ---------------------- |
@@ -120,7 +120,7 @@ Since M6 the changed mailbox is read first and only its stale locations are clea
 
 No `fts_tri` deletes: met. Each run parsed one message and `fts_tri_docsize` grew by exactly one row.
 
-Total no slower than read and hash: missed by 0.4 to 0.6 s (2.0 to 2.4 s against 1.4 to 2.0 s). A first version of the re-index took 6.8 to 7.1 s against 1.3 to 1.4 s. The cause was the per-message delete of the message's stale location, written as `id IN (SELECT location_id FROM temp.stale_location)`: its cost grew with the number of stale locations, so a 5 000-message mailbox did 5 000 deletes over a 5 000-row set. In the Node unit probe, 2 000 messages spent 0.9 of 1.2 s in that statement. Written as `EXISTS (...)` it takes 0.03 s. The remaining 0.4 to 0.6 s is the store writes for the 5 000 unchanged messages (new location, stale delete, hash lookups), which the read-and-hash column leaves out by definition.
+Total no slower than read and hash: missed by 0.4 to 0.6 s (2.0 to 2.4 s against 1.4 to 2.0 s). The remaining time is the store work for the 5 000 unchanged messages (new location, stale-location delete, hash lookups), which read and hash leaves out by definition. The stale-location delete is written as `EXISTS (SELECT 1 FROM temp.stale_location WHERE location_id = message_location.id)`. With `id IN (SELECT location_id FROM temp.stale_location)` instead, each delete got slower as the mailbox had more stale locations, and the same re-index took 6.8 to 7.1 s.
 
 ### Query plans (Node)
 
@@ -137,4 +137,4 @@ Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (
 
 Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set.
 
-Computing the total on the first page only is already planned for M4 and halves the work of the slowest queries.
+Computing the total on the first page only would halve the work of the slowest queries.

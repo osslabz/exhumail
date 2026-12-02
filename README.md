@@ -18,7 +18,7 @@ Exhumail opens old email archives in the browser and makes them searchable: mbox
 
 ## Supported archives
 
-- mbox files, as written by Thunderbird, Postbox, Apple Mail (export) and Google Takeout.
+- mbox files, as written by Thunderbird and Postbox. Other mbox files open too, but only these were tested.
 - The Bat! `.tbb` message bases.
 - Not supported: `.tbk` and `.ebb` backups and PST files.
 

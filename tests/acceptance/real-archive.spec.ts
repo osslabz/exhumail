@@ -166,33 +166,50 @@ interface Settled {
   answeredAfterMs: number;
 }
 
+interface ListAnswers {
+  /** Every busy to idle change of the list. */
+  any: number;
+  /** Only those that ended a change of filter, not a refresh of the same one. */
+  filterChange: number;
+}
+
 declare global {
   interface Window {
-    listAnswers: number;
-    listIdleSince: (answers: number) => boolean;
+    listAnswers: ListAnswers;
+    listIdleSince: (since: ListAnswers, filterChange: boolean) => boolean;
   }
 }
 
-// The list is busy from the start of a query until its pages are shown. Counting the busy to idle changes tells an answer to this action from one that was already there.
+// The list is busy from the start of a query until its pages are shown. A refresh of the same filter, such as the throttled one after indexing, runs the same busy cycle, so an action that changes the filter waits for the cycle that ended its own change.
 const installListAnswers = () => {
-  window.listAnswers = 0;
+  window.listAnswers = { any: 0, filterChange: 0 };
   const pane = () => document.querySelector('[data-testid="message-pane"]');
   new MutationObserver((records) => {
     for (const record of records) {
-      if (record.oldValue === 'true') window.listAnswers++;
+      if (record.attributeName === 'aria-busy' && record.oldValue === 'true') {
+        window.listAnswers.any++;
+      }
+      if (
+        record.attributeName === 'data-searching' &&
+        record.oldValue === 'true'
+      ) {
+        window.listAnswers.filterChange++;
+      }
     }
   }).observe(document, {
     subtree: true,
     attributes: true,
-    attributeFilter: ['aria-busy'],
+    attributeFilter: ['aria-busy', 'data-searching'],
     attributeOldValue: true,
   });
-  window.listIdleSince = (answers) =>
-    window.listAnswers > answers &&
+  window.listIdleSince = (since, filterChange) =>
+    (filterChange
+      ? window.listAnswers.filterChange > since.filterChange
+      : window.listAnswers.any > since.any) &&
     pane()?.getAttribute('aria-busy') === 'false';
 };
 
-async function waitUntilIdle(page: Page): Promise<number> {
+async function waitUntilIdle(page: Page): Promise<ListAnswers> {
   await page.waitForFunction(
     () =>
       document
@@ -201,23 +218,26 @@ async function waitUntilIdle(page: Page): Promise<number> {
     undefined,
     { timeout: OUTCOME_TIMEOUT_MS },
   );
-  return page.evaluate(() => window.listAnswers);
+  return page.evaluate(() => ({ ...window.listAnswers }));
 }
 
 const messageCountText = async (page: Page) =>
   (await page.getByTestId('message-count').textContent())?.trim() ?? '';
 
-// A list that never answers fails the run: waitForFunction times out.
+// A list that never answers fails the run: waitForFunction times out. `filterChange` is false for an action that may leave the filter as it is.
 async function settleAfter(
   page: Page,
   action: () => Promise<unknown>,
+  filterChange = true,
 ): Promise<Settled> {
   const answers = await waitUntilIdle(page);
   const started = Date.now();
   await action();
-  await page.waitForFunction((since) => window.listIdleSince(since), answers, {
-    timeout: OUTCOME_TIMEOUT_MS,
-  });
+  await page.waitForFunction(
+    ({ since, change }) => window.listIdleSince(since, change),
+    { since: answers, change: filterChange },
+    { timeout: OUTCOME_TIMEOUT_MS },
+  );
   return {
     text: await messageCountText(page),
     answeredAfterMs: Date.now() - started,
@@ -234,7 +254,7 @@ async function openFolder(page: Page, folderIndex: number): Promise<Settled> {
         '[data-testid="folder-select"]',
       );
       (folders.item(index) as HTMLElement).click();
-      while (!window.listIdleSince(since)) {
+      while (!window.listIdleSince(since, true)) {
         if (performance.now() - started > timeoutMs) {
           throw new Error('The list did not answer the folder click.');
         }
@@ -515,12 +535,30 @@ interface UxOutcome {
   flawedQueries: string[];
 }
 
+const searchInput = (page: Page) => page.getByTestId('search-input');
+
+// Typing the text the box already holds changes no filter.
+async function fillSearch(page: Page, text: string): Promise<Settled> {
+  const changes = (await searchInput(page).inputValue()) !== text;
+  return settleAfter(page, () => searchInput(page).fill(text), changes);
+}
+
 async function runUxChecks(page: Page): Promise<UxOutcome> {
-  await settleAfter(page, () => page.getByTestId('show-deleted').uncheck());
+  const showDeleted = page.getByTestId('show-deleted');
+  await settleAfter(
+    page,
+    () => showDeleted.uncheck(),
+    await showDeleted.isChecked(),
+  );
+  const rootSelected =
+    (await page.getByTestId('folder').first().getAttribute('aria-selected')) ===
+    'true';
   const total = countOf(
     (
-      await settleAfter(page, () =>
-        page.getByTestId('folder-select').first().click(),
+      await settleAfter(
+        page,
+        () => page.getByTestId('folder-select').first().click(),
+        !rootSelected,
       )
     ).text,
   );
@@ -528,20 +566,14 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   const queries: Record<string, number> = {};
   const flawedQueries: string[] = [];
   for (const query of UX_QUERIES) {
-    queries[query] = countOf(
-      (
-        await settleAfter(page, () =>
-          page.getByTestId('search-input').fill(query),
-        )
-      ).text,
-    );
+    queries[query] = countOf((await fillSearch(page, query)).text);
     const flaws =
       (await page.getByTestId('list-error').count()) +
       (await page.getByTestId('search-warning').count());
     if (flaws > 0) flawedQueries.push(query);
   }
 
-  await settleAfter(page, () => page.getByTestId('search-input').fill(''));
+  await fillSearch(page, '');
   await page.getByTestId('advanced-search-toggle').click();
   await expect(page.getByTestId('advanced-search')).toBeVisible();
   const roundTripCount = countOf(
@@ -554,7 +586,7 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
-  await settleAfter(page, () => page.getByTestId('search-input').fill(''));
+  await fillSearch(page, '');
   await clickSortUntil(page, 'oldest');
   const dateSortOrdered = await checkSortedByDate(page, DATE_ROWS, total);
   await clickSortUntil(page, 'newest');

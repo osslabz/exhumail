@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { collectCspViolations } from './cspViolations';
+import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
@@ -67,6 +68,29 @@ test('shows a focus ring for keyboard focus only', async ({ page, appUrl }) => {
     width: '2px',
     color: 'rgb(9, 105, 218)',
   });
+});
+
+test('rings the active row while the list has focus', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  const rows = page.getByTestId('message-row');
+  await rows.first().click();
+  await page.keyboard.press('j');
+  const selected = page.locator(
+    '[data-testid="message-row"][aria-selected="true"]',
+  );
+  const outline = () =>
+    selected.evaluate((row) => {
+      const style = getComputedStyle(row);
+      return { style: style.outlineStyle, width: style.outlineWidth };
+    });
+  await expect.poll(outline).toEqual({ style: 'solid', width: '2px' });
+  await page.getByTestId('search-input').focus();
+  await expect.poll(outline).toMatchObject({ style: 'none' });
 });
 
 test('loads the theme without CSP violations', async ({ page, appUrl }) => {

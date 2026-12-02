@@ -389,7 +389,8 @@
 >
   {#snippet topBar()}
     <div class="top-bar">
-      <h1 data-testid="archive-name">{rootName}</h1>
+      <span class="app-name" data-testid="app-name">Exhumail</span>
+      <h1 data-testid="archive-name">{rootName.normalize('NFC')}</h1>
       <SearchBar
         bind:this={searchBar}
         {query}
@@ -546,6 +547,11 @@
     gap: 0.5rem;
     align-items: center;
     padding: 0.5rem 1rem;
+  }
+
+  .app-name {
+    font-size: 1rem;
+    font-weight: 600;
   }
 
   h1 {

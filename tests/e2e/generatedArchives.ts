@@ -124,6 +124,18 @@ export function writeNewsletterArchive(
   return archiveDir;
 }
 
+export const NFD_ROOT_NAME = 'Ablage Ma\u0308rz';
+
+/** An archive whose directory name is in NFD form, with one Inbox of one message. */
+export function writeNfdNamedArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, NFD_ROOT_NAME);
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([entryOf(message('Only message', '<only@example.org>'))]),
+  );
+  return archiveDir;
+}
+
 /** An Inbox holding the same message twice. */
 export function writeDuplicateArchive(parentDir: string): string {
   const archiveDir = createArchiveDir(parentDir, 'duplicate-archive');

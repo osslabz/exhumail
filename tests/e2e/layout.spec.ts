@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
 import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
+import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { NFD_ROOT_NAME, writeNfdNamedArchive } from './generatedArchives';
 
 skipFileOriginOutsideChromium();
 
@@ -337,4 +342,32 @@ test('shows the start screen footer only without an archive', async ({
   await expect(
     page.getByTestId('status-bar').getByTestId('storage-mode'),
   ).toBeVisible();
+});
+
+test('shows the app name before an NFC archive name', async ({
+  page,
+  appUrl,
+}) => {
+  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-nfd-'));
+  try {
+    const readViolations = await collectCspViolations(page);
+    await page.goto(appUrl);
+    await openViaInput(page, writeNfdNamedArchive(tempDir));
+    await expect(page.getByTestId('folders-pane')).toBeVisible();
+
+    const appName = page.getByTestId('app-name');
+    const archiveName = page.getByTestId('archive-name');
+    await expect(appName).toHaveText('Exhumail');
+    const archiveText = await archiveName.textContent();
+    expect(archiveText).toBe(NFD_ROOT_NAME.normalize('NFC'));
+    expect(archiveText).not.toBe(NFD_ROOT_NAME);
+    const [appBox, archiveBox] = [
+      await boxOf(appName),
+      await boxOf(archiveName),
+    ];
+    expect(appBox.x + appBox.width).toBeLessThanOrEqual(archiveBox.x);
+    expect(await readViolations()).toEqual([]);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 });

@@ -1,5 +1,10 @@
 import type { Page } from '@playwright/test';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
+import {
+  FIXTURE_DIRS,
+  folderRow,
+  openViaInput,
+  waitForIndex,
+} from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
@@ -127,4 +132,29 @@ test('keeps the accessible names', async ({ page, appUrl }) => {
   ]) {
     await expect(page.getByRole('button', { name })).toBeVisible();
   }
+});
+
+test('labels the search options button', async ({ page, appUrl }) => {
+  await openArchive(page, appUrl);
+
+  await page.getByTestId('advanced-search-toggle').hover();
+
+  await expect(page.getByTestId('tooltip')).toHaveText('Show search options');
+});
+
+test('labels the scope clear button', async ({ page, appUrl }) => {
+  await openArchive(page, appUrl);
+  await folderRow(page, 'Archiv').click();
+
+  await page.getByTestId('clear-scope').hover();
+
+  await expect(page.getByTestId('tooltip')).toHaveText('Search all folders');
+});
+
+test('makes the search field at least 36px tall', async ({ page, appUrl }) => {
+  await openArchive(page, appUrl);
+
+  const box = await page.getByTestId('search-box').boundingBox();
+
+  expect(box?.height).toBeGreaterThanOrEqual(36);
 });

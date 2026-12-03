@@ -3,6 +3,7 @@
   import type { QueryWarning } from '../../core/query/ast';
   import type { FolderOption } from '../archive/folderOptions';
   import { debounce } from '../timing';
+  import { tooltip } from '../tooltip/tooltip';
   import AdvancedSearch from './AdvancedSearch.svelte';
   import { describeQueryWarning, SEARCH_DEBOUNCE_MS } from './searchWarnings';
 
@@ -134,7 +135,11 @@
 
 <div class="search" bind:this={search}>
   <form role="search" onsubmit={submit}>
-    <div class="box">
+    <div class="box" data-testid="search-box">
+      <svg class="magnifier" viewBox="0 0 16 16" aria-hidden="true">
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="M10.5 10.5L14 14" />
+      </svg>
       <span class="scope">
         <span data-testid="search-scope">{scopeName ?? 'All folders'}</span>
         {#if scopeName !== null}
@@ -143,9 +148,12 @@
             class="clear"
             data-testid="clear-scope"
             aria-label="Search all folders"
+            use:tooltip
             onclick={onClearScope}
           >
-            ×
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M4 4l8 8M12 4l-8 8" />
+            </svg>
           </button>
         {/if}
       </span>
@@ -161,9 +169,10 @@
       />
       <button
         type="button"
-        class="options"
+        class="icon quiet"
         data-testid="advanced-search-toggle"
         aria-label="Show search options"
+        use:tooltip
         aria-expanded={optionsOpen}
         aria-controls="advanced-search"
         onclick={() => (optionsOpen ? closeOptions(false) : openOptions())}
@@ -198,15 +207,6 @@
 </div>
 
 <style>
-  .options svg {
-    display: block;
-    width: 1rem;
-    height: 1rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
-  }
-
   .search {
     position: relative;
     flex: 1;
@@ -217,6 +217,32 @@
     display: flex;
     gap: 0.5rem;
     align-items: center;
+    box-sizing: border-box;
+    min-height: 2.25rem;
+    padding: 0 0.25rem 0 0.625rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+  }
+
+  .box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .magnifier,
+  .clear svg {
+    display: block;
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+  }
+
+  .magnifier {
+    color: var(--muted);
   }
 
   .scope {
@@ -224,11 +250,11 @@
     flex: none;
     align-items: center;
     max-width: 14rem;
-    padding: 0.15rem 0.5rem;
+    padding: 0.05rem 0.375rem 0.05rem 0.5rem;
     border: 1px solid var(--border);
     border-radius: 1rem;
     background: var(--pane);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
     white-space: nowrap;
   }
 
@@ -240,17 +266,32 @@
 
   .clear {
     flex: none;
+    min-height: 0;
     margin-left: 0.25rem;
-    padding: 0 0.25rem;
+    padding: 0.125rem;
     border: 0;
     background: none;
-    color: inherit;
-    cursor: pointer;
+    color: var(--muted);
   }
 
-  input {
+  .clear:hover {
+    background: var(--control-hover);
+    color: var(--fg);
+  }
+
+  .box input {
     flex: 1;
     min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+    font-size: 0.95rem;
+  }
+
+  [aria-expanded='true'] {
+    background: var(--control-hover);
   }
 
   .warnings {

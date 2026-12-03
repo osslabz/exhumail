@@ -60,6 +60,7 @@
     readPreference,
     writePreference,
   } from '../preferences/preferences';
+  import { tooltip } from '../tooltip/tooltip';
 
   const PROGRESS_INTERVAL_MS = 100;
   const FIRST_ROW = { start: 0, end: 1 };
@@ -410,6 +411,8 @@
         type="button"
         class="icon"
         data-testid="toggle-folders"
+        aria-label="Folder pane"
+        use:tooltip
         aria-pressed={!layout.foldersCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'folders'))}
       >
@@ -417,12 +420,13 @@
           <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
           <path d="M6 2.5v11" />
         </svg>
-        <span class="visually-hidden">Folder pane</span>
       </button>
       <button
         type="button"
         class="icon"
         data-testid="toggle-reader"
+        aria-label="Reading pane"
+        use:tooltip
         aria-pressed={!layout.readerCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'reader'))}
       >
@@ -430,20 +434,34 @@
           <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
           <path d="M10 2.5v11" />
         </svg>
-        <span class="visually-hidden">Reading pane</span>
       </button>
       <button
         type="button"
         class="icon"
         data-testid="open-shortcuts"
         aria-label="Keyboard shortcuts"
+        aria-keyshortcuts="?"
+        use:tooltip
         onclick={() => (shortcutsOpen = true)}
       >
-        ?
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.5" />
+          <path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.3-.8.6-.8 1.2" />
+          <path d="M8 11.4v.1" />
+        </svg>
       </button>
       <ShortcutsDialog bind:open={shortcutsOpen} />
-      <button type="button" data-testid="close-archive" onclick={close}>
-        Close
+      <button
+        type="button"
+        class="icon"
+        data-testid="close-archive"
+        aria-label="Close archive"
+        use:tooltip
+        onclick={close}
+      >
+        <svg viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 4l8 8M12 4l-8 8" />
+        </svg>
       </button>
     </div>
   {/snippet}

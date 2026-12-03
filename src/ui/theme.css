@@ -181,3 +181,26 @@ button.compact {
 :where(input[type='checkbox']) {
   accent-color: var(--accent);
 }
+
+.tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--pane);
+  color: var(--fg);
+  box-shadow: 0 2px 6px var(--backdrop);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tooltip kbd {
+  margin-left: 0.5rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 0.25rem;
+  font-family: inherit;
+}

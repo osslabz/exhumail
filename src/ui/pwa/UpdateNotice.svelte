@@ -22,6 +22,7 @@
       A new version of Exhumail is available.
       <button
         type="button"
+        class="compact"
         data-testid="reload-app"
         disabled={reloading}
         onclick={reload}

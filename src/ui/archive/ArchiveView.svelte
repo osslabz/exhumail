@@ -408,6 +408,7 @@
       />
       <button
         type="button"
+        class="icon"
         data-testid="toggle-folders"
         aria-pressed={!layout.foldersCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'folders'))}
@@ -420,6 +421,7 @@
       </button>
       <button
         type="button"
+        class="icon"
         data-testid="toggle-reader"
         aria-pressed={!layout.readerCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'reader'))}
@@ -432,6 +434,7 @@
       </button>
       <button
         type="button"
+        class="icon"
         data-testid="open-shortcuts"
         aria-label="Keyboard shortcuts"
         onclick={() => (shortcutsOpen = true)}
@@ -565,15 +568,6 @@
   h1 {
     margin: 0;
     font-size: 1rem;
-  }
-
-  .top-bar button svg {
-    display: block;
-    width: 1rem;
-    height: 1rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
   }
 
   .banner,

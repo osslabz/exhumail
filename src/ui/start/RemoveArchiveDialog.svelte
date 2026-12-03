@@ -39,6 +39,8 @@
     <!-- Enter right after opening must cancel, the safe answer to a destructive question. -->
     <!-- svelte-ignore a11y_autofocus -->
     <button value="cancel" autofocus>Cancel</button>
-    <button value="remove" data-testid="remove-archive-confirm">Remove</button>
+    <button class="primary" value="remove" data-testid="remove-archive-confirm">
+      Remove
+    </button>
   </form>
 </dialog>

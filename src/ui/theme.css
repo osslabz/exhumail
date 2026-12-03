@@ -9,6 +9,13 @@
   --selected-inactive: #eaeef2;
   --mark: #fff8c5;
   --backdrop: rgb(0 0 0 / 40%);
+  --control-hover: #eef1f4;
+  --control-active: #e1e5ea;
+  --selected-hover: #c8e9fb;
+  --on-accent: #ffffff;
+  --primary-bg: #0969da;
+  --control-height: 2rem;
+  --radius: 6px;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -23,6 +30,10 @@
     --selected-inactive: #30333a;
     --mark: #5c4d00;
     --backdrop: rgb(0 0 0 / 60%);
+    --control-hover: #2d2f35;
+    --control-active: #3a3d44;
+    --selected-hover: #284b78;
+    --primary-bg: #1f6feb;
   }
 }
 
@@ -51,4 +62,122 @@ mark {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+:where(button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: var(--control-height);
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+:where(button:hover:not(:disabled)) {
+  background: var(--control-hover);
+}
+
+:where(button:active:not(:disabled)) {
+  background: var(--control-active);
+}
+
+:where(button[aria-pressed='true']) {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+
+:where(button[aria-pressed='true']:hover:not(:disabled)) {
+  background: var(--selected-hover);
+}
+
+:where(button:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--primary-bg);
+  background: var(--primary-bg);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+button.primary:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+button.primary:active:not(:disabled) {
+  filter: brightness(0.85);
+}
+
+button.icon {
+  width: var(--control-height);
+  padding: 0;
+}
+
+button.icon svg {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+button.quiet {
+  border-color: transparent;
+  background: transparent;
+}
+
+button.quiet:hover:not(:disabled) {
+  background: var(--control-hover);
+}
+
+button.quiet:active:not(:disabled) {
+  background: var(--control-active);
+}
+
+button.compact {
+  min-height: 1.5rem;
+  padding: 0 0.5rem;
+  font-size: inherit;
+}
+
+:where(
+  input:not([type]),
+  input[type='text'],
+  input[type='search'],
+  input[type='date'],
+  select
+) {
+  min-height: var(--control-height);
+  box-sizing: border-box;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+:where(
+  input:not([type]),
+  input[type='text'],
+  input[type='search'],
+  input[type='date'],
+  select
+):focus-visible {
+  border-color: var(--accent);
+}
+
+:where(input[type='checkbox']) {
+  accent-color: var(--accent);
 }

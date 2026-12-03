@@ -309,6 +309,7 @@
       {#if ranked}
         <button
           type="button"
+          class="quiet compact"
           data-testid="sort-relevance"
           aria-pressed={sort === 'relevance'}
           onclick={() => onSort('relevance')}
@@ -321,7 +322,7 @@
     <span></span>
     <button
       type="button"
-      class="date-heading"
+      class="quiet compact date-heading"
       data-testid="sort-date"
       data-direction={dateDirection}
       aria-label={dateLabel}
@@ -500,14 +501,6 @@
     font-size: 0.85rem;
   }
 
-  .columns button {
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-
   .columns button[aria-pressed='true'] {
     color: var(--fg);
     font-weight: 600;
@@ -520,7 +513,8 @@
   }
 
   .date-heading {
-    text-align: right;
+    justify-content: flex-end;
+    padding-right: 0;
   }
 
   .viewport {

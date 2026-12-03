@@ -198,6 +198,7 @@
     <button type="button" data-testid="adv-clear" onclick={clear}>Clear</button>
     <button
       type="button"
+      class="primary"
       data-testid="adv-search"
       disabled={tooManyTerms}
       onclick={() => onClose(true)}

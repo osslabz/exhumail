@@ -59,11 +59,21 @@
   {/if}
 </span>
 {#if state.kind === 'running'}
-  <button type="button" data-testid="cancel-index" onclick={oncancel}>
+  <button
+    type="button"
+    class="compact"
+    data-testid="cancel-index"
+    onclick={oncancel}
+  >
     Cancel
   </button>
 {:else if state.kind === 'cancelled' || state.kind === 'write-failed'}
-  <button type="button" data-testid="resume-index" onclick={onresume}>
+  <button
+    type="button"
+    class="compact"
+    data-testid="resume-index"
+    onclick={onresume}
+  >
     Resume indexing
   </button>
 {/if}
@@ -75,6 +85,7 @@
 {#if hasDetails}
   <button
     type="button"
+    class="compact"
     data-testid="open-index-details"
     onclick={onshowdetails}
   >

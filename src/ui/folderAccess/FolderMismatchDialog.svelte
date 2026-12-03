@@ -28,7 +28,7 @@
       This folder isn't the one this archive was made from. Use it anyway?
     </p>
     <button value="cancel">Cancel</button>
-    <button value="accept" data-testid="folder-mismatch-accept">
+    <button class="primary" value="accept" data-testid="folder-mismatch-accept">
       Use this folder
     </button>
   </form>

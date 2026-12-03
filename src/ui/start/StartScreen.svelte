@@ -229,7 +229,7 @@
   >
     <button
       type="button"
-      class="open-folder"
+      class="primary open-folder"
       data-testid="open-folder"
       bind:this={openButton}
       disabled={scanningName !== undefined}
@@ -372,14 +372,9 @@
   }
 
   .open-folder {
-    padding: 0.625rem 1.5rem;
-    border: 1px solid var(--accent);
-    border-radius: 0.375rem;
-    background: var(--accent);
-    color: var(--bg);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
+    min-height: 2.5rem;
+    padding: 0 1.5rem;
+    font-size: 1rem;
   }
 
   .drop-hint {
@@ -418,15 +413,16 @@
 
   .reopen {
     grid-column: 1;
+    justify-content: flex-start;
+    min-height: 0;
     padding: 0.25rem 0;
     border: 0;
     background: none;
     color: var(--accent);
-    font: inherit;
+    font-size: 1rem;
     font-weight: 600;
     text-align: left;
     overflow-wrap: anywhere;
-    cursor: pointer;
   }
 
   .hint {
@@ -438,18 +434,6 @@
   .remove {
     grid-column: 2;
     grid-row: 1 / span 2;
-    padding: 0.25rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    background: none;
-    color: var(--fg);
-    font: inherit;
-    cursor: pointer;
-  }
-
-  button:disabled {
-    opacity: 0.6;
-    cursor: default;
   }
 
   footer {

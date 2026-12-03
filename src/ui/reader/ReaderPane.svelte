@@ -471,13 +471,14 @@
   }
 
   .locations button {
+    justify-content: flex-start;
+    min-height: 0;
     padding: 0;
     border: 0;
     background: none;
     color: var(--accent);
-    font: inherit;
+    font-size: inherit;
     text-align: left;
-    cursor: pointer;
   }
 
   .locations button[data-shown='true'] {

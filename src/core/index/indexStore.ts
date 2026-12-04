@@ -7,19 +7,22 @@ import { encodeLocationFlags } from './locationFlags';
 import { inTransaction } from './transaction';
 import type { IndexSource, IssueKind } from './types';
 
-export interface BatchEntry {
+/** `parsed` is `undefined` for a duplicate of a stored hash and `null` when parsing failed. */
+export type ParseOutcome =
+  { parsed?: ParsedMessage } | { parsed: null; parseError: string };
+
+export type BatchEntry = {
   offset: number;
   length: number;
   flags: MessageFlags;
   hash: string;
   /** Unix seconds, already checked for plausibility. */
   date: number | null;
-  /** `undefined`: duplicate of a stored hash; `null`: parsing failed. */
-  parsed?: ParsedMessage | null;
-}
+} & ParseOutcome;
 
 export interface IssueEntry {
-  kind: IssueKind;
+  /** A parse error belongs to its location and comes with its `BatchEntry`. */
+  kind: Exclude<IssueKind, 'parse-error'>;
   offset: number | null;
   detail: string;
 }
@@ -135,10 +138,10 @@ export class IndexStore {
       `INSERT INTO fts_tri(rowid, subject, sender, recipients) VALUES (?, ?, ?, ?)`,
     );
     this.insertLocation = prepare(
-      `INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?) RETURNING id`,
     );
     this.insertIssue = prepare(
-      `INSERT INTO index_issue(source_id, kind, byte_offset, detail) VALUES (?, ?, ?, ?)`,
+      `INSERT INTO index_issue(source_id, kind, byte_offset, detail, location_id) VALUES (?, ?, ?, ?, ?)`,
     );
   }
 
@@ -189,7 +192,7 @@ export class IndexStore {
       });
       this.db.exec({
         sql: `INSERT INTO temp.stale_parse_error
-              SELECT i.rowid, (SELECT l.message_id FROM message_location l WHERE l.source_id = i.source_id AND l.byte_offset = i.byte_offset), i.detail
+              SELECT i.rowid, (SELECT l.message_id FROM message_location l WHERE l.id = i.location_id), i.detail
               FROM index_issue i WHERE i.source_id = ? AND i.kind = 'parse-error'`,
         bind: [existing.id],
       });
@@ -240,15 +243,24 @@ export class IndexStore {
         const messageId =
           (this.first(this.messageIdByHash, [entry.hash]) as
             number | undefined) ?? this.addMessage(entry);
-        this.run(this.insertLocation, [
+        const locationId = this.first(this.insertLocation, [
           messageId,
           sourceId,
           entry.offset,
           entry.length,
           encodeLocationFlags(entry.flags),
-        ]);
+        ]) as number;
+        if (entry.parsed === null) {
+          this.run(this.insertIssue, [
+            sourceId,
+            'parse-error',
+            entry.offset,
+            entry.parseError,
+            locationId,
+          ]);
+        }
         if (entry.parsed === undefined) {
-          this.moveParseError(sourceId, messageId, entry.offset);
+          this.moveParseError(sourceId, messageId, entry.offset, locationId);
         }
         this.run(this.deleteStaleLocations, [messageId]);
       }
@@ -258,6 +270,7 @@ export class IndexStore {
           issue.kind,
           issue.offset,
           issue.detail,
+          null,
         ]);
       }
     });
@@ -311,9 +324,9 @@ export class IndexStore {
   // at its first offset in the first source by path.
   private rehomeStaleParseErrors(): void {
     this.db.exec(
-      `INSERT INTO index_issue(source_id, kind, byte_offset, detail)
-       SELECT source_id, 'parse-error', byte_offset, detail FROM (
-         SELECT l.source_id, l.byte_offset, e.detail,
+      `INSERT INTO index_issue(source_id, kind, byte_offset, detail, location_id)
+       SELECT source_id, 'parse-error', byte_offset, detail, location_id FROM (
+         SELECT l.source_id, l.byte_offset, e.detail, l.id AS location_id,
            row_number() OVER (PARTITION BY e.message_id ORDER BY s.path, l.byte_offset, e.issue_rowid) AS position
          FROM temp.stale_parse_error e
          JOIN message_location l ON l.message_id = e.message_id
@@ -327,13 +340,20 @@ export class IndexStore {
     sourceId: number,
     messageId: number,
     offset: number,
+    locationId: number,
   ): void {
     const detail = this.first(this.staleParseErrorDetail, [messageId]) as
       string | undefined;
     if (detail === undefined) return;
     this.run(this.deleteStaleParseErrorIssues, [messageId]);
     this.run(this.forgetStaleParseError, [messageId]);
-    this.run(this.insertIssue, [sourceId, 'parse-error', offset, detail]);
+    this.run(this.insertIssue, [
+      sourceId,
+      'parse-error',
+      offset,
+      detail,
+      locationId,
+    ]);
   }
 
   private addMessage(entry: BatchEntry): number {

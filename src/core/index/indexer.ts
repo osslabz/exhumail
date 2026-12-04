@@ -10,6 +10,7 @@ import {
   IndexStore,
   type BatchEntry,
   type IssueEntry,
+  type ParseOutcome,
   type StoredSource,
 } from './indexStore';
 import type {
@@ -197,22 +198,15 @@ async function* readMessages(
   }
 }
 
-async function parseOrNull(
+async function tryParse(
   parse: ParseFunction,
   content: Uint8Array,
-  offset: number,
-  issues: IssueEntry[],
-): Promise<ParsedMessage | null> {
+): Promise<ParseOutcome> {
   try {
-    return await parse(content);
+    return { parsed: await parse(content) };
   } catch (error) {
     if (!(error instanceof MessageParseError)) throw error;
-    issues.push({
-      kind: 'parse-error',
-      offset,
-      detail: describeError(error),
-    });
-    return null;
+    return { parsed: null, parseError: describeError(error) };
   }
 }
 
@@ -336,14 +330,11 @@ class SourceIndexing {
     };
     if (this.batch.hashes.has(hash) || store.hasMessage(hash)) return entry;
     this.batch.hashes.add(hash);
-    entry.parsed = await parseOrNull(
-      deps.parse,
-      content,
-      raw.offset,
-      this.batch.issues,
-    );
-    entry.date = plausibleDate(entry.parsed?.date) ?? entry.date;
-    return entry;
+    const outcome = await tryParse(deps.parse, content);
+    const date = plausibleDate(outcome.parsed?.date) ?? entry.date;
+    return outcome.parsed === null
+      ? { ...entry, date, parsed: null, parseError: outcome.parseError }
+      : { ...entry, date, parsed: outcome.parsed };
   }
 
   private fail(kind: 'no-reader' | 'read-error', detail: string): void {

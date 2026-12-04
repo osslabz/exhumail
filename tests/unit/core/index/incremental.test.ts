@@ -855,6 +855,13 @@ describe('incremental indexing', () => {
           fresh.close();
         }
       };
+      const misplacedIssues = (database: Database) =>
+        database.selectValue(
+          `SELECT count(*) FROM index_issue i
+           WHERE (i.kind = 'parse-error') != EXISTS (
+             SELECT 1 FROM message_location l
+             WHERE l.id = i.location_id AND l.source_id = i.source_id AND l.byte_offset = i.byte_offset)`,
+        );
 
       it.each([
         {
@@ -892,6 +899,7 @@ describe('incremental indexing', () => {
         await indexArchive([changed], failingDeps(db));
 
         expect(issuesOf(db)).toEqual(await indexFresh(changed));
+        expect(misplacedIssues(db)).toBe(0);
       });
 
       it.each([
@@ -925,6 +933,7 @@ describe('incremental indexing', () => {
           await indexArchive(after, failingDeps(db));
 
           expect(issuesOf(db)).toEqual(await indexFresh(...after));
+          expect(misplacedIssues(db)).toBe(0);
         },
       );
 
@@ -945,6 +954,32 @@ describe('incremental indexing', () => {
         await indexArchive([changed], failingDeps(db));
 
         expect(issuesOf(db)).toEqual(await indexFresh(changed));
+        expect(misplacedIssues(db)).toBe(0);
+      });
+
+      it('keeps the issue when a cancelled re-index stored it at an old offset', async () => {
+        await indexArchive(
+          [memorySource('a.mbox', mbox(...names('a', 'b')))],
+          failingDeps(db),
+        );
+        const changed = memorySource('a.mbox', mbox(...names('bad', 'c')), {
+          lastModified: 2,
+        });
+        const controller = new AbortController();
+        await indexArchive([changed], failingDeps(db), {
+          batchSize: 1,
+          signal: controller.signal,
+          onProgress: ({ total }) => {
+            if (total.messages === 1) controller.abort();
+          },
+        });
+
+        await indexArchive([changed], failingDeps(db));
+
+        const fresh = await indexFresh(changed);
+        expect(fresh).toHaveLength(1);
+        expect(issuesOf(db)).toEqual(fresh);
+        expect(misplacedIssues(db)).toBe(0);
       });
     });
 
@@ -1058,7 +1093,7 @@ describe('incremental indexing', () => {
           sqlite3.capi.SQLITE_FULL,
         );
         expect(warnings).toEqual([
-          'sqlite3_step() rc= 13 SQLITE_FULL SQL = INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?)',
+          'sqlite3_step() rc= 13 SQLITE_FULL SQL = INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (?, ?, ?, ?, ?) RETURNING id',
         ]);
         expect(messageIdIn(database, 'g')).toBeDefined();
         expect(messageIdIn(database, 'h')).toBeUndefined();

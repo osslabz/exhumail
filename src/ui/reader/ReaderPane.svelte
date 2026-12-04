@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type * as Comlink from 'comlink';
   import { describeError } from '../../core/errors';
   import { RAW_SOURCE_LIMIT } from '../../core/parse/decodeRawMessage';
   import {
@@ -7,31 +6,22 @@
     highlightTermsOf,
   } from '../../core/query/highlightTerms';
   import { parseQuery } from '../../core/query/parseQuery';
-  import type {
-    AppWorkerApi,
-    FolderSource,
-    LocationInfo,
-    MessageOutcome,
-    RawMessageOutcome,
-  } from '../../worker/api';
+  import type { FolderSource, LocationInfo } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import { fromLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
-  import { attachmentDownloads } from './attachmentDownloads';
-  import { emlFilename } from './safeFilename';
   import { cidImageUris } from './cidImages';
   import { copiesHeading, formatAddresses } from './headerText';
   import MessageFrame from './MessageFrame.svelte';
   import { messageDocument } from './messageDocument';
+  import type { ReaderControls, ReaderState } from './readerModel';
   import { sanitizeMessageHtml } from './sanitizeMessageHtml';
   import { textSegments } from './textSegments';
 
   interface Props {
-    worker: Comlink.Remote<AppWorkerApi>;
-    messageId: number | null;
-    /** Changes when the index changed, so the open message is read again. */
-    reloadKey: number;
+    reader: ReaderState;
+    controls: ReaderControls;
     /** The list's current search text, whose terms are marked in the body. */
     query: string;
     onReindex: () => void;
@@ -40,9 +30,8 @@
   }
 
   const {
-    worker,
-    messageId,
-    reloadKey,
+    reader,
+    controls,
     query,
     onReindex,
     onPickFolder,
@@ -53,107 +42,11 @@
   const REMOTE_IMAGES_TITLE =
     'Loads remote images for this message only. Remote stylesheets, fonts and CSS backgrounds stay blocked.';
 
-  let outcome = $state.raw<MessageOutcome>();
-  let raw = $state.raw<RawMessageOutcome>();
-  let showSource = $state(false);
-  let allowRemoteImages = $state(false);
-  let attachmentLinks = $state<
-    { filename: string; size: number; url: string }[]
-  >([]);
-
-  // Reading a message starts from a clean slate: no opt-in, no source view.
-  $effect(() => {
-    void messageId;
-    outcome = undefined;
-    showSource = false;
-    allowRemoteImages = false;
-  });
-
-  // A new run of the index can change what the message resolves to, so the same message loads again.
-  $effect(() => {
-    const id = messageId;
-    void reloadKey;
-    raw = undefined;
-    if (id === null) return;
-    let selected = true;
-    worker
-      .getMessage(id)
-      .then((result) => {
-        if (selected) outcome = result;
-      })
-      .catch((error: unknown) => {
-        if (selected) {
-          outcome = {
-            kind: 'unreadable',
-            reason: describeError(error),
-            locations: [],
-          };
-        }
-      });
-    return () => {
-      selected = false;
-    };
-  });
-
-  $effect(() => {
-    const id = messageId;
-    if (id === null || !showSource || raw !== undefined) return;
-    let selected = true;
-    worker
-      .getRawMessage(id)
-      .then((result) => {
-        if (selected) raw = result;
-      })
-      .catch((error: unknown) => {
-        if (selected)
-          raw = { kind: 'unreadable', reason: describeError(error) };
-      });
-    return () => {
-      selected = false;
-    };
-  });
-
-  const message = $derived(outcome?.kind === 'loaded' ? outcome.message : null);
-
-  $effect(() => {
-    const links = (message ? attachmentDownloads(message) : []).map(
-      ({ filename, size, blob }) => ({
-        filename,
-        size,
-        url: URL.createObjectURL(blob),
-      }),
-    );
-    attachmentLinks = links;
-    return () => links.forEach(({ url }) => URL.revokeObjectURL(url));
-  });
-
-  const emlDownload = $derived(
-    outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed'
-      ? {
-          content: outcome.content,
-          filename: emlFilename(
-            outcome.kind === 'loaded' ? outcome.message.subject : '',
-          ),
-        }
-      : null,
+  const message = $derived(
+    reader.outcome?.kind === 'loaded' ? reader.outcome.message : null,
   );
-  let emlLink = $state<{ filename: string; url: string } | null>(null);
-
-  $effect(() => {
-    if (!emlDownload) {
-      emlLink = null;
-      return;
-    }
-    const { content, filename } = emlDownload;
-    // Transferred bytes always sit in an ArrayBuffer, which the worker's Uint8Array type does not say.
-    const url = URL.createObjectURL(
-      new Blob([content as Uint8Array<ArrayBuffer>], {
-        type: 'message/rfc822',
-      }),
-    );
-    emlLink = { filename, url };
-    return () => URL.revokeObjectURL(url);
-  });
+  // Read apart from the snapshot, so a source toggle does not sanitize the body again.
+  const remoteImagesAllowed = $derived(reader.remoteImagesAllowed);
 
   const terms = $derived(highlightTermsOf(parseQuery(query).ast));
   const cidImages = $derived(
@@ -166,7 +59,7 @@
     try {
       return {
         parts: sanitizeMessageHtml(message.html, {
-          allowRemoteImages,
+          allowRemoteImages: remoteImagesAllowed,
           cidImages,
           highlightTerms: terms,
         }),
@@ -184,13 +77,18 @@
       : [],
   );
   const showBanner = $derived(
-    !showSource && !allowRemoteImages && (html?.parts?.loadableImages ?? 0) > 0,
+    !reader.showSource &&
+      !remoteImagesAllowed &&
+      (html?.parts?.loadableImages ?? 0) > 0,
   );
   const locations = $derived<LocationInfo[]>(
-    outcome && 'locations' in outcome ? outcome.locations : [],
+    reader.outcome && 'locations' in reader.outcome
+      ? reader.outcome.locations
+      : [],
   );
   const hasSource = $derived(
-    outcome?.kind === 'loaded' || outcome?.kind === 'parse-failed',
+    reader.outcome?.kind === 'loaded' ||
+      reader.outcome?.kind === 'parse-failed',
   );
 </script>
 
@@ -202,7 +100,7 @@
   {#if kind === 'files-unavailable'}
     <div
       data-testid="reader-needs-folder"
-      data-message-id={messageId}
+      data-message-id={reader.messageId}
       class="notice"
     >
       <p>Open the folder again to read messages.</p>
@@ -213,7 +111,11 @@
       />
     </div>
   {:else}
-    <div data-testid="reader-error" data-message-id={messageId} class="notice">
+    <div
+      data-testid="reader-error"
+      data-message-id={reader.messageId}
+      class="notice"
+    >
       {#if kind === 'stale'}
         <p>
           The mailbox changed after it was indexed. Index it again to read this
@@ -242,44 +144,46 @@
   >
     {showBanner ? REMOTE_BANNER_TEXT : ''}
   </div>
-  {#if messageId === null}
+  {#if reader.messageId === null}
     <p class="placeholder" data-testid="reader-placeholder">
       Select a message to read it.
     </p>
-  {:else if outcome === undefined}
+  {:else if reader.outcome === undefined}
     <p class="placeholder" data-testid="reader-loading">Loading message…</p>
   {:else}
-    {#if outcome.kind === 'loaded'}
+    {#if reader.outcome.kind === 'loaded'}
       <div
         data-testid="message-headers"
-        data-message-id={messageId}
+        data-message-id={reader.messageId}
         class="headers"
       >
         <h2 data-testid="header-subject">
-          {subjectLabel(outcome.message.subject)}
+          {subjectLabel(reader.outcome.message.subject)}
         </h2>
         <dl>
           <dt>From</dt>
           <dd data-testid="header-from">
-            {fromLabel(formatAddresses(outcome.message.addresses, 'from'))}
+            {fromLabel(
+              formatAddresses(reader.outcome.message.addresses, 'from'),
+            )}
           </dd>
           <dt>To</dt>
           <dd data-testid="header-to">
-            {formatAddresses(outcome.message.addresses, 'to')}
+            {formatAddresses(reader.outcome.message.addresses, 'to')}
           </dd>
-          {#if formatAddresses(outcome.message.addresses, 'cc') !== ''}
+          {#if formatAddresses(reader.outcome.message.addresses, 'cc') !== ''}
             <dt>Cc</dt>
             <dd data-testid="header-cc">
-              {formatAddresses(outcome.message.addresses, 'cc')}
+              {formatAddresses(reader.outcome.message.addresses, 'cc')}
             </dd>
           {/if}
           <dt>Date</dt>
           <dd>
             <time
               data-testid="header-date"
-              datetime={isoDate(outcome.message.date)}
+              datetime={isoDate(reader.outcome.message.date)}
             >
-              {formatLongDate(outcome.message.date)}
+              {formatLongDate(reader.outcome.message.date)}
             </time>
           </dd>
         </dl>
@@ -320,9 +224,9 @@
 
     {#if hasSource}
       <div class="bar">
-        {#if attachmentLinks.length > 0}
+        {#if reader.attachments.length > 0}
           <ul data-testid="message-attachments" class="attachments">
-            {#each attachmentLinks as link (link.url)}
+            {#each reader.attachments as link (link.url)}
               <li>
                 <a
                   data-testid="attachment-link"
@@ -336,11 +240,11 @@
           </ul>
         {/if}
         <div class="actions">
-          {#if emlLink}
+          {#if reader.eml}
             <a
               data-testid="download-eml"
-              href={emlLink.url}
-              download={emlLink.filename}
+              href={reader.eml.url}
+              download={reader.eml.filename}
             >
               Download message
             </a>
@@ -348,8 +252,8 @@
           <button
             type="button"
             data-testid="toggle-source"
-            aria-pressed={showSource}
-            onclick={() => (showSource = !showSource)}
+            aria-pressed={reader.showSource}
+            onclick={() => controls.toggleSource()}
           >
             Source
           </button>
@@ -364,7 +268,7 @@
           type="button"
           data-testid="load-remote"
           title={REMOTE_IMAGES_TITLE}
-          onclick={() => (allowRemoteImages = true)}
+          onclick={() => controls.allowRemoteImages()}
         >
           Load remote images
         </button>
@@ -372,16 +276,16 @@
     {/if}
 
     <div class="body">
-      {#if showSource}
-        {#if raw === undefined}
+      {#if reader.showSource}
+        {#if reader.raw === undefined}
           <p class="placeholder" data-testid="reader-loading">
             Loading message…
           </p>
-        {:else if raw.kind === 'loaded'}
-          {#if raw.truncated}
+        {:else if reader.raw.kind === 'loaded'}
+          {#if reader.raw.truncated}
             <p data-testid="source-truncated" class="note">
               Showing the first {formatBytes(RAW_SOURCE_LIMIT)} of {formatBytes(
-                raw.size,
+                reader.raw.size,
               )}.
             </p>
           {/if}
@@ -392,17 +296,19 @@
             class="text source"
             role="region"
             aria-label="Message source"
-            tabindex="0">{raw.text}</pre>
+            tabindex="0">{reader.raw.text}</pre>
         {:else}
           {@render failure(
-            raw.kind,
-            raw.kind === 'unreadable' ? raw.reason : '',
+            reader.raw.kind,
+            reader.raw.kind === 'unreadable' ? reader.raw.reason : '',
           )}
         {/if}
-      {:else if outcome.kind === 'loaded'}
+      {:else if reader.outcome.kind === 'loaded'}
         {#if html?.parts}
           <MessageFrame
-            srcdoc={messageDocument(html.parts, { allowRemoteImages })}
+            srcdoc={messageDocument(html.parts, {
+              allowRemoteImages: remoteImagesAllowed,
+            })}
           />
         {:else if html?.failure !== undefined}
           {@render failure('unreadable', html.failure)}
@@ -415,8 +321,8 @@
         {/if}
       {:else}
         {@render failure(
-          outcome.kind,
-          'reason' in outcome ? outcome.reason : '',
+          reader.outcome.kind,
+          'reason' in reader.outcome ? reader.outcome.reason : '',
         )}
       {/if}
     </div>

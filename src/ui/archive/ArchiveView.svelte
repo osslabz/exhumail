@@ -45,6 +45,8 @@
   } from '../keyboard/shortcuts';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
+  import { ReaderModel } from '../reader/readerModel';
+  import { reactiveState } from '../reactiveState';
   import SearchBar from '../search/SearchBar.svelte';
   import { debounce, throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
@@ -109,9 +111,7 @@
   let sortChoice = $state<SearchSort>('relevance');
   let selectedId = $state<number | null>(null);
   let listRevision = $state(0);
-  let indexRuns = $state(0);
   let folderCounts = $state<ReadonlyMap<string, number>>();
-  let readerMessageId = $state<number | null>(null);
   let messageList = $state<{
     focus(): void;
     move(direction: 'next-message' | 'previous-message'): Promise<void>;
@@ -198,6 +198,10 @@
       }),
   );
 
+  // The view is made for one archive, so the initial worker is the one to use.
+  const readerModel = untrack(() => new ReaderModel(worker));
+  const readerState = reactiveState(readerModel);
+
   // The worker can want the confirmation even where the scan alone did not call for it.
   const showMemoryWarning = $derived(
     scan !== undefined &&
@@ -231,7 +235,7 @@
     }
     void lifecycle.run().then(() => {
       if (closed) return;
-      indexRuns += 1;
+      readerModel.reload();
       void reloadFolderCounts(includeDeleted);
       void messageList?.refresh();
     });
@@ -266,6 +270,7 @@
       applyFilterLater.cancel();
       showSelectedLater.cancel();
       lifecycle.dispose();
+      readerModel.dispose();
     };
   });
 
@@ -278,7 +283,7 @@
 
   // Holding a key through the list must not read every message passed.
   const showSelectedLater = debounce(
-    (id: number | null) => (readerMessageId = id),
+    (id: number | null) => readerModel.show(id),
     READER_SELECT_DELAY_MS,
   );
 
@@ -529,9 +534,8 @@
   {/snippet}
   {#snippet reader()}
     <ReaderPane
-      {worker}
-      messageId={readerMessageId}
-      reloadKey={indexRuns}
+      reader={readerState.current}
+      controls={readerModel}
       {query}
       onReindex={startIndexing}
       onPickFolder={onpickfolder}

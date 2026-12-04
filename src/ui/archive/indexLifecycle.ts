@@ -87,7 +87,8 @@ export class IndexLifecycle {
   }
 
   cancel(): void {
-    void this.worker.cancelIndex();
+    // The run's own rejection reports a stopped worker.
+    this.worker.cancelIndex().catch(() => undefined);
   }
 
   /** Nothing changes after this, so a run that winds down on Close cannot flash an error. */

@@ -9,6 +9,11 @@ import {
   saveArchive,
   type ArchiveRecord,
 } from '../../../src/ui/archives/archiveStore.ts';
+import {
+  WORKER_STOPPED,
+  WorkerFailedError,
+  type WorkerConnection,
+} from '../../../src/ui/workerConnection.ts';
 import type { AppWorkerApi, FolderSource } from '../../../src/worker/api.ts';
 import { counts } from '../helpers/counts.ts';
 
@@ -48,21 +53,42 @@ const fakeWorker = (overrides: Partial<SessionWorker> = {}) => ({
   ),
 });
 
+/** Hands out `workers` in turn, one per connect, and fails the one at `index` on demand. */
+function fakeConnections(...workers: ReturnType<typeof fakeWorker>[]) {
+  const connections: {
+    onFailure: (error: WorkerFailedError) => void;
+    terminate: () => void;
+  }[] = [];
+  const connect = (
+    onFailure: (error: WorkerFailedError) => void,
+  ): WorkerConnection => {
+    const worker = workers[connections.length];
+    if (!worker) throw new Error('no fake worker left to connect');
+    const terminate = vi.fn();
+    connections.push({ onFailure, terminate });
+    return {
+      api: worker as unknown as Comlink.Remote<AppWorkerApi>,
+      terminate,
+    };
+  };
+  const failWorker = (index = 0) =>
+    connections[index]?.onFailure(new WorkerFailedError(WORKER_STOPPED));
+  return { connect, connections, failWorker };
+}
+
 function sessionWith(
   worker = fakeWorker(),
   archiveParam: string | null = null,
 ) {
   const shownParams: (string | null)[] = [];
-  const session = new AppSession(
-    worker as unknown as Comlink.Remote<AppWorkerApi>,
-    {
-      readArchiveParam: () => archiveParam,
-      showArchiveParam: (archiveId) => {
-        shownParams.push(archiveId);
-      },
+  const { connect, failWorker } = fakeConnections(worker);
+  const session = new AppSession(connect, {
+    readArchiveParam: () => archiveParam,
+    showArchiveParam: (archiveId) => {
+      shownParams.push(archiveId);
     },
-  );
-  return { session, worker, shownParams };
+  });
+  return { session, worker, shownParams, failWorker };
 }
 
 async function started(worker = fakeWorker()) {
@@ -79,8 +105,12 @@ async function openedArchive(worker = fakeWorker()) {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => (resolve = done));
-  return { promise, resolve };
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
 }
 
 function deleteDatabase(): Promise<void> {
@@ -129,7 +159,7 @@ describe('AppSession', () => {
       });
     });
 
-    it('stays on starting while the worker never answers (WP5 changes this)', async () => {
+    it('stays on starting while the worker never answers', async () => {
       const { session } = sessionWith(
         fakeWorker({ initStorage: () => new Promise(() => undefined) }),
       );
@@ -609,6 +639,215 @@ describe('AppSession', () => {
 
       expect(session.state.view).toBe(view);
       expect(session.state.remembered.map(({ id }) => id)).toEqual(['mail']);
+    });
+  });
+
+  describe('when the worker fails', () => {
+    const startupError = { kind: 'startup-error', reason: WORKER_STOPPED };
+    const stopped = () => new WorkerFailedError(WORKER_STOPPED);
+
+    it('shows the startup error when the worker fails while starting', () => {
+      const { session, failWorker } = sessionWith(
+        fakeWorker({ initStorage: () => new Promise(() => undefined) }),
+      );
+
+      void session.start();
+      failWorker();
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('stays on the startup error when the failed start answers', async () => {
+      const storage = deferred<{ mode: 'opfs-sahpool' }>();
+      const { session, failWorker } = sessionWith(
+        fakeWorker({ initStorage: () => storage.promise }),
+      );
+
+      const starting = session.start();
+      failWorker();
+      storage.reject(stopped());
+      await starting;
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('drops a storage answer that comes after the worker failed', async () => {
+      const storage = deferred<{ mode: 'opfs-sahpool' }>();
+      const { session, failWorker } = sessionWith(
+        fakeWorker({ initStorage: () => storage.promise }),
+      );
+
+      const starting = session.start();
+      failWorker();
+      storage.resolve({ mode: 'opfs-sahpool' });
+      await starting;
+
+      expect(session.state.view).toEqual(startupError);
+      expect(session.state.storage).toBeUndefined();
+    });
+
+    it('does not open the remembered archive once the worker failed', async () => {
+      await saveArchive({
+        id: 'archive-a',
+        rootName: 'Archive A',
+        handle: storedHandle('Renamed'),
+        lastOpenedAt: 1,
+      });
+      const { session, worker, failWorker } = sessionWith(
+        fakeWorker(),
+        'archive-a',
+      );
+      const unsubscribe = session.subscribe(() => {
+        if (!session.state.storage) return;
+        unsubscribe();
+        failWorker();
+      });
+
+      await session.start();
+
+      expect(session.state.view).toEqual(startupError);
+      expect(worker.scanFolder).not.toHaveBeenCalled();
+    });
+
+    it('leaves the scan for the startup error', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker, failWorker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+      expect(session.state.view.kind).toBe('scanning');
+      await vi.waitFor(() => expect(worker.scanFolder).toHaveBeenCalled());
+      failWorker();
+      expect(session.state.view).toEqual(startupError);
+      scan.reject(stopped());
+      await opening;
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('leaves the archive for the startup error', async () => {
+      const { session, failWorker } = await openedArchive();
+      expect(session.state.view.kind).toBe('archive');
+
+      failWorker();
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('declines a pending folder question when the worker fails', async () => {
+      const { session, worker, failWorker } = await openedArchive();
+      const reopening = session.reopen(
+        { ...source, rootName: 'other' },
+        'mail',
+      );
+      await vi.waitFor(() =>
+        expect(session.state.askingFolderMismatch).toBe(true),
+      );
+
+      failWorker();
+
+      expect(session.state.askingFolderMismatch).toBe(false);
+      await reopening;
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('drops a reopen of its own folder that the worker failed during', async () => {
+      const { session, failWorker } = await openedArchive();
+
+      const reopening = session.reopen(source, 'mail');
+      failWorker();
+      await reopening;
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it.each<
+      [
+        string,
+        (permission: ReturnType<typeof deferred<PermissionState>>) => void,
+      ]
+    >([
+      ['granted', (permission) => permission.resolve('granted')],
+      ['failed', (permission) => permission.reject(new Error('gone'))],
+    ])(
+      'drops a permission request that is %s after the worker failed',
+      async (_, answer) => {
+        const { session, worker, failWorker } = await started();
+        const permission = deferred<PermissionState>();
+        const handle = {
+          kind: 'directory',
+          name: 'Renamed',
+          requestPermission: () => permission.promise,
+        } as unknown as FileSystemDirectoryHandle;
+
+        const reopening = session.reopenRemembered(recordA, handle);
+        failWorker();
+        answer(permission);
+        await reopening;
+
+        expect(session.state.view).toEqual(startupError);
+        expect(worker.scanFolder).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each<[string, (closing: ReturnType<typeof deferred<void>>) => void]>([
+      ['closes', (closing) => closing.resolve()],
+      ['fails', (closing) => closing.reject(stopped())],
+    ])(
+      'drops an open from the index whose close %s after the worker failed',
+      async (_, answer) => {
+        const closing = deferred<void>();
+        const { session, shownParams, failWorker } = await started(
+          fakeWorker({ closeArchive: () => closing.promise }),
+        );
+
+        const opening = session.openIndexed(recordA);
+        failWorker();
+        answer(closing);
+        await opening;
+
+        expect(session.state.view).toEqual(startupError);
+        expect(shownParams).toEqual([]);
+      },
+    );
+
+    it('drops a close that answers after the worker failed', async () => {
+      const closing = deferred<void>();
+      const { session, worker, shownParams, failWorker } =
+        await openedArchive();
+      worker.closeArchive.mockImplementationOnce(() => closing.promise);
+
+      const close = session.close();
+      failWorker();
+      closing.reject(stopped());
+      await close;
+
+      expect(session.state.view).toEqual(startupError);
+      expect(shownParams).not.toContain(null);
+    });
+
+    it('drops a close when the worker fails while the archives are listed', async () => {
+      const { connect, failWorker } = fakeConnections(fakeWorker());
+      const session = new AppSession(connect, {
+        readArchiveParam: () => null,
+        showArchiveParam: (archiveId) => {
+          if (archiveId === null) failWorker();
+        },
+      });
+      await session.start();
+      await session.open(source);
+
+      await session.close();
+
+      expect(session.state.view).toEqual(startupError);
+    });
+
+    it('hands the archive view the worker it started with', () => {
+      const { session, worker } = sessionWith();
+
+      expect(session.state.worker).toBe(worker);
     });
   });
 

@@ -43,7 +43,8 @@ function pickedFolder(): PickedFolder {
 }
 
 async function run(): Promise<PageBenchResult> {
-  const worker = createWorkerClient();
+  // A stopped worker rejects the calls below, which fails the run.
+  const worker = createWorkerClient(() => undefined).api;
   const storage = await worker.initStorage();
   if (storage.mode !== 'opfs-sahpool') {
     throw new Error(`Storage is ${JSON.stringify(storage)}, not opfs-sahpool`);

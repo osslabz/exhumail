@@ -73,6 +73,23 @@ test('shows a startup error when the SQLite WASM cannot load', async ({
   );
 });
 
+// Aborting the worker script stands in for a worker that fails to load.
+const WORKER_SCRIPT = '**/appWorker-*.js';
+
+test('shows a startup error when the worker cannot load', async ({
+  page,
+  origin,
+}) => {
+  test.skip(origin !== 'http');
+  await page.route(WORKER_SCRIPT, (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByTestId('startup-error')).toHaveText(
+    'Exhumail could not start: Its background process stopped.',
+    { timeout: 10_000 },
+  );
+  await expect(page.getByText('Starting')).toBeHidden();
+});
+
 // The hosted worker script has no CSP of its own, so only page-level violations are observable here.
 test('the page itself has no CSP violations', async ({ page, appUrl }) => {
   const readViolations = await collectCspViolations(page);

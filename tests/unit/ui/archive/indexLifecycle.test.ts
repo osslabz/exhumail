@@ -9,6 +9,10 @@ import {
   type IndexLifecycleWorker,
   type IndexView,
 } from '../../../../src/ui/archive/indexLifecycle.ts';
+import {
+  WORKER_STOPPED,
+  WorkerFailedError,
+} from '../../../../src/ui/workerConnection.ts';
 import type { IndexOutcome } from '../../../../src/worker/indexSession.ts';
 
 const EMPTY_REPORT: IndexReport = { sources: [] };
@@ -359,5 +363,25 @@ describe('IndexLifecycle.cancel', () => {
     lifecycle.cancel();
 
     expect(cancelIndex).toHaveBeenCalledOnce();
+  });
+
+  it('leaves no unhandled rejection when the worker stopped', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const { lifecycle } = lifecycleFor(
+        fakeWorker({
+          cancelIndex: () =>
+            Promise.reject(new WorkerFailedError(WORKER_STOPPED)),
+        }),
+      );
+
+      lifecycle.cancel();
+      await new Promise((resolve) => setImmediate(resolve));
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+
+    expect(unhandled).not.toHaveBeenCalled();
   });
 });

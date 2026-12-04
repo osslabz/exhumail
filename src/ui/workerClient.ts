@@ -1,16 +1,22 @@
 import * as Comlink from 'comlink';
 import { createAppWorker } from '#create-app-worker';
-import type { AppWorkerApi } from '../worker/api';
 import { readBlobOnMainThread } from './readBlobOnMainThread';
+import {
+  connectWorker,
+  type WorkerConnection,
+  type WorkerFailedError,
+} from './workerConnection';
 
-export function createWorkerClient(): Comlink.Remote<AppWorkerApi> {
-  const worker = Comlink.wrap<AppWorkerApi>(createAppWorker());
-  worker
+export function createWorkerClient(
+  onFailure: (error: WorkerFailedError) => void,
+): WorkerConnection {
+  const connection = connectWorker(createAppWorker(), onFailure);
+  connection.api
     .setUpFileReads(
       new Blob([new Uint8Array(1)]),
       Comlink.proxy(readBlobOnMainThread),
     )
     // A dead worker fails every later call anyway.
     .catch(() => undefined);
-  return worker;
+  return connection;
 }

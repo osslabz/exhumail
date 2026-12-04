@@ -14,6 +14,11 @@ import { removeArchive } from './archives/removeArchive';
 import { chooseStartup } from './archives/startup';
 import type { NoArchiveResult, StartNotice } from './start/startNotice';
 import { StateStore, type StateSource } from './stateStore';
+import type {
+  ConnectWorker,
+  WorkerConnection,
+  WorkerFailedError,
+} from './workerConnection';
 
 export type OpenStorage = Exclude<StorageStatus, { mode: 'locked' }>;
 
@@ -38,6 +43,8 @@ export interface AppState {
   readonly remembered: readonly ArchiveRecord[];
   /** True while the user is asked whether to use a folder that isn't the archive's own. */
   readonly askingFolderMismatch: boolean;
+  /** The current worker; the archive view talks to it. */
+  readonly worker: Comlink.Remote<AppWorkerApi>;
 }
 
 export interface AppSessionOptions {
@@ -60,19 +67,25 @@ async function listArchivesOrEmpty(): Promise<ArchiveRecord[]> {
 }
 
 export class AppSession implements StateSource<AppState> {
-  private readonly store = new StateStore<AppState>({
-    view: { kind: 'starting' },
-    storage: undefined,
-    remembered: [],
-    askingFolderMismatch: false,
-  });
+  private readonly store: StateStore<AppState>;
+  private readonly connection: WorkerConnection;
+  private connectionFailed = false;
   private openCount = 0;
   private answerFolderMismatchWith: ((accepted: boolean) => void) | undefined;
 
   constructor(
-    private readonly worker: Comlink.Remote<AppWorkerApi>,
+    connect: ConnectWorker,
     private readonly options: AppSessionOptions,
-  ) {}
+  ) {
+    this.connection = connect((error) => this.fail(error));
+    this.store = new StateStore<AppState>({
+      view: { kind: 'starting' },
+      storage: undefined,
+      remembered: [],
+      askingFolderMismatch: false,
+      worker: this.connection.api,
+    });
+  }
 
   get state(): AppState {
     return this.store.state;
@@ -83,8 +96,10 @@ export class AppSession implements StateSource<AppState> {
   }
 
   async start(): Promise<void> {
+    const { connection } = this;
     try {
-      const status = await this.worker.initStorage();
+      const status = await connection.api.initStorage();
+      if (!this.isCurrent(connection)) return;
       if (status.mode === 'locked') {
         this.store.update({ view: { kind: 'locked' } });
         return;
@@ -96,12 +111,14 @@ export class AppSession implements StateSource<AppState> {
         remembered,
         this.options.readArchiveParam(),
       );
+      if (!this.isCurrent(connection)) return;
       if (choice.kind === 'open') {
         await this.open({ kind: 'handle', handle: choice.handle });
       } else {
         this.store.update({ view: { kind: 'start', notice: choice.notice } });
       }
     } catch (error) {
+      if (!this.isCurrent(connection)) return;
       this.store.update({
         view: { kind: 'startup-error', reason: describeError(error) },
       });
@@ -110,10 +127,12 @@ export class AppSession implements StateSource<AppState> {
 
   async open(source: FolderSource): Promise<void> {
     if (this.state.view.kind === 'scanning') return;
+    const { connection } = this;
     this.store.update({
       view: { kind: 'scanning', rootName: rootNameOf(source) },
     });
-    this.show(await openFolder(this.worker, source));
+    const outcome = await openFolder(connection.api, source);
+    if (this.isCurrent(connection)) this.show(outcome);
   }
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
@@ -121,17 +140,22 @@ export class AppSession implements StateSource<AppState> {
     if (this.state.view.kind !== 'archive' || this.answerFolderMismatchWith) {
       return;
     }
+    const { connection } = this;
     const outcome = await reopenFolder(
-      this.worker,
+      connection.api,
       source,
       archiveId,
       () => this.askToUseFolder(),
-      () =>
+      () => {
+        if (!this.isCurrent(connection)) return;
         this.store.update({
           view: { kind: 'scanning', rootName: rootNameOf(source) },
-        }),
+        });
+      },
     );
-    if (outcome.kind !== 'declined') this.show(outcome);
+    if (outcome.kind !== 'declined' && this.isCurrent(connection)) {
+      this.show(outcome);
+    }
   }
 
   answerFolderMismatch(accepted: boolean): void {
@@ -148,11 +172,13 @@ export class AppSession implements StateSource<AppState> {
     handle: FileSystemDirectoryHandle,
   ): Promise<void> {
     const { rootName } = record;
+    const { connection } = this;
     let permission: PermissionState;
     try {
       permission =
         (await handle.requestPermission?.({ mode: 'read' })) ?? 'granted';
     } catch (error) {
+      if (!this.isCurrent(connection)) return;
       this.showNotice({
         kind: 'unreadable',
         rootName,
@@ -160,38 +186,45 @@ export class AppSession implements StateSource<AppState> {
       });
       return;
     }
+    if (!this.isCurrent(connection)) return;
     if (permission === 'granted') await this.open({ kind: 'handle', handle });
     else this.showNotice({ kind: 'no-permission', rootName });
   }
 
   async openIndexed(record: ArchiveRecord): Promise<void> {
     if (this.state.view.kind === 'scanning') return;
+    const { connection } = this;
     try {
-      await this.worker.closeArchive();
+      await connection.api.closeArchive();
     } catch (error) {
+      if (!this.isCurrent(connection)) return;
       this.showNotice({ kind: 'close-failed', reason: describeError(error) });
       return;
     }
+    if (!this.isCurrent(connection)) return;
     this.options.showArchiveParam(record.id);
     this.showArchive({ archiveId: record.id, record });
   }
 
   async close(): Promise<void> {
+    const { connection } = this;
     let notice: StartNotice | undefined;
     try {
-      await this.worker.closeArchive();
+      await connection.api.closeArchive();
     } catch (error) {
       notice = { kind: 'close-failed', reason: describeError(error) };
     }
+    if (!this.isCurrent(connection)) return;
     this.options.showArchiveParam(null);
     const remembered = await listArchivesOrEmpty();
+    if (!this.isCurrent(connection)) return;
     this.store.update({ remembered, view: { kind: 'start', notice } });
   }
 
   async remove(record: ArchiveRecord): Promise<void> {
     const startView = this.state.view;
     if (startView.kind !== 'start') return;
-    const outcome = await removeArchive(this.worker, record.id);
+    const outcome = await removeArchive(this.connection.api, record.id);
     const { rootName } = record;
     const notice: StartNotice =
       outcome.kind === 'removed'
@@ -208,6 +241,20 @@ export class AppSession implements StateSource<AppState> {
 
   showNotice(notice: StartNotice): void {
     this.store.update({ view: { kind: 'start', notice } });
+  }
+
+  private fail(error: WorkerFailedError): void {
+    this.connectionFailed = true;
+    this.answerFolderMismatch(false);
+    this.store.update({
+      view: { kind: 'startup-error', reason: error.message },
+      askingFolderMismatch: false,
+    });
+  }
+
+  /** A view change worked out with a connection that failed or was replaced is dropped. */
+  private isCurrent(connection: WorkerConnection): boolean {
+    return connection === this.connection && !this.connectionFailed;
   }
 
   private askToUseFolder(): Promise<boolean> {

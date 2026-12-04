@@ -7,6 +7,10 @@ import {
   MessageListModel,
   PAGE_SIZE,
 } from '../../../../src/ui/list/messageListModel.ts';
+import {
+  WORKER_STOPPED,
+  WorkerFailedError,
+} from '../../../../src/ui/workerConnection.ts';
 import { rowWith } from '../../helpers/messageRow.ts';
 
 const filterOf = (overrides: Partial<ListFilter> = {}): ListFilter => ({
@@ -294,6 +298,21 @@ describe('MessageListModel', () => {
     const failing = model.setFilter(filterOf(), { start: 0, end: 10 });
     calls[0]?.reject(new Error('boom'));
     await failing;
+    expect(model.busy).toBe(false);
+  });
+
+  it('shows the failure and is not busy once its worker stopped', async () => {
+    const model = new MessageListModel(
+      () => Promise.reject(new WorkerFailedError(WORKER_STOPPED)),
+      () => {},
+    );
+
+    await model.setFilter(filterOf(), { start: 0, end: 10 });
+
+    expect(model.error).toEqual({
+      kind: 'failed',
+      detail: `WorkerFailedError: ${WORKER_STOPPED}`,
+    });
     expect(model.busy).toBe(false);
   });
 

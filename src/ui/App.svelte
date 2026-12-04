@@ -13,8 +13,7 @@
   import type { PendingUpdate } from './pwa/updates';
   import { createWorkerClient } from './workerClient';
 
-  const worker = createWorkerClient();
-  const session = new AppSession(worker, {
+  const session = new AppSession(createWorkerClient, {
     readArchiveParam: () => readArchiveParam(new URL(location.href)),
     showArchiveParam: (archiveId) =>
       history.replaceState(
@@ -28,6 +27,7 @@
   const storage = $derived(app.current.storage);
   const remembered = $derived(app.current.remembered);
   const askingFolderMismatch = $derived(app.current.askingFolderMismatch);
+  const worker = $derived(app.current.worker);
   let pendingUpdate = $state<PendingUpdate>();
 
   export function showUpdate(update: PendingUpdate) {

@@ -2,7 +2,6 @@ import * as Comlink from 'comlink';
 import { detectArchive } from '../../src/core/archive/detectArchive.ts';
 import { indexArchive } from '../../src/core/index/indexer.ts';
 import { collectIndexSources } from '../../src/core/index/indexSources.ts';
-import { prepareSchema } from '../../src/core/index/schema.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
 import { contentHash } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
@@ -13,6 +12,7 @@ import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
 import { openIndexDatabase } from '../../src/worker/indexDatabase.ts';
 import { installStoragePool } from '../../src/worker/storagePool.ts';
+import { prepareBenchSchema } from './benchSchema.ts';
 import type {
   ChromiumAttribution,
   ReindexReport,
@@ -154,7 +154,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     throw new Error('reason' in opened ? opened.reason : opened.kind);
   const { db } = opened;
   try {
-    prepareSchema(db);
+    prepareBenchSchema(db);
     const tree = listSourceTree(folder.rootName, folder.files);
     const { scan } = await detectArchive(tree);
     const { sources } = await collectIndexSources(

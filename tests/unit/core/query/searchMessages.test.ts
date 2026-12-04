@@ -563,6 +563,19 @@ describe('searchMessages on a message with an expunged copy', () => {
     expect(subjects('', { includeDeleted: true })).toEqual(['Moved', 'Gone']);
   });
 
+  it('keeps a moved message under a negated folder of its expunged copy', () => {
+    expect(subjects('-folder:old')).toEqual(['Moved']);
+    expect(subjects('-folder:old', { includeDeleted: true })).toEqual([
+      'Moved',
+    ]);
+    expect(subjects('-folder:trash', { includeDeleted: true })).toEqual([
+      'Moved',
+    ]);
+    expect(subjects('-folder:inbox', { includeDeleted: true })).toEqual([
+      'Gone',
+    ]);
+  });
+
   it('takes flags from the live copy', () => {
     expect(subjects('is:flagged')).toEqual([]);
     expect(subjects('is:unread')).toEqual(['Moved']);

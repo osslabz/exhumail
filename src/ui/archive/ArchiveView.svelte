@@ -21,21 +21,11 @@
   import { folderOptions } from './folderOptions';
   import { folderTreeFromReport } from './indexedTree';
   import { folderNameAt } from './treeNavigation';
-  import {
-    hasRankedTerms,
-    type SearchSort,
-  } from '../../core/query/compileQuery';
-  import { parseQuery } from '../../core/query/parseQuery';
+  import type { SearchSort } from '../../core/query/compileQuery';
   import { describeEmptyList } from '../list/emptyList';
-  import { describeMessageCount } from '../list/rowText';
-  import { localTimeZone } from '../text/formatDate';
-  import { effectiveSort } from '../list/listSort';
   import MessageList from '../list/MessageList.svelte';
-  import {
-    LIST_REFRESH_MS,
-    MessageListModel,
-    type ListFilter,
-  } from '../list/messageListModel';
+  import { LIST_REFRESH_MS } from '../list/messageListModel';
+  import { ArchiveViewModel } from './archiveViewModel';
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
   import {
     commandFor,
@@ -66,9 +56,6 @@
   import { tooltip } from '../tooltip/tooltip';
 
   const PROGRESS_INTERVAL_MS = 100;
-  const FIRST_ROW = { start: 0, end: 1 };
-  // Arrowing through folders must not queue a search for every folder passed.
-  const FOLDER_KEY_DELAY_MS = 100;
 
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
@@ -105,52 +92,35 @@
     if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
-  let query = $state('');
-  let selectedFolder = $state('');
-  let includeDeleted = $state(false);
-  let sortChoice = $state<SearchSort>('relevance');
   let selectedId = $state<number | null>(null);
-  let listRevision = $state(0);
-  let folderCounts = $state<ReadonlyMap<string, number>>();
   let messageList = $state<{
     focus(): void;
     move(direction: 'next-message' | 'previous-message'): Promise<void>;
     resetScroll(): void;
-    refresh(): Promise<void>;
   }>();
   let closed = false;
-  let delayNextFilter = false;
   let searchBar = $state<{ focus(): void; focusAndSelect(): void }>();
   let readerPane = $state<HTMLElement>();
-  let folderCountsRequest = 0;
 
   // The view is made for one archive, so the initial worker is the one to use.
   const model = untrack(
     () =>
-      new MessageListModel(
-        (filter, offset, limit, withTotal) =>
-          worker.search({
-            query: filter.query,
-            sort: filter.sort,
-            offset,
-            limit,
-            includeDeleted: filter.includeDeleted,
-            withTotal,
-            folderPath: filter.folderPath ?? undefined,
-            timeZone: localTimeZone(),
-          }),
-        () => (listRevision += 1),
-      ),
+      new ArchiveViewModel(worker, {
+        scrollListToTop: () => messageList?.resetScroll(),
+      }),
   );
+  const archive = reactiveState(model);
+  const query = $derived(archive.current.query);
+  const folderPath = $derived(archive.current.folderPath);
+  const includeDeleted = $derived(archive.current.includeDeleted);
+  const sort = $derived(archive.current.sort);
+  const ranked = $derived(archive.current.ranked);
+  const folderCounts = $derived(archive.current.folderCounts);
+  // Named apart from the `list` snippet, which would shadow it in the markup.
+  const listState = $derived(archive.current.list);
+  const resultCount = $derived(archive.current.resultCount);
+  const warnings = $derived(archive.current.warnings);
 
-  const ranked = $derived(hasRankedTerms(parseQuery(query).ast));
-  const sort = $derived(effectiveSort(sortChoice, ranked));
-  const filter = $derived<ListFilter>({
-    query,
-    folderPath: selectedFolder === '' ? null : selectedFolder,
-    includeDeleted,
-    sort,
-  });
   let view = $state.raw<IndexView>({ state: { kind: 'idle' } });
   const rootName = $derived(record?.rootName ?? scan?.tree.name ?? archiveId);
   const indexOnly = $derived(scan === undefined);
@@ -161,22 +131,7 @@
   const searchFolders = $derived(folderOptions(tree));
   const folderLabel = (path: string | null) =>
     path === null || path === '' ? null : folderNameAt(tree, path);
-  const scopeName = $derived(folderLabel(selectedFolder));
-  const shownFilter = $derived.by(() => {
-    void listRevision;
-    return model.filter;
-  });
-  const resultCount = $derived.by(() => {
-    void listRevision;
-    const total = model.total;
-    return total === undefined || model.searching
-      ? null
-      : describeMessageCount(total);
-  });
-  const warnings = $derived.by(() => {
-    void listRevision;
-    return model.searching ? [] : model.warnings;
-  });
+  const scopeName = $derived(folderLabel(folderPath));
 
   let indexOpened = $state(false);
   let storageRefresh = $state(0);
@@ -212,9 +167,11 @@
 
   const emptyList = $derived(
     describeEmptyList({
-      query: shownFilter?.query ?? query,
+      query: listState.filter?.query ?? query,
       indexing: view.state.kind === 'running',
-      folderName: shownFilter ? folderLabel(shownFilter.folderPath) : scopeName,
+      folderName: listState.filter
+        ? folderLabel(listState.filter.folderPath)
+        : scopeName,
     }),
   );
 
@@ -236,24 +193,13 @@
     void lifecycle.run().then(() => {
       if (closed) return;
       readerModel.reload();
-      void reloadFolderCounts(includeDeleted);
-      void messageList?.refresh();
+      void model.reloadFolderCounts();
+      void model.refreshList();
     });
   }
 
-  async function reloadFolderCounts(withDeleted: boolean) {
-    const request = ++folderCountsRequest;
-    try {
-      const counts = await worker.listFolders({ includeDeleted: withDeleted });
-      if (request !== folderCountsRequest || closed) return;
-      folderCounts = new Map(counts.map((c) => [c.folderPath, c.messages]));
-    } catch {
-      // The counts only decorate the tree, so a failed read keeps the last ones.
-    }
-  }
-
   const refreshWhileIndexing = throttle(
-    () => void messageList?.refresh(),
+    () => void model.refreshList(),
     LIST_REFRESH_MS,
   );
 
@@ -263,23 +209,19 @@
   }
 
   onMount(() => {
-    void lifecycle.open().then((opened) => (indexOpened = opened));
+    void lifecycle.open().then((opened) => {
+      indexOpened = opened;
+      if (opened) model.startListing();
+    });
     return () => {
       closed = true;
       refreshWhileIndexing.cancel();
-      applyFilterLater.cancel();
       showSelectedLater.cancel();
       lifecycle.dispose();
       readerModel.dispose();
+      model.dispose();
     };
   });
-
-  function applyFilter(next: ListFilter) {
-    messageList?.resetScroll();
-    void model.setFilter(next, FIRST_ROW);
-  }
-
-  const applyFilterLater = debounce(applyFilter, FOLDER_KEY_DELAY_MS);
 
   // Holding a key through the list must not read every message passed.
   const showSelectedLater = debounce(
@@ -343,36 +285,13 @@
   }
 
   function selectFolder(path: string, viaKeyboard: boolean) {
-    if (path === selectedFolder) return;
-    delayNextFilter = viaKeyboard;
-    selectedFolder = path;
+    model.selectFolder(path, viaKeyboard);
   }
 
   function searchAllFolders() {
     selectFolder('', false);
     searchBar?.focus();
   }
-
-  // Every filter change starts over at the top of the list.
-  $effect(() => {
-    if (!indexOpened) return;
-    const next = filter;
-    untrack(() => {
-      if (delayNextFilter) {
-        delayNextFilter = false;
-        applyFilterLater(next);
-      } else {
-        applyFilterLater.cancel();
-        applyFilter(next);
-      }
-    });
-  });
-
-  $effect(() => {
-    if (!indexOpened) return;
-    const withDeleted = includeDeleted;
-    untrack(() => void reloadFolderCounts(withDeleted));
-  });
 
   $effect(() => {
     if (view.state.kind === 'running' && view.progress) {
@@ -404,12 +323,12 @@
       <SearchBar
         bind:this={searchBar}
         {query}
-        onQuery={(text: string) => (query = text)}
+        onQuery={(text: string) => model.setQuery(text)}
         {scopeName}
         onClearScope={() => selectFolder('', false)}
         {warnings}
         folders={searchFolders}
-        folderPath={selectedFolder === '' ? null : selectedFolder}
+        folderPath={folderPath === '' ? null : folderPath}
         onFolder={(path: string | null) => selectFolder(path ?? '', false)}
         onFocusList={() => messageList?.focus()}
         {resultCount}
@@ -511,7 +430,7 @@
     <FolderTree
       root={tree}
       {archiveId}
-      selectedPath={selectedFolder}
+      selectedPath={folderPath}
       counts={folderCounts}
       onSelect={selectFolder}
     />
@@ -519,15 +438,15 @@
   {#snippet list()}
     <MessageList
       bind:this={messageList}
-      {model}
-      revision={listRevision}
+      list={listState}
+      controls={model}
       {selectedId}
       onSelect={(id: number) => (selectedId = id)}
       {sort}
       {ranked}
-      onSort={(choice: SearchSort) => (sortChoice = choice)}
+      onSort={(choice: SearchSort) => model.setSort(choice)}
       {includeDeleted}
-      onIncludeDeleted={(value: boolean) => (includeDeleted = value)}
+      onIncludeDeleted={(value: boolean) => model.setIncludeDeleted(value)}
       empty={emptyList}
       onSearchAllFolders={searchAllFolders}
     />

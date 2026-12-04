@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
-  import { debounce } from '../timing';
+  import { untrack } from 'svelte';
   import type { SearchSort } from '../../core/query/compileQuery';
+  import type { ListControls, ListState } from '../archive/archiveViewModel';
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
   import { dateSortAfterClick } from './listSort';
   import type { EmptyListDescription } from './emptyList';
   import { moveSelection, type ListMove } from './listNavigation';
-  import { MessageListModel, PAGE_SIZE } from './messageListModel';
+  import { PAGE_SIZE } from './messageListModel';
   import { describeMessageCount, senderLabel, subjectLabel } from './rowText';
   import {
     rowOffset,
@@ -17,9 +17,8 @@
   import { ROW_HEIGHT, visibleRange, type RowRange } from './visibleRange';
 
   interface Props {
-    model: MessageListModel;
-    /** Changes whenever the model reports a change; the model itself is not reactive. */
-    revision: number;
+    list: ListState;
+    controls: ListControls;
     selectedId: number | null;
     onSelect: (id: number) => void;
     /** The sort in effect, so `relevance` only while the query has ranked text. */
@@ -33,8 +32,8 @@
   }
 
   const {
-    model,
-    revision,
+    list,
+    controls,
     selectedId,
     onSelect,
     sort,
@@ -54,8 +53,6 @@
     PageDown: 'page-down',
     PageUp: 'page-up',
   };
-  // Scrolling through many positions must not queue a page fetch for each of them.
-  const SCROLL_LOAD_DELAY_MS = 100;
   // How far around the last selected index the selected message is looked for.
   const SELECTION_SEARCH_ROWS = 2 * PAGE_SIZE;
 
@@ -68,20 +65,9 @@
   let pendingTarget: number | null = null;
   let announcement = $state('');
 
-  const snapshot = $derived.by(() => {
-    void revision;
-    return {
-      total: model.total,
-      hiddenDeleted: model.hiddenDeleted ?? 0,
-      error: model.error,
-      filter: model.filter,
-      busy: model.busy,
-      searching: model.searching,
-    };
-  });
   // Stable across refreshes, which keep the filter object of the list they replace.
-  const listFilter = $derived(snapshot.filter);
-  const total = $derived(snapshot.total ?? 0);
+  const listFilter = $derived(list.filter);
+  const total = $derived(list.total ?? 0);
   const geometry = $derived(scrollGeometry(total, viewportHeight));
   const range = $derived(
     visibleRange(virtualTop(scrollTop, geometry), viewportHeight, total),
@@ -109,38 +95,27 @@
   );
 
   function rowAt(index: number) {
-    void revision;
-    return model.rowAt(index);
+    return list.rowAt(index);
   }
 
   const listDate = (seconds: number | null) =>
     formatListDate(seconds, new Date());
 
-  const loadLater = debounce(
-    (visible: RowRange) => void model.load(visible),
-    SCROLL_LOAD_DELAY_MS,
-  );
-  onDestroy(() => loadLater.cancel());
-
-  $effect(() => {
-    loadLater(range);
-  });
+  $effect(() => controls.showRows(range));
 
   $effect(() => {
     void listFilter;
     lastSelectedIndex = null;
     untrack(() => {
-      if (snapshot.total === undefined) return;
+      if (list.total === undefined) return;
       announcement =
-        snapshot.total === 0
-          ? empty.text
-          : describeMessageCount(snapshot.total);
+        list.total === 0 ? empty.text : describeMessageCount(list.total);
     });
   });
 
   // New messages shift the rows during indexing; the selected one stays where it is on screen.
   $effect(() => {
-    void revision;
+    void list;
     untrack(keepSelectionInPlace);
   });
 
@@ -152,10 +127,6 @@
   /** Focuses the list, or the first control of its pane while the list is empty. */
   export function focus() {
     (viewport ?? showDeleted)?.focus();
-  }
-
-  export function refresh(): Promise<void> {
-    return model.refresh(range);
   }
 
   function keepSelectionInPlace() {
@@ -239,35 +210,35 @@
 
   // A refresh can replace the generation while the page loads, so the page is asked for once more.
   async function loadRow(index: number) {
-    for (let attempt = 0; attempt < 2 && !model.rowAt(index); attempt++) {
-      await model.load({ start: index, end: index + 1 });
+    for (let attempt = 0; attempt < 2 && !rowAt(index); attempt++) {
+      await controls.loadRows({ start: index, end: index + 1 });
     }
-    return model.rowAt(index);
+    return rowAt(index);
   }
 
   function tryAgain() {
     viewport?.focus();
-    void refresh();
+    void controls.refreshList();
   }
 </script>
 
 <div
   class="list"
-  aria-busy={snapshot.busy}
-  data-searching={snapshot.searching ? 'true' : undefined}
+  aria-busy={list.busy}
+  data-searching={list.searching ? 'true' : undefined}
   data-testid="message-pane"
 >
   <div class="summary">
-    {#if snapshot.searching}
+    {#if list.searching}
       <span class="muted" data-testid="list-searching">Searching…</span>
-    {:else if snapshot.total !== undefined}
+    {:else if list.total !== undefined}
       <span data-testid="message-count">
-        {describeMessageCount(snapshot.total)}
+        {describeMessageCount(list.total)}
       </span>
     {/if}
-    {#if snapshot.hiddenDeleted > 0 && !snapshot.searching}
+    {#if list.hiddenDeleted > 0 && !list.searching}
       <span class="muted" data-testid="deleted-hidden">
-        {snapshot.hiddenDeleted} deleted hidden
+        {list.hiddenDeleted} deleted hidden
       </span>
     {/if}
     <label class="show-deleted">
@@ -281,15 +252,15 @@
       Show deleted
     </label>
   </div>
-  {#if snapshot.error}
+  {#if list.error}
     <div class="error" role="alert">
-      {#if snapshot.error.kind === 'too-complex'}
+      {#if list.error.kind === 'too-complex'}
         <span data-testid="list-error">
           This search is too complex. Use fewer terms.
         </span>
       {:else}
         <span data-testid="list-error">
-          Search failed: {snapshot.error.detail}
+          Search failed: {list.error.detail}
         </span>
         <button type="button" onclick={tryAgain}>Try again</button>
       {/if}
@@ -336,7 +307,7 @@
       {/if}
     </button>
   </div>
-  {#if snapshot.total === 0}
+  {#if list.total === 0}
     <div class="empty">
       <p data-testid="list-empty">{empty.text}</p>
       {#if empty.offerAllFolders}

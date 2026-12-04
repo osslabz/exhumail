@@ -499,6 +499,30 @@ describe('searchMessages on CJK body text', () => {
               'Thu, 2 Jan 2020 10:00:00 +0000',
               'other',
             ),
+            message(
+              'Osaka castle',
+              '大阪城に行った',
+              'Wed, 1 Jan 2020 10:00:00 +0000',
+              'osaka-castle',
+            ),
+            message(
+              'Osaka station',
+              '大阪駅で待つ',
+              'Tue, 31 Dec 2019 10:00:00 +0000',
+              'osaka-station',
+            ),
+            message(
+              'Korean',
+              '한국어 공부',
+              'Mon, 30 Dec 2019 10:00:00 +0000',
+              'korean',
+            ),
+            message(
+              'Kana',
+              'ﾃｽﾄ ｶﾀｶﾅ',
+              'Sun, 29 Dec 2019 10:00:00 +0000',
+              'kana',
+            ),
           ),
         ),
       ],
@@ -525,6 +549,22 @@ describe('searchMessages on CJK body text', () => {
 
   it('does not find CJK characters that are not consecutive', () => {
     expect(subjects('東庁')).toEqual([]);
+  });
+
+  it('finds CJK text by prefix', () => {
+    expect(subjects('東京*')).toEqual(['Reise']);
+  });
+
+  it('leaves out a negated CJK term', () => {
+    expect(subjects('大阪')).toEqual(['Osaka castle', 'Osaka station']);
+    expect(subjects('大阪 -大阪城')).toEqual(['Osaka station']);
+  });
+
+  it.each([
+    ['한국어', 'Korean'],
+    ['ｶﾀｶﾅ', 'Kana'],
+  ])('finds %j as a phrase', (query, subject) => {
+    expect(subjects(query)).toEqual([subject]);
   });
 
   it('ranks a CJK hit under relevance', () => {

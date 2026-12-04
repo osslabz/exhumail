@@ -174,7 +174,10 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
 }
 
 type ModelSetup = Partial<
-  Pick<ArchiveViewOptions, 'scan' | 'record' | 'storageMode' | 'storage'>
+  Pick<
+    ArchiveViewOptions,
+    'scan' | 'record' | 'storageMode' | 'storage' | 'sourceKind'
+  >
 > & { openOutcome?: OpenIndexOutcome };
 
 /** An index-only archive unless the setup passes a `scan`. */
@@ -770,6 +773,17 @@ describe('ArchiveViewModel', () => {
     expect(worker.opens).toEqual([['mail', { existingOnly: true }]]);
     expect(worker.runs).toHaveLength(0);
     expect(model.state.indexOnly).toBe(true);
+  });
+
+  it('asks for the folder again to index a changed mailbox picked as files', () => {
+    const { model } = modelWith({ scan: scanWith(), sourceKind: 'files' });
+    expect(model.state.reindexNeedsFolder).toBe(true);
+  });
+
+  it('indexes a changed mailbox in place for a folder handle', () => {
+    const handle = modelWith({ scan: scanWith(), sourceKind: 'handle' });
+    expect(handle.model.state.reindexNeedsFolder).toBe(false);
+    expect(modelWith().model.state.reindexNeedsFolder).toBe(false);
   });
 
   it('lists nothing when the index does not open', async () => {

@@ -24,6 +24,8 @@
     controls: ReaderControls;
     /** The list's current search text, whose terms are marked in the body. */
     query: string;
+    /** Indexing a changed mailbox needs the folder picked again. */
+    reindexNeedsFolder: boolean;
     onReindex: () => void;
     onPickFolder: (source: FolderSource) => void;
     onSelectFolder: (folderPath: string) => void;
@@ -33,6 +35,7 @@
     reader,
     controls,
     query,
+    reindexNeedsFolder,
     onReindex,
     onPickFolder,
     onSelectFolder,
@@ -116,7 +119,17 @@
       data-message-id={reader.messageId}
       class="notice"
     >
-      {#if kind === 'stale'}
+      {#if kind === 'stale' && reindexNeedsFolder}
+        <p>
+          The mailbox changed after it was indexed. Open the folder again to
+          index it and read this message.
+        </p>
+        <FolderPicker
+          testId="reindex-folder"
+          label="Open folder again"
+          onPick={onPickFolder}
+        />
+      {:else if kind === 'stale'}
         <p>
           The mailbox changed after it was indexed. Index it again to read this
           message.

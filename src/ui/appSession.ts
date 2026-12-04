@@ -40,6 +40,8 @@ export type AppView =
       archiveId: string;
       scan?: ScanResult;
       record?: ArchiveRecord;
+      /** How the open folder was picked; absent for an archive opened from its index. */
+      sourceKind?: FolderSource['kind'];
     };
 
 export interface AppState {
@@ -150,7 +152,7 @@ export class AppSession implements StateSource<AppState> {
       view: { kind: 'scanning', rootName: rootNameOf(source) },
     });
     const outcome = await openFolder(connection.api, source);
-    if (this.isCurrent(connection)) this.show(outcome);
+    if (this.isCurrent(connection)) this.show(outcome, source.kind);
   }
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
@@ -172,7 +174,7 @@ export class AppSession implements StateSource<AppState> {
       },
     );
     if (outcome.kind !== 'declined' && this.isCurrent(connection)) {
-      this.show(outcome);
+      this.show(outcome, source.kind);
     }
   }
 
@@ -300,7 +302,7 @@ export class AppSession implements StateSource<AppState> {
     });
   }
 
-  private show(outcome: OpenOutcome): void {
+  private show(outcome: OpenOutcome, sourceKind: FolderSource['kind']): void {
     switch (outcome.kind) {
       case 'opened':
         if (outcome.record) this.options.showArchiveParam(outcome.record.id);
@@ -308,6 +310,7 @@ export class AppSession implements StateSource<AppState> {
           archiveId: outcome.archiveId,
           scan: outcome.scan,
           record: outcome.record,
+          sourceKind,
         });
         break;
       case 'no-archive':

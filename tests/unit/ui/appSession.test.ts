@@ -321,6 +321,22 @@ describe('AppSession', () => {
         archiveId: 'mail',
       });
     });
+
+    it('remembers that the open folder was picked as files', async () => {
+      const { session } = await started();
+
+      await session.open({ kind: 'files', rootName: 'mail', files: [] });
+
+      expect(session.state.view).toMatchObject({ sourceKind: 'files' });
+    });
+
+    it('remembers that the open folder came with a handle', async () => {
+      const { session } = await started();
+
+      await session.open({ kind: 'handle', handle: storedHandle('mail') });
+
+      expect(session.state.view).toMatchObject({ sourceKind: 'handle' });
+    });
   });
 
   describe('reopen', () => {
@@ -380,6 +396,18 @@ describe('AppSession', () => {
 
       expect(worker.scanFolder).toHaveBeenLastCalledWith(source, 'mail');
       expect(session.state.view).toMatchObject({ openCount: 2 });
+    });
+
+    it('takes the source kind of a folder picked again', async () => {
+      const { session } = await started();
+      await session.open({ kind: 'handle', handle: storedHandle('mail') });
+
+      await session.reopen(source, 'mail');
+
+      expect(session.state.view).toMatchObject({
+        openCount: 2,
+        sourceKind: 'files',
+      });
     });
 
     it('ignores a reopen while asking or outside the archive view', async () => {
@@ -529,6 +557,15 @@ describe('AppSession', () => {
         record: recordA,
       });
       expect(shownParams).toEqual(['a']);
+    });
+
+    it('keeps no source kind for an archive opened from its index', async () => {
+      const { session } = await openedArchive();
+
+      await session.openIndexed(recordA);
+
+      expect(session.state.view).toMatchObject({ archiveId: 'a' });
+      expect(session.state.view).not.toHaveProperty('sourceKind');
     });
 
     it('shows a failed close as a notice', async () => {

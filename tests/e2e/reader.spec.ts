@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
@@ -787,6 +787,40 @@ test.describe('after the mailbox changed', () => {
         'This message is no longer in the index.',
       );
       await removeOpfsFolder(page, folder);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  test('asks for the folder again when a picked mailbox changed', async ({
+    page,
+    appUrl,
+  }) => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-picked-'));
+    try {
+      const archiveDir = writeTwoMessageArchive(tempDir);
+      await page.goto(appUrl);
+      await openViaInput(page, archiveDir);
+      await waitForIndex(page);
+      const inbox = join(archiveDir, 'Inbox');
+      // A longer first body moves Doomed, and the file still starts as an mbox for the next scan.
+      writeFileSync(
+        inbox,
+        readFileSync(inbox, 'utf8').replace('Body.', 'A longer body.'),
+      );
+
+      await rowBySubject(page, 'Doomed').click();
+
+      await expect(page.getByTestId('reader-error')).toContainText(
+        'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
+      );
+      await expect(page.getByTestId('reindex')).toHaveCount(0);
+      await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
+      // The reopened view starts without a message, which tells it from the old one.
+      await expect(page.getByTestId('reader-placeholder')).toBeVisible();
+      await waitForIndex(page);
+      await rowBySubject(page, 'Doomed').click();
+      await expect(page.getByTestId('header-subject')).toHaveText('Doomed');
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
     }

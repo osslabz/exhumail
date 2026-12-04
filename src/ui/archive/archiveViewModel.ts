@@ -8,7 +8,7 @@ import type { QueryWarning } from '../../core/query/ast';
 import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
-import type { AppWorkerApi } from '../../worker/api';
+import type { AppWorkerApi, FolderSource } from '../../worker/api';
 import type { ArchiveRecord } from '../archives/archiveStore';
 import { READER_SELECT_DELAY_MS } from '../keyboard/shortcuts';
 import {
@@ -60,6 +60,8 @@ export interface ArchiveViewOptions {
   /** Absent while the archive's folder isn't open: the view then reads the index alone. */
   scan?: ScanResult;
   record?: ArchiveRecord;
+  /** How the open folder was picked; absent while the folder isn't open. */
+  sourceKind?: FolderSource['kind'];
   storageMode: 'opfs-sahpool' | 'memory';
   /** Asked once to keep the index when a run starts in persistent storage. */
   storage: PersistentStorage | undefined;
@@ -97,6 +99,8 @@ export interface ArchiveViewState {
   readonly warnings: QueryWarning[];
   readonly rootName: string;
   readonly indexOnly: boolean;
+  /** True for files picked through the file input: those are snapshots, so indexing a changed mailbox needs the folder picked again. */
+  readonly reindexNeedsFolder: boolean;
   readonly tree: FolderNode;
   readonly searchFolders: FolderOption[];
   /** The selected folder's name in the tree; null for all folders or a folder the tree lacks. */
@@ -207,6 +211,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       selectedId: null,
       rootName,
       indexOnly: scan === undefined,
+      reindexNeedsFolder: options.sourceKind === 'files',
       index: { state: { kind: 'idle' } },
       ...this.reportParts(undefined, rootName),
     } satisfies Omit<ArchiveViewState, keyof ViewParts>;

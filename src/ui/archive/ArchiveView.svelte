@@ -43,6 +43,8 @@
     /** Absent while the archive's folder isn't open: the view then reads the index alone. */
     scan?: ScanResult;
     record?: ArchiveRecord;
+    /** How the open folder was picked; absent while the folder isn't open. */
+    sourceKind?: FolderSource['kind'];
     storageMode: 'opfs-sahpool' | 'memory';
     onclose: () => void;
     onpickfolder: (source: FolderSource) => void;
@@ -53,6 +55,7 @@
     archiveId,
     scan,
     record,
+    sourceKind,
     storageMode,
     onclose,
     onpickfolder,
@@ -83,6 +86,7 @@
         archiveId,
         scan,
         record,
+        sourceKind,
         storageMode,
         storage: navigator.storage,
         scrollListToTop: () => messageList?.resetScroll(),
@@ -104,6 +108,7 @@
   const readerState = reactiveState(model.reader);
   const rootName = $derived(archive.current.rootName);
   const indexOnly = $derived(archive.current.indexOnly);
+  const reindexNeedsFolder = $derived(archive.current.reindexNeedsFolder);
   const tree = $derived(archive.current.tree);
   const searchFolders = $derived(archive.current.searchFolders);
   const scopeName = $derived(archive.current.scopeName);
@@ -304,6 +309,7 @@
       reader={readerState.current}
       controls={model.reader}
       {query}
+      {reindexNeedsFolder}
       onReindex={() => model.startIndexing()}
       onPickFolder={onpickfolder}
       onSelectFolder={(path: string) => selectFolder(path, false)}

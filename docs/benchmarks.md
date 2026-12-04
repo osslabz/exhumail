@@ -5,17 +5,20 @@
 ## Running it
 
 ```
-npm run bench -- [--messages <n>] [--only node|chromium]
+npm run bench -- [--messages <n>] [--only node|chromium] [--skip-attribution]
 ```
 
-The default is 100 000 messages and both variants. The Chromium variant takes about 12 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and the re-index timings.
+The default is 100 000 messages and both variants. The Chromium variant takes about 12 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and the re-index timings. `--skip-attribution` leaves out the bench worker run, so Chromium indexes the archive once and writes no `chromium-attribution.json`.
 
-The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator version>-<messages>-1/` and reuses it while `.complete` exists. Raw results go to `test-results/bench/<variant>.json`. Each variant also writes `<variant>-attribution.json` there, with the read/parse/hash/write split and the other measurements behind the findings below. The table between the markers is rebuilt from the JSON files present.
+The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator version>-<messages>-1/` and reuses it while `.complete` exists. Raw results go to `test-results/bench/<variant>.json`. Each variant also writes `<variant>-attribution.json` there, with the read/parse/hash/write split and the other measurements behind the findings below. Only a run of both variants at the default 100 000 messages rewrites the results table in this document. Any other run prints its tables and leaves the document alone.
+
+At 1 000 000 messages the run is `npm run bench -- --messages 1000000 --only chromium --skip-attribution`. Indexing took about an hour (3 397 s and 3 502 s in two runs). Generating the 18.5 GB archive the first time took about 70 minutes more. It is cached in `<os tmpdir>/exhumail-bench/v1-1000000-1/`, and the run needs about 40 GB free there.
 
 ## What is measured
 
 - Indexing: `indexArchive` over all mailboxes, in MB/s (1 MB = 1 000 000 bytes) and messages/s. The messages count includes duplicates.
 - Queries: ten representative queries, each run twice untimed and then 20 times, with `limit: 50, offset: 0, includeDeleted: false`. One sample is the time for the rows plus the total. The table shows p50 and p95.
+- Deepest page (Chromium only): six cases, the default list, folder Box-07, `rechnung`, `from:mueller` and the whole list sorted by sender and by subject. Each reads the last page the list would load, with the list's page size of 100 and without the total, twice untimed and then 20 times. The untimed samples include the one-time build of the hit list, so the timed samples show a page read from an existing list.
 - Node variant: core code runs through Vite's `ssrLoadModule` against an in-memory SQLite database. A 20k-message run first checks the database size, and the run is capped if 100k messages would exceed about 1 GB. The Chromium variant runs the full corpus in headless Chromium through Playwright, with the real worker on opfs-sahpool, served by a Vite dev server on an ephemeral port. The page gets the archive through `setInputFiles` on the directory, so the files stay on disk. Each page runs in a new on-disk Chromium profile in a temporary directory, deleted afterwards, so OPFS starts empty. An incognito context is not used, see the findings. Query samples include the Comlink round trip.
 
 ## Targets
@@ -138,6 +141,41 @@ Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (
 Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set.
 
 Computing the total on the first page only would halve the work of the slowest queries.
+
+### Paging at 1 000 000 messages
+
+Two Chromium runs on the 1 000 000-message archive (18 504 MB), one before the hit list and one after it. The second run also had the trigram route for addresses, without the selectivity guard and the length bound described below.
+
+| Deepest page                 | Offset | Before p50 ms | Before p95 ms | After p50 ms | After p95 ms |
+| ---------------------------- | ------ | ------------- | ------------- | ------------ | ------------ |
+| default list                 | 930900 | 3230.5        | 3454.4        | 0.8          | 1.0          |
+| folder Box-07                | 46700  | 75.4          | 86.7          | 0.3          | 0.4          |
+| `rechnung`                   | 51700  | 287.9         | 352.0         | 0.8          | 0.9          |
+| `from:mueller`               | 93200  | 811.2         | 895.1         | 1.1          | 3.1          |
+| whole list sorted by sender  | 930900 | 3182.6        | 3666.1        | 1.1          | 1.5          |
+| whole list sorted by subject | 930900 | 3446.8        | 4033.3        | 0.8          | 0.9          |
+
+Before, every page evaluated the whole hit set again. Now the worker keeps the ids of the hits in list order per query, 8 bytes per hit. It builds that list when the second page of a query is read, drops it when an index run starts or the archive closes, and reads each later page by id.
+
+The table leaves out two costs. The first page of a query also counts the total and does not read from the list, so it is unchanged. The default list took 313.8 and 360.1 ms p50 and p95 before and 315.9 and 333.8 ms after, `rechnung` 492.1 and 555.3 ms before and 499.7 and 562.4 ms after. `from:mueller` dropped from 2 125.7 and 2 247.8 ms to 1 706.4 and 1 826.6 ms, which comes from the trigram route in the second run. Building the list costs one more evaluation of the query, once per query.
+
+### Address searches
+
+A script timed the first page with its total for three `from:` values on the 100 000-message archive in Node (in memory), three times untimed and then 20 times each. Guarded is the leaf the product runs, narrowed always takes the trigram candidates, and scan always reads the address table. The bound was 19 612 candidates. `mueller` had 9 631, so the guard took the trigram branch; the other two values reached the bound and took the scan.
+
+| Value         | Leaf     | Hits  | p50 ms | p95 ms |
+| ------------- | -------- | ----- | ------ | ------ |
+| `mueller`     | guarded  | 9168  | 105.6  | 113.2  |
+| `mueller`     | narrowed | 9168  | 99.5   | 107.8  |
+| `mueller`     | scan     | 9168  | 195.6  | 244.2  |
+| `example.com` | guarded  | 93131 | 359.0  | 379.2  |
+| `example.com` | narrowed | 93131 | 749.7  | 812.5  |
+| `example.com` | scan     | 93131 | 292.8  | 332.9  |
+| `.com`        | guarded  | 93131 | 283.9  | 334.6  |
+| `.com`        | narrowed | 93131 | 541.1  | 594.0  |
+| `.com`        | scan     | 93131 | 299.0  | 365.3  |
+
+`from:` and `to:` take their candidates from the trigram index when the value is selective. A value that at least one fifth of the messages contain keeps the scan, because narrowing was 1.8 to 2.6 times slower there (p50). A value shorter than 3 or longer than 1000 characters, or with characters whose case folding differs between JavaScript and SQLite, keeps the scan too.
 
 ### CJK bigrams
 

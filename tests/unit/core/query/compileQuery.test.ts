@@ -1,14 +1,27 @@
-import type { Database } from '@sqlite.org/sqlite-wasm';
+import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { foldCase } from '../../../../src/core/foldCase';
+import { indexArchive } from '../../../../src/core/index/indexer';
 import type { QueryAst } from '../../../../src/core/query/ast';
 import {
   compileQuery,
   hasRankedTerms,
   MESSAGE_ROWS_BY_ID_SQL,
   type CompileOptions,
+  type SqlParam,
 } from '../../../../src/core/query/compileQuery';
 import { parseQuery } from '../../../../src/core/query/parseQuery';
+import {
+  corpusMessage,
+  mbox,
+  memorySource,
+  testDeps,
+} from '../../helpers/corpusMessage';
+import {
+  initTestSqlite,
+  openPreparedDatabase,
+} from '../../helpers/indexTestDb';
 import { buildQueryCorpus } from '../../helpers/queryCorpus';
 import { queryAstArbitrary, queryTextArbitrary } from './queryArbitraries';
 
@@ -104,22 +117,39 @@ describe('compileQuery properties', () => {
     ['from:mueller', 'sender : "mueller"'],
     ['to:mueller', 'recipients : "mueller"'],
     ['cc:mueller', 'recipients : "mueller"'],
-  ])('narrows an address search by the trigram index: %s', (query, phrase) => {
-    const compiled = compile(query);
-    expect(compiled.sql).toContain('fts_tri MATCH ?');
-    expect(compiled.params).toContain(phrase);
-    const plan = db
-      .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)
-      .map((row) => row[3]);
-    expect(plan).toEqual([
-      'SEARCH m USING INTEGER PRIMARY KEY (rowid=?)',
-      'LIST SUBQUERY 4',
-      'SEARCH address USING INDEX address_message (message_id=?)',
-      'LIST SUBQUERY 1',
-      'SCAN fts_tri VIRTUAL TABLE INDEX 0:M3',
-      'USE TEMP B-TREE FOR ORDER BY',
-    ]);
-  });
+  ])(
+    'plans an address search as a narrowed and a scanning branch behind one choice: %s',
+    (query, phrase) => {
+      const compiled = compile(query);
+      expect(compiled.sql).toContain('fts_tri MATCH ?');
+      expect(compiled.params).toContain(phrase);
+      const plan = db
+        .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)
+        .map((row) => row[3]);
+      expect(plan).toEqual([
+        'SEARCH m USING INTEGER PRIMARY KEY (rowid=?)',
+        'LIST SUBQUERY 9',
+        'COMPOUND QUERY',
+        'LEFT-MOST SUBQUERY',
+        'MATERIALIZE choice',
+        'MATERIALIZE candidate',
+        'SCALAR SUBQUERY 1',
+        'SEARCH message',
+        'SCAN fts_tri VIRTUAL TABLE INDEX 0:M3',
+        'SCAN candidate',
+        'SCALAR SUBQUERY 3',
+        'SEARCH message',
+        'SCAN choice',
+        'SEARCH address USING INDEX address_message (message_id=?)',
+        'LIST SUBQUERY 5',
+        'SCAN candidate',
+        'UNION ALL',
+        'SCAN choice',
+        'SCAN address',
+        'USE TEMP B-TREE FOR ORDER BY',
+      ]);
+    },
+  );
 
   it('emits one placeholder per parameter', () => {
     fc.assert(
@@ -342,6 +372,26 @@ describe('compileQuery', () => {
     },
   );
 
+  it.each([
+    ['from:ab', 'from', 'ab'],
+    ['from: and 1001 letters', 'from', 'a'.repeat(1001)],
+    ['from:İnci', 'from', 'İnci'],
+    ['from:q̈rs', 'from', 'q̈rs'],
+    ['to:ᎠᎡᎢ', 'to', 'ᎠᎡᎢ'],
+    ['cc:ᲐᲑᲒ', 'cc', 'ᲐᲑᲒ'],
+    ['from:abc😀', 'from', 'abc😀'],
+  ])(
+    'compiles a value it may not narrow to the bare scan: %s',
+    (_, field, value) => {
+      const compiled = compile(`${field}:${value}`);
+      const pattern = `%${foldCase(value.normalize('NFC'))}%`;
+      expect(compiled.countSql).toBe(
+        `SELECT count(*) FROM message m WHERE m.id IN (SELECT id FROM (SELECT id FROM (${ADDRESS_SCAN}))) AND m.is_deleted = 0`,
+      );
+      expect(compiled.countParams).toEqual([field, pattern, pattern]);
+    },
+  );
+
   it('escapes LIKE wildcards', () => {
     expect(compile('from:100%_\\x').params).toContain('%100\\%\\_\\\\x%');
   });
@@ -476,5 +526,62 @@ describe('compileQuery', () => {
 
   it('drops NUL from user text', () => {
     expect(compile('ab\u0000c').params).toContain('"abc"');
+  });
+});
+
+describe('compileQuery on a selective and a common address value', () => {
+  let sqlite3: Sqlite3Static;
+  let db: Database;
+
+  beforeAll(async () => {
+    sqlite3 = await initTestSqlite();
+    db = openPreparedDatabase(sqlite3);
+    // Ten messages put the bound at two trigram candidates; only m1 is from Zelda.
+    const messages = Array.from({ length: 10 }, (_, index) =>
+      corpusMessage({
+        from: index === 0 ? 'Zelda <zelda@shared.org>' : `p${index}@shared.org`,
+        to: Array.from({ length: 5 }, (_, slot) => `r${index}${slot}@x.net`),
+        subject: `m${index + 1}`,
+        body: 'text',
+        messageId: `<m${index + 1}@shared.org>`,
+      }),
+    );
+    await indexArchive(
+      [memorySource('Inbox', mbox(...messages))],
+      testDeps(db),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function fullScanSteps(sql: string, params: SqlParam[]): number {
+    const statement = db.prepare(sql);
+    try {
+      statement.bind(params);
+      while (statement.step());
+      return Number(
+        sqlite3.capi.sqlite3_stmt_status(
+          statement,
+          sqlite3.capi.SQLITE_STMTSTATUS_FULLSCAN_STEP,
+          0,
+        ),
+      );
+    } finally {
+      statement.finalize();
+    }
+  }
+
+  it('reads the address table only for a value at or above the bound', () => {
+    const addressRows = Number(db.selectValue('SELECT count(*) FROM address'));
+    const selective = compile('from:zelda');
+    const common = compile('from:shared');
+    expect(
+      fullScanSteps(selective.countSql, selective.countParams),
+    ).toBeLessThan(addressRows);
+    expect(
+      fullScanSteps(common.countSql, common.countParams),
+    ).toBeGreaterThanOrEqual(addressRows);
   });
 });

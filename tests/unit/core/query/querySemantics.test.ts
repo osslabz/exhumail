@@ -277,6 +277,29 @@ function queryValue(
   return fc.oneof({ arbitrary, weight: 1 }, { arbitrary: piece, weight: 3 });
 }
 
+const addressScenario = fc
+  .array(storedMessage, { minLength: 1, maxLength: 6 })
+  .chain((messages) =>
+    fc
+      .constantFrom('from' as const, 'to' as const, 'cc' as const)
+      .chain((field) =>
+        fc.record({
+          messages: fc.constant(messages),
+          value: queryValue(messages, field),
+          field: fc.constant(field),
+        }),
+      ),
+  );
+
+// QUERY_CHARACTERS holds neither z nor q, so no generated value shares a trigram with this text.
+const PADDING_TEXT = 'zqzq';
+const paddingAddress = { name: '', email: PADDING_TEXT };
+const PADDING_MESSAGE: StoredMessage = {
+  from: [paddingAddress],
+  to: [paddingAddress],
+  cc: [paddingAddress],
+};
+
 describe('address search semantics', () => {
   let sqlite3: Sqlite3Static;
 
@@ -284,9 +307,15 @@ describe('address search semantics', () => {
     sqlite3 = await initTestSqlite();
   });
 
+  /** Indexes the messages, then `padding` messages whose addresses no generated value finds. */
   async function indexed(
-    messages: (StoredMessage | null)[],
+    realMessages: (StoredMessage | null)[],
+    padding: number,
   ): Promise<Database> {
+    const messages = [
+      ...realMessages,
+      ...Array.from({ length: padding }, () => PADDING_MESSAGE),
+    ];
     const db = openPreparedDatabase(sqlite3);
     const subjects = messages.map((_, index) => `m${index}`);
     await indexArchive(
@@ -347,24 +376,23 @@ describe('address search semantics', () => {
     return db.selectArrays(sql, params).map(([id]) => Number(id));
   }
 
-  it('finds exactly the messages whose address rows the LIKE matches', async () => {
-    const scenario = fc
-      .array(storedMessage, { minLength: 1, maxLength: 6 })
-      .chain((messages) =>
-        fc
-          .constantFrom('from' as const, 'to' as const, 'cc' as const)
-          .chain((field) =>
-            fc.record({
-              messages: fc.constant(messages),
-              value: queryValue(messages, field),
-              field: fc.constant(field),
-            }),
-          ),
-      );
+  /** The candidate count below which the address leaf narrows, as compileQuery computes it. */
+  function narrowingBound(db: Database): number {
+    return Number(
+      db.selectValue('SELECT max(1, ifnull(max(id), 0) / 5) FROM message'),
+    );
+  }
+
+  /** Every address leaf on an index of the scenario's messages plus `padding` equals the LIKE over every address row. */
+  async function assertLeafEqualsLike(padding: number) {
     await fc.assert(
-      fc.asyncProperty(scenario, async ({ messages, value, field }) => {
-        const db = await indexed(messages);
+      fc.asyncProperty(addressScenario, async ({ messages, value, field }) => {
+        const db = await indexed(messages, padding);
         try {
+          if (padding > 0) {
+            // Padding holds no trigram of the value, so at most the scenario's messages are candidates.
+            expect(narrowingBound(db)).toBeGreaterThan(messages.length);
+          }
           const all = db.selectValues('SELECT id FROM message').map(Number);
           const matches = likeMatches(db, field, value);
           const atom: Atom = { kind: 'substring', field, value };
@@ -379,5 +407,14 @@ describe('address search semantics', () => {
       }),
       runs,
     );
+  }
+
+  it('finds exactly the messages whose address rows the LIKE matches', async () => {
+    await assertLeafEqualsLike(0);
+  }, 120_000);
+
+  it('finds exactly the LIKE matches through the narrowed branch', async () => {
+    expect(QUERY_CHARACTERS.join('')).not.toMatch(/[zq]/i);
+    await assertLeafEqualsLike(30);
   }, 120_000);
 });

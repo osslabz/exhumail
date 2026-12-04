@@ -97,6 +97,10 @@ const TRIGRAM_ADDRESS_COLUMNS: Record<AddressField, string> = {
   to: 'recipients',
   cc: 'recipients',
 };
+const ADDRESS_MATCH = `role = ?
+      AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`;
+// One fifth of the highest message id, at least 1: the narrowed plan seeks address once per candidate and loses to the scan near a quarter of the messages.
+const NARROWING_BOUND = 'max(1, ifnull((SELECT max(id) FROM message), 0) / 5)';
 
 function selectIds(fragment: string): string {
   return `SELECT id FROM (${fragment})`;
@@ -164,19 +168,30 @@ function messagesInSources(condition: string): string {
 
 function addressLeaf(field: AddressField, value: string): Fragment {
   const pattern = likePattern(foldCase(value));
-  const scan: Fragment = {
-    sql: `SELECT message_id AS id FROM address WHERE role = ?
-      AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,
-    params: [field, pattern, pattern],
-  };
-  if (!trigramFindsSubstring(value)) return scan;
+  const matchParams = [field, pattern, pattern];
+  if (!trigramFindsSubstring(value)) {
+    return {
+      sql: `SELECT message_id AS id FROM address WHERE ${ADDRESS_MATCH}`,
+      params: matchParams,
+    };
+  }
   // Every address of the role is in this trigram column, so for a value trigramFindsSubstring accepts its matches include every LIKE match.
+  // Below the bound the LIMIT has cut nothing, so candidate holds every trigram match.
+  // SQLite checks a WHERE term that holds a subquery inside the loop; as the outer loop of a CROSS JOIN, choice skips the whole branch.
+  // NOT INDEXED keeps SQLite from building an automatic index on role behind choice.
   return {
-    sql: `${scan.sql}
-      AND message_id IN (SELECT rowid FROM fts_tri WHERE fts_tri MATCH ?)`,
+    sql: `WITH candidate AS MATERIALIZED (
+        SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ? LIMIT ${NARROWING_BOUND}),
+      choice AS MATERIALIZED (SELECT count(*) < ${NARROWING_BOUND} AS narrowed FROM candidate)
+      SELECT message_id AS id FROM choice CROSS JOIN address
+        WHERE choice.narrowed AND message_id IN candidate AND ${ADDRESS_MATCH}
+      UNION ALL
+      SELECT message_id AS id FROM choice CROSS JOIN address NOT INDEXED
+        WHERE NOT choice.narrowed AND ${ADDRESS_MATCH}`,
     params: [
-      ...scan.params,
       columnPhrase(TRIGRAM_ADDRESS_COLUMNS[field], value),
+      ...matchParams,
+      ...matchParams,
     ],
   };
 }

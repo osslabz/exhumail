@@ -912,6 +912,174 @@ describe('searchMessages on addresses that differ in case folding', () => {
   });
 });
 
+/** A `from` row for the message that its trigram row does not hold, so only the address scan finds the message by it. */
+function addSenderOutsideTrigramIndex(
+  db: Database,
+  subject: string,
+  email: string,
+) {
+  db.exec({
+    sql: `INSERT INTO address(message_id, role, name, email, name_folded, email_folded)
+      SELECT id, 'from', '', ?, '', ? FROM message WHERE subject = ?`,
+    bind: [email, email, subject],
+  });
+}
+
+describe('searchMessages on a sender the trigram index does not hold', () => {
+  let db: Database;
+  const everything = Array.from({ length: 10 }, (_, index) => `m${index + 1}`);
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    // Ten messages put the bound at two trigram candidates; m10's trigram row holds neither value.
+    const senders = [
+      'Zelda <zelda@shared.org>',
+      ...Array.from({ length: 8 }, (_, index) => `p${index}@shared.org`),
+      'q@other.org',
+    ];
+    const messages = senders.map((from, index) =>
+      corpusMessage({
+        from,
+        to: ['b@example.net'],
+        subject: `m${index + 1}`,
+        body: 'text',
+        messageId: `<m${index + 1}@shared.org>`,
+      }),
+    );
+    await indexArchive(
+      [memorySource('Inbox', mbox(...messages))],
+      testDeps(db),
+    );
+    addSenderOutsideTrigramIndex(db, 'm10', 'zelda@shared.org');
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function subjects(query: string) {
+    const request = { ...defaults, query, limit: MAX_PAGE_SIZE };
+    const listed = searchMessages(db, request).rows.map((row) => row.subject);
+    const hitList = pageOfHitList(
+      db,
+      buildHitList(db, request),
+      0,
+      MAX_PAGE_SIZE,
+    ).map((row) => row.subject);
+    expect(hitList).toEqual(listed);
+    return listed.sort();
+  }
+
+  it('narrows a value below the bound, so m10 stays unfound', () => {
+    expect(subjects('from:zelda')).toEqual(['m1']);
+    expect(subjects('-from:zelda')).toEqual(
+      everything.filter((subject) => subject !== 'm1').sort(),
+    );
+  });
+
+  it('scans for a value at or above the bound, so m10 is found', () => {
+    expect(subjects('from:shared')).toEqual([...everything].sort());
+    expect(subjects('-from:shared')).toEqual([]);
+  });
+});
+
+describe('searchMessages on a recipient in the other role', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    // Ten messages put the bound at two; mixed is the only candidate for either name, so the narrowed branch runs.
+    const padding = Array.from({ length: 9 }, (_, index) =>
+      corpusMessage({
+        from: `p${index}@example.org`,
+        to: ['b@example.net'],
+        subject: `p${index}`,
+        body: 'text',
+        messageId: `<p${index}@example.org>`,
+      }),
+    );
+    const mixed = corpusMessage({
+      from: 'a@example.org',
+      to: ['Tomasz <tomasz@x.org>'],
+      cc: ['Cora <cora@x.org>'],
+      subject: 'mixed',
+      body: 'text',
+      messageId: '<mixed@example.org>',
+    });
+    await indexArchive(
+      [memorySource('Inbox', mbox(mixed, ...padding))],
+      testDeps(db),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  it.each([
+    ['to:tomasz', ['mixed']],
+    ['cc:tomasz', []],
+    ['cc:cora', ['mixed']],
+    ['to:cora', []],
+  ])('finds %s in %j', (query, expected) => {
+    const { rows } = searchMessages(db, { ...defaults, query });
+    expect(rows.map((row) => row.subject)).toEqual(expected);
+  });
+});
+
+describe('searchMessages at the bound of trigram candidates', () => {
+  async function indexWith(messages: number, candidates: number) {
+    const db = await openTestDatabase();
+    if (messages > 0) {
+      const bytes = Array.from({ length: messages }, (_, index) =>
+        corpusMessage({
+          from: `p${index + 1}@example.org`,
+          to: ['b@example.net'],
+          subject: `m${index + 1}`,
+          body: 'text',
+          messageId: `<m${index + 1}@example.org>`,
+        }),
+      );
+      await indexArchive([memorySource('Inbox', mbox(...bytes))], testDeps(db));
+      addSenderOutsideTrigramIndex(db, `m${messages}`, 'zelda@hidden.org');
+    }
+    // Trigram rows of no message set the candidate count without adding a hit.
+    for (let index = 0; index < candidates; index += 1) {
+      db.exec({
+        sql: `INSERT INTO fts_tri(rowid, subject, sender, recipients) VALUES (?, '', 'zelda@hidden.org', '')`,
+        bind: [1000 + index],
+      });
+    }
+    return db;
+  }
+
+  it.each([
+    // An empty index has no highest id; the bound must still be a number for LIMIT.
+    [0, 0, []],
+    [0, 1, []],
+    [1, 0, []],
+    [1, 1, ['m1']],
+    [10, 1, []],
+    [10, 2, ['m10']],
+    [10, 3, ['m10']],
+  ])(
+    'with %i messages and %i candidates, from:zelda finds %j',
+    async (messages, candidates, expected) => {
+      const db = await indexWith(messages, candidates);
+      try {
+        const response = searchMessages(db, {
+          ...defaults,
+          query: 'from:zelda',
+        });
+        expect(response.rows.map((row) => row.subject)).toEqual(expected);
+        expect(response.total).toBe(expected.length);
+      } finally {
+        db.close();
+      }
+    },
+  );
+});
+
 describe('searchMessages on a body stored in NFD', () => {
   it('finds decomposed Hangul with an NFC query', async () => {
     const db = await openTestDatabase();

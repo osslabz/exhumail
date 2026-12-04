@@ -63,6 +63,7 @@ interface PendingRun {
   options: StartIndexOptions;
   onProgress(progress: IndexProgress): void;
   resolve(outcome: IndexOutcome): void;
+  reject(error: Error): void;
 }
 
 const OPENED: OpenIndexOutcome = {
@@ -111,8 +112,8 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
       return Promise.resolve(openOutcome);
     },
     startIndex: (options, onProgress) =>
-      new Promise<IndexOutcome>((resolve) =>
-        runs.push({ options, onProgress, resolve }),
+      new Promise<IndexOutcome>((resolve, reject) =>
+        runs.push({ options, onProgress, resolve, reject }),
       ),
     cancelIndex: () => {
       cancels += 1;
@@ -704,6 +705,16 @@ describe('ArchiveViewModel', () => {
     expect(model.state).toBe(state);
     expect(model.reader.state).toBe(readerState);
     expect(vi.getTimerCount()).toBe(0);
+
+    // A failed run leaves nothing going, so only the disposed check holds back a retry.
+    const failed = modelWith({ scan: scanWith() });
+    await failed.openIndex();
+    failed.worker.runs[0]?.reject(new Error('boom'));
+    await settle();
+    failed.model.dispose();
+    failed.model.startIndexing();
+    await settle();
+    expect(failed.worker.runs).toHaveLength(1);
   });
 
   it('names its archive in every read', async () => {
@@ -882,6 +893,22 @@ describe('ArchiveViewModel', () => {
     expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
     expect(worker.folderCalls).toHaveLength(folderCalls + 1);
     expect(worker.searches).toHaveLength(searches + 1);
+  });
+
+  it('starts a new run when a failed one is tried again', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    worker.runs[0]?.reject(new Error('boom'));
+    await settle();
+    expect(model.state.index.state.kind).toBe('failed');
+
+    model.startIndexing();
+    model.startIndexing();
+    worker.runs[1]?.resolve(FINISHED);
+    await settle();
+
+    expect(worker.runs).toHaveLength(2);
+    expect(model.state.index.state.kind).toBe('complete');
   });
 
   it('refreshes the list at most every 2 s while progress comes in', async () => {

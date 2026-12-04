@@ -43,7 +43,7 @@ export class IndexLifecycle {
       await this.loadReport();
       return true;
     } catch (error) {
-      this.fail(error);
+      this.fail('open-failed', error);
       return false;
     }
   }
@@ -80,7 +80,7 @@ export class IndexLifecycle {
           break;
       }
     } catch (error) {
-      this.fail(error);
+      this.fail('failed', error);
     } finally {
       onProgress.cancel();
     }
@@ -114,8 +114,8 @@ export class IndexLifecycle {
     }
   }
 
-  private fail(error: unknown): void {
-    this.update({ state: { kind: 'failed', reason: describeError(error) } });
+  private fail(kind: 'open-failed' | 'failed', error: unknown): void {
+    this.update({ state: { kind, reason: describeError(error) } });
   }
 
   private update(change: Partial<IndexView>): void {

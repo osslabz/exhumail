@@ -319,6 +319,7 @@
           hasDetails={report !== undefined || reportError !== undefined}
           oncancel={() => model.cancelIndexing()}
           onresume={() => model.startIndexing()}
+          onretry={() => model.startIndexing()}
           onshowdetails={() => (detailsOpen = true)}
         />
       {/snippet}

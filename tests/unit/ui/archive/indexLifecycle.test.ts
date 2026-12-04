@@ -144,7 +144,10 @@ describe('IndexLifecycle.open', () => {
 
     expect(await lifecycle.open()).toBe(false);
 
-    expect(last()?.state).toEqual({ kind: 'failed', reason: 'Error: boom' });
+    expect(last()?.state).toEqual({
+      kind: 'open-failed',
+      reason: 'Error: boom',
+    });
   });
 });
 
@@ -242,6 +245,21 @@ describe('IndexLifecycle.run', () => {
     await lifecycle.run();
 
     expect(last()?.state).toEqual({ kind: 'failed', reason: 'Error: boom' });
+  });
+
+  it('starts a new run after a failed one', async () => {
+    const startIndex = vi
+      .fn<IndexLifecycleWorker['startIndex']>(() => Promise.resolve(FINISHED))
+      .mockRejectedValueOnce(new Error('boom'));
+    const { lifecycle, last } = lifecycleFor(fakeWorker({ startIndex }));
+    await lifecycle.open();
+
+    await lifecycle.run();
+    expect(last()?.state).toEqual({ kind: 'failed', reason: 'Error: boom' });
+
+    await lifecycle.run();
+    expect(last()?.state).toEqual({ kind: 'complete' });
+    expect(startIndex).toHaveBeenCalledTimes(2);
   });
 
   it('asks for the memory confirmation the worker wants', async () => {

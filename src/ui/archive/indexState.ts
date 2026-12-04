@@ -11,6 +11,7 @@ export type IndexState =
   | { kind: 'missing' }
   | { kind: 'newer-schema' }
   | { kind: 'write-failed'; reason: string }
+  | { kind: 'open-failed'; reason: string }
   | { kind: 'failed'; reason: string };
 
 export interface IndexView {

@@ -11,6 +11,7 @@
     hasDetails: boolean;
     oncancel: () => void;
     onresume: () => void;
+    onretry: () => void;
     onshowdetails: () => void;
   }
 
@@ -21,6 +22,7 @@
     hasDetails,
     oncancel,
     onresume,
+    onretry,
     onshowdetails,
   }: Props = $props();
 </script>
@@ -54,7 +56,7 @@
       The index could not be saved: {state.reason}. Free some disk space, then
       resume indexing.
     </span>
-  {:else if state.kind === 'failed'}
+  {:else if state.kind === 'failed' || state.kind === 'open-failed'}
     <span data-testid="index-error">Indexing failed: {state.reason}</span>
   {/if}
 </span>
@@ -75,6 +77,15 @@
     onclick={onresume}
   >
     Resume indexing
+  </button>
+{:else if state.kind === 'failed'}
+  <button
+    type="button"
+    class="compact"
+    data-testid="retry-index"
+    onclick={onretry}
+  >
+    Try again
   </button>
 {/if}
 {#if problemCount > 0}

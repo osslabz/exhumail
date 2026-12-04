@@ -52,7 +52,15 @@ function countIndexOnlyFolders(
   return count;
 }
 
-export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
+export interface DetectedArchive {
+  scan: ScanResult;
+  /** Every entry of the scan's walk; the first index run reads from them instead of walking again. */
+  entries: readonly SourceEntry[];
+}
+
+export async function detectArchive(
+  tree: SourceTree,
+): Promise<DetectedArchive> {
   const unlistedPaths: string[] = [];
   const entries: SourceEntry[] = [];
   for await (const entry of tree.entries({
@@ -101,7 +109,7 @@ export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
     }))
     .sort(byPath);
 
-  return {
+  const scan: ScanResult = {
     rootName: tree.rootName,
     mailboxes,
     tree: buildFolderTree(tree.rootName, mailboxes),
@@ -117,4 +125,5 @@ export async function detectArchive(tree: SourceTree): Promise<ScanResult> {
     unreadablePaths: unreadablePaths.sort(),
     unlistedPaths: unlistedPaths.sort(),
   };
+  return { scan, entries };
 }

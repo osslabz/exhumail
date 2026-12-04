@@ -156,7 +156,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
   try {
     prepareSchema(db);
     const tree = listSourceTree(folder.rootName, folder.files);
-    const scan = await detectArchive(tree);
+    const { scan } = await detectArchive(tree);
     const { sources } = await collectIndexSources(
       tree,
       scan.mailboxes,

@@ -82,9 +82,9 @@ const api: AppWorkerApi = {
   async scanFolder(source, archiveId) {
     await fileReadsReady;
     const tree = sourceTreeOf(source);
-    const result = await detectArchive(tree);
-    session.useScan(tree, result, archiveId);
-    return result;
+    const detected = await detectArchive(tree);
+    session.useScan(tree, detected, archiveId);
+    return detected.scan;
   },
   openIndex: (archiveId, options) => session.open(archiveId, options),
   async startIndex(options, onProgress) {

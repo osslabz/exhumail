@@ -23,16 +23,32 @@ export async function collectIndexSources(
   unreadablePaths: readonly string[],
   scanUnlistedPaths: readonly string[],
 ): Promise<CollectedIndexSources> {
-  const entries = new Map<string, SourceEntry>();
+  const entries: SourceEntry[] = [];
   const unlistedDirectories = [...scanUnlistedPaths];
   for await (const entry of tree.entries({
     skipDirectory: isSkippedDirectory,
     onUnreadableDirectory: (path) => unlistedDirectories.push(path),
   })) {
-    entries.set(entry.path, entry);
+    entries.push(entry);
   }
+  return pairIndexSources(
+    entries,
+    mailboxes,
+    unreadablePaths,
+    unlistedDirectories,
+  );
+}
+
+/** Pairs each detected mailbox with its entry from one walk, as `collectIndexSources` does after its own walk. */
+export function pairIndexSources(
+  entries: readonly SourceEntry[],
+  mailboxes: readonly DetectedMailbox[],
+  unreadablePaths: readonly string[],
+  unlistedPaths: readonly string[],
+): CollectedIndexSources {
+  const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
   const sources = mailboxes.map((mailbox) => {
-    const entry = entries.get(mailbox.path);
+    const entry = entryByPath.get(mailbox.path);
     return entry === undefined
       ? { ...mailbox, blob: missingFromTree }
       : {
@@ -46,7 +62,7 @@ export async function collectIndexSources(
   const walk: TreeWalk = {
     isUnreadable: (path) => unreadable.has(path),
     isUnlisted: (path) =>
-      unlistedDirectories.some((directory) => path.startsWith(`${directory}/`)),
+      unlistedPaths.some((directory) => path.startsWith(`${directory}/`)),
   };
   return { sources, walk };
 }

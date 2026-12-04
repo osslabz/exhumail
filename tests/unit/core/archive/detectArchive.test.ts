@@ -22,8 +22,8 @@ const listed = (path: string, content: BlobPart = MBOX): ListedFile => ({
   file: new File([content], path.split('/').pop()!, { lastModified: 1 }),
 });
 
-const scan = (...files: ListedFile[]) =>
-  detectArchive(listSourceTree('root', files));
+const scan = async (...files: ListedFile[]) =>
+  (await detectArchive(listSourceTree('root', files))).scan;
 
 describe('detectArchive', () => {
   it('detects an mbox by content even with a dotted name', async () => {
@@ -107,7 +107,7 @@ describe('detectArchive', () => {
         }
       },
     };
-    const { mailboxes, counts } = await detectArchive(failing);
+    const { mailboxes, counts } = (await detectArchive(failing)).scan;
     expect(mailboxes.map((m) => m.path)).toEqual(['a', 'c']);
     expect(counts).toMatchObject({ files: 3, unreadable: 1, sniffed: 2 });
   });
@@ -133,7 +133,7 @@ describe('detectArchive', () => {
       },
     };
 
-    const { unreadablePaths, counts } = await detectArchive(failing);
+    const { unreadablePaths, counts } = (await detectArchive(failing)).scan;
 
     expect(unreadablePaths).toEqual(['a', 'c']);
     expect(counts.unreadable).toBe(2);
@@ -160,7 +160,7 @@ describe('detectArchive', () => {
         };
       },
     };
-    const { counts } = await detectArchive(failing);
+    const { counts } = (await detectArchive(failing)).scan;
     expect(counts).toMatchObject({ files: 1, unreadable: 1, sniffed: 0 });
   });
 
@@ -176,7 +176,8 @@ describe('detectArchive', () => {
         return inner.entries(options);
       },
     };
-    const { mailboxes, counts, unlistedPaths } = await detectArchive(failing);
+    const { mailboxes, counts, unlistedPaths } = (await detectArchive(failing))
+      .scan;
     expect(mailboxes).toHaveLength(1);
     expect(counts).toMatchObject({ files: 1, unreadable: 1 });
     expect(unlistedPaths).toEqual(['locked']);
@@ -195,6 +196,13 @@ describe('detectArchive', () => {
     ]);
   });
 
+  it('returns the entries of its walk', async () => {
+    const { entries } = await detectArchive(
+      listSourceTree('root', [listed('a/Inbox'), listed('notes', 'x')]),
+    );
+    expect(entries.map((e) => e.path)).toEqual(['a/Inbox', 'notes']);
+  });
+
   it('builds the folder tree under the root name', async () => {
     const { tree } = await scan(listed('a/Inbox'));
     expect(tree.name).toBe('root');
@@ -202,7 +210,7 @@ describe('detectArchive', () => {
   });
 
   it('the Thunderbird-like fixture', async () => {
-    const result = await detectArchive(
+    const { scan: result } = await detectArchive(
       await nodeSourceTree('fixtures/thunderbird-profile'),
     );
     expect(result.mailboxes.map((m) => [m.path, m.format])).toEqual(
@@ -228,7 +236,7 @@ describe('detectArchive', () => {
   });
 
   it('the The Bat!-like fixture', async () => {
-    const result = await detectArchive(
+    const { scan: result } = await detectArchive(
       await nodeSourceTree('fixtures/thebat-mail'),
     );
     expect(result.mailboxes.map((m) => [m.format, m.folderPath])).toEqual([
@@ -247,7 +255,7 @@ describe('detectArchive', () => {
   });
 
   it('the noise fixture has no mailboxes', async () => {
-    const result = await detectArchive(
+    const { scan: result } = await detectArchive(
       await nodeSourceTree('fixtures/no-archive'),
     );
     expect(result.mailboxes).toEqual([]);

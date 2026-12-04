@@ -51,7 +51,7 @@ describe('indexing The Bat! message bases', () => {
   beforeAll(async () => {
     db = await openTestDatabase();
     const tree = await nodeSourceTree(CASES_DIR);
-    const scan = await detectArchive(tree);
+    const { scan } = await detectArchive(tree);
     const { sources, walk } = await collectIndexSources(
       tree,
       scan.mailboxes,

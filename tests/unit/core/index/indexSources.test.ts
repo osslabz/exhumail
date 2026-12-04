@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../../src/core/archive/detectArchive';
-import { collectIndexSources } from '../../../../src/core/index/indexSources';
+import {
+  collectIndexSources,
+  pairIndexSources,
+} from '../../../../src/core/index/indexSources';
 import {
   listSourceTree,
   type ListedFile,
@@ -21,7 +24,9 @@ describe('collectIndexSources', () => {
   it('pairs detected mailboxes with tree entries', async () => {
     const files = corpusFiles();
     const tree = listSourceTree('archive', files);
-    const { mailboxes } = await detectArchive(tree);
+    const {
+      scan: { mailboxes },
+    } = await detectArchive(tree);
 
     const { sources } = await collectIndexSources(tree, mailboxes, [], []);
 
@@ -42,9 +47,38 @@ describe('collectIndexSources', () => {
     }
   });
 
+  it('pairs mailboxes with the entries it is given', async () => {
+    const files = corpusFiles();
+    const tree = listSourceTree('archive', files);
+    const { scan, entries } = await detectArchive(tree);
+
+    const { sources } = pairIndexSources(entries, scan.mailboxes, [], []);
+
+    expect(
+      sources.map(({ path, size, lastModified }) => ({
+        path,
+        size,
+        lastModified,
+      })),
+    ).toEqual(
+      scan.mailboxes.map(({ path, size, lastModified }) => ({
+        path,
+        size,
+        lastModified,
+      })),
+    );
+    for (const source of sources) {
+      const original = files.find(({ path }) => path === source.path)!.file!;
+      const bytes = new Uint8Array(await (await source.blob()).arrayBuffer());
+      expect(bytes).toEqual(new Uint8Array(await original.arrayBuffer()));
+    }
+  });
+
   it('takes size and modification time from the current entry', async () => {
     const files = corpusFiles();
-    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const {
+      scan: { mailboxes },
+    } = await detectArchive(listSourceTree('archive', files));
     const changed = files.map((entry) =>
       entry.path === mailboxes[0].path
         ? { path: entry.path, file: new File(['x'], 'x', { lastModified: 5 }) }
@@ -63,7 +97,9 @@ describe('collectIndexSources', () => {
 
   it('returns a failing source for a mailbox missing from the tree', async () => {
     const files = corpusFiles();
-    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const {
+      scan: { mailboxes },
+    } = await detectArchive(listSourceTree('archive', files));
     const missing = mailboxes[1];
     const remaining = files.filter(({ path }) => path !== missing.path);
 
@@ -91,7 +127,9 @@ describe('collectIndexSources', () => {
 
   it('passes an unreadable entry on as a failing source', async () => {
     const files = corpusFiles();
-    const { mailboxes } = await detectArchive(listSourceTree('archive', files));
+    const {
+      scan: { mailboxes },
+    } = await detectArchive(listSourceTree('archive', files));
     const unreadable = files.map((entry) =>
       entry.path === mailboxes[2].path
         ? { path: entry.path, file: null }
@@ -111,16 +149,16 @@ describe('collectIndexSources', () => {
   describe('the tree walk', () => {
     it('sees an entry the scan could not read', async () => {
       const files = corpusFiles();
-      const { mailboxes } = await detectArchive(
-        listSourceTree('archive', files),
-      );
+      const {
+        scan: { mailboxes },
+      } = await detectArchive(listSourceTree('archive', files));
       const unreadable = files.map((entry) =>
         entry.path === mailboxes[2].path
           ? { path: entry.path, file: null }
           : entry,
       );
       const tree = listSourceTree('archive', unreadable);
-      const scan = await detectArchive(tree);
+      const { scan } = await detectArchive(tree);
 
       const { walk } = await collectIndexSources(
         tree,
@@ -136,7 +174,9 @@ describe('collectIndexSources', () => {
     it('tells an unreadable path from one that is merely present', async () => {
       const files = corpusFiles();
       const tree = listSourceTree('archive', files);
-      const { mailboxes } = await detectArchive(tree);
+      const {
+        scan: { mailboxes },
+      } = await detectArchive(tree);
       const unreadablePath = mailboxes[2].path;
 
       const { walk } = await collectIndexSources(

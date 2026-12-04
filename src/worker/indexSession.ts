@@ -1,4 +1,5 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
+import type { DetectedArchive } from '../core/archive/detectArchive';
 import { exceedsMemoryModeLimit, type ScanResult } from '../core/archive/model';
 import {
   describeError,
@@ -6,7 +7,11 @@ import {
   SchemaVersionError,
 } from '../core/errors';
 import { indexArchive, type IndexerDeps } from '../core/index/indexer';
-import { collectIndexSources } from '../core/index/indexSources';
+import {
+  collectIndexSources,
+  pairIndexSources,
+  type CollectedIndexSources,
+} from '../core/index/indexSources';
 import { LOCATION_FLAG } from '../core/index/locationFlags';
 import { readIndexReport, type IndexReport } from '../core/index/indexReport';
 import { prepareSchema } from '../core/index/schema';
@@ -41,7 +46,11 @@ import {
   SQLITE_NOMEM,
   sqlitePrimaryCode,
 } from '../core/sqliteResultCodes';
-import type { ByteSource, SourceTree } from '../core/source/sourceTree';
+import type {
+  ByteSource,
+  SourceEntry,
+  SourceTree,
+} from '../core/source/sourceTree';
 import type { LocationInfo, MessageOutcome, RawMessageOutcome } from './api';
 import type {
   OpenedIndexDatabase,
@@ -92,6 +101,8 @@ interface ScannedFolder {
   archiveId: string;
   tree: SourceTree;
   scan: ScanResult;
+  /** The scan's walk, kept until an index run starts; later runs walk again to see changed files. */
+  scanEntries: readonly SourceEntry[] | undefined;
 }
 
 interface RunningIndex {
@@ -138,7 +149,21 @@ function sourceMapOf(sources: IndexSource[]): Map<string, IndexSource> {
   return new Map(sources.map((source) => [source.path, source]));
 }
 
-function collectFrom({ tree, scan }: ScannedFolder) {
+function collectFrom({
+  tree,
+  scan,
+  scanEntries,
+}: ScannedFolder): Promise<CollectedIndexSources> {
+  if (scanEntries !== undefined) {
+    return Promise.resolve(
+      pairIndexSources(
+        scanEntries,
+        scan.mailboxes,
+        scan.unreadablePaths,
+        scan.unlistedPaths,
+      ),
+    );
+  }
   return collectIndexSources(
     tree,
     scan.mailboxes,
@@ -151,7 +176,7 @@ export class IndexSession {
   private index: OpenIndex | undefined;
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
-  // Memoised, so the first read after a scan walks the tree once.
+  // Memoised, so reads after a scan collect the sources once.
   private sources: Promise<Map<string, IndexSource>> | undefined;
   private running: RunningIndex | undefined;
   private lastLifecycleChange: Promise<unknown> = Promise.resolve();
@@ -259,8 +284,19 @@ export class IndexSession {
     return { kind: 'outdated' };
   }
 
-  useScan(tree: SourceTree, scan: ScanResult, archiveId: string): void {
-    this.folder = { archiveId, tree, scan };
+  useScan(
+    tree: SourceTree,
+    detected: DetectedArchive,
+    archiveId: string,
+  ): void {
+    this.folder = {
+      archiveId,
+      tree,
+      scan: detected.scan,
+      // A scan without a mailbox starts no run, which is what releases the entries.
+      scanEntries:
+        detected.scan.mailboxes.length > 0 ? detected.entries : undefined,
+    };
     this.folderIsFresh = true;
     this.sources = undefined;
   }
@@ -409,6 +445,7 @@ export class IndexSession {
   ): Promise<IndexRunSummary> {
     try {
       const { sources, walk } = await collectFrom(folder);
+      folder.scanEntries = undefined;
       // A scan that landed during the walk replaced this folder, and its sources win.
       if (this.folder === folder) {
         this.sources = Promise.resolve(sourceMapOf(sources));

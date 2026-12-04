@@ -1,15 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
-import type {
-  MessageRow,
-  SearchResponse,
-} from '../../../../src/core/query/searchMessages.ts';
+import type { SearchResponse } from '../../../../src/core/query/searchMessages.ts';
 import {
   type ListFilter,
   MAX_CACHED_PAGES,
   MessageListModel,
   PAGE_SIZE,
 } from '../../../../src/ui/list/messageListModel.ts';
+import { rowWith } from '../../helpers/messageRow.ts';
 
 const filterOf = (overrides: Partial<ListFilter> = {}): ListFilter => ({
   query: '',
@@ -17,19 +15,6 @@ const filterOf = (overrides: Partial<ListFilter> = {}): ListFilter => ({
   includeDeleted: false,
   sort: 'newest',
   ...overrides,
-});
-
-const rowWith = (id: number): MessageRow => ({
-  id,
-  date: null,
-  subject: `subject ${id}`,
-  fromName: '',
-  fromEmail: '',
-  hasAttachment: false,
-  isUnread: false,
-  isFlagged: false,
-  isDeleted: false,
-  locationCount: 1,
 });
 
 interface PendingFetch {

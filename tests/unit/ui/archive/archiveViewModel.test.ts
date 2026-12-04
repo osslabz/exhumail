@@ -8,7 +8,6 @@ import type { IndexProgress } from '../../../../src/core/index/types.ts';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
 import type { FolderCount } from '../../../../src/core/query/folderCounts.ts';
 import type {
-  MessageRow,
   SearchRequest,
   SearchResponse,
 } from '../../../../src/core/query/searchMessages.ts';
@@ -37,19 +36,7 @@ import type {
   StartIndexOptions,
 } from '../../../../src/worker/indexSession.ts';
 import { counts } from '../../helpers/counts.ts';
-
-const rowWith = (id: number): MessageRow => ({
-  id,
-  date: null,
-  subject: `subject ${id}`,
-  fromName: '',
-  fromEmail: '',
-  hasAttachment: false,
-  isUnread: false,
-  isFlagged: false,
-  isDeleted: false,
-  locationCount: 1,
-});
+import { rowWith } from '../../helpers/messageRow.ts';
 
 interface PendingSearch {
   request: SearchRequest;

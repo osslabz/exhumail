@@ -1,14 +1,18 @@
 import * as Comlink from 'comlink';
 import { pickedFolderFromFiles } from '../../src/ui/folderAccess/pickedFolder.ts';
+import { PAGE_SIZE as LIST_PAGE_SIZE } from '../../src/ui/list/messageListModel.ts';
 import { createWorkerClient } from '../../src/ui/workerClient.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
 import type { AttributionWorkerApi } from './attributionWorker.ts';
 import {
   BENCH_QUERIES,
+  DEEP_PAGE_QUERIES,
+  deepestOffset,
   percentile,
   QUERY_REPEATS,
   WARMUP_REPEATS,
   type BenchResult,
+  type DeepPageTiming,
   type QueryTiming,
 } from './benchQueries.ts';
 import type { ChromiumAttribution } from './chromiumAttribution.ts';
@@ -94,6 +98,43 @@ async function run(): Promise<PageBenchResult> {
     });
   }
 
+  const deepPages: DeepPageTiming[] = [];
+  for (const { label, query, sort, folderPath } of DEEP_PAGE_QUERIES) {
+    const request = { query, sort, folderPath, includeDeleted: false };
+    const { total = 0 } = await worker.search({
+      ...request,
+      offset: 0,
+      limit: LIST_PAGE_SIZE,
+      withTotal: true,
+      timeZone: 'UTC',
+    });
+    const offset = deepestOffset(total, LIST_PAGE_SIZE);
+    const search = () =>
+      worker.search({
+        ...request,
+        offset,
+        limit: LIST_PAGE_SIZE,
+        withTotal: false,
+        timeZone: 'UTC',
+      });
+    for (let repeat = 0; repeat < WARMUP_REPEATS; repeat += 1) await search();
+    const samples: number[] = [];
+    for (let repeat = 0; repeat < QUERY_REPEATS; repeat += 1) {
+      const begin = performance.now();
+      await search();
+      samples.push(performance.now() - begin);
+    }
+    deepPages.push({
+      label,
+      query,
+      folderPath,
+      offset,
+      total,
+      p50Ms: percentile(samples, 50),
+      p95Ms: percentile(samples, 95),
+    });
+  }
+
   return {
     variant: 'chromium',
     storage: storage.mode,
@@ -103,6 +144,7 @@ async function run(): Promise<PageBenchResult> {
     mbPerSecond: bytes / 1_000_000 / indexSeconds,
     messagesPerSecond: messagesRead / indexSeconds,
     queries,
+    deepPages,
   };
 }
 

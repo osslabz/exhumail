@@ -53,36 +53,83 @@ function indexingTable(results: readonly BenchResult[]): string[] {
   ];
 }
 
-function queryTable(results: readonly BenchResult[]): string[] {
+interface TimingColumns<T extends QueryTiming> {
+  /** Headers of the cells every variant shares, label first. */
+  shared: readonly string[];
+  sharedCells: (timing: T) => string[];
+  /** Headers of each variant's cells, without the variant prefix. */
+  perVariant: readonly string[];
+  variantCells: (timing: T) => string[];
+}
+
+/** One row per label, with each variant's cells side by side; a variant without the label leaves its cells empty. */
+function timingTable<T extends QueryTiming>(
+  variants: readonly { variant: string; timings: readonly T[] }[],
+  columns: TimingColumns<T>,
+): string[] {
   const header = [
-    'Query',
-    'Text',
-    ...results.flatMap(({ variant }) => [
-      `${variant} hits`,
-      `${variant} p50 ms`,
-      `${variant} p95 ms`,
-      `${variant} target`,
-    ]),
+    ...columns.shared,
+    ...variants.flatMap(({ variant }) =>
+      columns.perVariant.map((column) => `${variant} ${column}`),
+    ),
   ];
-  const labels = new Map<string, string>();
-  for (const { queries } of results) {
-    for (const { label, query } of queries) labels.set(label, query);
+  const firstByLabel = new Map<string, T>();
+  for (const { timings } of variants) {
+    for (const timing of timings) {
+      if (!firstByLabel.has(timing.label)) {
+        firstByLabel.set(timing.label, timing);
+      }
+    }
   }
-  const rows = [...labels].map(([label, query]) => {
-    const cells = results.flatMap(({ queries }) => {
-      const timing = queries.find((candidate) => candidate.label === label);
+  const rows = [...firstByLabel].map(([label, first]) => {
+    const cells = variants.flatMap(({ timings }) => {
+      const timing = timings.find((candidate) => candidate.label === label);
       return timing === undefined
-        ? ['', '', '', '']
-        : [
-            String(timing.total),
-            oneDecimal(timing.p50Ms),
-            oneDecimal(timing.p95Ms),
-            queryTarget(timing),
-          ];
+        ? columns.perVariant.map(() => '')
+        : columns.variantCells(timing);
     });
-    return row([label, `\`${query}\``, ...cells]);
+    return row([...columns.sharedCells(first), ...cells]);
   });
   return [row(header), separator(header.length), ...rows];
+}
+
+const latencyCells = (timing: QueryTiming): string[] => [
+  oneDecimal(timing.p50Ms),
+  oneDecimal(timing.p95Ms),
+  queryTarget(timing),
+];
+
+function queryTable(results: readonly BenchResult[]): string[] {
+  return timingTable(
+    results.map(({ variant, queries }) => ({ variant, timings: queries })),
+    {
+      shared: ['Query', 'Text'],
+      sharedCells: ({ label, query }) => [label, `\`${query}\``],
+      perVariant: ['hits', 'p50 ms', 'p95 ms', 'target'],
+      variantCells: (timing) => [String(timing.total), ...latencyCells(timing)],
+    },
+  );
+}
+
+function deepPageTable(results: readonly BenchResult[]): string[] {
+  return timingTable(
+    results.flatMap(({ variant, deepPages }) =>
+      deepPages === undefined ? [] : [{ variant, timings: deepPages }],
+    ),
+    {
+      shared: ['Deepest page', 'Text', 'Folder'],
+      sharedCells: ({ label, query, folderPath }) => [
+        label,
+        `\`${query}\``,
+        folderPath ?? '',
+      ],
+      perVariant: ['offset', 'p50 ms', 'p95 ms', 'target'],
+      variantCells: (timing) => [
+        String(timing.offset),
+        ...latencyCells(timing),
+      ],
+    },
+  );
 }
 
 export function renderBenchResults(results: readonly BenchResult[]): string {
@@ -95,6 +142,9 @@ export function renderBenchResults(results: readonly BenchResult[]): string {
     '',
     ...queryTable(ordered),
     '',
+    ...(ordered.some(({ deepPages }) => deepPages !== undefined)
+      ? [...deepPageTable(ordered), '']
+      : []),
     `Targets: indexing at least ${INDEX_TARGET_MB_PER_SECOND} MB/s (Chromium only), query p95 under ${QUERY_TARGET_P95_MS} ms.`,
     '',
     'Machines:',

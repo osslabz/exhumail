@@ -70,4 +70,32 @@ describe('renderBenchResults', () => {
     expect(text).toContain('node hits');
     expect(text).not.toContain('chromium');
   });
+
+  it('renders the deepest pages of the variants that measured them', () => {
+    const chromium: BenchResult = {
+      ...CHROMIUM,
+      deepPages: [
+        {
+          label: 'deepest page: folder',
+          query: '',
+          folderPath: 'Mail/Local Folders/Inbox/Box-07',
+          offset: 49_900,
+          total: 50_000,
+          p50Ms: 12.34,
+          p95Ms: 250,
+        },
+      ],
+    };
+    const lines = renderBenchResults([NODE, chromium]).split('\n');
+    expect(lines).toContain(
+      '| Deepest page | Text | Folder | chromium offset | chromium p50 ms | chromium p95 ms | chromium target |',
+    );
+    expect(lines).toContain(
+      '| deepest page: folder | `` | Mail/Local Folders/Inbox/Box-07 | 49900 | 12.3 | 250.0 | missed (250.0 vs 200 ms) |',
+    );
+  });
+
+  it('leaves the deep-page table out when nothing measured it', () => {
+    expect(renderBenchResults([NODE])).not.toContain('Deepest page');
+  });
 });

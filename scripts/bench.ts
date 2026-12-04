@@ -9,6 +9,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
+import {
+  DEFAULT_MESSAGES,
+  rewritesResultsTable,
+  VARIANTS,
+  type BenchOptions,
+} from './bench/benchOptions.ts';
 import type { BenchResult } from './bench/benchQueries.ts';
 import { runChromiumBench } from './bench/chromiumBench.ts';
 import type { ChromiumAttribution } from './bench/chromiumAttribution.ts';
@@ -21,7 +27,6 @@ import {
 } from './bench/syntheticArchive.ts';
 import { replaceBetweenMarkers, type Markers } from './renderBrowserSupport.ts';
 
-const DEFAULT_MESSAGES = 100_000;
 const SEED = 1;
 const SIZE_CHECK_MESSAGES = 20_000;
 const NODE_DATABASE_LIMIT_BYTES = 1_000_000_000;
@@ -31,20 +36,18 @@ const BENCH_MARKERS: Markers = {
   start: '<!-- bench-results:start -->',
   end: '<!-- bench-results:end -->',
 };
-const VARIANTS = ['node', 'chromium'] as const;
-type Variant = (typeof VARIANTS)[number];
-
 interface Mailbox {
   path: string;
   folderPath: string;
   messages: number;
 }
 
-function parseOptions(): { messages: number; only?: Variant } {
+function parseOptions(): BenchOptions & { skipAttribution: boolean } {
   const { values } = parseArgs({
     options: {
       messages: { type: 'string', default: String(DEFAULT_MESSAGES) },
       only: { type: 'string' },
+      'skip-attribution': { type: 'boolean', default: false },
     },
   });
   const messages = Number(values.messages);
@@ -57,7 +60,7 @@ function parseOptions(): { messages: number; only?: Variant } {
   if (values.only !== undefined && only === undefined) {
     throw new RangeError(`--only must be node or chromium, got ${values.only}`);
   }
-  return { messages, only };
+  return { messages, only, skipAttribution: values['skip-attribution'] };
 }
 
 /** Writes the archive once; a directory with `.complete` is reused. */
@@ -96,12 +99,6 @@ function ensureArchive(messages: number): {
 function writeJson(name: string, value: unknown): void {
   mkdirSync(RESULTS_DIR, { recursive: true });
   writeFileSync(join(RESULTS_DIR, name), `${JSON.stringify(value, null, 2)}\n`);
-}
-
-function readResults(): BenchResult[] {
-  return VARIANTS.map((variant) => join(RESULTS_DIR, `${variant}.json`))
-    .filter((path) => existsSync(path))
-    .map((path) => JSON.parse(readFileSync(path, 'utf8')) as BenchResult);
 }
 
 type RunNodeBench = typeof import('./bench/nodeBench.ts').runNodeBench;
@@ -149,7 +146,7 @@ async function runCappedNode(
     : runNode(runNodeBench, fitting);
 }
 
-async function runNodeVariant(messages: number): Promise<void> {
+async function runNodeVariant(messages: number): Promise<BenchResult> {
   const server = await createServer({
     server: { port: 0, host: '127.0.0.1', hmr: false },
     logLevel: 'error',
@@ -165,12 +162,16 @@ async function runNodeVariant(messages: number): Promise<void> {
     writeJson('node.json', result);
     writeJson('node-attribution.json', attribution);
     console.log(JSON.stringify(attribution, null, 2));
+    return result;
   } finally {
     await server.close();
   }
 }
 
-async function runChromiumVariant(messages: number): Promise<void> {
+async function runChromiumVariant(
+  messages: number,
+  skipAttribution: boolean,
+): Promise<BenchResult> {
   const { dir } = ensureArchive(messages);
   const server = await createServer({
     server: { port: 0, host: '127.0.0.1', hmr: false },
@@ -181,24 +182,46 @@ async function runChromiumVariant(messages: number): Promise<void> {
     const baseUrl = server.resolvedUrls?.local[0];
     if (baseUrl === undefined) throw new Error('The Vite server has no URL');
     let attribution: ChromiumAttribution | undefined;
-    const result = await runChromiumBench(baseUrl, dir, (measured) => {
-      attribution = measured;
-    });
+    const result = await runChromiumBench(
+      baseUrl,
+      dir,
+      skipAttribution
+        ? undefined
+        : (measured) => {
+            attribution = measured;
+          },
+    );
     writeJson('chromium.json', result);
-    writeJson('chromium-attribution.json', attribution);
-    console.log(JSON.stringify(attribution, null, 2));
+    if (attribution !== undefined) {
+      writeJson('chromium-attribution.json', attribution);
+      console.log(JSON.stringify(attribution, null, 2));
+    }
+    return result;
   } finally {
     await server.close();
   }
 }
 
-const { messages, only } = parseOptions();
-if (only !== 'chromium') await runNodeVariant(messages);
-if (only !== 'node') await runChromiumVariant(messages);
+const options = parseOptions();
+const results: BenchResult[] = [];
+if (options.only !== 'chromium') {
+  results.push(await runNodeVariant(options.messages));
+}
+if (options.only !== 'node') {
+  results.push(
+    await runChromiumVariant(options.messages, options.skipAttribution),
+  );
+}
 
-const table = renderBenchResults(readResults());
-writeFileSync(
-  DOC_PATH,
-  replaceBetweenMarkers(readFileSync(DOC_PATH, 'utf8'), table, BENCH_MARKERS),
-);
+const table = renderBenchResults(results);
 console.log(`\n${table}`);
+if (rewritesResultsTable(options)) {
+  writeFileSync(
+    DOC_PATH,
+    replaceBetweenMarkers(readFileSync(DOC_PATH, 'utf8'), table, BENCH_MARKERS),
+  );
+} else {
+  console.log(
+    `\n${DOC_PATH} left alone: only a run of ${VARIANTS.join(' and ')} at ${DEFAULT_MESSAGES} messages rewrites its results table.`,
+  );
+}

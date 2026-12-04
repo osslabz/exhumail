@@ -13,4 +13,8 @@ export const MAILBOX_FORMATS: Readonly<
   tbb: TBB_FORMAT,
 };
 
+export const MAILBOX_FORMAT_NAMES = Object.keys(
+  MAILBOX_FORMATS,
+) as readonly MailboxFormat[];
+
 export type ReaderAnomalyKind = MboxAnomalyKind | TbbAnomalyKind;

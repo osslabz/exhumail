@@ -52,15 +52,44 @@ describe('listSourceTree', () => {
 
   it('omits files below a skipped directory at any depth', async () => {
     const tree = listSourceTree('root', [
+      listed('prefs.js'),
       listed('cache2/a'),
       listed('x/cache2/b'),
       listed('cache2x/c'),
-      listed('cache2'),
+      listed('q/prefs.js'),
+      listed('q/cache2'),
     ]);
     const entries = await collect(
-      tree.entries({ skipDirectory: (n) => n === 'cache2' }),
+      tree.entries({
+        skipDirectory: (n, siblings) =>
+          n === 'cache2' && siblings.has('prefs.js'),
+      }),
     );
-    expect(entries.map((e) => e.path)).toEqual(['cache2x/c', 'cache2']);
+    expect(entries.map((e) => e.path)).toEqual([
+      'prefs.js',
+      'x/cache2/b',
+      'cache2x/c',
+      'q/prefs.js',
+      'q/cache2',
+    ]);
+  });
+
+  it('passes each directory the names beside it', async () => {
+    const tree = listSourceTree('root', [
+      listed('p/prefs.js'),
+      listed('p/cache2/x'),
+      listed('p/Mail/y'),
+    ]);
+    const seen = new Map<string, string[]>();
+    await collect(
+      tree.entries({
+        skipDirectory: (n, siblings) => {
+          seen.set(n, [...siblings].sort());
+          return false;
+        },
+      }),
+    );
+    expect(seen.get('cache2')).toEqual(['Mail', 'cache2', 'prefs.js']);
   });
 
   it("blob() returns the file's bytes", async () => {

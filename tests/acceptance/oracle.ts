@@ -9,6 +9,8 @@ export interface OracleMailbox {
   messages: number | null;
 }
 
+const PROFILE_MARKER = 'prefs.js';
+
 const SKIPPED_DIRECTORIES = new Set([
   'Cache',
   'cache2',
@@ -20,32 +22,6 @@ const SKIPPED_DIRECTORIES = new Set([
   'saved-telemetry-pings',
   'extensions',
   'storage',
-]);
-
-const SKIPPED_EXTENSIONS = new Set([
-  '.msf',
-  '.dat',
-  '.html',
-  '.htm',
-  '.rdf',
-  '.sqlite',
-  '.sqlite-journal',
-  '.sqlite-wal',
-  '.json',
-  '.js',
-  '.mab',
-  '.zip',
-  '.gz',
-  '.db',
-  '.ini',
-  '.xml',
-  '.log',
-  '.txt',
-  '.tbi',
-  '.tbn',
-  '.lz4',
-  '.mozlz4',
-  '.bak',
 ]);
 
 const SNIFF_BYTES = 1024;
@@ -144,13 +120,12 @@ async function listFiles(root: string, relative = ''): Promise<Candidate[]> {
   for (const entry of entries) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORIES.has(entry.name)) {
+      const skipped =
+        SKIPPED_DIRECTORIES.has(entry.name) && siblings.has(PROFILE_MARKER);
+      if (!skipped) {
         found.push(...(await listFiles(root, path)));
       }
-    } else if (
-      entry.isFile() &&
-      !SKIPPED_EXTENSIONS.has(extensionOf(entry.name))
-    ) {
+    } else if (entry.isFile()) {
       const absolute = join(root, path);
       found.push({
         relative: path,

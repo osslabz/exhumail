@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../../src/core/archive/detectArchive.ts';
+import { SNIFF_BYTES } from '../../../../src/core/archive/sniff.ts';
 import {
   exceedsMemoryModeLimit,
   MEMORY_MODE_LIMIT_BYTES,
@@ -7,11 +8,14 @@ import {
 import { TBB_FILE_MAGIC } from '../../../../src/core/readers/tbb/magic.ts';
 import {
   listSourceTree,
+  type ByteSource,
   type ListedFile,
+  type SourceEntry,
   type SourceTree,
 } from '../../../../src/core/source/sourceTree.ts';
 import { counts } from '../../helpers/counts.ts';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree.ts';
+import { spySource } from '../../helpers/spySource.ts';
 
 const MBOX =
   'From a@example.org Mon Jan  1 00:00:00 2018\nSubject: x\n\nbody\n';
@@ -49,8 +53,7 @@ describe('detectArchive', () => {
     ]);
     expect(result.counts).toMatchObject({
       files: 2,
-      skippedByExtension: 1,
-      sniffed: 0,
+      sniffed: 1,
       mailboxes: 1,
     });
   });
@@ -61,19 +64,80 @@ describe('detectArchive', () => {
     expect(result.counts).toMatchObject({ files: 1, sniffed: 0 });
   });
 
-  it('a skipped extension is never sniffed', async () => {
-    const { mailboxes, counts } = await scan(listed('x.txt'));
-    expect(mailboxes).toEqual([]);
-    expect(counts).toMatchObject({ skippedByExtension: 1, sniffed: 0 });
+  it('finds a mailbox whatever its extension', async () => {
+    const { mailboxes, counts } = await scan(
+      listed('node.js'),
+      listed('Inbox.bak'),
+      listed('notes.txt'),
+      listed('2019.zip'),
+    );
+    expect(mailboxes.map((m) => [m.path, m.format])).toEqual([
+      ['2019.zip', 'mbox'],
+      ['Inbox.bak', 'mbox'],
+      ['node.js', 'mbox'],
+      ['notes.txt', 'mbox'],
+    ]);
+    expect(counts).toMatchObject({ files: 4, sniffed: 4, mailboxes: 4 });
   });
 
-  it('files below skipped directories are neither counted nor detected', async () => {
+  it('skips profile directories only beside prefs.js', async () => {
+    const tbb = new Uint8Array([...TBB_MAGIC, 0]);
     const { mailboxes, counts } = await scan(
-      listed('cache2/entries/Inbox'),
-      listed('Mail/Inbox'),
+      listed('Profile/prefs.js', 'user_pref("a", 1);\n'),
+      listed('Profile/cache2/entries/Inbox'),
+      listed('Profile/Mail/Inbox'),
+      listed('TheBat/Cache/MESSAGES.tbb', tbb),
+      listed('TheBat/storage/Inbox'),
     );
-    expect(mailboxes.map((m) => m.path)).toEqual(['Mail/Inbox']);
-    expect(counts.files).toBe(1);
+    expect(mailboxes.map((m) => m.path)).toEqual([
+      'Profile/Mail/Inbox',
+      'TheBat/Cache/MESSAGES.tbb',
+      'TheBat/storage/Inbox',
+    ]);
+    expect(counts.files).toBe(4);
+  });
+
+  it('skips profile directories of a profile below the picked folder', async () => {
+    const { mailboxes } = await scan(
+      listed('Profiles/x.default/prefs.js', 'user_pref("a", 1);\n'),
+      listed('Profiles/x.default/cache2/entries/Inbox'),
+      listed('Profiles/x.default/Mail/Inbox'),
+    );
+    expect(mailboxes.map((m) => m.path)).toEqual([
+      'Profiles/x.default/Mail/Inbox',
+    ]);
+  });
+
+  it('reads at most SNIFF_BYTES from the head of each file', async () => {
+    const MiB = 1024 * 1024;
+    const summary = spySource(
+      new TextEncoder().encode(
+        '// <!-- <mdb:mork:z v="1.4"/> -->\n'.padEnd(MiB, 'x'),
+      ),
+    );
+    const mailbox = spySource(new TextEncoder().encode(MBOX.padEnd(MiB, 'x')));
+    const empty = spySource(new Uint8Array(0));
+    const entry = (path: string, source: ByteSource): SourceEntry => ({
+      path,
+      size: source.size,
+      lastModified: 1,
+      blob: () => Promise.resolve(source),
+    });
+    const tree: SourceTree = {
+      rootName: 'root',
+      // eslint-disable-next-line @typescript-eslint/require-await -- AsyncIterable contract
+      async *entries() {
+        yield entry('Inbox.msf', summary.source);
+        yield entry('Inbox', mailbox.source);
+        yield entry('Trash', empty.source);
+      },
+    };
+
+    await detectArchive(tree);
+
+    expect(summary.slices).toEqual([[0, SNIFF_BYTES]]);
+    expect(mailbox.slices).toEqual([[0, SNIFF_BYTES]]);
+    expect(empty.slices).toEqual([]);
   });
 
   it('a .tbi-only folder counts as index only, a folder with .tbb and .tbi does not', async () => {
@@ -225,8 +289,7 @@ describe('detectArchive', () => {
     );
     expect(result.counts).toEqual({
       files: 19,
-      skippedByExtension: 11,
-      sniffed: 6,
+      sniffed: 17,
       unreadable: 0,
       mailboxes: 6,
       mailboxBytes: result.mailboxes.reduce((sum, m) => sum + m.size, 0),
@@ -246,8 +309,7 @@ describe('detectArchive', () => {
     ]);
     expect(result.counts).toMatchObject({
       files: 5,
-      skippedByExtension: 2,
-      sniffed: 3,
+      sniffed: 5,
       unreadable: 0,
       mailboxes: 3,
       indexOnlyFolders: 1,
@@ -261,8 +323,7 @@ describe('detectArchive', () => {
     expect(result.mailboxes).toEqual([]);
     expect(result.counts).toEqual({
       files: 5,
-      skippedByExtension: 2,
-      sniffed: 2,
+      sniffed: 4,
       unreadable: 0,
       mailboxes: 0,
       mailboxBytes: 0,

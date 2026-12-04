@@ -36,9 +36,9 @@ Timings of row open, folder open and row scroll are recorded as 50th and 95th pe
 
 `tests/acceptance/oracle.ts` is plain Node and imports nothing from `src/` or `scripts/`, so a disagreement with the app is a finding. It applies the spec's rules itself:
 
-- It skips the same directory names and file extensions as the app. This keeps it away from credential stores such as `logins.json` and `*.sqlite`.
-- A zero-length file with a sibling `<name>.msf` is an empty mbox.
-- Every other file is classified from its first 1024 bytes: mbox if the first line is a separator, The Bat! base if it starts with `20 06 79 19`.
+- It skips the same directory names as the app, and only when they sit beside a `prefs.js`, the root of a Thunderbird or Postbox profile. Every other directory is walked.
+- A zero-length file with a sibling `<name>.msf` is an empty mbox. Nothing is read from an empty file.
+- Every other file is classified from at most its first 1024 bytes, credential stores such as `logins.json` and `*.sqlite` included: mbox if the first line is a separator, The Bat! base if it starts with `20 06 79 19`.
 - A separator line is `From ` alone, or `From <token>`, a weekday, a month, a day and a time with optional seconds, followed by a space or the end of the line.
 - Mbox messages are counted by streaming the file in chunks. The count of a The Bat! base is the message count in the `.tbi` beside it, read as a little-endian 32-bit integer at offset 12.
 

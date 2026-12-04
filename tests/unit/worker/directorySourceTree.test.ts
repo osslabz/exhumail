@@ -57,18 +57,53 @@ describe('directorySourceTree', () => {
 
   it('never opens a skipped directory', async () => {
     const handle = fakeDirectoryHandle('root', {
+      'prefs.js': '0',
       'keep/a': '1',
       'cache2/b': '2',
       'cache2/deep/c': '3',
     });
     const entries = await collect(
       directorySourceTree(handle).entries({
-        skipDirectory: (n) => n === 'cache2',
+        skipDirectory: (n, siblings) =>
+          n === 'cache2' && siblings.has('prefs.js'),
       }),
     );
-    expect(entries.map((e) => e.path)).toEqual(['keep/a']);
+    expect(entries.map((e) => e.path).sort()).toEqual(['keep/a', 'prefs.js']);
     expect(handle.entriesCalls.get('cache2')).toBeUndefined();
     expect(handle.entriesCalls.get('keep')).toBe(1);
+  });
+
+  it('skips profile directories when prefs.js is listed after them', async () => {
+    const handle = fakeDirectoryHandle(
+      'root',
+      { 'prefs.js': '0', 'keep/a': '1', 'cache2/b': '2' },
+      1,
+      [],
+      { '': { order: ['cache2', 'prefs.js', 'keep'] } },
+    );
+    const entries = await collect(
+      directorySourceTree(handle).entries({
+        skipDirectory: (n, siblings) =>
+          n === 'cache2' && siblings.has('prefs.js'),
+      }),
+    );
+    expect(entries.map((e) => e.path).sort()).toEqual(['keep/a', 'prefs.js']);
+    expect(handle.entriesCalls.get('cache2')).toBeUndefined();
+  });
+
+  it('opens a listed directory with no prefs.js beside it', async () => {
+    const handle = fakeDirectoryHandle('root', {
+      'keep/a': '1',
+      'cache2/b': '2',
+    });
+    const entries = await collect(
+      directorySourceTree(handle).entries({
+        skipDirectory: (n, siblings) =>
+          n === 'cache2' && siblings.has('prefs.js'),
+      }),
+    );
+    expect(entries.map((e) => e.path).sort()).toEqual(['cache2/b', 'keep/a']);
+    expect(handle.entriesCalls.get('cache2')).toBe(1);
   });
 
   it('yields a file whose getFile() fails as unreadable and keeps walking', async () => {
@@ -103,6 +138,30 @@ describe('directorySourceTree', () => {
     expect(reported).toEqual([
       { path: 'dir/bad', message: 'cannot list dir/bad' },
     ]);
+  });
+
+  it('yields what was listed before a listing failed', async () => {
+    const handle = fakeDirectoryHandle(
+      'root',
+      { a: '1', 'dir/x': '2', 'dir/y': '3', 'dir/z': '4', z: '5' },
+      1,
+      [],
+      { dir: { failAfter: 2 } },
+    );
+    const reported: { path: string; message: string }[] = [];
+    const entries = await collect(
+      directorySourceTree(handle).entries({
+        onUnreadableDirectory: (path, error) =>
+          reported.push({ path, message: (error as Error).message }),
+      }),
+    );
+    expect(entries.map((e) => e.path).sort()).toEqual([
+      'a',
+      'dir/x',
+      'dir/y',
+      'z',
+    ]);
+    expect(reported).toEqual([{ path: 'dir', message: 'cannot list dir' }]);
   });
 
   it('rejects when the root itself cannot be listed', async () => {

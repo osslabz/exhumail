@@ -1,31 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isSkippedDirectory,
-  isSkippedFile,
-} from '../../../../src/core/archive/skipLists.ts';
-
-describe('isSkippedFile', () => {
-  it('skips listed extensions case-insensitively', () => {
-    expect(isSkippedFile('Inbox.MSF')).toBe(true);
-    expect(isSkippedFile('x.sqlite-journal')).toBe(true);
-  });
-
-  it('keeps dotted mailbox names', () => {
-    for (const name of [
-      'web.de',
-      'Dr.bahr',
-      'INBOX.v20160713-49736ce7',
-      'MESSAGES.tbb',
-      'Inbox',
-    ]) {
-      expect(isSkippedFile(name), name).toBe(false);
-    }
-  });
-});
+import { isSkippedDirectory } from '../../../../src/core/archive/skipLists.ts';
 
 describe('isSkippedDirectory', () => {
-  it('skips listed directory names exactly', () => {
-    expect(isSkippedDirectory('cache2')).toBe(true);
-    expect(isSkippedDirectory('Cache2')).toBe(false);
+  it('skips a listed directory beside prefs.js', () => {
+    expect(
+      isSkippedDirectory('cache2', new Set(['prefs.js', 'cache2', 'Mail'])),
+    ).toBe(true);
+  });
+
+  it('walks a listed directory without prefs.js beside it', () => {
+    expect(
+      isSkippedDirectory('storage', new Set(['storage', 'MESSAGES.tbb'])),
+    ).toBe(false);
+  });
+
+  it('matches names exactly', () => {
+    expect(isSkippedDirectory('Cache2', new Set(['prefs.js', 'Cache2']))).toBe(
+      false,
+    );
+    expect(isSkippedDirectory('cache2', new Set(['Prefs.js', 'cache2']))).toBe(
+      false,
+    );
   });
 });

@@ -86,7 +86,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the rules for contribut
 
 What Exhumail does with a picked folder:
 
-- Mailboxes are found by content: the first bytes of each file decide whether it is mbox or The Bat! `.tbb`. File extensions are only used to skip files that are known not to be mailboxes (`.msf`, `.json`, `.sqlite` and similar), and directories such as `cache2` and `extensions` are not entered.
+- Mailboxes are found by content: the first 1 KB of every non-empty file decides whether it is mbox or The Bat! `.tbb`, whatever the file is called. An empty file is not read. It counts as an empty mbox only when its summary file, the same name with `.msf` added, sits beside it. Directories such as `cache2`, `extensions` and `storage` are not entered when they sit beside a `prefs.js`, the root of a Thunderbird or Postbox profile. Every other directory is.
 - A folder that holds only `.tbi` index files has no mailboxes. It is skipped and counted in the scan summary.
 - An archive is identified by the name of its root folder, for example `?archive=mail`. A different folder with the same name gets a suffix (`mail-2`).
 - Archives are remembered in IndexedDB. If IndexedDB fails, the folder still opens and nothing is remembered.

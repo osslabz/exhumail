@@ -1,28 +1,5 @@
-export const SKIPPED_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.msf',
-  '.dat',
-  '.html',
-  '.htm',
-  '.rdf',
-  '.sqlite',
-  '.sqlite-journal',
-  '.sqlite-wal',
-  '.json',
-  '.js',
-  '.mab',
-  '.zip',
-  '.gz',
-  '.db',
-  '.ini',
-  '.xml',
-  '.log',
-  '.txt',
-  '.tbi',
-  '.tbn',
-  '.lz4',
-  '.mozlz4',
-  '.bak',
-]);
+/** The file at the root of a Thunderbird or Postbox profile. */
+export const PROFILE_MARKER = 'prefs.js';
 
 export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
   'Cache',
@@ -37,11 +14,10 @@ export const SKIPPED_DIRECTORIES: ReadonlySet<string> = new Set([
   'storage',
 ]);
 
-export function isSkippedFile(name: string): boolean {
-  const dot = name.lastIndexOf('.');
-  return dot >= 0 && SKIPPED_EXTENSIONS.has(name.slice(dot).toLowerCase());
-}
-
-export function isSkippedDirectory(name: string): boolean {
-  return SKIPPED_DIRECTORIES.has(name);
+/** True for a listed directory that sits beside a profile marker. */
+export function isSkippedDirectory(
+  name: string,
+  siblingNames: ReadonlySet<string>,
+): boolean {
+  return SKIPPED_DIRECTORIES.has(name) && siblingNames.has(PROFILE_MARKER);
 }

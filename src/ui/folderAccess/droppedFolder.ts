@@ -43,10 +43,13 @@ async function collectFiles(
     into.unreadableDirectories.push(prefix.slice(0, -1));
     return;
   }
+  const names: ReadonlySet<string> = new Set(
+    children.map((child) => child.name),
+  );
   for (const child of children) {
     const path = prefix + child.name;
     if (child.isDirectory) {
-      if (isSkippedDirectory(child.name)) continue;
+      if (isSkippedDirectory(child.name, names)) continue;
       await collectFiles(child as FileSystemDirectoryEntry, `${path}/`, into);
     } else {
       into.files.push({

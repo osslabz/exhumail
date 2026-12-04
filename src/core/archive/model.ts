@@ -17,7 +17,6 @@ export interface FolderNode {
 
 export interface ScanCounts {
   files: number;
-  skippedByExtension: number;
   sniffed: number;
   unreadable: number;
   mailboxes: number;

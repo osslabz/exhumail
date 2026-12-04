@@ -103,12 +103,24 @@ describe('readDroppedFolder', () => {
       fakeFileEntry('Inbox', 'a'),
       directoryEntryOf('cache2', [unreadableFileEntry('entry')]),
       unreadableDirectoryEntry('extensions'),
+      fakeFileEntry('prefs.js', 'p'),
     ]);
 
     const picked = await readDroppedFolder([dropped]);
 
-    expect(picked?.files.map((f) => f.path)).toEqual(['Inbox']);
+    expect(picked?.files.map((f) => f.path)).toEqual(['Inbox', 'prefs.js']);
     expect(picked?.unreadableDirectories).toEqual([]);
+  });
+
+  it('walks a listed directory when no prefs.js sits beside it', async () => {
+    const dropped = directoryEntryOf('Root', [
+      fakeFileEntry('Inbox', 'a'),
+      directoryEntryOf('cache2', [fakeFileEntry('entry', 'b')]),
+    ]);
+
+    const picked = await readDroppedFolder([dropped]);
+
+    expect(picked?.files.map((f) => f.path)).toEqual(['Inbox', 'cache2/entry']);
   });
 
   it('keeps a file that cannot be read as an entry without a file', async () => {

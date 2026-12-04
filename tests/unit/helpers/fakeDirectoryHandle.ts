@@ -2,15 +2,23 @@ export interface FakeDirectoryHandle extends FileSystemDirectoryHandle {
   readonly entriesCalls: Map<string, number>;
 }
 
+/** How one directory lists: `order` names every child in listing order, `failAfter` lists that many children and then fails. */
+export interface FakeListing {
+  order?: readonly string[];
+  failAfter?: number;
+}
+
 /**
  * In-memory directory handle; `files` maps '/'-joined paths to contents.
  * Paths listed in `unreadable` fail: a file's getFile() or a directory's entries() rejects.
+ * A directory lists its files before its subdirectories unless `listings`, keyed by its path, says otherwise.
  */
 export function fakeDirectoryHandle(
   name: string,
   files: Record<string, string>,
   lastModified = 1_700_000_000_000,
   unreadable: readonly string[] = [],
+  listings: Record<string, FakeListing> = {},
 ): FakeDirectoryHandle {
   const entriesCalls = new Map<string, number>();
   const build = (
@@ -43,6 +51,16 @@ export function fakeDirectoryHandle(
       const childPath = dirPath ? `${dirPath}/${childName}` : childName;
       children.set(childName, build(childName, childPath, childFiles));
     }
+    const { order, failAfter } = listings[dirPath] ?? {};
+    if (
+      order !== undefined &&
+      [...order].sort().join() !== [...children.keys()].sort().join()
+    ) {
+      throw new Error(`order of ${dirPath} must name every child`);
+    }
+    const listed = (order ?? [...children.keys()]).map(
+      (childName) => [childName, children.get(childName)] as const,
+    );
     return {
       kind: 'directory',
       name: dirName,
@@ -52,7 +70,8 @@ export function fakeDirectoryHandle(
         entriesCalls.set(dirPath, (entriesCalls.get(dirPath) ?? 0) + 1);
         if (unreadable.includes(dirPath))
           throw new Error(`cannot list ${dirPath}`);
-        yield* children;
+        yield* listed.slice(0, failAfter);
+        if (failAfter !== undefined) throw new Error(`cannot list ${dirPath}`);
       },
     } as unknown as FakeDirectoryHandle;
   };

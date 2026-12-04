@@ -39,20 +39,32 @@ export function directorySourceTree(
     prefix: string,
     options: SourceTreeOptions,
   ): AsyncGenerator<SourceEntry> {
+    const children = new Map<
+      string,
+      FileSystemDirectoryHandle | FileSystemFileHandle
+    >();
+    let listingError: unknown;
     try {
       for await (const [name, child] of directory.entries()) {
-        const path = prefix + name;
-        if (child.kind === 'directory') {
-          if (options.skipDirectory?.(name)) continue;
-          yield* walk(child, `${path}/`, options);
-        } else {
-          yield await fileEntry(path, child);
-        }
+        children.set(name, child);
       }
     } catch (error) {
       // A gone or unreadable root is not a skippable subfolder.
       if (prefix === '') throw error;
-      options.onUnreadableDirectory?.(prefix.slice(0, -1), error);
+      listingError = error;
+    }
+    const names: ReadonlySet<string> = new Set(children.keys());
+    for (const [name, child] of children) {
+      const path = prefix + name;
+      if (child.kind === 'directory') {
+        if (options.skipDirectory?.(name, names)) continue;
+        yield* walk(child, `${path}/`, options);
+      } else {
+        yield await fileEntry(path, child);
+      }
+    }
+    if (listingError !== undefined) {
+      options.onUnreadableDirectory?.(prefix.slice(0, -1), listingError);
     }
   }
 

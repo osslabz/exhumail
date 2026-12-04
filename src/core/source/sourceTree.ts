@@ -13,7 +13,8 @@ export interface SourceEntry {
 }
 
 export interface SourceTreeOptions {
-  skipDirectory?: (name: string) => boolean;
+  /** `siblingNames` holds the names of every file and directory beside the directory. */
+  skipDirectory?: (name: string, siblingNames: ReadonlySet<string>) => boolean;
   onUnreadableDirectory?: (path: string, error: unknown) => void;
 }
 
@@ -28,6 +29,22 @@ export interface ListedFile {
   file: (ByteSource & { readonly lastModified: number }) | null;
 }
 
+/** The names listed in each directory, keyed by the directory's path ('' for the root). */
+function namesByDirectory(
+  paths: readonly string[],
+): ReadonlyMap<string, ReadonlySet<string>> {
+  const names = new Map<string, Set<string>>();
+  for (const path of paths) {
+    const segments = path.split('/');
+    segments.forEach((name, depth) => {
+      const directory = segments.slice(0, depth).join('/');
+      const listed = names.get(directory) ?? new Set<string>();
+      names.set(directory, listed.add(name));
+    });
+  }
+  return names;
+}
+
 export function listSourceTree(
   rootName: string,
   files: readonly ListedFile[],
@@ -40,9 +57,21 @@ export function listSourceTree(
       for (const path of unreadableDirectories) {
         onUnreadableDirectory?.(path, new Error('Directory could not be read'));
       }
-      for (const { path, file } of files) {
+      const names = namesByDirectory([
+        ...files.map((file) => file.path),
+        ...unreadableDirectories,
+      ]);
+      const isBelowSkippedDirectory = (path: string) => {
         const directories = path.split('/').slice(0, -1);
-        if (skipDirectory && directories.some(skipDirectory)) continue;
+        return directories.some((name, depth) =>
+          skipDirectory?.(
+            name,
+            names.get(directories.slice(0, depth).join('/'))!,
+          ),
+        );
+      };
+      for (const { path, file } of files) {
+        if (isBelowSkippedDirectory(path)) continue;
         yield file
           ? {
               path,

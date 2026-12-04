@@ -71,12 +71,24 @@ describe('countArchive', () => {
     expect(await countArchive(`${FIXTURES}no-archive`)).toEqual([]);
   });
 
-  it('never opens files with a skipped extension', async () => {
+  it('finds mailboxes by content whatever the extension', async () => {
     write('x.sqlite', 'From - Mon Aug 14 11:23:45 2017\nbody\n');
     write('logins.json', 'From - Mon Aug 14 11:23:45 2017\nbody\n');
-    write('cache2/entries/mail', 'From - Mon Aug 14 11:23:45 2017\nbody\n');
 
-    expect(await countArchive(dir)).toEqual([]);
+    expect(await countArchive(dir)).toEqual([
+      { path: 'logins.json', format: 'mbox', messages: 1 },
+      { path: 'x.sqlite', format: 'mbox', messages: 1 },
+    ]);
+  });
+
+  it('skips profile directories only beside prefs.js', async () => {
+    write('prefs.js', 'user_pref("a", 1);\n');
+    write('cache2/entries/mail', 'From - Mon Aug 14 11:23:45 2017\nbody\n');
+    write('bat/storage/box', 'From - Mon Aug 14 11:23:45 2017\nbody\n');
+
+    expect(await countArchive(dir)).toEqual([
+      { path: 'bat/storage/box', format: 'mbox', messages: 1 },
+    ]);
   });
 
   it('reports paths relative to the root, sorted', async () => {

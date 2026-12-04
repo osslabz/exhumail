@@ -1,4 +1,7 @@
-import { MAILBOX_FORMATS } from '../readers/mailboxFormats';
+import {
+  MAILBOX_FORMAT_NAMES,
+  MAILBOX_FORMATS,
+} from '../readers/mailboxFormats';
 import {
   readHead,
   type SourceEntry,
@@ -6,10 +9,8 @@ import {
 } from '../source/sourceTree';
 import { buildFolderTree, folderPathOf } from './folderTree';
 import type { DetectedMailbox, MailboxFormat, ScanResult } from './model';
-import { isSkippedDirectory, isSkippedFile } from './skipLists';
+import { isSkippedDirectory } from './skipLists';
 import { SNIFF_BYTES, sniffMailboxFormat } from './sniff';
-
-const FORMATS = Object.keys(MAILBOX_FORMATS) as MailboxFormat[];
 
 const directoryOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 
@@ -21,7 +22,7 @@ function summarizedFormat(
   path: string,
   paths: ReadonlySet<string>,
 ): MailboxFormat | undefined {
-  return FORMATS.find((format) => {
+  return MAILBOX_FORMAT_NAMES.find((format) => {
     const suffix = MAILBOX_FORMATS[format].summarySuffix;
     return suffix !== undefined && paths.has(path + suffix);
   });
@@ -32,7 +33,7 @@ function countIndexOnlyFolders(
   mailboxes: readonly DetectedMailbox[],
 ): number {
   let count = 0;
-  for (const format of FORMATS) {
+  for (const format of MAILBOX_FORMAT_NAMES) {
     const suffix = MAILBOX_FORMATS[format].folderIndexSuffix?.toLowerCase();
     if (suffix === undefined) continue;
     const indexDirectories = new Set(
@@ -71,17 +72,12 @@ export async function detectArchive(
   }
   const paths = new Set(entries.map((entry) => entry.path));
 
-  let skippedByExtension = 0;
   let sniffed = 0;
   let unreadable = unlistedPaths.length;
   const unreadablePaths: string[] = [];
   const found: { entry: SourceEntry; format: MailboxFormat }[] = [];
 
   for (const entry of entries) {
-    if (isSkippedFile(entry.path.slice(entry.path.lastIndexOf('/') + 1))) {
-      skippedByExtension++;
-      continue;
-    }
     try {
       // size comes from the blob: a deferred getFile() failure reports 0 on the entry
       const blob = await entry.blob();
@@ -115,7 +111,6 @@ export async function detectArchive(
     tree: buildFolderTree(tree.rootName, mailboxes),
     counts: {
       files: entries.length,
-      skippedByExtension,
       sniffed,
       unreadable,
       mailboxes: mailboxes.length,

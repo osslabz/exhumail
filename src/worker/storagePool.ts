@@ -30,7 +30,7 @@ export function classifyPoolFailure(error: unknown): StorageStatus {
   };
 }
 
-const POOL_LOCK_NAME = `${STORAGE_POOL_NAME}-lock`;
+export const POOL_LOCK_NAME = `${STORAGE_POOL_NAME}-lock`;
 
 // A reloading page can start before the browser has stopped the old page's worker.
 export const POOL_LOCK_WAIT_MS = 3000;

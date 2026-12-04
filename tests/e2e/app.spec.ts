@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { collectCspViolations } from './cspViolations';
+import { POOL_LOCK_NAME } from '../../src/worker/storagePool';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';
 
@@ -30,7 +31,7 @@ test('chromium over http uses opfs-sahpool', async ({
 // The second tab waits for the first one's storage lock before it gives up.
 const LOCK_WAIT_TIMEOUT_MS = 15_000;
 
-test('a second tab stops with a message while the first holds the pool', async ({
+test('a second tab stops with a message while the first holds the pool and starts once it closes', async ({
   context,
   browserName,
   origin,
@@ -46,11 +47,28 @@ test('a second tab stops with a message while the first holds the pool', async (
   const pageB = await context.newPage();
   await pageB.goto('/');
   await expect(pageB.getByTestId('storage-locked')).toHaveText(
-    'Exhumail is already open in another tab.',
+    'Exhumail is already open in another tab. Close it there, then try again.',
     { timeout: LOCK_WAIT_TIMEOUT_MS },
   );
   await expect(pageB.getByTestId('open-folder')).toHaveCount(0);
   expect(await countPoolEntries(pageA)).toBe(entriesBefore);
+
+  await pageA.close();
+  await expect
+    .poll(
+      () =>
+        pageB.evaluate(async (name) => {
+          const { held = [] } = await navigator.locks.query();
+          return held.some((lock) => lock.name === name);
+        }, POOL_LOCK_NAME),
+      { timeout: LOCK_WAIT_TIMEOUT_MS },
+    )
+    .toBe(false);
+  await pageB.getByTestId('retry-locked').click();
+
+  await expect(pageB.getByTestId('storage-mode')).toHaveText('opfs-sahpool', {
+    timeout: LOCK_WAIT_TIMEOUT_MS,
+  });
 });
 
 test('shows a startup error when the SQLite WASM cannot load', async ({

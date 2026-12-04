@@ -37,27 +37,32 @@
   onMount(() => void session.start());
 </script>
 
+{#snippet retryButton(testId: string)}
+  <button
+    type="button"
+    data-testid={testId}
+    onclick={() => void session.retry()}
+  >
+    Try again
+  </button>
+{/snippet}
+
 <div class="page">
   <UpdateNotice update={pendingUpdate} />
   {#if view.kind === 'starting'}
     <p>Starting</p>
   {:else if view.kind === 'locked'}
     <p data-testid="storage-locked" role="alert">
-      Exhumail is already open in another tab.
+      Exhumail is already open in another tab. Close it there, then try again.
     </p>
+    {@render retryButton('retry-locked')}
   {:else if view.kind === 'startup-error'}
     <p data-testid="startup-error" role="alert">
       {view.hadStarted
         ? 'Exhumail stopped working'
         : 'Exhumail could not start'}: {view.reason}
     </p>
-    <button
-      type="button"
-      data-testid="retry-start"
-      onclick={() => void session.retry()}
-    >
-      Try again
-    </button>
+    {@render retryButton('retry-start')}
   {:else if storage}
     <div class="shell">
       {#if view.kind === 'archive' && storage}

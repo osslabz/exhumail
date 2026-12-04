@@ -324,7 +324,7 @@ test.describe('a second tab', () => {
     await pageB.goto(pageA.url());
 
     await expect(pageB.getByTestId('storage-locked')).toHaveText(
-      'Exhumail is already open in another tab.',
+      'Exhumail is already open in another tab. Close it there, then try again.',
       { timeout: INDEX_TIMEOUT_MS },
     );
     await expect(pageB.getByTestId('status-bar')).toHaveCount(0);

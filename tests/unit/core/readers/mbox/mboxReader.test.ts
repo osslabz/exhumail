@@ -80,6 +80,76 @@ describe.each([1, 3, 7, 4096, DEFAULT_CHUNK_SIZE])(
   },
 );
 
+describe.each([1, 7, DEFAULT_CHUNK_SIZE])(
+  'bare From lines, chunkSize %i',
+  (chunkSize) => {
+    it('keeps a bare From line before a body line in its message', async () => {
+      const { messages, anomalies } = await readAll(
+        utf8('From \nA: 1\n\nbody\nFrom \nmore body\n'),
+        { chunkSize },
+      );
+      expect(messages).toHaveLength(1);
+      expect(text(messages[0].bytes)).toBe('A: 1\n\nbody\nFrom \nmore body\n');
+      expect(anomalies).toEqual([]);
+    });
+
+    it('keeps a bare From line with CRLF before a body line in its message', async () => {
+      const { messages } = await readAll(
+        utf8('From \r\nA: 1\r\n\r\nFrom \r\nmore\r\n'),
+        { chunkSize },
+      );
+      expect(messages.map(({ length }) => length)).toEqual([21]);
+    });
+
+    it('keeps a bare From line at the end of the file in the last message', async () => {
+      const { messages } = await readAll(utf8('From \nA: 1\n\nFrom \n'), {
+        chunkSize,
+      });
+      expect(text(messages[0].bytes)).toBe('A: 1\n\nFrom \n');
+    });
+
+    it('does not start a message at a bare From line before another separator', async () => {
+      const { messages, anomalies } = await readAll(
+        utf8('From \nFrom \nA: 1\n'),
+        { chunkSize },
+      );
+      expect(anomalies).toEqual([
+        { offset: 0, kind: 'missing-leading-separator' },
+      ]);
+      expect(
+        messages.map(({ offset, length }) => ({ offset, length })),
+      ).toEqual([{ offset: 12, length: 5 }]);
+    });
+
+    it('starts a message at a bare From line before a header line', async () => {
+      const { messages } = await readAll(
+        utf8('From \nA: 1\n\nbody\nFrom \nB: 2\n'),
+        { chunkSize },
+      );
+      expect(
+        messages.map(({ offset, length }) => ({ offset, length })),
+      ).toEqual([
+        { offset: 6, length: 11 },
+        { offset: 23, length: 5 },
+      ]);
+    });
+
+    it('starts an empty message at a bare From line before a dated separator that is also header-shaped', async () => {
+      const { messages, anomalies } = await readAll(
+        utf8('From \nFrom : Mon Aug 14 11:23:45 2017\nA: 1\n'),
+        { chunkSize },
+      );
+      expect(anomalies).toEqual([]);
+      expect(
+        messages.map(({ offset, length }) => ({ offset, length })),
+      ).toEqual([
+        { offset: 6, length: 0 },
+        { offset: 38, length: 5 },
+      ]);
+    });
+  },
+);
+
 describe('mboxReader', () => {
   it('declares format mbox and no receivedAt', async () => {
     expect(mboxReader.format).toBe('mbox');
@@ -128,7 +198,11 @@ describe('mboxReader', () => {
   });
 
   it('yields an empty message between adjacent separators', async () => {
-    const { messages } = await readAll(utf8('From \nFrom \nA: 1\n'));
+    const { messages } = await readAll(
+      utf8(
+        'From - Mon Aug 14 11:23:45 2017\nFrom - Mon Aug 14 11:23:45 2017\nA: 1\n',
+      ),
+    );
     expect(messages.map((message) => message.length)).toEqual([0, 5]);
   });
 

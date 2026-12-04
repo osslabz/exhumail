@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  isBareMboxSeparatorBytes,
+  isHeaderFieldBytes,
   isMboxSeparator,
   isMboxSeparatorBytes,
   mboxSeparatorDate,
@@ -138,6 +140,42 @@ describe('isMboxSeparatorBytes', () => {
     } finally {
       fromCharCode.mockRestore();
     }
+  });
+});
+
+describe('isBareMboxSeparatorBytes', () => {
+  it.each(['From \n', 'From \r\n'])('accepts %j', (line) => {
+    expect(isBareMboxSeparatorBytes(utf8(line))).toBe(true);
+  });
+
+  it.each(['From - Mon Aug 14 11:23:45 2017\n', 'From  \n', 'From x\n'])(
+    'rejects %j',
+    (line) => {
+      expect(isBareMboxSeparatorBytes(utf8(line))).toBe(false);
+    },
+  );
+});
+
+describe('isHeaderFieldBytes', () => {
+  it.each([
+    'Received: from x',
+    'X-Mozilla-Status: 0001',
+    'Subject : x',
+    'From: a@example.org',
+  ])('accepts %j', (line) => {
+    expect(isHeaderFieldBytes(utf8(line))).toBe(true);
+  });
+
+  it.each([
+    '',
+    '\r\n',
+    ' folded: x',
+    ': x',
+    'From ',
+    'From me: to you',
+    'hello world',
+  ])('rejects %j', (line) => {
+    expect(isHeaderFieldBytes(utf8(line))).toBe(false);
   });
 });
 

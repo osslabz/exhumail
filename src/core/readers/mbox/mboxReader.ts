@@ -1,5 +1,5 @@
 import type { ByteSource } from '../../source/sourceTree';
-import { scanLines } from '../lineScanner';
+import { scanLines, type ScannedLine } from '../lineScanner';
 import {
   DEFAULT_CHUNK_SIZE,
   type MailboxReader,
@@ -7,7 +7,12 @@ import {
   type ReadOptions,
 } from '../types';
 import { flagsFromMozillaStatus } from './mozillaStatus';
-import { isMboxSeparatorBytes, mboxSeparatorDate } from './separator';
+import {
+  isBareMboxSeparatorBytes,
+  isHeaderFieldBytes,
+  isMboxSeparatorBytes,
+  mboxSeparatorDate,
+} from './separator';
 
 export type MboxAnomalyKind = 'missing-leading-separator';
 
@@ -77,27 +82,43 @@ async function* readMbox(
   { chunkSize = DEFAULT_CHUNK_SIZE, signal, onAnomaly }: ReadOptions = {},
 ): AsyncGenerator<RawMessage> {
   let pending: PendingMessage | undefined;
-  let seenLine = false;
-  for await (const { offset, bytes } of scanLines(source, {
-    chunkSize,
-    signal,
-  })) {
-    if (isMboxSeparatorBytes(bytes)) {
-      if (pending) {
-        yield pending.finish();
-        signal?.throwIfAborted();
-      }
-      pending = new PendingMessage(
-        offset + bytes.length,
-        mboxSeparatorDate(bytes),
-      );
-    } else if (pending) {
+  // Unescaped bodies may hold a bare `From ` line, so it splits only before a header.
+  let heldBareSeparator: ScannedLine | undefined;
+
+  function* startMessage(separator: ScannedLine): Generator<RawMessage> {
+    if (pending) {
+      yield pending.finish();
+      signal?.throwIfAborted();
+    }
+    pending = new PendingMessage(
+      separator.offset + separator.bytes.length,
+      mboxSeparatorDate(separator.bytes),
+    );
+  }
+
+  function addContent({ offset, bytes }: ScannedLine): void {
+    if (pending) {
       pending.add(bytes);
-    } else if (!seenLine) {
+    } else if (offset === 0) {
+      // Content without a message lies before the first separator; report it once.
       onAnomaly?.({ offset: 0, kind: 'missing-leading-separator' });
     }
-    seenLine = true;
   }
+
+  for await (const line of scanLines(source, { chunkSize, signal })) {
+    if (heldBareSeparator) {
+      if (isHeaderFieldBytes(line.bytes)) {
+        yield* startMessage(heldBareSeparator);
+      } else {
+        addContent(heldBareSeparator);
+      }
+      heldBareSeparator = undefined;
+    }
+    if (isBareMboxSeparatorBytes(line.bytes)) heldBareSeparator = line;
+    else if (isMboxSeparatorBytes(line.bytes)) yield* startMessage(line);
+    else addContent(line);
+  }
+  if (heldBareSeparator) addContent(heldBareSeparator);
   if (pending) yield pending.finish();
 }
 

@@ -92,13 +92,25 @@ describe('countArchive', () => {
   });
 
   it('reports paths relative to the root, sorted', async () => {
-    write('b/box', 'From \n');
-    write('a/box', 'From \n');
+    write('b/box', 'From \nA: 1\n');
+    write('a/box', 'From \nA: 1\n');
 
     expect(await countArchive(dir)).toEqual([
       { path: 'a/box', format: 'mbox', messages: 1 },
       { path: 'b/box', format: 'mbox', messages: 1 },
     ]);
+  });
+
+  it('ignores a file whose bare From line is followed by a body line', async () => {
+    write('a/box', 'From \nhello\n');
+
+    expect(await countArchive(dir)).toEqual([]);
+  });
+
+  it('does not count a file whose first line never ends', async () => {
+    write('a/box', 'From : Mon Aug 14 11:23:45 2017');
+
+    expect(await countArchive(dir)).toEqual([]);
   });
 
   it('treats an empty file with a summary sibling as an empty mbox', async () => {
@@ -137,6 +149,21 @@ describe('countMboxMessages', () => {
     );
 
     expect(await countMboxMessages(file)).toBe(1);
+  });
+
+  it('does not count a bare From line before a body line', async () => {
+    const file = write(
+      'box',
+      'From \nA: 1\n\nbody\nFrom \nnot a header\nFrom \nB: 2\n',
+    );
+
+    expect(await countMboxMessages(file)).toBe(2);
+  });
+
+  it('counts an empty message at a bare From line before a dated separator that is also header-shaped', async () => {
+    const file = write('box', 'From \nFrom : Mon Aug 14 11:23:45 2017\nA: 1\n');
+
+    expect(await countMboxMessages(file)).toBe(2);
   });
 
   it('finds separators split across chunks', async () => {

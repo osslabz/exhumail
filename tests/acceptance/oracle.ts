@@ -37,10 +37,15 @@ const DATED_SEPARATOR = new RegExp(
   `^From \\S+ +${WEEKDAY} ${MONTH} +\\d{1,2} \\d{1,2}:\\d{2}(?::\\d{2})?(?: |$)`,
 );
 
-function isSeparator(line: string): boolean {
-  const text = line.endsWith('\r') ? line.slice(0, -1) : line;
-  return text === 'From ' || DATED_SEPARATOR.test(text);
-}
+const HEADER_FIELD = /^[\x21-\x39\x3b-\x7e]+[ \t]*:/;
+
+const withoutCr = (line: string) =>
+  line.endsWith('\r') ? line.slice(0, -1) : line;
+
+const isBareSeparator = (line: string) => withoutCr(line) === 'From ';
+
+const isDatedSeparator = (line: string) =>
+  DATED_SEPARATOR.test(withoutCr(line));
 
 const lineStart = (bytes: Buffer, from: number, to: number): string =>
   bytes.toString('latin1', from, Math.min(to, from + LINE_PREFIX_BYTES));
@@ -53,6 +58,13 @@ export async function countMboxMessages(
   try {
     const chunk = Buffer.alloc(chunkSize);
     let count = 0;
+    // A bare separator counts only when a header line follows it.
+    let afterBareSeparator = false;
+    const countLine = (line: string) => {
+      if (afterBareSeparator && HEADER_FIELD.test(line)) count++;
+      afterBareSeparator = isBareSeparator(line);
+      if (isDatedSeparator(line)) count++;
+    };
     let carry = Buffer.alloc(0);
     for (;;) {
       const { bytesRead } = await handle.read(chunk, 0, chunkSize, null);
@@ -60,7 +72,7 @@ export async function countMboxMessages(
       const bytes = Buffer.concat([carry, chunk.subarray(0, bytesRead)]);
       let start = 0;
       for (let end = bytes.indexOf(0x0a); end !== -1;) {
-        if (isSeparator(lineStart(bytes, start, end))) count++;
+        countLine(lineStart(bytes, start, end));
         start = end + 1;
         end = bytes.indexOf(0x0a, start);
       }
@@ -71,7 +83,7 @@ export async function countMboxMessages(
         ),
       );
     }
-    if (carry.length > 0 && isSeparator(carry.toString('latin1'))) count++;
+    if (carry.length > 0) countLine(carry.toString('latin1'));
     return count;
   } finally {
     await handle.close();
@@ -101,8 +113,13 @@ async function readHead(file: string): Promise<Buffer> {
 function sniff(head: Buffer): OracleMailbox['format'] | null {
   if (head.subarray(0, TBB_MAGIC.length).equals(TBB_MAGIC)) return 'tbb';
   const end = head.indexOf(0x0a);
-  const line = head.toString('latin1', 0, end === -1 ? head.length : end);
-  return isSeparator(line) ? 'mbox' : null;
+  // A separator counts only when its line ends within the head.
+  if (end === -1) return null;
+  const line = head.toString('latin1', 0, end);
+  if (isBareSeparator(line)) {
+    return HEADER_FIELD.test(head.toString('latin1', end + 1)) ? 'mbox' : null;
+  }
+  return isDatedSeparator(line) ? 'mbox' : null;
 }
 
 interface Candidate {

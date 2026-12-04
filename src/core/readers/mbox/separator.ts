@@ -39,6 +39,28 @@ export function isMboxSeparatorBytes(line: Uint8Array): boolean {
   return isMboxSeparator(lineText(line));
 }
 
+/** `line` is `From ` and nothing else but its line break: the IMAP offline-store form. */
+export function isBareMboxSeparatorBytes(line: Uint8Array): boolean {
+  const content = withoutLineBreak(line);
+  return content.length === FROM_SPACE.length && startsWithFromSpace(content);
+}
+
+const COLON = 0x3a;
+const SPACE = 0x20;
+const TAB = 0x09;
+
+const isFieldNameByte = (byte: number | undefined) =>
+  byte !== undefined && byte >= 0x21 && byte <= 0x7e && byte !== COLON;
+
+/** `line` starts with a header field name and its colon (RFC 5322 ftext, whitespace allowed before the colon). */
+export function isHeaderFieldBytes(line: Uint8Array): boolean {
+  let at = 0;
+  while (isFieldNameByte(line[at])) at += 1;
+  if (at === 0) return false;
+  while (line[at] === SPACE || line[at] === TAB) at += 1;
+  return line[at] === COLON;
+}
+
 /** The date of a line `isMboxSeparatorBytes` accepted; asctime carries no zone, so it reads as UTC. */
 export function mboxSeparatorDate(line: Uint8Array): number | undefined {
   const date = SEPARATOR_DATE.exec(lineText(line))?.[1];

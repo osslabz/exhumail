@@ -25,6 +25,15 @@ describe('sniffMailboxFormat', () => {
     );
   });
 
+  it('does not detect mbox from a bare From line before a body line', () => {
+    expect(sniffMailboxFormat(encode('From \nhello\n'))).toBe(null);
+    expect(sniffMailboxFormat(encode('From \n'))).toBe(null);
+  });
+
+  it('detects mbox from a bare From line before a header cut by the head', () => {
+    expect(sniffMailboxFormat(encode('From \nA: 1'))).toBe('mbox');
+  });
+
   it('detects a The Bat! base by its file magic', () => {
     const head = new Uint8Array(TBB_FILE_MAGIC.length + 100);
     head.set(TBB_FILE_MAGIC);

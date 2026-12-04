@@ -19,6 +19,10 @@ const optionsArbitrary: fc.Arbitrary<CompileOptions> = fc.record({
     'relevance' as const,
     'newest' as const,
     'oldest' as const,
+    'sender-ascending' as const,
+    'sender-descending' as const,
+    'subject-ascending' as const,
+    'subject-descending' as const,
   ),
   includeDeleted: fc.boolean(),
   limit: fc.integer({ min: 1, max: 500 }),
@@ -68,6 +72,19 @@ describe('compileQuery properties', () => {
       expect(plan).toEqual(['SCAN m USING INDEX message_date']);
     },
   );
+
+  it.each([
+    ['sender-ascending', 'message_sender_sort'],
+    ['sender-descending', 'message_sender_sort'],
+    ['subject-ascending', 'message_subject_sort'],
+    ['subject-descending', 'message_subject_sort'],
+  ] as const)('walks the index for the unfiltered %s list', (sort, index) => {
+    const compiled = compile('', { sort });
+    const plan = db
+      .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)
+      .map((row) => row[3]);
+    expect(plan).toEqual([`SCAN m USING INDEX ${index}`]);
+  });
 
   it('emits one placeholder per parameter', () => {
     fc.assert(
@@ -294,6 +311,17 @@ describe('compileQuery', () => {
     expect(compile('abc', { sort: 'oldest' }).sql).toMatch(
       /ORDER BY m\.date ASC NULLS LAST, m\.id ASC\s+LIMIT \? OFFSET \?$/,
     );
+  });
+
+  it.each([
+    ['sender-ascending', 'm.sender_sort ASC NULLS LAST, m.id ASC'],
+    ['sender-descending', 'm.sender_sort DESC, m.id DESC'],
+    ['subject-ascending', 'm.subject_sort ASC NULLS LAST, m.id ASC'],
+    ['subject-descending', 'm.subject_sort DESC, m.id DESC'],
+  ] as const)('orders %s with blanks last and ties by id', (sort, order) => {
+    const { sql } = compile('abc', { sort });
+    expect(sql).toContain(`ORDER BY ${order}\nLIMIT ? OFFSET ?`);
+    expect(sql).not.toContain('bm25');
   });
 
   it('materialises the rank set once', () => {

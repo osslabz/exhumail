@@ -11,7 +11,14 @@ import type { Atom, QueryAst, QueryWarning, Term } from './ast';
 import { startOfLocalDay } from './localDay';
 import { printQuery } from './printQuery';
 
-export type SearchSort = 'relevance' | 'newest' | 'oldest';
+export type SearchSort =
+  | 'relevance'
+  | 'newest'
+  | 'oldest'
+  | 'sender-ascending'
+  | 'sender-descending'
+  | 'subject-ascending'
+  | 'subject-descending';
 export type SqlParam = string | number;
 
 export interface CompileOptions {
@@ -55,6 +62,19 @@ const ALL_MESSAGES = 'SELECT id FROM message';
 const NEWEST_FIRST = 'm.date DESC, m.id DESC';
 // NULLS LAST keeps undated messages last and still lets SQLite walk the message_date index.
 const OLDEST_FIRST = 'm.date ASC NULLS LAST, m.id ASC';
+// Blank sort keys are NULL; like the date orders, these keep them last and still walk their index.
+const SENDER_ASCENDING = 'm.sender_sort ASC NULLS LAST, m.id ASC';
+const SENDER_DESCENDING = 'm.sender_sort DESC, m.id DESC';
+const SUBJECT_ASCENDING = 'm.subject_sort ASC NULLS LAST, m.id ASC';
+const SUBJECT_DESCENDING = 'm.subject_sort DESC, m.id DESC';
+const LISTING_ORDERS: Record<Exclude<SearchSort, 'relevance'>, string> = {
+  newest: NEWEST_FIRST,
+  oldest: OLDEST_FIRST,
+  'sender-ascending': SENDER_ASCENDING,
+  'sender-descending': SENDER_DESCENDING,
+  'subject-ascending': SUBJECT_ASCENDING,
+  'subject-descending': SUBJECT_DESCENDING,
+};
 const FLAG_COLUMNS = {
   attachment: 'has_attachment',
   unread: 'is_unread',
@@ -288,9 +308,12 @@ export function compileQuery(
     ranked.length === 0
       ? []
       : [ranked.map((atom) => ftsPhrase(atom, false)).join(' OR ')];
-  const dateOrder = options.sort === 'oldest' ? OLDEST_FIRST : NEWEST_FIRST;
+  const listingOrder =
+    options.sort === 'relevance' ? NEWEST_FIRST : LISTING_ORDERS[options.sort];
   const order =
-    ranked.length === 0 ? dateOrder : `r.score IS NULL, r.score, ${dateOrder}`;
+    ranked.length === 0
+      ? listingOrder
+      : `r.score IS NULL, r.score, ${listingOrder}`;
 
   return {
     sql: `${rankSet}

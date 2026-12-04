@@ -86,6 +86,8 @@ describe('prepareSchema', () => {
       'message_location_message',
       'message_location_source',
       'message_message_id',
+      'message_sender_sort',
+      'message_subject_sort',
     ]);
     expect(matchCount('fts', 'bod')).toBe(1);
     expect(matchCount('fts_tri', '"sub"')).toBe(1);

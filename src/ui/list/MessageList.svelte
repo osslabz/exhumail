@@ -92,7 +92,9 @@
   const pageRows = $derived(
     Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT)),
   );
-  const dateDirection = $derived(sort === 'relevance' ? 'none' : sort);
+  const dateDirection = $derived(
+    sort === 'newest' || sort === 'oldest' ? sort : 'none',
+  );
   const dateLabel = $derived(
     {
       newest: 'Sort by date, newest first',

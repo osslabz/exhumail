@@ -5,6 +5,7 @@ import { bigramCjkRuns } from '../ftsText';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
+import { senderSortKey, subjectSortKey } from './sortKeys';
 import { inTransaction } from './transaction';
 import type { IndexSource, IssueKind } from './types';
 
@@ -123,8 +124,9 @@ export class IndexStore {
       `SELECT id FROM message WHERE content_hash = ?`,
     );
     this.insertMessage = prepare(
-      `INSERT INTO message(content_hash, message_id, date, subject, from_name, from_email, has_attachment, size)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO message(content_hash, message_id, date, subject, from_name, from_email, has_attachment, size,
+         sender_sort, subject_sort)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     );
     this.insertAddress = prepare(
       `INSERT INTO address(message_id, role, name, email, name_folded, email_folded) VALUES (?, ?, ?, ?, ?, ?)`,
@@ -359,15 +361,20 @@ export class IndexStore {
 
   private addMessage(entry: BatchEntry): number {
     const { parsed } = entry;
+    const subject = parsed?.subject ?? '';
+    const fromName = parsed?.from?.name ?? '';
+    const fromEmail = parsed?.from?.email ?? '';
     const messageId = this.first(this.insertMessage, [
       entry.hash,
       parsed?.messageId ?? null,
       entry.date,
-      parsed?.subject ?? '',
-      parsed?.from?.name ?? '',
-      parsed?.from?.email ?? '',
+      subject,
+      fromName,
+      fromEmail,
       parsed?.hasAttachment ? 1 : 0,
       entry.length,
+      senderSortKey(fromName, fromEmail),
+      subjectSortKey(subject),
     ]) as number;
     if (parsed) this.addParsedRows(messageId, parsed);
     return messageId;

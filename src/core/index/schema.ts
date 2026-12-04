@@ -39,7 +39,8 @@ CREATE TABLE source(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, format TE
 CREATE TABLE message(id INTEGER PRIMARY KEY AUTOINCREMENT, content_hash TEXT NOT NULL UNIQUE, message_id TEXT, date INTEGER,
   subject TEXT NOT NULL DEFAULT '', from_name TEXT NOT NULL DEFAULT '', from_email TEXT NOT NULL DEFAULT '',
   has_attachment INTEGER NOT NULL DEFAULT 0, size INTEGER NOT NULL, is_deleted INTEGER NOT NULL DEFAULT 0,
-  is_unread INTEGER NOT NULL DEFAULT 0, is_flagged INTEGER NOT NULL DEFAULT 0, location_count INTEGER NOT NULL DEFAULT 0);
+  is_unread INTEGER NOT NULL DEFAULT 0, is_flagged INTEGER NOT NULL DEFAULT 0, location_count INTEGER NOT NULL DEFAULT 0,
+  sender_sort TEXT, subject_sort TEXT);
 CREATE TABLE message_location(id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL, source_id INTEGER NOT NULL,
   byte_offset INTEGER NOT NULL, byte_len INTEGER NOT NULL, flags INTEGER NOT NULL);
 CREATE TABLE address(message_id INTEGER NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, email TEXT NOT NULL,
@@ -49,6 +50,8 @@ CREATE TABLE index_issue(source_id INTEGER NOT NULL, kind TEXT NOT NULL, byte_of
 CREATE INDEX address_email_role ON address(email_folded, role);
 CREATE INDEX message_date ON message(date);
 CREATE INDEX message_message_id ON message(message_id);
+CREATE INDEX message_sender_sort ON message(sender_sort);
+CREATE INDEX message_subject_sort ON message(subject_sort);
 CREATE INDEX message_location_source ON message_location(source_id);
 CREATE INDEX message_location_message ON message_location(message_id);
 CREATE INDEX address_message ON address(message_id);

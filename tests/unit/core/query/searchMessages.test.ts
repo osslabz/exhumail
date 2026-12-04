@@ -519,6 +519,73 @@ describe('searchMessages on CJK body text', () => {
   });
 });
 
+describe('searchMessages sorted by sender and subject', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const message = (from: string, subject: string, id: string) =>
+      corpusMessage({
+        from,
+        to: ['b@example.com'],
+        subject,
+        body: `body ${id}`,
+        messageId: `<${id}@example.com>`,
+      });
+    await indexArchive(
+      [
+        memorySource(
+          'Inbox',
+          mbox(
+            message('Zoë Adams <zoe@example.com>', 'Beta', 'zoe'),
+            message('alice@example.com', 'alpha', 'alice-lower'),
+            message('Ägidius <ag@example.com>', 'Ärger', 'agidius'),
+            message('', '', 'blank'),
+            message('alice@example.com', 'Alpha', 'alice-upper'),
+          ),
+        ),
+      ],
+      testDeps(db),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function subjects(query: string, overrides: Partial<SearchRequest> = {}) {
+    return searchMessages(db, { ...defaults, query, ...overrides }).rows.map(
+      (row) => row.subject,
+    );
+  }
+
+  it.each([
+    ['sender-ascending', ['Ärger', 'alpha', 'Alpha', 'Beta', '']],
+    ['sender-descending', ['Beta', 'Alpha', 'alpha', 'Ärger', '']],
+    ['subject-ascending', ['alpha', 'Alpha', 'Ärger', 'Beta', '']],
+    ['subject-descending', ['Beta', 'Ärger', 'Alpha', 'alpha', '']],
+  ] as const)(
+    'sorts %s without case or diacritics, blanks last',
+    (sort, expected) => {
+      expect(subjects('', { sort })).toEqual(expected);
+    },
+  );
+
+  it('pages are stable across ties', () => {
+    for (const sort of [
+      'sender-ascending',
+      'sender-descending',
+      'subject-ascending',
+      'subject-descending',
+    ] as const) {
+      const pages = [0, 2, 4].flatMap((offset) =>
+        subjects('', { sort, limit: 2, offset }),
+      );
+      expect(pages).toEqual(subjects('', { sort }));
+    }
+  });
+});
+
 describe('searchMessages on an archive stored in NFD', () => {
   it('finds NFD names, subjects and addresses with NFC queries', async () => {
     const db = await openTestDatabase();

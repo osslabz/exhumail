@@ -6,6 +6,7 @@ import type {
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
 import {
   describeIssue,
+  describeOpenFailure,
   describeProgress,
   describeStorageEstimate,
   isIndexUnfinished,
@@ -139,6 +140,22 @@ describe('describeStorageEstimate', () => {
   it('leaves out the persistent mark when storage may be evicted', () => {
     expect(describeStorageEstimate(estimate, false)).toBe(
       'Storage: 1.2 MB of 10.0 GB used',
+    );
+  });
+});
+
+describe('describeOpenFailure', () => {
+  it('says what to do after the reason', () => {
+    expect(describeOpenFailure('Error: disk I/O error')).toBe(
+      'The index could not be opened: Error: disk I/O error. Close the archive and open it again.',
+    );
+  });
+
+  it('keeps a single full stop after a reason that ends with one', () => {
+    expect(
+      describeOpenFailure('NotFoundError: The object can not be found here.'),
+    ).toBe(
+      'The index could not be opened: NotFoundError: The object can not be found here. Close the archive and open it again.',
     );
   });
 });

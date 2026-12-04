@@ -9,6 +9,11 @@ export function describeProgress({ total }: IndexProgress): string {
   return `Indexing: ${total.sourcesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
 }
 
+// Browser error messages sometimes end with a full stop and sometimes not.
+export function describeOpenFailure(reason: string): string {
+  return `The index could not be opened: ${reason.replace(/\.?$/, '.')} Close the archive and open it again.`;
+}
+
 const ANOMALY_PREFIX = 'anomaly:';
 
 export function describeIssue(kind: IssueKind, count: number): string {

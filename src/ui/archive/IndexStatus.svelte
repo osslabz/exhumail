@@ -2,7 +2,7 @@
   import type { IndexProgress } from '../../core/index/types';
   import { countLabel } from '../text/countLabel';
   import type { IndexState } from './indexState';
-  import { describeProgress } from './indexText';
+  import { describeOpenFailure, describeProgress } from './indexText';
 
   interface Props {
     state: IndexState;
@@ -45,7 +45,7 @@
     <span data-testid="index-status">Indexing cancelled.</span>
   {:else if state.kind === 'locked'}
     <span data-testid="index-error">
-      Exhumail is already open in another tab.
+      Close Exhumail in the other tab, then reload this page.
     </span>
   {:else if state.kind === 'newer-schema'}
     <span data-testid="index-error">
@@ -56,7 +56,9 @@
       The index could not be saved: {state.reason}. Free some disk space, then
       resume indexing.
     </span>
-  {:else if state.kind === 'failed' || state.kind === 'open-failed'}
+  {:else if state.kind === 'open-failed'}
+    <span data-testid="index-error">{describeOpenFailure(state.reason)}</span>
+  {:else if state.kind === 'failed'}
     <span data-testid="index-error">Indexing failed: {state.reason}</span>
   {/if}
 </span>

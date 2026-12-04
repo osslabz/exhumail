@@ -12,11 +12,16 @@ import {
   InvalidSchemaVersionError,
   SchemaVersionError,
 } from '../../../../src/core/errors';
-import { SCHEMA_VERSION, migrate } from '../../../../src/core/index/schema';
+import {
+  INDEXER_VERSION,
+  SCHEMA_VERSION,
+  prepareSchema,
+} from '../../../../src/core/index/schema';
 import { trackTransactions } from '../../../../src/core/index/transaction';
 import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
+import { storeMeta } from '../../helpers/indexTestDb';
 
-describe('migrate', () => {
+describe('prepareSchema', () => {
   let sqlite3: Sqlite3Static;
   let db: Database;
   const output = vi.fn();
@@ -52,11 +57,14 @@ describe('migrate', () => {
     ]);
 
   it('creates the schema on an empty database', () => {
-    migrate(db);
+    expect(prepareSchema(db)).toBe('current');
 
-    expect(
-      db.selectValue(`SELECT value FROM meta WHERE key = 'schema_version'`),
-    ).toBe(String(SCHEMA_VERSION));
+    expect(db.selectArrays(`SELECT key, value FROM meta ORDER BY key`)).toEqual(
+      [
+        ['indexer_version', String(INDEXER_VERSION)],
+        ['schema_version', String(SCHEMA_VERSION)],
+      ],
+    );
     db.exec(`
       INSERT INTO source(id, path, format, size, mtime, folder_path) VALUES (1, 'a', 'mbox', 1, 1, '');
       INSERT INTO message(id, content_hash, size) VALUES (1, 'h', 1);
@@ -84,44 +92,70 @@ describe('migrate', () => {
   });
 
   it('is a no-op at the current version', () => {
-    migrate(db);
+    prepareSchema(db);
     insertMessage();
-    migrate(db);
 
+    expect(prepareSchema(db)).toBe('current');
     expect(db.selectValue(`SELECT count(*) FROM message`)).toBe(1);
   });
 
   it('refuses a newer schema', () => {
-    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-             INSERT INTO meta VALUES ('schema_version', '2')`);
+    storeMeta(db, { schema_version: String(SCHEMA_VERSION + 1) });
 
     let failure: unknown;
     try {
-      migrate(db);
+      prepareSchema(db);
     } catch (error) {
       failure = error;
     }
 
     expect(failure).toBeInstanceOf(SchemaVersionError);
     expect(failure).toMatchObject({
-      found: 2,
-      supported: 1,
-      message: 'Index schema version 2 is newer than the supported version 1',
+      found: 3,
+      supported: 2,
+      message: 'Index schema version 3 is newer than the supported version 2',
     });
   });
 
-  it('refuses a non-numeric stored version', () => {
-    db.exec(`CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-             INSERT INTO meta VALUES ('schema_version', 'abc')`);
+  it('reports an older schema as outdated and leaves it alone', () => {
+    storeMeta(db, { schema_version: '1' });
+    db.exec(`CREATE TABLE message(id INTEGER PRIMARY KEY);
+             INSERT INTO message VALUES (7);`);
 
-    expect(() => migrate(db)).toThrow(InvalidSchemaVersionError);
-    expect(() => migrate(db)).toThrow(
+    expect(prepareSchema(db)).toBe('outdated');
+    expect(db.selectValue(`SELECT id FROM message`)).toBe(7);
+  });
+
+  it('reports a meta table without a schema version as outdated', () => {
+    storeMeta(db, { indexer_version: String(INDEXER_VERSION) });
+
+    expect(prepareSchema(db)).toBe('outdated');
+  });
+
+  it.each([
+    { stored: String(INDEXER_VERSION - 1) },
+    { stored: String(INDEXER_VERSION + 1) },
+    { stored: null },
+  ])('reports indexer version $stored as outdated', ({ stored }) => {
+    storeMeta(db, {
+      schema_version: String(SCHEMA_VERSION),
+      ...(stored === null ? {} : { indexer_version: stored }),
+    });
+
+    expect(prepareSchema(db)).toBe('outdated');
+  });
+
+  it('refuses a non-numeric stored version', () => {
+    storeMeta(db, { schema_version: 'abc' });
+
+    expect(() => prepareSchema(db)).toThrow(InvalidSchemaVersionError);
+    expect(() => prepareSchema(db)).toThrow(
       'Index schema version "abc" is not a number',
     );
   });
 
   it('keeps location aggregates current', () => {
-    migrate(db);
+    prepareSchema(db);
     insertMessage();
 
     insertLocation(17);
@@ -147,7 +181,7 @@ describe('migrate', () => {
   });
 
   it('derives is_unread only from known, unread locations', () => {
-    migrate(db);
+    prepareSchema(db);
     insertMessage();
 
     insertLocation(3);
@@ -155,7 +189,7 @@ describe('migrate', () => {
   });
 
   it('clears is_flagged and is_deleted when the causing location goes', () => {
-    migrate(db);
+    prepareSchema(db);
     insertMessage();
     insertLocation(9);
     insertLocation(17);
@@ -169,7 +203,7 @@ describe('migrate', () => {
   });
 
   it('keeps aggregates of different messages apart', () => {
-    migrate(db);
+    prepareSchema(db);
     insertMessage();
     db.exec(`INSERT INTO message(id, content_hash, size) VALUES (2, 'h2', 10)`);
     insertLocation(8);
@@ -196,7 +230,7 @@ describe('migrate', () => {
   });
 
   it('folds diacritics in fts and fts_tri', () => {
-    migrate(db);
+    prepareSchema(db);
     db.exec(`
       INSERT INTO fts(rowid, sender) VALUES (1, 'Jürgen Müller');
       INSERT INTO fts_tri(rowid, subject) VALUES (1, 'Stromrechnung März');
@@ -208,7 +242,7 @@ describe('migrate', () => {
   });
 
   it('finds an ASCII query for an umlaut word in fts_tri', () => {
-    migrate(db);
+    prepareSchema(db);
     db.exec(
       `INSERT INTO fts_tri(rowid, subject) VALUES (1, 'Grüße über Köln')`,
     );
@@ -217,7 +251,7 @@ describe('migrate', () => {
   });
 
   it('deletes rows from contentless fts tables', () => {
-    migrate(db);
+    prepareSchema(db);
     db.exec(`
       INSERT INTO fts(rowid, subject) VALUES (5, 'hello');
       INSERT INTO fts_tri(rowid, subject) VALUES (5, 'hello');

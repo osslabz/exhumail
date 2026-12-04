@@ -1,10 +1,13 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
-import { elementAt } from '../indexedAccess';
 import { InvalidSchemaVersionError, SchemaVersionError } from '../errors';
 import { LOCATION_FLAG } from './locationFlags';
 import { inTransaction } from './transaction';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+/** Raise when the indexer stores different rows for the same mailbox bytes; another stored value rebuilds the index. */
+export const INDEXER_VERSION = 1;
+
+export type SchemaState = 'current' | 'outdated';
 
 const { known, read, flagged, deleted } = LOCATION_FLAG;
 
@@ -26,9 +29,7 @@ CREATE TRIGGER ${name} AFTER ${event} ON message_location BEGIN
 END;`;
 }
 
-// Entry i migrates version i to i + 1.
-const MIGRATIONS: readonly string[] = [
-  `
+const SCHEMA = `
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE source(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, format TEXT NOT NULL, size INTEGER NOT NULL,
   mtime INTEGER NOT NULL, folder_path TEXT NOT NULL, indexed_complete INTEGER NOT NULL DEFAULT 0);
@@ -55,17 +56,24 @@ CREATE VIRTUAL TABLE fts_tri USING fts5(subject, sender, recipients,
   content='', contentless_delete=1, tokenize='trigram remove_diacritics 1');
 ${locationAggregateTrigger('message_location_inserted', 'INSERT', 'NEW')}
 ${locationAggregateTrigger('message_location_deleted', 'DELETE', 'OLD')}
-`,
-];
+`;
+
+function metaExists(db: Database): boolean {
+  return (
+    db.selectValue(
+      `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'`,
+    ) !== 0
+  );
+}
+
+function storedMetaValue(db: Database, key: string): string | undefined {
+  return db.selectValue(`SELECT CAST(value AS TEXT) FROM meta WHERE key = ?`, [
+    key,
+  ]) as string | undefined;
+}
 
 function storedVersion(db: Database): number {
-  const metaExists = db.selectValue(
-    `SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'meta'`,
-  );
-  if (!metaExists) return 0;
-  const value = db.selectValue(
-    `SELECT CAST(value AS TEXT) FROM meta WHERE key = 'schema_version'`,
-  ) as string | undefined;
+  const value = storedMetaValue(db, 'schema_version');
   if (value === undefined) return 0;
   const version = Number(value);
   if (!Number.isInteger(version)) {
@@ -74,19 +82,25 @@ function storedVersion(db: Database): number {
   return version;
 }
 
-export function migrate(db: Database): void {
+/** Creates the schema in an empty database; throws SchemaVersionError for a newer schema. */
+export function prepareSchema(db: Database): SchemaState {
+  if (!metaExists(db)) {
+    inTransaction(db, () => {
+      db.exec(SCHEMA);
+      db.exec({
+        sql: `INSERT INTO meta(key, value) VALUES ('schema_version', ?), ('indexer_version', ?)`,
+        bind: [String(SCHEMA_VERSION), String(INDEXER_VERSION)],
+      });
+    });
+    return 'current';
+  }
   const found = storedVersion(db);
   if (found > SCHEMA_VERSION) {
     throw new SchemaVersionError(found, SCHEMA_VERSION);
   }
-  if (found === SCHEMA_VERSION) return;
-  inTransaction(db, () => {
-    for (let version = found; version < SCHEMA_VERSION; version++) {
-      db.exec(elementAt(MIGRATIONS, version));
-    }
-    db.exec({
-      sql: `INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)`,
-      bind: [String(SCHEMA_VERSION)],
-    });
-  });
+  if (found < SCHEMA_VERSION) return 'outdated';
+  if (storedMetaValue(db, 'indexer_version') !== String(INDEXER_VERSION)) {
+    return 'outdated';
+  }
+  return 'current';
 }

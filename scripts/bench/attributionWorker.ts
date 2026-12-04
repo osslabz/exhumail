@@ -2,7 +2,7 @@ import * as Comlink from 'comlink';
 import { detectArchive } from '../../src/core/archive/detectArchive.ts';
 import { indexArchive } from '../../src/core/index/indexer.ts';
 import { collectIndexSources } from '../../src/core/index/indexSources.ts';
-import { migrate } from '../../src/core/index/schema.ts';
+import { prepareSchema } from '../../src/core/index/schema.ts';
 import type { IndexSource } from '../../src/core/index/types.ts';
 import { contentHash } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
@@ -154,7 +154,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     throw new Error('reason' in opened ? opened.reason : opened.kind);
   const { db } = opened;
   try {
-    migrate(db);
+    prepareSchema(db);
     const tree = listSourceTree(folder.rootName, folder.files);
     const scan = await detectArchive(tree);
     const { sources } = await collectIndexSources(

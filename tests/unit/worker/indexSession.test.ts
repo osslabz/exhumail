@@ -3,6 +3,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { detectArchive } from '../../../src/core/archive/detectArchive';
 import type { ScanResult } from '../../../src/core/archive/model';
 import { readIndexReport } from '../../../src/core/index/indexReport';
+import {
+  INDEXER_VERSION,
+  SCHEMA_VERSION,
+} from '../../../src/core/index/schema';
 import { readMessageLocations } from '../../../src/core/message/messageLocations';
 import { RAW_SOURCE_LIMIT } from '../../../src/core/parse/decodeRawMessage';
 import type { MessageOutcome } from '../../../src/worker/api';
@@ -28,6 +32,7 @@ import {
 } from '../../../scripts/fixtures/mboxCases';
 import { corpusMessage, mbox } from '../helpers/corpusMessage';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
+import { storeMeta } from '../helpers/indexTestDb';
 import { sha256 } from '../helpers/sha256';
 
 const silent = () => undefined;
@@ -75,6 +80,13 @@ describe('IndexSession', () => {
     return { kind: 'opened', db, storage: 'memory' };
   }
 
+  function outdatedDatabase(meta: Record<string, string>): OpenedIndexDatabase {
+    const opened = memoryDatabase();
+    if (opened.kind !== 'opened') throw new Error('unreachable');
+    storeMeta(opened.db, meta);
+    return opened;
+  }
+
   function newSession(
     openDatabase: IndexSessionDeps['openDatabase'] = () =>
       Promise.resolve(memoryDatabase()),
@@ -116,17 +128,112 @@ describe('IndexSession', () => {
   it('reports an index from a newer schema', async () => {
     const opened = memoryDatabase();
     if (opened.kind !== 'opened') throw new Error('unreachable');
-    opened.db.exec(`
-      CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
-      INSERT INTO meta VALUES ('schema_version', '2');`);
+    storeMeta(opened.db, { schema_version: String(SCHEMA_VERSION + 1) });
     const session = newSession(() => Promise.resolve(opened));
 
     await expect(session.open('archive')).resolves.toEqual({
       kind: 'newer-schema',
-      found: 2,
-      supported: 1,
+      found: SCHEMA_VERSION + 1,
+      supported: SCHEMA_VERSION,
     });
     expect(opened.db.isOpen()).toBe(false);
+    expect(() => session.search(search)).toThrow('No index is open');
+  });
+
+  it.each<{ name: string; meta: Record<string, string> }>([
+    { name: 'an older schema', meta: { schema_version: '1' } },
+    {
+      name: 'another indexer version',
+      meta: {
+        schema_version: String(SCHEMA_VERSION),
+        indexer_version: String(INDEXER_VERSION + 1),
+      },
+    },
+  ])('rebuilds an index with $name', async ({ meta }) => {
+    const outdated = outdatedDatabase(meta);
+    const fresh = memoryDatabase();
+    const openDatabase = vi
+      .fn<IndexSessionDeps['openDatabase']>()
+      .mockResolvedValueOnce(outdated)
+      .mockResolvedValueOnce(fresh);
+    let openWhenRemoved: boolean | undefined;
+    const removeDatabase = vi.fn(() => {
+      openWhenRemoved = outdated.kind === 'opened' && outdated.db.isOpen();
+      return Promise.resolve({ kind: 'removed' } as const);
+    });
+    const session = newSession(openDatabase, removeDatabase);
+
+    await expect(session.open('archive')).resolves.toEqual({
+      kind: 'opened',
+      storage: 'memory',
+      messageCount: 0,
+    });
+    expect(openWhenRemoved).toBe(false);
+    expect(removeDatabase).toHaveBeenCalledExactlyOnceWith('archive');
+    expect(openDatabase).toHaveBeenCalledTimes(2);
+    expect(openDatabase).toHaveBeenNthCalledWith(2, 'archive', {});
+    const { tree, scan } = await corpusScan();
+    session.useScan(tree, scan, 'archive');
+    await session.startIndex(unconfirmed, silent);
+    expect(session.search(search).total).toBe(7);
+  });
+
+  it('removes an outdated index and reports it missing when only an existing index may open', async () => {
+    const outdated = outdatedDatabase({ schema_version: '1' });
+    const openDatabase = vi
+      .fn<IndexSessionDeps['openDatabase']>()
+      .mockResolvedValueOnce(outdated);
+    let openWhenRemoved: boolean | undefined;
+    const removeDatabase = vi.fn(() => {
+      openWhenRemoved = outdated.kind === 'opened' && outdated.db.isOpen();
+      return Promise.resolve({ kind: 'removed' } as const);
+    });
+    const session = newSession(openDatabase, removeDatabase);
+
+    await expect(
+      session.open('archive', { existingOnly: true }),
+    ).resolves.toEqual({ kind: 'missing' });
+    expect(openWhenRemoved).toBe(false);
+    expect(removeDatabase).toHaveBeenCalledExactlyOnceWith('archive');
+    expect(openDatabase).toHaveBeenCalledTimes(1);
+    expect(() => session.search(search)).toThrow('No index is open');
+  });
+
+  it('passes a locked removal of an outdated index through', async () => {
+    const openDatabase = vi
+      .fn<IndexSessionDeps['openDatabase']>()
+      .mockResolvedValueOnce(outdatedDatabase({ schema_version: '1' }));
+    const session = newSession(openDatabase, () =>
+      Promise.resolve({ kind: 'locked', reason: 'held' }),
+    );
+
+    await expect(session.open('archive')).resolves.toEqual({
+      kind: 'locked',
+      reason: 'held',
+    });
+    expect(openDatabase).toHaveBeenCalledTimes(1);
+    expect(() => session.search(search)).toThrow('No index is open');
+  });
+
+  it('fails when the rebuilt index is still outdated', async () => {
+    const handles: OpenedIndexDatabase[] = [];
+    const removeDatabase = vi.fn<IndexSessionDeps['removeDatabase']>(() =>
+      Promise.resolve({ kind: 'removed' }),
+    );
+    const session = newSession(() => {
+      const outdated = outdatedDatabase({ schema_version: '1' });
+      handles.push(outdated);
+      return Promise.resolve(outdated);
+    }, removeDatabase);
+
+    await expect(session.open('archive')).rejects.toThrow(
+      'The index could not be rebuilt',
+    );
+    expect(handles).toHaveLength(2);
+    expect(
+      handles.map((handle) => handle.kind === 'opened' && handle.db.isOpen()),
+    ).toEqual([false, false]);
+    expect(removeDatabase).toHaveBeenCalledExactlyOnceWith('archive');
     expect(() => session.search(search)).toThrow('No index is open');
   });
 

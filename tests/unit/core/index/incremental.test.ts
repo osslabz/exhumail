@@ -17,7 +17,7 @@ import {
 import { failingOnRead } from '../../helpers/failingSource';
 import {
   initTestSqlite,
-  openMigratedDatabase,
+  openPreparedDatabase,
   openTestDatabase,
 } from '../../helpers/indexTestDb';
 
@@ -990,7 +990,7 @@ describe('incremental indexing', () => {
 
     it('keeps the old messages when the disk fills mid-source', async () => {
       const sqlite3 = await initTestSqlite();
-      const open = () => openMigratedDatabase(sqlite3);
+      const open = () => openPreparedDatabase(sqlite3);
       const pagesOf = (database: Database) =>
         database.selectValue('PRAGMA page_count') as number;
       const large = (name: string) =>

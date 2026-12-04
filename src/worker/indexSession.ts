@@ -9,7 +9,7 @@ import { indexArchive, type IndexerDeps } from '../core/index/indexer';
 import { collectIndexSources } from '../core/index/indexSources';
 import { LOCATION_FLAG } from '../core/index/locationFlags';
 import { readIndexReport, type IndexReport } from '../core/index/indexReport';
-import { migrate } from '../core/index/schema';
+import { prepareSchema } from '../core/index/schema';
 import type {
   IndexProgress,
   IndexRunSummary,
@@ -54,6 +54,11 @@ export type OpenIndexOutcome =
   | { kind: 'locked'; reason: string }
   | { kind: 'missing' }
   | { kind: 'newer-schema'; found: number; supported: number };
+
+type PreparedIndexDatabase =
+  | OpenedIndexDatabase
+  | Extract<OpenIndexOutcome, { kind: 'newer-schema' }>
+  | { kind: 'outdated' };
 
 export interface StartIndexOptions {
   indexInMemoryConfirmed: boolean;
@@ -203,21 +208,17 @@ export class IndexSession {
     if (!this.folderIsFresh) this.forgetFolder();
     this.folderIsFresh = false;
     await this.closeIndex();
-    const opened = await this.deps.openDatabase(archiveId, options);
-    if (opened.kind !== 'opened') return opened;
-    try {
-      migrate(opened.db);
-    } catch (error) {
-      opened.db.close();
-      if (error instanceof SchemaVersionError) {
-        return {
-          kind: 'newer-schema',
-          found: error.found,
-          supported: error.supported,
-        };
+    let opened = await this.openPrepared(archiveId, options);
+    if (opened.kind === 'outdated') {
+      const removed = await this.deps.removeDatabase(archiveId);
+      if (removed.kind === 'locked') return removed;
+      if (options.existingOnly) return { kind: 'missing' };
+      opened = await this.openPrepared(archiveId, options);
+      if (opened.kind === 'outdated') {
+        throw new Error('The index could not be rebuilt');
       }
-      throw error;
     }
+    if (opened.kind !== 'opened') return opened;
     this.index = {
       archiveId,
       db: opened.db,
@@ -231,6 +232,30 @@ export class IndexSession {
         'SELECT count(*) FROM message',
       ) as number,
     };
+  }
+
+  /** Opens the database with a current schema; the handle is closed for any other outcome. */
+  private async openPrepared(
+    archiveId: string,
+    options: OpenIndexOptions,
+  ): Promise<PreparedIndexDatabase> {
+    const opened = await this.deps.openDatabase(archiveId, options);
+    if (opened.kind !== 'opened') return opened;
+    try {
+      if (prepareSchema(opened.db) === 'current') return opened;
+    } catch (error) {
+      opened.db.close();
+      if (error instanceof SchemaVersionError) {
+        return {
+          kind: 'newer-schema',
+          found: error.found,
+          supported: error.supported,
+        };
+      }
+      throw error;
+    }
+    opened.db.close();
+    return { kind: 'outdated' };
   }
 
   useScan(tree: SourceTree, scan: ScanResult, archiveId: string): void {

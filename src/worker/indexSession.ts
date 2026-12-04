@@ -36,7 +36,11 @@ import {
 import { readMessage } from '../core/parse/readMessage';
 import { listFolderCounts, type FolderCount } from '../core/query/folderCounts';
 import {
+  buildHitList,
+  hitListKey,
+  pageOfHitList,
   searchMessages,
+  type HitList,
   type SearchRequest,
   type SearchResponse,
 } from '../core/query/searchMessages';
@@ -179,6 +183,10 @@ export class IndexSession {
   // Memoised, so reads after a scan collect the sources once.
   private sources: Promise<Map<string, IndexSource>> | undefined;
   private running: RunningIndex | undefined;
+  // Later pages of a query read from this list; every change to the index or the open archive drops it.
+  private hitList: HitList | undefined;
+  /** The key of the last request that asked for a total, whose pages may read from `hitList`. */
+  private generationKey: string | undefined;
   private lastLifecycleChange: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly deps: IndexSessionDeps) {}
@@ -216,8 +224,14 @@ export class IndexSession {
 
   private async closeIndex(): Promise<void> {
     await this.cancelIndex();
+    this.forgetHitList();
     this.index?.db.close();
     this.index = undefined;
+  }
+
+  private forgetHitList(): void {
+    this.hitList = undefined;
+    this.generationKey = undefined;
   }
 
   private forgetFolder(): void {
@@ -325,6 +339,7 @@ export class IndexSession {
     let markSettled!: () => void;
     const settled = new Promise<void>((resolve) => (markSettled = resolve));
     this.running = { abort, settled };
+    this.forgetHitList();
     try {
       const summary = await this.run(index, folder, abort.signal, onProgress);
       return { kind: 'finished', summary };
@@ -335,6 +350,7 @@ export class IndexSession {
       throw error;
     } finally {
       this.running = undefined;
+      this.forgetHitList();
       markSettled();
     }
   }
@@ -345,7 +361,22 @@ export class IndexSession {
   }
 
   search(request: SearchRequest): SearchResponse {
-    return searchMessages(this.requireIndex().db, request);
+    const { db } = this.requireIndex();
+    // Committed batches change the hits between pages, so a list would go stale at once.
+    if (this.running !== undefined) return searchMessages(db, request);
+    const key = hitListKey(request);
+    if (request.withTotal) {
+      this.forgetHitList();
+      const response = searchMessages(db, request);
+      this.generationKey = key;
+      return response;
+    }
+    if (key !== this.generationKey) return searchMessages(db, request);
+    this.hitList ??= buildHitList(db, request);
+    return {
+      rows: pageOfHitList(db, this.hitList, request.offset, request.limit),
+      warnings: this.hitList.warnings,
+    };
   }
 
   listFolders({ includeDeleted }: { includeDeleted: boolean }): FolderCount[] {

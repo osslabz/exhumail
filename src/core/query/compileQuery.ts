@@ -35,6 +35,9 @@ export interface CompileOptions {
 export interface CompiledQuery {
   sql: string;
   params: SqlParam[];
+  /** The ids of every hit in list order, without LIMIT and OFFSET; binds `hitIdsParams`. */
+  hitIdsSql: string;
+  hitIdsParams: SqlParam[];
   countSql: string;
   countParams: SqlParam[];
   /** Counts the same hits among the deleted messages; undefined when deleted messages are shown. */
@@ -58,6 +61,12 @@ interface CompiledTerm {
 }
 
 const ALL_MESSAGES = 'SELECT id FROM message';
+const MESSAGE_ROW_COLUMNS = `m.id, m.date, m.subject, m.from_name, m.from_email, m.has_attachment,
+  m.is_unread, m.is_flagged, m.is_deleted, m.location_count`;
+/** The rows of the ids in a JSON array, in array order, with the columns of `CompiledQuery.sql`. */
+export const MESSAGE_ROWS_BY_ID_SQL = `SELECT ${MESSAGE_ROW_COLUMNS}
+FROM json_each(?) AS page JOIN message m ON m.id = page.value
+ORDER BY page.key`;
 // SQLite sorts NULL last under DESC, so undated messages follow the dated ones.
 const NEWEST_FIRST = 'm.date DESC, m.id DESC';
 // NULLS LAST keeps undated messages last and still lets SQLite walk the message_date index.
@@ -315,15 +324,18 @@ export function compileQuery(
       ? listingOrder
       : `r.score IS NULL, r.score, ${listingOrder}`;
 
-  return {
-    sql: `${rankSet}
-SELECT m.id, m.date, m.subject, m.from_name, m.from_email, m.has_attachment,
-  m.is_unread, m.is_flagged, m.is_deleted, m.location_count
+  const listed = (columns: string) => `${rankSet}
+SELECT ${columns}
 FROM message m ${rankJoin}
 ${where}
-ORDER BY ${order}
+ORDER BY ${order}`;
+
+  return {
+    sql: `${listed(MESSAGE_ROW_COLUMNS)}
 LIMIT ? OFFSET ?`,
     params: [...rankParams, ...hitParams, options.limit, options.offset],
+    hitIdsSql: listed('m.id'),
+    hitIdsParams: [...rankParams, ...hitParams],
     countSql: `SELECT count(*) FROM message m ${where}`,
     countParams: hitParams,
     hiddenDeletedCountSql: hidesDeleted

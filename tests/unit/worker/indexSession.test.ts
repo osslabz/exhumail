@@ -21,7 +21,11 @@ import {
   type ListedFile,
   type SourceTree,
 } from '../../../src/core/source/sourceTree';
-import type { SearchRequest } from '../../../src/core/query/searchMessages';
+import {
+  searchMessages,
+  type MessageRow,
+  type SearchRequest,
+} from '../../../src/core/query/searchMessages';
 import { trackTransactions } from '../../../src/core/index/transaction';
 import type { OpenedIndexDatabase } from '../../../src/worker/indexDatabase';
 import {
@@ -568,6 +572,159 @@ describe('IndexSession', () => {
     expect(totals[0]).toBeGreaterThan(0);
     expect(totals.every((total) => total >= 0 && total <= 7)).toBe(true);
     expect(session.search(search).total).toBe(7);
+  });
+
+  describe('paging from a hit list', () => {
+    const firstPage: SearchRequest = { ...search, limit: 2 };
+    const page = (offset: number): SearchRequest => ({
+      ...firstPage,
+      offset,
+      withTotal: false,
+    });
+    const ids = (rows: MessageRow[]) => rows.map(({ id }) => id);
+
+    async function indexedCorpus(): Promise<{
+      session: IndexSession;
+      db: Database;
+    }> {
+      const opened = memoryDatabase();
+      if (opened.kind !== 'opened') throw new Error('unreachable');
+      const session = newSession(() => Promise.resolve(opened));
+      const { tree, detected } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, detected, 'archive');
+      await session.startIndex(unconfirmed, silent);
+      return { session, db: opened.db };
+    }
+
+    /** Starts a query generation and builds its hit list; returns the ids at offset 4 in that list. */
+    function buildList(session: IndexSession, db: Database): number[] {
+      session.search(firstPage);
+      session.search(page(2));
+      return ids(searchMessages(db, page(4)).rows);
+    }
+
+    it('serves later pages of a query from the hit list it built', async () => {
+      const { session, db } = await indexedCorpus();
+      const listed = buildList(session, db);
+
+      db.exec('UPDATE message SET date = NULL');
+      const fresh = searchMessages(db, page(4)).rows;
+
+      expect(ids(fresh)).not.toEqual(listed);
+      expect(ids(session.search(page(4)).rows)).toEqual(listed);
+      session.search(firstPage);
+      expect(session.search(page(4)).rows).toEqual(fresh);
+    });
+
+    it.each([
+      ['the index closes', (session: IndexSession) => session.close()],
+      [
+        'the index is removed',
+        (session: IndexSession) => session.removeIndex('a'),
+      ],
+      ['another archive opens', () => Promise.resolve()],
+    ] as const)('drops the hit list when %s', async (_, closing) => {
+      const corpus = memoryDatabase();
+      if (corpus.kind !== 'opened') throw new Error('unreachable');
+      const undated = await buildQueryCorpus();
+      databases.push(undated);
+      undated.exec('UPDATE message SET date = NULL');
+      const queue: OpenedIndexDatabase[] = [
+        corpus,
+        { kind: 'opened', db: undated, storage: 'memory' },
+      ];
+      const session = newSession(() => Promise.resolve(queue.shift()!));
+      const { tree, detected } = await corpusScan();
+      await session.open('a');
+      session.useScan(tree, detected, 'a');
+      await session.startIndex(unconfirmed, silent);
+      const listed = buildList(session, corpus.db);
+
+      await closing(session);
+      await session.open('b');
+      const fresh = searchMessages(undated, page(4)).rows;
+
+      expect(ids(fresh)).not.toEqual(listed);
+      expect(session.search(page(4)).rows).toEqual(fresh);
+    });
+
+    it.each([
+      ['query', {}, { query: 'from:alice' }],
+      ['sort', {}, { sort: 'oldest' }],
+      ['includeDeleted', {}, { includeDeleted: true }],
+      ['folderPath', {}, { folderPath: 'Mail/Local Folders/Inbox/Archiv' }],
+      [
+        'timeZone',
+        { query: 'after:2020-01-11' },
+        { query: 'after:2020-01-11', timeZone: 'Europe/Berlin' },
+      ],
+    ] as const)(
+      'keeps the hit list order and answers another %s afresh',
+      async (_, listed, other) => {
+        const { session, db } = await indexedCorpus();
+        const listedPage: SearchRequest = {
+          ...search,
+          ...listed,
+          withTotal: false,
+        };
+        const otherPage: SearchRequest = { ...listedPage, ...other };
+        session.search({ ...listedPage, withTotal: true });
+        const listedIds = ids(session.search(listedPage).rows);
+        const otherBefore = searchMessages(db, otherPage).rows;
+
+        const { rows } = session.search(otherPage);
+
+        expect(rows).toEqual(otherBefore);
+        expect(ids(rows)).not.toEqual(listedIds);
+
+        db.exec('UPDATE message SET date = NULL');
+        const listedAfter = searchMessages(db, listedPage).rows;
+        const otherAfter = searchMessages(db, otherPage).rows;
+
+        expect(ids(listedAfter)).not.toEqual(listedIds);
+        expect(ids(otherAfter)).not.toEqual(ids(otherBefore));
+        expect(ids(session.search(listedPage).rows)).toEqual(listedIds);
+        expect(session.search(otherPage).rows).toEqual(otherAfter);
+      },
+    );
+
+    it('drops the hit list when an index run starts', async () => {
+      const { session, db } = await indexedCorpus();
+      const listed = buildList(session, db);
+      db.exec('UPDATE message SET date = NULL');
+
+      await expect(
+        session.startIndex(unconfirmed, silent),
+      ).resolves.toMatchObject({ kind: 'finished' });
+      const fresh = searchMessages(db, page(4)).rows;
+
+      expect(ids(fresh)).not.toEqual(listed);
+      expect(session.search(page(4)).rows).toEqual(fresh);
+    });
+
+    it('answers per page while an index run is in progress', async () => {
+      const opened = memoryDatabase();
+      if (opened.kind !== 'opened') throw new Error('unreachable');
+      const session = newSession(() => Promise.resolve(opened));
+      const { tree, detected } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, detected, 'archive');
+      const answers: { served: MessageRow[]; fresh: MessageRow[] }[] = [];
+
+      await session.startIndex(unconfirmed, () => {
+        if (answers.length === 0) session.search(firstPage);
+        answers.push({
+          served: session.search(page(2)).rows,
+          fresh: searchMessages(opened.db, page(2)).rows,
+        });
+      });
+
+      expect(
+        new Set(answers.map(({ fresh }) => ids(fresh).join())).size,
+      ).toBeGreaterThan(1);
+      for (const { served, fresh } of answers) expect(served).toEqual(fresh);
+    });
   });
 
   it('opening another archive cancels the running index', async () => {

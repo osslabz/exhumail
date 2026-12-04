@@ -5,6 +5,7 @@ import type { QueryAst } from '../../../../src/core/query/ast';
 import {
   compileQuery,
   hasRankedTerms,
+  MESSAGE_ROWS_BY_ID_SQL,
   type CompileOptions,
 } from '../../../../src/core/query/compileQuery';
 import { parseQuery } from '../../../../src/core/query/parseQuery';
@@ -86,11 +87,24 @@ describe('compileQuery properties', () => {
     expect(plan).toEqual([`SCAN m USING INDEX ${index}`]);
   });
 
+  it('reads a page of rows by id through the primary key', () => {
+    const plan = db
+      .selectArrays(`EXPLAIN QUERY PLAN ${MESSAGE_ROWS_BY_ID_SQL}`, ['[3,1]'])
+      .map((row) => row[3]);
+    expect(plan).toContain('SEARCH m USING INTEGER PRIMARY KEY (rowid=?)');
+    expect(
+      db.selectArrays(MESSAGE_ROWS_BY_ID_SQL, ['[3,1,2]']).map(([id]) => id),
+    ).toEqual([3, 1, 2]);
+  });
+
   it('emits one placeholder per parameter', () => {
     fc.assert(
       fc.property(anyAst, optionsArbitrary, (ast, opts) => {
         const compiled = compileQuery(ast, opts);
         expect(placeholders(compiled.sql)).toBe(compiled.params.length);
+        expect(placeholders(compiled.hitIdsSql)).toBe(
+          compiled.hitIdsParams.length,
+        );
         expect(placeholders(compiled.countSql)).toBe(
           compiled.countParams.length,
         );
@@ -109,6 +123,12 @@ describe('compileQuery properties', () => {
       fc.property(anyAst, optionsArbitrary, (ast, opts) => {
         const compiled = compileQuery(ast, opts);
         db.selectArrays(compiled.sql, compiled.params);
+        db.selectValues(
+          compiled.hitIdsSql,
+          compiled.hitIdsParams.length === 0
+            ? undefined
+            : compiled.hitIdsParams,
+        );
         for (const sql of [compiled.countSql, compiled.hiddenDeletedCountSql]) {
           if (sql === undefined) continue;
           db.selectArrays(
@@ -121,6 +141,31 @@ describe('compileQuery properties', () => {
       }),
       runs,
     );
+  });
+
+  it('lists the hit ids in the order of the paged query', () => {
+    for (const sort of [
+      'relevance',
+      'newest',
+      'oldest',
+      'sender-ascending',
+      'subject-descending',
+    ] as const) {
+      for (const query of ['', 'rechnung', 'from:alice', '-is:unread']) {
+        const compiled = compile(query, { sort, limit: 500 });
+        const paged = db
+          .selectArrays(compiled.sql, compiled.params)
+          .map(([id]) => id);
+        expect(
+          db.selectValues(
+            compiled.hitIdsSql,
+            compiled.hitIdsParams.length === 0
+              ? undefined
+              : compiled.hitIdsParams,
+          ),
+        ).toEqual(paged);
+      }
+    }
   });
 
   it('keeps user text out of the SQL', () => {
@@ -158,6 +203,7 @@ describe('compileQuery properties', () => {
         );
         expect(compiled.sql).not.toContain('zq');
         expect(compiled.countSql).not.toContain('zq');
+        expect(compiled.hitIdsSql).not.toContain('zq');
         expect(compiled.hiddenDeletedCountSql ?? '').not.toContain('zq');
         expect(compiled.params.some((p) => String(p).includes('zq'))).toBe(
           true,

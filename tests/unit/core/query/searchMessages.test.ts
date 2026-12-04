@@ -1,9 +1,14 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
+import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { QueryTooComplexError } from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
+import type { SearchSort } from '../../../../src/core/query/compileQuery';
 import {
+  buildHitList,
+  hitListKey,
   MAX_PAGE_SIZE,
+  pageOfHitList,
   searchMessages,
   type SearchRequest,
 } from '../../../../src/core/query/searchMessages';
@@ -18,6 +23,7 @@ import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { buildQueryCorpus, subjectKeys } from '../../helpers/queryCorpus';
 import { SEPARATORS } from '../../../../scripts/fixtures/mboxCases';
+import { queryTextArbitrary } from './queryArbitraries';
 
 const defaults: SearchRequest = {
   query: '',
@@ -308,6 +314,7 @@ describe('searchMessages on the corpus', () => {
   });
 
   it('rejects an invalid page', () => {
+    const list = buildHitList(db, defaults);
     for (const [page, message] of [
       [{ limit: 0 }, /limit must be .* got 0/],
       [{ limit: MAX_PAGE_SIZE + 1 }, /limit must be .* got 501/],
@@ -315,9 +322,115 @@ describe('searchMessages on the corpus', () => {
       [{ offset: -1 }, /offset must be .* got -1/],
       [{ offset: 0.5 }, /offset must be .* got 0.5/],
     ] as const) {
-      const search = () => searchMessages(db, { ...defaults, ...page });
+      const request = { ...defaults, ...page };
+      const search = () => searchMessages(db, request);
       expect(search).toThrow(RangeError);
       expect(search).toThrow(message);
+      const pageOfList = () =>
+        pageOfHitList(db, list, request.offset, request.limit);
+      expect(pageOfList).toThrow(RangeError);
+      expect(pageOfList).toThrow(message);
+    }
+  });
+
+  it('pages a hit list as searchMessages pages the query', () => {
+    for (const sort of [
+      'newest',
+      'oldest',
+      'relevance',
+      'sender-descending',
+    ] as const) {
+      for (const query of ['', 'rechnung', 'from:alice']) {
+        const request = { ...defaults, query, sort, limit: 3 };
+        const list = buildHitList(db, request);
+        expect(list.ids.length).toBe(searchMessages(db, request).total);
+        for (const offset of [0, 3, 6]) {
+          expect(pageOfHitList(db, list, offset, 3)).toEqual(
+            searchMessages(db, { ...request, offset }).rows,
+          );
+        }
+      }
+    }
+  });
+
+  it('serves every page of a hit list as searchMessages would', () => {
+    const sorts: SearchSort[] = [
+      'newest',
+      'oldest',
+      'relevance',
+      'sender-ascending',
+      'sender-descending',
+      'subject-ascending',
+      'subject-descending',
+    ];
+    const corpusQueries = [
+      '',
+      'rechnung',
+      'rech*',
+      'from:alice',
+      'is:deleted',
+      '-is:unread',
+      'invoice -urgent',
+      'meeting OR termin',
+      'after:2020-01-10',
+      'termin',
+      '%%',
+    ];
+    const request: fc.Arbitrary<SearchRequest> = fc.record({
+      query: fc.oneof(fc.constantFrom(...corpusQueries), queryTextArbitrary),
+      sort: fc.constantFrom(...sorts),
+      offset: fc.integer({ min: 0, max: 10 }),
+      limit: fc.integer({ min: 1, max: 4 }),
+      includeDeleted: fc.boolean(),
+      withTotal: fc.constant(false),
+      folderPath: fc.constantFrom(
+        undefined,
+        'Mail/Local Folders/Inbox',
+        'Mail/Local Folders/Inbox/Archiv',
+        'Mail/Nowhere',
+      ),
+      timeZone: fc.constantFrom('UTC', 'Pacific/Kiritimati'),
+    });
+    fc.assert(
+      fc.property(request, (request) => {
+        const list = buildHitList(db, request);
+        const expected = searchMessages(db, { ...request, withTotal: true });
+        expect(list.ids.length).toBe(expected.total);
+        expect(list.warnings).toEqual(expected.warnings);
+        expect(pageOfHitList(db, list, request.offset, request.limit)).toEqual(
+          searchMessages(db, request).rows,
+        );
+      }),
+      { numRuns: 300, seed: 20261204 },
+    );
+  });
+
+  it('serves an empty page past the end and for no hits', () => {
+    for (const sort of ['newest', 'relevance'] as const) {
+      const all = buildHitList(db, { ...defaults, sort });
+      expect(pageOfHitList(db, all, all.ids.length, 5)).toEqual([]);
+      expect(pageOfHitList(db, all, all.ids.length + 100, 5)).toEqual([]);
+      const none = buildHitList(db, { ...defaults, query: 'termin', sort });
+      expect(none.ids.length).toBe(0);
+      expect(pageOfHitList(db, none, 0, 5)).toEqual([]);
+    }
+  });
+
+  it('keys a hit list by what selects and orders the hits', () => {
+    expect(
+      hitListKey({ ...defaults, offset: 100, limit: 7, withTotal: false }),
+    ).toBe(hitListKey(defaults));
+    for (const change of [
+      { query: 'a' },
+      { sort: 'oldest' },
+      { includeDeleted: true },
+      { folderPath: 'X' },
+      { folderPath: '' },
+      { timeZone: 'Europe/Berlin' },
+    ] as const) {
+      expect(hitListKey({ ...defaults, ...change })).not.toBe(
+        hitListKey(defaults),
+      );
     }
   });
 });
@@ -763,9 +876,13 @@ describe('searchMessages on a query SQLite cannot run', () => {
     return db;
   }
 
-  function failureOf(db: Database, query: string): unknown {
+  function failureOf(
+    db: Database,
+    query: string,
+    run: (db: Database, request: SearchRequest) => unknown,
+  ): unknown {
     try {
-      searchMessages(db, { ...defaults, query });
+      run(db, { ...defaults, query });
     } catch (error) {
       return error;
     }
@@ -775,14 +892,14 @@ describe('searchMessages on a query SQLite cannot run', () => {
   it('reports a 500-term query as too complex', async () => {
     const db = await indexedDb();
     try {
-      const failure = failureOf(
-        db,
-        Array.from({ length: 500 }, () => '-zz').join(' '),
-      );
-      expect(failure).toBeInstanceOf(QueryTooComplexError);
-      expect((failure as QueryTooComplexError).cause).toMatchObject({
-        name: 'SQLite3Error',
-      });
+      const query = Array.from({ length: 500 }, () => '-zz').join(' ');
+      for (const run of [searchMessages, buildHitList]) {
+        const failure = failureOf(db, query, run);
+        expect(failure).toBeInstanceOf(QueryTooComplexError);
+        expect((failure as QueryTooComplexError).cause).toMatchObject({
+          name: 'SQLite3Error',
+        });
+      }
     } finally {
       db.close();
     }
@@ -792,7 +909,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
     const db = await indexedDb();
     try {
       db.exec('ALTER TABLE message RENAME TO message_gone');
-      const failure = failureOf(db, 'x');
+      const failure = failureOf(db, 'x', searchMessages);
       expect(failure).not.toBeInstanceOf(QueryTooComplexError);
       expect(failure).toMatchObject({ name: 'SQLite3Error' });
     } finally {
@@ -803,9 +920,9 @@ describe('searchMessages on a query SQLite cannot run', () => {
   it('never leaks a raw error for a huge from value', async () => {
     const db = await indexedDb();
     try {
-      expect(failureOf(db, `from:${'a'.repeat(60_000)}`)).toBeInstanceOf(
-        QueryTooComplexError,
-      );
+      expect(
+        failureOf(db, `from:${'a'.repeat(60_000)}`, searchMessages),
+      ).toBeInstanceOf(QueryTooComplexError);
     } finally {
       db.close();
     }

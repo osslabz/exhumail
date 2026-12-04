@@ -1,4 +1,5 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import * as Comlink from 'comlink';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   detectArchive,
@@ -34,6 +35,10 @@ import {
   type IndexSessionDeps,
   type StartIndexOptions,
 } from '../../../src/worker/indexSession';
+import {
+  relayProgress,
+  type PageProgress,
+} from '../../../src/worker/progressRelay.ts';
 import {
   largeAttachmentMessage,
   messageBytes,
@@ -1645,6 +1650,83 @@ describe('IndexSession', () => {
       await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
         'result 19',
       );
+    });
+  });
+
+  describe('progress the page cannot take', () => {
+    const channels: MessageChannel[] = [];
+
+    afterEach(() => {
+      for (const { port1, port2 } of channels.splice(0)) {
+        port1.close();
+        port2.close();
+      }
+    });
+
+    function pageProgress(
+      receive: (progress: IndexProgress) => void,
+    ): PageProgress {
+      const channel = new MessageChannel();
+      channels.push(channel);
+      Comlink.expose(receive, channel.port1);
+      return Comlink.wrap<(progress: IndexProgress) => void>(channel.port2);
+    }
+
+    async function scannedSession(): Promise<IndexSession> {
+      const session = newSession();
+      const { tree, detected } = await corpusScan();
+      await session.open('archive');
+      session.useScan(tree, detected, 'archive');
+      return session;
+    }
+
+    it('delivers progress to the page', async () => {
+      const received: IndexProgress[] = [];
+      const page = pageProgress((progress) => received.push(progress));
+      const session = await scannedSession();
+
+      const outcome = await session.startIndex(
+        unconfirmed,
+        relayProgress(page),
+      );
+
+      expect(outcome).toMatchObject({ kind: 'finished' });
+      await vi.waitFor(() => expect(received.length).toBeGreaterThan(0));
+    });
+
+    it("finishes the run when the page's progress handler throws", async () => {
+      let calls = 0;
+      const page = pageProgress(() => {
+        calls++;
+        throw new Error('page gone');
+      });
+      const session = await scannedSession();
+
+      const outcome = await session.startIndex(
+        unconfirmed,
+        relayProgress(page),
+      );
+
+      expect(outcome).toMatchObject({
+        kind: 'finished',
+        summary: { status: 'completed' },
+      });
+      expect(session.search('archive', search).total).toBe(7);
+      await vi.waitFor(() => expect(calls).toBeGreaterThan(0));
+    });
+
+    it('finishes the run when the page released its progress handler', async () => {
+      const page = pageProgress(silent);
+      page[Comlink.releaseProxy]();
+      const session = await scannedSession();
+
+      const outcome = await session.startIndex(
+        unconfirmed,
+        relayProgress(page),
+      );
+
+      expect(outcome).toMatchObject({ kind: 'finished' });
+      expect(session.search('archive', search).total).toBe(7);
     });
   });
 });

@@ -1,6 +1,5 @@
 import * as Comlink from 'comlink';
 import { detectArchive } from '../core/archive/detectArchive';
-import type { IndexProgress } from '../core/index/types';
 import { parseMessage } from '../core/parse/parseMessage';
 import { MAILBOX_FORMATS } from '../core/readers/mailboxFormats';
 import { initSqliteModule } from '../core/search/sqliteModule';
@@ -8,6 +7,7 @@ import { listSourceTree, type SourceTree } from '../core/source/sourceTree';
 import type { AppWorkerApi, FolderSource } from './api';
 import { openIndexDatabase, removeIndexDatabase } from './indexDatabase';
 import { IndexSession } from './indexSession';
+import { relayProgress, type PageProgress } from './progressRelay';
 import { directorySourceTree } from './source/directorySourceTree';
 import {
   relayBlobReads,
@@ -87,12 +87,9 @@ const api: AppWorkerApi = {
   },
   openIndex: (archiveId, options) => session.open(archiveId, options),
   async startIndex(options, onProgress) {
-    const remote = onProgress as unknown as Comlink.Remote<typeof onProgress>;
+    const remote = onProgress as unknown as PageProgress;
     try {
-      // The UI may be gone mid-run, so a failed progress call must not fail the index.
-      return await session.startIndex(options, (progress: IndexProgress) => {
-        remote(progress).catch(() => undefined);
-      });
+      return await session.startIndex(options, relayProgress(remote));
     } finally {
       remote[Comlink.releaseProxy]();
     }

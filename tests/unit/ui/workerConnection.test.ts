@@ -1,5 +1,3 @@
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import * as Comlink from 'comlink';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -9,6 +7,7 @@ import {
   WorkerFailedError,
 } from '../../../src/ui/workerConnection.ts';
 import type { AppWorkerApi } from '../../../src/worker/api.ts';
+import { collectGarbage } from '../helpers/collectGarbage';
 
 /** A Worker whose other end is `api` exposed through Comlink on a MessageChannel; without `api` nothing answers. */
 class FakeWorker extends EventTarget implements Worker {
@@ -53,10 +52,6 @@ class FakeWorker extends EventTarget implements Worker {
 
 const never = <T>() => new Promise<T>(() => undefined);
 
-// A context made after this flag gets V8's `gc`, so a test can show what the connection lets go of.
-setFlagsFromString('--expose-gc');
-const collectGarbage = runInNewContext('gc') as () => void;
-
 describe('connectWorker', () => {
   const workers: FakeWorker[] = [];
 
@@ -96,8 +91,7 @@ describe('connectWorker', () => {
       new WeakRef(await connection.api.getRawMessage('mail', 1));
 
     const answers = [await answered(), await answered()];
-    await new Promise((resolve) => setImmediate(resolve));
-    collectGarbage();
+    await collectGarbage();
 
     expect(answers.map((answer) => answer.deref())).toEqual([
       undefined,

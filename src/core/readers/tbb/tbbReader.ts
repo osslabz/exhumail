@@ -1,5 +1,5 @@
 import { FormatError } from '../../errors';
-import type { ByteSource } from '../../source/sourceTree';
+import { readHead, type ByteSource } from '../../source/sourceTree';
 import { ByteCursor } from '../byteCursor';
 import {
   DEFAULT_CHUNK_SIZE,
@@ -12,6 +12,7 @@ import {
   TBB_FILE_SIGNATURE,
   TBB_RECORD_MAGIC,
 } from './magic';
+import { RecordMagicFinder } from './recordMagicFinder';
 import { flagsFromTbbStatus } from './status';
 
 export type TbbAnomalyKind =
@@ -19,6 +20,7 @@ export type TbbAnomalyKind =
   | 'truncated-file-header'
   | 'bad-record-magic'
   | 'bad-record-header-length'
+  | 'bad-record-length'
   | 'record-exceeds-file';
 
 const FILE_SIGNATURE_LENGTH = TBB_FILE_SIGNATURE.length;
@@ -28,6 +30,7 @@ const RECEIVED_AT_OFFSET = 12;
 const STATUS_OFFSET = 20;
 const MESSAGE_LENGTH_OFFSET = 36;
 const MIN_RECORD_HEADER_LENGTH = 40;
+const RECORD_PEEK_LIMIT = 16 * 1024 * 1024;
 
 const startsWith = (bytes: Uint8Array, prefix: Uint8Array) =>
   prefix.every((byte, i) => bytes[i] === byte);
@@ -38,6 +41,7 @@ async function* readTbb(
 ): AsyncGenerator<RawMessage> {
   const cursor = new ByteCursor(source, { chunkSize, signal });
   const size = source.size;
+  const magicFinder = new RecordMagicFinder();
 
   // Moves to the next record magic at or after `from`. Reports the anomaly with where reading resumes.
   async function resync(
@@ -49,6 +53,33 @@ async function* readTbb(
     const found = await cursor.seek(TBB_RECORD_MAGIC);
     onAnomaly?.({ offset, kind, resumeOffset: found ?? size });
     return found !== undefined;
+  }
+
+  // A length is bad only when it provably ran into a following record, or is too large to check for that cheaply.
+  async function isBadRecordLength(
+    headerLength: number,
+    length: number,
+  ): Promise<boolean> {
+    const recordLength = headerLength + length;
+    const end = cursor.position + recordLength;
+    if (end === size) return false;
+    if (recordLength > RECORD_PEEK_LIMIT) {
+      const next = await readHead(source.slice(end), TBB_RECORD_MAGIC.length);
+      return !startsWith(next, TBB_RECORD_MAGIC);
+    }
+    const record = await cursor.peek(
+      Math.min(recordLength + TBB_RECORD_MAGIC.length, size - cursor.position),
+    );
+    if (startsWith(record.subarray(recordLength), TBB_RECORD_MAGIC)) {
+      return false;
+    }
+    // A magic that starts inside the message and straddles its end also marks the next record.
+    return magicFinder.startsWithin(
+      record,
+      cursor.position,
+      cursor.position + headerLength,
+      end,
+    );
   }
 
   if (size < FILE_SIGNATURE_LENGTH) {
@@ -110,6 +141,8 @@ async function* readTbb(
         const length = view.getUint32(MESSAGE_LENGTH_OFFSET, true);
         if (headerLength + length > remaining) {
           failure = 'record-exceeds-file';
+        } else if (await isBadRecordLength(headerLength, length)) {
+          failure = 'bad-record-length';
         } else {
           const receivedAt = view.getUint32(RECEIVED_AT_OFFSET, true);
           const flags = flagsFromTbbStatus(view.getUint32(STATUS_OFFSET, true));

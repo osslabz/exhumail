@@ -18,6 +18,7 @@ import {
 import {
   CORRUPT_BASES,
   TBB_BASES,
+  TBB_RECORD_HEADER_LENGTH,
   patchU16,
   patchU32,
   tbbBase,
@@ -26,7 +27,9 @@ import {
 } from '../../../../../scripts/fixtures/tbb';
 import { collect } from '../../../helpers/collect';
 import { countCopiedBytes } from '../../../helpers/copyCounter';
+import { gapSource } from '../../../helpers/gapSource';
 import { readAllWith, toBlob } from '../../../helpers/readAll';
+import { countSearchedBytes } from '../../../helpers/searchCounter';
 import { spySource } from '../../../helpers/spySource';
 
 const MESSAGE_LENGTH_OFFSET = 36;
@@ -240,29 +243,148 @@ describe('tbbReader', () => {
     expect(anomalies).toEqual([]);
   });
 
-  it('recovers after a too-long length inside the file', async () => {
-    const layout = tbbBase([R(0), R(1), R(2), R(3)]);
+  it.each([1, 3, 10])(
+    'rejects a length %i bytes too long and resumes at the next record',
+    async (excess) => {
+      const layout = tbbBase([R(0), R(1), R(2), R(3)]);
+      const bytes = patchU32(
+        layout.bytes,
+        o(layout, 1) + MESSAGE_LENGTH_OFFSET,
+        layout.records[1].messageLength + excess,
+      );
+      const { messages, anomalies } = await readTbb(bytes);
+      expect(place(messages)).toEqual(expectRecords(layout, [0, 2, 3]));
+      expect(anomalies).toEqual([
+        {
+          kind: 'bad-record-length',
+          offset: o(layout, 1),
+          resumeOffset: o(layout, 2),
+        },
+      ]);
+    },
+  );
+
+  it('keeps the last record when stray bytes follow it', async () => {
+    const layout = tbbBase([R(0), R(1)]);
+    const bytes = new Uint8Array([...layout.bytes, 0, 1, 2]);
+    const { messages, anomalies } = await readTbb(bytes);
+    expect(place(messages)).toEqual(expectRecords(layout, [0, 1]));
+    expect(anomalies).toEqual([
+      {
+        kind: 'record-exceeds-file',
+        offset: end(layout, 1),
+        resumeOffset: bytes.length,
+      },
+    ]);
+  });
+
+  it('keeps a record that holds the magic bytes and ends on a record boundary', async () => {
+    const layout = TBB_BASES['magic-in-message']();
+    expect(fakeMagicOffset(layout)).toBeLessThan(end(layout, 1));
+    const { messages, anomalies } = await readTbb(layout.bytes);
+    expect(place(messages)).toEqual(expectRecords(layout, [0, 1, 2]));
+    expect(anomalies).toEqual([]);
+  });
+
+  it('rejects a record that holds the magic bytes when its end is off a boundary', async () => {
+    const layout = TBB_BASES['magic-in-message']();
     const bytes = patchU32(
       layout.bytes,
       o(layout, 1) + MESSAGE_LENGTH_OFFSET,
-      layout.records[1].messageLength + 10,
+      layout.records[1].messageLength + 1,
     );
     const { messages, anomalies } = await readTbb(bytes);
-    expect(place(messages)).toEqual([
-      ...expectRecords(layout, [0]),
+    expect(place(messages)).toEqual(expectRecords(layout, [0, 2]));
+    // The magic inside the message claims a header length past the end of the file.
+    expect(anomalies).toEqual([
       {
-        offset: layout.records[1].messageOffset,
-        length: layout.records[1].messageLength + 10,
+        kind: 'bad-record-length',
+        offset: o(layout, 1),
+        resumeOffset: fakeMagicOffset(layout),
       },
-      ...expectRecords(layout, [3]),
+      {
+        kind: 'record-exceeds-file',
+        offset: fakeMagicOffset(layout),
+        resumeOffset: o(layout, 2),
+      },
+    ]);
+  });
+
+  it('checks a length of gigabytes without reading the record', async () => {
+    const layout = tbbBase([R(0), R(1)]);
+    const head = patchU32(
+      layout.bytes,
+      o(layout, 1) + MESSAGE_LENGTH_OFFSET,
+      2 ** 31,
+    );
+    const gap = 2 ** 31 + 2 ** 20;
+    const tail = tbbBase([R(2)]).bytes.subarray(TBB_FILE_HEADER_LENGTH);
+    const controller = new AbortController();
+    const anomalies: ReaderAnomaly[] = [];
+    let handedOut = 0;
+    let endChecked = false;
+    // The resync streams through the gap, so after the read of the four bytes at the record end only chunk-sized reads may follow.
+    const source = gapSource(head, gap, tail, (length) => {
+      handedOut += length;
+      if (!endChecked && length === TBB_RECORD_MAGIC.length) {
+        endChecked = true;
+        return;
+      }
+      if (!endChecked && handedOut > DEFAULT_CHUNK_SIZE) {
+        controller.abort(
+          new Error('read past one chunk before checking the record end'),
+        );
+      }
+      if (endChecked && length > DEFAULT_CHUNK_SIZE + TBB_RECORD_MAGIC.length) {
+        controller.abort(
+          new Error('read more than one chunk after checking the record end'),
+        );
+      }
+    });
+    const messages = await collect(
+      tbbReader.read(source, {
+        signal: controller.signal,
+        onAnomaly: (anomaly) => anomalies.push(anomaly),
+      }),
+    );
+    expect(messages.map(({ offset }) => offset)).toEqual([
+      layout.records[0].messageOffset,
+      head.length + gap + TBB_RECORD_HEADER_LENGTH,
     ]);
     expect(anomalies).toEqual([
       {
-        kind: 'bad-record-magic',
-        offset: end(layout, 1) + 10,
-        resumeOffset: o(layout, 3),
+        kind: 'bad-record-length',
+        offset: o(layout, 1),
+        resumeOffset: head.length + gap,
       },
     ]);
+  }, 30_000);
+
+  it('reads a record past the peek limit that ends at a record magic', async () => {
+    const layout = tbbBase([R(0), R(1)]);
+    const gap = 16 * 1024 * 1024;
+    const length = layout.records[1].messageLength + gap;
+    const head = patchU32(
+      layout.bytes,
+      o(layout, 1) + MESSAGE_LENGTH_OFFSET,
+      length,
+    );
+    const tail = tbbBase([R(2)]).bytes.subarray(TBB_FILE_HEADER_LENGTH);
+    const anomalies: ReaderAnomaly[] = [];
+    const messages = await collect(
+      tbbReader.read(gapSource(head, gap, tail), {
+        onAnomaly: (anomaly) => anomalies.push(anomaly),
+      }),
+    );
+    expect(place(messages)).toEqual([
+      ...expectRecords(layout, [0]),
+      { offset: layout.records[1].messageOffset, length },
+      {
+        offset: head.length + gap + TBB_RECORD_HEADER_LENGTH,
+        length: tbbBase([R(2)]).records[0].messageLength,
+      },
+    ]);
+    expect(anomalies).toEqual([]);
   });
 
   it('recovers after a too-short length', async () => {
@@ -417,6 +539,49 @@ describe('tbbReader', () => {
       expect(copied.bytes).toBeLessThanOrEqual(2 * bytes.length);
     });
   });
+
+  it.each([
+    ['one header length', () => 0x400],
+    ['shrinking header lengths', (slot: number) => 0x400 - 9 * slot],
+  ])(
+    'searches each byte for a magic a bounded number of times with %s',
+    async (_, headerLength) => {
+      // A record every 8 bytes; bytes 4 to 7 of each give a header length and a message length over 0x10000, so every message starts past the last record and holds the one magic.
+      const slots = 100;
+      const base = TBB_FILE_HEADER_LENGTH;
+      const bytes = new Uint8Array(
+        base + 2 * headerLength(0) + 0x10000 + 8 * slots,
+      );
+      bytes.set(TBB_BASES.empty().bytes);
+      for (let slot = 0; slot < slots + 4; slot++) {
+        if (slot < slots) bytes.set(TBB_RECORD_MAGIC, base + 8 * slot);
+        new DataView(bytes.buffer).setUint32(
+          base + 8 * slot + 4,
+          0x10000 + headerLength(slot),
+          true,
+        );
+      }
+      const magicInMessages = base + headerLength(0) + 0x8000;
+      bytes.set(TBB_RECORD_MAGIC, magicInMessages);
+      const searched = countSearchedBytes();
+      const { messages, anomalies } = await readTbb(bytes);
+      expect(messages).toEqual([]);
+      expect(anomalies).toEqual([
+        ...Array.from({ length: slots }, (_, slot) => ({
+          kind: 'bad-record-length',
+          offset: base + 8 * slot,
+          resumeOffset:
+            slot < slots - 1 ? base + 8 * (slot + 1) : magicInMessages,
+        })),
+        {
+          kind: 'bad-record-header-length',
+          offset: magicInMessages,
+          resumeOffset: bytes.length,
+        },
+      ]);
+      expect(searched.bytes).toBeLessThanOrEqual(2 * bytes.length);
+    },
+  );
 
   it('never slices past the file or the chunk size', async () => {
     const { bytes } = TBB_BASES['length-overruns-file']();

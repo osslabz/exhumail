@@ -2,6 +2,20 @@ import { elementAt } from '../indexedAccess';
 import type { ByteSource } from '../source/sourceTree';
 import { readChunks, type ScanOptions } from './chunks';
 
+/** Where `pattern` first starts in `bytes`, or -1. */
+export function indexOfPattern(bytes: Uint8Array, pattern: Uint8Array): number {
+  const last = bytes.byteLength - pattern.length;
+  const first = elementAt(pattern, 0);
+  for (
+    let at = bytes.indexOf(first);
+    at !== -1 && at <= last;
+    at = bytes.indexOf(first, at + 1)
+  ) {
+    if (pattern.every((byte, i) => bytes[at + i] === byte)) return at;
+  }
+  return -1;
+}
+
 export class ByteCursor {
   readonly size: number;
   private readonly chunks: AsyncGenerator<Uint8Array>;
@@ -62,17 +76,7 @@ export class ByteCursor {
   }
 
   private indexOf(pattern: Uint8Array): number {
-    const window = this.gather(this.buffered);
-    const last = window.byteLength - pattern.length;
-    const first = elementAt(pattern, 0);
-    for (
-      let at = window.indexOf(first);
-      at !== -1 && at <= last;
-      at = window.indexOf(first, at + 1)
-    ) {
-      if (pattern.every((byte, i) => window[at + i] === byte)) return at;
-    }
-    return -1;
+    return indexOfPattern(this.gather(this.buffered), pattern);
   }
 
   private assertAvailable(length: number): void {

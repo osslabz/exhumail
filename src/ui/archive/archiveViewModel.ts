@@ -234,14 +234,14 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     this.indexWhenReady();
   }
 
-  /** Indexes the open folder, then reloads the open message, the counts and the list, also when a run was already going. */
+  /** Indexes the open folder, then, if the worker ran the index, reloads the open message, the counts and the list. */
   startIndexing(): void {
     if (this.disposed || this.options.scan === undefined) return;
     if (this.options.storageMode === 'opfs-sahpool') {
       void requestPersistenceOnce(this.options.storage);
     }
-    void this.lifecycle.run().then(() => {
-      if (this.disposed) return;
+    void this.lifecycle.run().then((ran) => {
+      if (!ran || this.disposed) return;
       this.reader.reload();
       void this.reloadFolderCounts();
       void this.refreshList();

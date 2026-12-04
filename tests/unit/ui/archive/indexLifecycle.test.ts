@@ -5,6 +5,7 @@ import type {
 } from '../../../../src/core/index/indexReport.ts';
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
 import {
+  ANOTHER_RUN_REASON,
   IndexLifecycle,
   type IndexLifecycleWorker,
   type IndexView,
@@ -298,7 +299,7 @@ describe('IndexLifecycle.run', () => {
     });
   });
 
-  it('keeps showing the run that is already going', async () => {
+  it('fails a run the worker refuses because another is going', async () => {
     const { lifecycle, last } = lifecycleFor(
       fakeWorker({
         startIndex: () => Promise.resolve({ kind: 'already-running' }),
@@ -306,10 +307,38 @@ describe('IndexLifecycle.run', () => {
     );
     await lifecycle.open();
 
-    await lifecycle.run();
+    expect(await lifecycle.run()).toBe(false);
 
-    expect(last()?.state).toEqual({ kind: 'running' });
+    expect(last()?.state).toEqual({
+      kind: 'failed',
+      reason: ANOTHER_RUN_REASON,
+    });
   });
+
+  it.each<[string, () => Promise<IndexOutcome>, boolean]>([
+    ['a finished run', () => Promise.resolve(FINISHED), true],
+    ['a cancelled run', () => Promise.resolve(CANCELLED), true],
+    [
+      'a failed write',
+      () => Promise.resolve({ kind: 'write-failed', reason: 'SQLITE_FULL' }),
+      true,
+    ],
+    [
+      'a memory confirmation',
+      () =>
+        Promise.resolve({ kind: 'needs-memory-confirmation', mailboxBytes: 5 }),
+      false,
+    ],
+    ['a rejection', () => Promise.reject(new Error('boom')), true],
+  ])(
+    'says whether the worker ran the index for %s',
+    async (_, startIndex, ran) => {
+      const { lifecycle } = lifecycleFor(fakeWorker({ startIndex }));
+      await lifecycle.open();
+
+      expect(await lifecycle.run()).toBe(ran);
+    },
+  );
 
   it('shows the progress the worker reports', async () => {
     const progress: IndexProgress = {
@@ -355,6 +384,26 @@ describe('IndexLifecycle.run', () => {
     await first;
 
     expect(startIndex).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a run that returned early did not run', async () => {
+    let release!: () => void;
+    const { lifecycle } = lifecycleFor(
+      fakeWorker({
+        startIndex: () =>
+          new Promise((resolve) => {
+            release = () => resolve(FINISHED);
+          }),
+      }),
+    );
+    await lifecycle.open();
+
+    const first = lifecycle.run();
+    const second = await lifecycle.run();
+    release();
+
+    expect(second).toBe(false);
+    expect(await first).toBe(true);
   });
 
   it('stays quiet once disposed, while the run winds down', async () => {

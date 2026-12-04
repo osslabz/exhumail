@@ -19,6 +19,7 @@ import {
   PROGRESS_INTERVAL_MS,
   SCROLL_LOAD_DELAY_MS,
 } from '../../../../src/ui/archive/archiveViewModel.ts';
+import { ANOTHER_RUN_REASON } from '../../../../src/ui/archive/indexLifecycle.ts';
 import { READER_SELECT_DELAY_MS } from '../../../../src/ui/keyboard/shortcuts.ts';
 import {
   LIST_REFRESH_MS,
@@ -876,7 +877,7 @@ describe('ArchiveViewModel', () => {
     expect(worker.searches).toHaveLength(searches + 1);
   });
 
-  it('reloads after a run that returned early because one was going (WP5 changes this)', async () => {
+  it('reloads nothing for a run that did not start', async () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(5, 5);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
@@ -890,25 +891,83 @@ describe('ArchiveViewModel', () => {
 
     expect(worker.runs).toHaveLength(1);
     expect(model.state.index.state).toEqual({ kind: 'running' });
+    expect(worker.messages.map(({ id }) => id)).toEqual([5]);
+    expect(worker.folderCalls).toHaveLength(folderCalls);
+    expect(worker.searches).toHaveLength(searches);
+
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+
     expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
     expect(worker.folderCalls).toHaveLength(folderCalls + 1);
     expect(worker.searches).toHaveLength(searches + 1);
   });
 
+  it('reloads nothing when the worker asks for the memory confirmation', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.select(5, 5);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+    const searches = worker.searches.length;
+    const folderCalls = worker.folderCalls.length;
+
+    worker.runs[0]?.resolve({
+      kind: 'needs-memory-confirmation',
+      mailboxBytes: 5,
+    });
+    await settle();
+
+    expect(worker.messages.map(({ id }) => id)).toEqual([5]);
+    expect(worker.folderCalls).toHaveLength(folderCalls);
+    expect(worker.searches).toHaveLength(searches);
+  });
+
+  it('shows a run the worker refuses as failed and reloads nothing', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.select(5, 5);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+    const searches = worker.searches.length;
+    const folderCalls = worker.folderCalls.length;
+
+    worker.runs[0]?.resolve({ kind: 'already-running' });
+    await settle();
+
+    expect(model.state.index.state).toEqual({
+      kind: 'failed',
+      reason: ANOTHER_RUN_REASON,
+    });
+    expect(worker.messages.map(({ id }) => id)).toEqual([5]);
+    expect(worker.folderCalls).toHaveLength(folderCalls);
+    expect(worker.searches).toHaveLength(searches);
+  });
+
   it('starts a new run when a failed one is tried again', async () => {
-    const { model, worker } = modelWith({ scan: scanWith() });
-    await model.open();
+    const { model, worker } = await listedModel({ scan: scanWith() });
     worker.runs[0]?.reject(new Error('boom'));
     await settle();
     expect(model.state.index.state.kind).toBe('failed');
+    worker.searches.at(-1)?.resolve();
+    worker.folderCalls.at(-1)?.resolve([]);
+    await settle();
+    const searches = worker.searches.length;
+    const folderCalls = worker.folderCalls.length;
 
     model.startIndexing();
     model.startIndexing();
+    await settle();
+    expect(worker.folderCalls).toHaveLength(folderCalls);
+    expect(worker.searches).toHaveLength(searches);
+
     worker.runs[1]?.resolve(FINISHED);
     await settle();
 
     expect(worker.runs).toHaveLength(2);
     expect(model.state.index.state.kind).toBe('complete');
+    expect(worker.folderCalls).toHaveLength(folderCalls + 1);
+    expect(worker.searches).toHaveLength(searches + 1);
   });
 
   it('refreshes the list at most every 2 s while progress comes in', async () => {

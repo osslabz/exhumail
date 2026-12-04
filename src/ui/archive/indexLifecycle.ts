@@ -7,6 +7,8 @@ import type { IndexState, IndexView } from './indexState';
 
 export type { IndexView } from './indexState';
 
+export const ANOTHER_RUN_REASON = 'Another index run was still going.';
+
 export type IndexLifecycleWorker = Pick<
   AppWorkerApi,
   'openIndex' | 'startIndex' | 'cancelIndex' | 'getIndexReport'
@@ -48,8 +50,9 @@ export class IndexLifecycle {
     }
   }
 
-  async run(): Promise<void> {
-    if (this.view.state.kind === 'running') return;
+  /** Resolves true unless the worker refused to start a run, so what the index holds may have changed. */
+  async run(): Promise<boolean> {
+    if (this.view.state.kind === 'running') return false;
     this.update({ state: { kind: 'running' }, progress: undefined });
     const onProgress = throttle(
       (progress: IndexProgress) => this.update({ progress }),
@@ -66,21 +69,25 @@ export class IndexLifecycle {
             kind:
               outcome.summary.status === 'cancelled' ? 'cancelled' : 'complete',
           });
-          break;
+          return true;
         case 'write-failed':
           await this.finishWith({
             kind: 'write-failed',
             reason: outcome.reason,
           });
-          break;
+          return true;
         case 'needs-memory-confirmation':
           this.update({ state: { kind: 'needs-memory-confirmation' } });
-          break;
+          return false;
         case 'already-running':
-          break;
+          this.update({
+            state: { kind: 'failed', reason: ANOTHER_RUN_REASON },
+          });
+          return false;
       }
     } catch (error) {
       this.fail('failed', error);
+      return true;
     } finally {
       onProgress.cancel();
     }

@@ -1,4 +1,5 @@
-import { textSearchOf } from '../ftsText';
+import { foldCaseAndDiacritics } from '../foldCase';
+import { textSearchOf, WORD_CHARACTER } from '../ftsText';
 import { elementAt } from '../indexedAccess';
 import type { QueryAst } from './ast';
 
@@ -7,7 +8,7 @@ export interface TextRange {
   end: number;
 }
 
-/** Terms shorter than this match only at a word start, like the trigram index's short-term path. */
+/** A term, or its first word run if it has one, shorter than this matches only at a word start, like the trigram index's short-term path. */
 const MIN_ANYWHERE_LENGTH = 3;
 
 /** Positive free-text and subject terms the search can answer, for marking matches in a message. */
@@ -22,10 +23,6 @@ export function highlightTermsOf(ast: QueryAst): string[] {
     }
   }
   return [...terms];
-}
-
-function foldTerm(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 /** A stretch of the folded text and the original text it came from. */
@@ -46,6 +43,12 @@ interface FoldedText {
 }
 
 const ASCII_LIMIT = 0x80;
+const WORD_RUN = new RegExp(`${WORD_CHARACTER.source}+`, 'gu');
+const SEPARATOR_RUN = `(?:(?!${WORD_CHARACTER.source})[^])+`;
+
+function codePointLengthAt(text: string, index: number): number {
+  return (text.codePointAt(index) ?? 0) > 0xffff ? 2 : 1;
+}
 
 function asciiRunEnd(text: string, start: number): number {
   let end = start;
@@ -62,13 +65,11 @@ function foldWithOffsets(text: string): FoldedText {
   while (offset < text.length) {
     const runEnd = asciiRunEnd(text, offset);
     const end =
-      runEnd > offset
-        ? runEnd
-        : offset + ((text.codePointAt(offset) ?? 0) > 0xffff ? 2 : 1);
+      runEnd > offset ? runEnd : offset + codePointLengthAt(text, offset);
     const identity = runEnd > offset;
     const folded = identity
       ? text.slice(offset, end).toLowerCase()
-      : foldTerm(text.slice(offset, end));
+      : foldCaseAndDiacritics(text.slice(offset, end));
     if (folded === '') {
       // A dropped mark belongs to the letter before it.
       const previous = pieces.at(-1);
@@ -121,6 +122,46 @@ function isWordStart(folded: string, index: number): boolean {
   return index === 0 || !/[\p{L}\p{N}]/u.test(folded.charAt(index - 1));
 }
 
+function escapeRegExp(value: string): string {
+  return value.replaceAll(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
+}
+
+function isWordEnd(folded: string, index: number): boolean {
+  return (
+    index === folded.length ||
+    !WORD_CHARACTER.test(
+      folded.slice(index, index + codePointLengthAt(folded, index)),
+    )
+  );
+}
+
+interface TermMatcher {
+  pattern: RegExp;
+  matchesAnywhere: boolean;
+  /** Separators dropped from a term's end leave a whole token there, as FTS matches it. */
+  endsAtWordEnd: boolean;
+}
+
+/** Like an FTS phrase, a term's runs of word characters match with any separators between them; a term without any matches as written. */
+function termMatcher(foldedTerm: string): TermMatcher {
+  const runs = foldedTerm.match(WORD_RUN);
+  if (!runs) {
+    return {
+      pattern: new RegExp(escapeRegExp(foldedTerm), 'gu'),
+      matchesAnywhere: [...foldedTerm].length >= MIN_ANYWHERE_LENGTH,
+      endsAtWordEnd: false,
+    };
+  }
+  const firstRun = elementAt(runs, 0);
+  return {
+    pattern: new RegExp(runs.map(escapeRegExp).join(SEPARATOR_RUN), 'gu'),
+    matchesAnywhere:
+      foldedTerm.startsWith(firstRun) &&
+      [...firstRun].length >= MIN_ANYWHERE_LENGTH,
+    endsAtWordEnd: !foldedTerm.endsWith(elementAt(runs, runs.length - 1)),
+  };
+}
+
 function mergeRanges(ranges: TextRange[]): TextRange[] {
   const sorted = [...ranges].sort((a, b) => a.start - b.start);
   const merged: TextRange[] = [];
@@ -140,23 +181,32 @@ export function findHighlightRanges(
   text: string,
   terms: readonly string[],
 ): TextRange[] {
-  const foldedTerms = terms.map(foldTerm).filter((term) => /\S/.test(term));
+  const foldedTerms = terms
+    .map(foldCaseAndDiacritics)
+    .filter((term) => /\S/.test(term));
   if (foldedTerms.length === 0) return [];
   const { folded, pieces } = foldWithOffsets(text);
   const ranges: TextRange[] = [];
   for (const term of foldedTerms) {
-    const anywhere = [...term].length >= MIN_ANYWHERE_LENGTH;
+    const { pattern, matchesAnywhere, endsAtWordEnd } = termMatcher(term);
     for (
-      let index = folded.indexOf(term);
-      index !== -1;
-      index = folded.indexOf(term, index + 1)
+      let match = pattern.exec(folded);
+      match !== null;
+      match = pattern.exec(folded)
     ) {
-      if (anywhere || isWordStart(folded, index)) {
+      const index = match.index;
+      const end = index + match[0].length;
+      if (
+        (matchesAnywhere || isWordStart(folded, index)) &&
+        (!endsAtWordEnd || isWordEnd(folded, end))
+      ) {
         ranges.push({
           start: originalStartOf(pieces, index),
-          end: originalEndOf(pieces, index + term.length - 1),
+          end: originalEndOf(pieces, end - 1),
         });
       }
+      // One code point on, so overlapping matches count; a `u` pattern resumes a split surrogate pair at its start.
+      pattern.lastIndex = index + codePointLengthAt(folded, index);
     }
   }
   return mergeRanges(ranges);

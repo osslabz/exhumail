@@ -1,7 +1,7 @@
 import { foldCase } from '../foldCase';
 import {
   bigramCjkRuns,
-  TRIGRAM_MIN_LENGTH,
+  fitsTrigramPhrase,
   textSearchOf,
   trigramFindsSubstring,
   type TextSearch,
@@ -97,8 +97,6 @@ const TRIGRAM_ADDRESS_COLUMNS: Record<AddressField, string> = {
   to: 'recipients',
   cc: 'recipients',
 };
-// FTS5 needs seconds and then runs out of memory for a phrase of tens of thousands of trigrams.
-const LONGEST_NARROWED_ADDRESS = 1000;
 
 function selectIds(fragment: string): string {
   return `SELECT id FROM (${fragment})`;
@@ -139,7 +137,7 @@ function textLeaf(atom: TextAtom): Fragment {
     sql: 'SELECT rowid AS id FROM fts WHERE fts MATCH ?',
     params: [ftsPhrase(atom, false)],
   };
-  if ([...cleaned(atom.value)].length < TRIGRAM_MIN_LENGTH) return fts;
+  if (!fitsTrigramPhrase(cleaned(atom.value))) return fts;
   return joinFragments([fts, trigramLeaf(atom)], 'UNION');
 }
 
@@ -171,13 +169,8 @@ function addressLeaf(field: AddressField, value: string): Fragment {
       AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,
     params: [field, pattern, pattern],
   };
-  if (
-    [...value].length > LONGEST_NARROWED_ADDRESS ||
-    !trigramFindsSubstring(value)
-  ) {
-    return scan;
-  }
-  // Every address of the role is in this trigram column, so its matches include every LIKE match.
+  if (!trigramFindsSubstring(value)) return scan;
+  // Every address of the role is in this trigram column, so for a value trigramFindsSubstring accepts its matches include every LIKE match.
   return {
     sql: `${scan.sql}
       AND message_id IN (SELECT rowid FROM fts_tri WHERE fts_tri MATCH ?)`,

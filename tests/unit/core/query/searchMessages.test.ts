@@ -985,7 +985,7 @@ describe('searchMessages on non-ASCII folder case', () => {
 });
 
 describe('searchMessages on a query SQLite cannot run', () => {
-  async function indexedDb() {
+  async function indexedDb(subject = 'x') {
     const db = await openTestDatabase();
     await indexArchive(
       [
@@ -995,7 +995,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
             corpusMessage({
               from: 'a@example.com',
               to: ['b@example.com'],
-              subject: 'x',
+              subject,
               body: 'x',
               messageId: '<x@example.com>',
             }),
@@ -1054,6 +1054,34 @@ describe('searchMessages on a query SQLite cannot run', () => {
       expect(
         failureOf(db, `from:${'a'.repeat(60_000)}`, searchMessages),
       ).toBeInstanceOf(QueryTooComplexError);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('never leaks a raw error for a huge symbol term', async () => {
+    const term = '$'.repeat(60_000);
+    const db = await indexedDb(term);
+    try {
+      const response = searchMessages(db, { ...defaults, query: term });
+      expect(response.rows).toEqual([]);
+      expect(response.total).toBe(0);
+      expect(response.warnings).toEqual([
+        { kind: 'unsearchable-term', token: term },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('never leaks a raw error for a huge word term', async () => {
+    const term = 'a'.repeat(60_000);
+    const db = await indexedDb(term);
+    try {
+      const response = searchMessages(db, { ...defaults, query: term });
+      expect(response.rows.map((row) => row.subject)).toEqual([term]);
+      expect(response.total).toBe(1);
+      expect(response.warnings).toEqual([]);
     } finally {
       db.close();
     }

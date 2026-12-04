@@ -2,6 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { describe, expect, it } from 'vitest';
 import {
   bigramCjkRuns,
+  TRIGRAM_MAX_LENGTH,
   textSearchOf,
   trigramFindsSubstring,
 } from '../../../src/core/ftsText';
@@ -25,6 +26,11 @@ describe('textSearchOf', () => {
     ['', 'none'],
   ])('searches %j by %s', (value, expected) => {
     expect(textSearchOf(value)).toBe(expected);
+  });
+
+  it('searches symbols up to TRIGRAM_MAX_LENGTH code points', () => {
+    expect(textSearchOf('😀'.repeat(TRIGRAM_MAX_LENGTH))).toBe('symbols');
+    expect(textSearchOf('😀'.repeat(TRIGRAM_MAX_LENGTH + 1))).toBe('none');
   });
 });
 
@@ -103,6 +109,13 @@ describe('trigramFindsSubstring', () => {
     ['abc😀', false],
   ])('narrows %j: %s', (value, expected) => {
     expect(trigramFindsSubstring(value)).toBe(expected);
+  });
+
+  it('narrows up to TRIGRAM_MAX_LENGTH code points', () => {
+    expect(trigramFindsSubstring('山'.repeat(TRIGRAM_MAX_LENGTH))).toBe(true);
+    expect(trigramFindsSubstring('山'.repeat(TRIGRAM_MAX_LENGTH + 1))).toBe(
+      false,
+    );
   });
 
   it('narrows only characters that foldCase and the trigram tokenizer fold alike', async () => {

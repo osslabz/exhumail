@@ -4,6 +4,8 @@ import { elementAt } from './indexedAccess';
 export const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
 /** FTS5's trigram tokenizer matches nothing shorter. */
 export const TRIGRAM_MIN_LENGTH = 3;
+/** FTS5 runs out of memory on a longer phrase when a stored text holds the run. */
+export const TRIGRAM_MAX_LENGTH = 1000;
 
 export type TextSearch = 'words' | 'symbols' | 'none';
 
@@ -11,7 +13,13 @@ export type TextSearch = 'words' | 'symbols' | 'none';
 export function textSearchOf(value: string): TextSearch {
   if (WORD_CHARACTER.test(value)) return 'words';
   if (value.trim() === '') return 'none';
-  return [...value].length >= TRIGRAM_MIN_LENGTH ? 'symbols' : 'none';
+  return fitsTrigramPhrase(value) ? 'symbols' : 'none';
+}
+
+/** True when the value has TRIGRAM_MIN_LENGTH to TRIGRAM_MAX_LENGTH code points, so the trigram index can match it as one phrase. */
+export function fitsTrigramPhrase(value: string): boolean {
+  const length = [...value].length;
+  return length >= TRIGRAM_MIN_LENGTH && length <= TRIGRAM_MAX_LENGTH;
 }
 
 const CJK_LETTER =
@@ -24,15 +32,15 @@ export function isCjkLetter(character: string): boolean {
 }
 
 // JavaScript's toLowerCase and SQLite's trigram tokenizer use different case tables; these ranges fold alike in both.
+// Checked against the case tables of the runtime that runs the tests; a browser with newer Unicode data may fold a newer capital differently.
 const TRIGRAM_FOLDS_LIKE_FOLD_CASE =
   /[\u0020-\u012F\u0131-\u019A\u019C-\u024F\u0370-\u037E\u0380-\u03F2\u03F4-\u04FF\u1E00-\u1EFF]/u;
 
-/** True when the trigram index finds every text whose `foldCase` contains the value's: it has TRIGRAM_MIN_LENGTH code points or more, each folded alike by both. Expects NFC without NUL. */
+/** True when the trigram index finds every text whose `foldCase` contains the value's: it fits a trigram phrase and each code point folds alike in both. Expects NFC without NUL. */
 export function trigramFindsSubstring(value: string): boolean {
-  const characters = [...value];
   return (
-    characters.length >= TRIGRAM_MIN_LENGTH &&
-    characters.every(
+    fitsTrigramPhrase(value) &&
+    [...value].every(
       (character) =>
         TRIGRAM_FOLDS_LIKE_FOLD_CASE.test(character) || isCjkLetter(character),
     )

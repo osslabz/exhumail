@@ -33,6 +33,15 @@ describe('startOfLocalDay', () => {
     expect(length(10, 25)).toBe(25 * 3600);
   });
 
+  it.each([undefined as unknown as string, ''])(
+    'refuses the time zone %j',
+    (zone) => {
+      expect(() => startOfLocalDay(2020, 1, 1, zone)).toThrow(
+        new RangeError('A time zone is required'),
+      );
+    },
+  );
+
   it('keeps years below 100 in the first century', () => {
     const first = new Date(0);
     first.setUTCFullYear(50, 0, 1);

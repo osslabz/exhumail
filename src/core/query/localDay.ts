@@ -1,6 +1,6 @@
 const SEARCH_RADIUS_SECONDS = 36 * 3600;
-// Covers every fall back across midnight in tzdata from 1970 to 2099; the largest is Antarctica/Casey's 3 h on 2010-03-05.
-const LONGEST_FALL_BACK_SECONDS = 3 * 3600;
+// The longest fall back across midnight is 3 h and transitions are at least 167 h apart, so the probe never reaches an earlier one.
+const LONGEST_MIDNIGHT_FALL_BACK_SECONDS = 3 * 3600;
 
 const wallClockFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -43,6 +43,7 @@ export function startOfLocalDay(
   day: number,
   timeZone: string,
 ): number {
+  if (!timeZone) throw new RangeError('A time zone is required');
   // `Date.UTC` would map years below 100 into the 1900s.
   const midnightDate = new Date(0);
   midnightDate.setUTCFullYear(year, month - 1, day);
@@ -58,7 +59,7 @@ export function startOfLocalDay(
     else before = middle;
   }
   // A fall back across midnight starts the day twice, and the search may find the second start.
-  const beforeFallBack = onOrAfter - LONGEST_FALL_BACK_SECONDS;
+  const beforeFallBack = onOrAfter - LONGEST_MIDNIGHT_FALL_BACK_SECONDS;
   const firstMidnight =
     midnight - (wallClockSeconds(beforeFallBack, format) - beforeFallBack);
   return firstMidnight < onOrAfter && isOnOrAfterDay(firstMidnight)

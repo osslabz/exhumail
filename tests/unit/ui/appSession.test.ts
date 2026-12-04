@@ -1,0 +1,637 @@
+import 'fake-indexeddb/auto';
+import type * as Comlink from 'comlink';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ScanResult } from '../../../src/core/archive/model.ts';
+import { describeError } from '../../../src/core/errors.ts';
+import { AppSession } from '../../../src/ui/appSession.ts';
+import {
+  listArchives,
+  saveArchive,
+  type ArchiveRecord,
+} from '../../../src/ui/archives/archiveStore.ts';
+import type { AppWorkerApi, FolderSource } from '../../../src/worker/api.ts';
+import { counts } from '../helpers/counts.ts';
+
+type SessionWorker = Pick<
+  AppWorkerApi,
+  'initStorage' | 'closeArchive' | 'scanFolder' | 'removeArchiveIndex'
+>;
+
+const source: FolderSource = { kind: 'files', rootName: 'mail', files: [] };
+
+const scanWith = (mailboxes: number): ScanResult => ({
+  rootName: 'mail',
+  mailboxes: [],
+  tree: { name: 'mail', path: '', mailboxes: [], children: [] },
+  counts: counts({ mailboxes }),
+  unreadablePaths: [],
+  unlistedPaths: [],
+});
+
+// Cloneable, so fake-indexeddb stores it like a real handle.
+const storedHandle = (name: string) =>
+  ({ kind: 'directory', name }) as unknown as FileSystemDirectoryHandle;
+
+const fakeWorker = (overrides: Partial<SessionWorker> = {}) => ({
+  initStorage: vi.fn<SessionWorker['initStorage']>(
+    overrides.initStorage ?? (() => Promise.resolve({ mode: 'opfs-sahpool' })),
+  ),
+  closeArchive: vi.fn<SessionWorker['closeArchive']>(
+    overrides.closeArchive ?? (() => Promise.resolve()),
+  ),
+  scanFolder: vi.fn<SessionWorker['scanFolder']>(
+    overrides.scanFolder ?? (() => Promise.resolve(scanWith(2))),
+  ),
+  removeArchiveIndex: vi.fn<SessionWorker['removeArchiveIndex']>(
+    overrides.removeArchiveIndex ??
+      (() => Promise.resolve({ kind: 'removed' })),
+  ),
+});
+
+function sessionWith(
+  worker = fakeWorker(),
+  archiveParam: string | null = null,
+) {
+  const shownParams: (string | null)[] = [];
+  const session = new AppSession(
+    worker as unknown as Comlink.Remote<AppWorkerApi>,
+    {
+      readArchiveParam: () => archiveParam,
+      showArchiveParam: (archiveId) => {
+        shownParams.push(archiveId);
+      },
+    },
+  );
+  return { session, worker, shownParams };
+}
+
+async function started(worker = fakeWorker()) {
+  const opened = sessionWith(worker);
+  await opened.session.start();
+  return opened;
+}
+
+async function openedArchive(worker = fakeWorker()) {
+  const opened = await started(worker);
+  await opened.session.open(source);
+  return opened;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+function deleteDatabase(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase('exhumail');
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error ?? new Error('delete failed'));
+  });
+}
+
+const recordA: ArchiveRecord = { id: 'a', rootName: 'a', lastOpenedAt: 1 };
+
+describe('AppSession', () => {
+  beforeEach(deleteDatabase);
+
+  describe('start', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('stops when another tab holds the storage', async () => {
+      const { session } = sessionWith(
+        fakeWorker({
+          initStorage: () =>
+            Promise.resolve({ mode: 'locked', reason: 'held elsewhere' }),
+        }),
+      );
+
+      await session.start();
+
+      expect(session.state.view).toEqual({ kind: 'locked' });
+      expect(session.state.storage).toBeUndefined();
+    });
+
+    it('shows a startup error when the storage does not start', async () => {
+      const error = new Error('no pool');
+      const { session } = sessionWith(
+        fakeWorker({ initStorage: () => Promise.reject(error) }),
+      );
+
+      await session.start();
+
+      expect(session.state.view).toEqual({
+        kind: 'startup-error',
+        reason: describeError(error),
+      });
+    });
+
+    it('stays on starting while the worker never answers (WP5 changes this)', async () => {
+      const { session } = sessionWith(
+        fakeWorker({ initStorage: () => new Promise(() => undefined) }),
+      );
+
+      void session.start();
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(session.state.view).toEqual({ kind: 'starting' });
+    });
+
+    it('starts on the start screen with what is remembered', async () => {
+      await saveArchive(recordA);
+
+      const { session } = await started();
+
+      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(session.state.remembered).toEqual([recordA]);
+      expect(session.state.storage).toEqual({ mode: 'opfs-sahpool' });
+    });
+
+    it('starts without remembered archives when they cannot be listed', async () => {
+      vi.stubGlobal('indexedDB', {
+        open: () => {
+          throw new DOMException('storage disabled', 'SecurityError');
+        },
+      });
+
+      const { session } = await started();
+
+      expect(session.state.remembered).toEqual([]);
+      expect(session.state.view).toEqual({ kind: 'start' });
+    });
+
+    it('opens the archive the startup choice names, under an id taken from the folder name again (WP6 changes this)', async () => {
+      await saveArchive({
+        id: 'archive-a',
+        rootName: 'Archive A',
+        handle: storedHandle('Renamed'),
+        lastOpenedAt: 1,
+      });
+      const { session, worker } = sessionWith(fakeWorker(), 'archive-a');
+
+      await session.start();
+
+      const [stored] = await listArchives();
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(worker.scanFolder.mock.calls[0]).toEqual([
+        { kind: 'handle', handle: stored?.handle },
+        'renamed',
+      ]);
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'renamed',
+      });
+    });
+
+    it('starts with the startup notice', async () => {
+      const { session } = sessionWith(fakeWorker(), 'unknown');
+
+      await session.start();
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'unknown-archive', archiveId: 'unknown' },
+      });
+    });
+  });
+
+  describe('open', () => {
+    it('scans, then shows the opened archive and names it in the URL', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, shownParams } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+
+      expect(session.state.view).toEqual({
+        kind: 'scanning',
+        rootName: 'mail',
+      });
+      scan.resolve(scanWith(2));
+      await opening;
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        openCount: 1,
+        archiveId: 'mail',
+        scan: scanWith(2),
+        record: { id: 'mail' },
+      });
+      expect(shownParams).toEqual(['mail']);
+    });
+
+    it('ignores an open while scanning', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+      await session.open({ ...source, rootName: 'other' });
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(source, 'mail');
+      expect(session.state.view).toMatchObject({ archiveId: 'mail' });
+    });
+
+    it('shows the no-archive result', async () => {
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => Promise.resolve(scanWith(0)) }),
+      );
+
+      await session.open(source);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        noArchive: { rootName: 'mail', counts: counts({ mailboxes: 0 }) },
+      });
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+    });
+
+    it('shows an unreadable folder as a notice', async () => {
+      const error = new Error('gone');
+      const { session, shownParams } = await started(
+        fakeWorker({ scanFolder: () => Promise.reject(error) }),
+      );
+
+      await session.open(source);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: {
+          kind: 'unreadable',
+          rootName: 'mail',
+          reason: describeError(error),
+        },
+      });
+      expect(shownParams).toEqual([]);
+    });
+
+    it('opens the same archive again under a new open count', async () => {
+      const { session } = await openedArchive();
+
+      await session.open(source);
+
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        openCount: 2,
+        archiveId: 'mail',
+      });
+    });
+  });
+
+  describe('reopen', () => {
+    const other: FolderSource = { ...source, rootName: 'other' };
+
+    async function askingForOther() {
+      const opened = await openedArchive();
+      const view = opened.session.state.view;
+      const reopening = opened.session.reopen(other, 'mail');
+      await vi.waitFor(() =>
+        expect(opened.session.state.askingFolderMismatch).toBe(true),
+      );
+      return { ...opened, view, reopening };
+    }
+
+    it('asks before binding another folder and changes nothing when declined', async () => {
+      const { session, worker, view, reopening } = await askingForOther();
+      expect(session.state.view).toBe(view);
+
+      session.answerFolderMismatch(false);
+      await reopening;
+
+      expect(session.state.askingFolderMismatch).toBe(false);
+      expect(session.state.view).toBe(view);
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+    });
+
+    it('binds another folder once accepted', async () => {
+      const { session, worker, reopening } = await askingForOther();
+      const scan = deferred<ScanResult>();
+      worker.scanFolder.mockImplementationOnce(() => scan.promise);
+
+      session.answerFolderMismatch(true);
+      expect(session.state.askingFolderMismatch).toBe(false);
+      await vi.waitFor(() =>
+        expect(session.state.view).toEqual({
+          kind: 'scanning',
+          rootName: 'other',
+        }),
+      );
+      scan.resolve(scanWith(2));
+      await reopening;
+
+      expect(worker.scanFolder).toHaveBeenLastCalledWith(other, 'mail');
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        openCount: 2,
+        archiveId: 'mail',
+        record: { id: 'mail', rootName: 'mail' },
+      });
+    });
+
+    it('binds its own folder without asking', async () => {
+      const { session, worker } = await openedArchive();
+
+      await session.reopen(source, 'mail');
+
+      expect(worker.scanFolder).toHaveBeenLastCalledWith(source, 'mail');
+      expect(session.state.view).toMatchObject({ openCount: 2 });
+    });
+
+    it('ignores a reopen while asking or outside the archive view', async () => {
+      const { session, worker, reopening } = await askingForOther();
+
+      await session.reopen(source, 'mail');
+      session.answerFolderMismatch(false);
+      await reopening;
+      await session.close();
+      await session.reopen(source, 'mail');
+
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual({ kind: 'start' });
+    });
+
+    it('changes nothing on an answer nobody asked for', async () => {
+      const { session } = await openedArchive();
+      const state = session.state;
+
+      session.answerFolderMismatch(true);
+
+      expect(session.state).toBe(state);
+    });
+
+    it('shows the start screen for a reopen that finds no archive and leaves the index open (WP6 changes this)', async () => {
+      const { session, worker } = await openedArchive();
+      worker.scanFolder.mockResolvedValue(scanWith(0));
+
+      await session.reopen(source, 'mail');
+
+      expect(session.state.view).toMatchObject({
+        kind: 'start',
+        noArchive: { rootName: 'mail' },
+      });
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reopenRemembered', () => {
+    const remembered: ArchiveRecord = {
+      id: 'archive-a',
+      rootName: 'Archive A',
+      handle: storedHandle('Renamed'),
+      lastOpenedAt: 1,
+    };
+
+    const handleAnswering = (
+      requestPermission: () => Promise<PermissionState>,
+    ) => {
+      const handle = {
+        kind: 'directory',
+        name: 'Renamed',
+        requestPermission: vi.fn(requestPermission),
+      };
+      return {
+        handle: handle as unknown as FileSystemDirectoryHandle,
+        requestPermission: handle.requestPermission,
+      };
+    };
+
+    it('asks for permission before its first await', async () => {
+      const { session } = await started();
+      const { handle, requestPermission } = handleAnswering(() =>
+        Promise.resolve('granted'),
+      );
+
+      const reopening = session.reopenRemembered(remembered, handle);
+
+      expect(requestPermission).toHaveBeenCalledExactlyOnceWith({
+        mode: 'read',
+      });
+      await reopening;
+    });
+
+    it('opens a remembered folder once permission is granted, under an id taken from the folder name again (WP6 changes this)', async () => {
+      const { session, worker } = await started();
+      const { handle } = handleAnswering(() => Promise.resolve('granted'));
+
+      await session.reopenRemembered(remembered, handle);
+
+      expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'handle', handle },
+        'renamed',
+      );
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'renamed',
+      });
+    });
+
+    it('reopens a remembered folder whose handle cannot ask for permission', async () => {
+      const { session, worker } = await started();
+      const handle = storedHandle('Renamed');
+
+      await session.reopenRemembered(remembered, handle);
+
+      expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(
+        { kind: 'handle', handle },
+        'renamed',
+      );
+      expect(session.state.view).toMatchObject({ kind: 'archive' });
+    });
+
+    it('shows a notice when permission is not granted', async () => {
+      const { session, worker } = await started();
+      const { handle } = handleAnswering(() => Promise.resolve('denied'));
+
+      await session.reopenRemembered(remembered, handle);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'no-permission', rootName: 'Archive A' },
+      });
+      expect(worker.scanFolder).not.toHaveBeenCalled();
+    });
+
+    it('shows a failed permission request as unreadable (WP6 changes this)', async () => {
+      const error = new DOMException('gone', 'NotFoundError');
+      const { session, worker } = await started();
+      const { handle } = handleAnswering(() => Promise.reject(error));
+
+      await session.reopenRemembered(remembered, handle);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: {
+          kind: 'unreadable',
+          rootName: 'Archive A',
+          reason: describeError(error),
+        },
+      });
+      expect(worker.scanFolder).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('openIndexed', () => {
+    it('opens a remembered archive from its index', async () => {
+      const { session, worker, shownParams } = await started();
+
+      await session.openIndexed(recordA);
+
+      expect(worker.closeArchive).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual({
+        kind: 'archive',
+        openCount: 1,
+        archiveId: 'a',
+        record: recordA,
+      });
+      expect(shownParams).toEqual(['a']);
+    });
+
+    it('shows a failed close as a notice', async () => {
+      const error = new Error('busy');
+      const { session, shownParams } = await started(
+        fakeWorker({ closeArchive: () => Promise.reject(error) }),
+      );
+
+      await session.openIndexed(recordA);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'close-failed', reason: describeError(error) },
+      });
+      expect(shownParams).toEqual([]);
+    });
+
+    it('ignores an open from the index while scanning', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+      await session.openIndexed(recordA);
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+      expect(session.state.view).toMatchObject({ archiveId: 'mail' });
+    });
+  });
+
+  describe('close', () => {
+    it('closes back to the start screen', async () => {
+      const { session, worker, shownParams } = await openedArchive();
+
+      await session.close();
+
+      expect(worker.closeArchive).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(shownParams).toEqual(['mail', null]);
+      expect(session.state.remembered).toEqual(await listArchives());
+      expect(session.state.remembered).toHaveLength(1);
+    });
+
+    it('says why the archive could not be closed', async () => {
+      const error = new Error('busy');
+      const { session, shownParams } = await openedArchive(
+        fakeWorker({ closeArchive: () => Promise.reject(error) }),
+      );
+
+      await session.close();
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'close-failed', reason: describeError(error) },
+      });
+      expect(shownParams).toEqual(['mail', null]);
+    });
+  });
+
+  describe('remove', () => {
+    beforeEach(() => saveArchive(recordA));
+
+    it('removes an archive and says so', async () => {
+      const { session, worker } = await started();
+
+      await session.remove(recordA);
+
+      expect(worker.removeArchiveIndex).toHaveBeenCalledExactlyOnceWith('a');
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'removed', rootName: 'a' },
+      });
+      expect(session.state.remembered).toEqual([]);
+    });
+
+    it('says why a removal failed', async () => {
+      const { session } = await started(
+        fakeWorker({
+          removeArchiveIndex: () =>
+            Promise.resolve({ kind: 'locked', reason: 'in use' }),
+        }),
+      );
+
+      await session.remove(recordA);
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'remove-failed', rootName: 'a', reason: 'in use' },
+      });
+      expect(session.state.remembered).toEqual([recordA]);
+    });
+
+    it('removes only from the start screen', async () => {
+      const { session, worker } = await openedArchive();
+      const view = session.state.view;
+
+      await session.remove(recordA);
+
+      expect(worker.removeArchiveIndex).not.toHaveBeenCalled();
+      expect(session.state.view).toBe(view);
+    });
+
+    it('leaves a view that changed during the removal', async () => {
+      const removal = deferred<{ kind: 'removed' }>();
+      const { session } = await started(
+        fakeWorker({ removeArchiveIndex: () => removal.promise }),
+      );
+
+      const removing = session.remove(recordA);
+      await session.open(source);
+      const view = session.state.view;
+      removal.resolve({ kind: 'removed' });
+      await removing;
+
+      expect(session.state.view).toBe(view);
+      expect(session.state.remembered.map(({ id }) => id)).toEqual(['mail']);
+    });
+  });
+
+  it('shows a notice on the start screen', async () => {
+    const { session } = await started();
+
+    session.showNotice({ kind: 'not-a-single-folder' });
+
+    expect(session.state.view).toEqual({
+      kind: 'start',
+      notice: { kind: 'not-a-single-folder' },
+    });
+  });
+
+  it('publishes each change to its subscribers', async () => {
+    const { session } = await started();
+    const listener = vi.fn();
+    const unsubscribe = session.subscribe(listener);
+
+    session.showNotice({ kind: 'not-a-single-folder' });
+    unsubscribe();
+    session.showNotice({ kind: 'not-a-single-folder' });
+
+    expect(listener).toHaveBeenCalledOnce();
+  });
+});

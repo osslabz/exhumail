@@ -1,4 +1,10 @@
+import type { ScanCounts } from '../../core/archive/model';
 import type { StartupNotice } from '../archives/startup';
+
+export interface NoArchiveResult {
+  rootName: string;
+  counts: ScanCounts;
+}
 
 export type StartNotice =
   | StartupNotice

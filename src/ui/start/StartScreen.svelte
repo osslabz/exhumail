@@ -1,12 +1,3 @@
-<script module lang="ts">
-  import type { ScanCounts } from '../../core/archive/model';
-
-  export interface NoArchiveResult {
-    rootName: string;
-    counts: ScanCounts;
-  }
-</script>
-
 <script lang="ts">
   import { tick } from 'svelte';
   import logoUrl from '../../../public/icon.svg';
@@ -25,7 +16,11 @@
   import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
   import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
   import { focusAfterRemoval } from './removalFocus';
-  import { describeStartNotice, type StartNotice } from './startNotice';
+  import {
+    describeStartNotice,
+    type NoArchiveResult,
+    type StartNotice,
+  } from './startNotice';
 
   interface Props {
     remembered: readonly ArchiveRecord[];
@@ -35,6 +30,10 @@
     storageMode: 'opfs-sahpool' | 'memory';
     onopen: (source: FolderSource) => void;
     onopenindexed: (record: ArchiveRecord) => void;
+    onreopen: (
+      record: ArchiveRecord,
+      handle: FileSystemDirectoryHandle,
+    ) => void;
     onnotice: (notice: StartNotice) => void;
     onremove: (record: ArchiveRecord) => Promise<void>;
   }
@@ -47,6 +46,7 @@
     storageMode,
     onopen,
     onopenindexed,
+    onreopen,
     onnotice,
     onremove,
   }: Props = $props();
@@ -98,12 +98,7 @@
       choose();
       return;
     }
-    void reading(record.rootName, async () => {
-      const permission =
-        (await handle.requestPermission?.({ mode: 'read' })) ?? 'granted';
-      if (permission === 'granted') onopen({ kind: 'handle', handle });
-      else onnotice({ kind: 'no-permission', rootName: record.rootName });
-    });
+    onreopen(record, handle);
   }
 
   const rowButton = (kind: 'reopen' | 'remove', id: string) =>

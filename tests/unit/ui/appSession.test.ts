@@ -76,19 +76,27 @@ function fakeConnections(...workers: ReturnType<typeof fakeWorker>[]) {
   return { connect, connections, failWorker };
 }
 
-function sessionWith(
-  worker = fakeWorker(),
+/** Connects `workers` in turn: the first at construction, the next one on each retry. */
+function sessionOf(
+  workers: ReturnType<typeof fakeWorker>[],
   archiveParam: string | null = null,
 ) {
   const shownParams: (string | null)[] = [];
-  const { connect, failWorker } = fakeConnections(worker);
+  const { connect, connections, failWorker } = fakeConnections(...workers);
   const session = new AppSession(connect, {
     readArchiveParam: () => archiveParam,
     showArchiveParam: (archiveId) => {
       shownParams.push(archiveId);
     },
   });
-  return { session, worker, shownParams, failWorker };
+  return { session, shownParams, connections, failWorker };
+}
+
+function sessionWith(
+  worker = fakeWorker(),
+  archiveParam: string | null = null,
+) {
+  return { ...sessionOf([worker], archiveParam), worker };
 }
 
 async function started(worker = fakeWorker()) {
@@ -848,6 +856,115 @@ describe('AppSession', () => {
       const { session, worker } = sessionWith();
 
       expect(session.state.worker).toBe(worker);
+    });
+  });
+
+  describe('retry', () => {
+    const failingStart = () =>
+      fakeWorker({ initStorage: () => Promise.reject(new Error('wasm')) });
+
+    it('tries again with a fresh worker after a startup error', async () => {
+      const second = fakeWorker();
+      const { session, connections } = sessionOf([failingStart(), second]);
+      await session.start();
+      expect(session.state.view.kind).toBe('startup-error');
+
+      await session.retry();
+
+      expect(connections).toHaveLength(2);
+      expect(connections[0]?.terminate).toHaveBeenCalledOnce();
+      expect(connections[1]?.terminate).not.toHaveBeenCalled();
+      expect(session.state.worker).toBe(second);
+      expect(session.state.view.kind).toBe('start');
+    });
+
+    it('starts the fresh worker without the storage of the failed one', async () => {
+      const storage = deferred<{ mode: 'opfs-sahpool' }>();
+      const second = fakeWorker({ initStorage: () => storage.promise });
+      const { session, failWorker } = sessionOf([fakeWorker(), second]);
+      await session.start();
+      failWorker();
+
+      const retrying = session.retry();
+
+      expect(session.state.view).toEqual({ kind: 'starting' });
+      expect(session.state.storage).toBeUndefined();
+      expect(session.state.worker).toBe(second);
+      storage.resolve({ mode: 'opfs-sahpool' });
+      await retrying;
+      expect(session.state.view.kind).toBe('start');
+    });
+
+    it('tries again from the locked view', async () => {
+      const { session } = sessionOf([
+        fakeWorker({
+          initStorage: () =>
+            Promise.resolve({ mode: 'locked', reason: 'busy' }),
+        }),
+        fakeWorker(),
+      ]);
+      await session.start();
+      expect(session.state.view.kind).toBe('locked');
+
+      await session.retry();
+
+      expect(session.state.view.kind).toBe('start');
+      expect(session.state.storage).toEqual({ mode: 'opfs-sahpool' });
+    });
+
+    it('tries again after the worker failed', async () => {
+      const { session, failWorker } = sessionOf([
+        fakeWorker({ initStorage: () => new Promise(() => undefined) }),
+        fakeWorker(),
+      ]);
+      void session.start();
+      failWorker();
+
+      await session.retry();
+
+      expect(session.state.view.kind).toBe('start');
+    });
+
+    it('starts one fresh worker for a double retry', async () => {
+      const { session, connections } = sessionOf([
+        failingStart(),
+        fakeWorker(),
+      ]);
+      await session.start();
+
+      await Promise.all([session.retry(), session.retry()]);
+
+      expect(connections).toHaveLength(2);
+      expect(session.state.view.kind).toBe('start');
+    });
+
+    it('does nothing on retry outside the error views', async () => {
+      const { session, connections } = sessionOf([fakeWorker(), fakeWorker()]);
+      await session.start();
+      const { view } = session.state;
+
+      await session.retry();
+
+      expect(connections).toHaveLength(1);
+      expect(connections[0]?.terminate).not.toHaveBeenCalled();
+      expect(session.state.view).toBe(view);
+    });
+
+    it('drops what the failed worker answers after a retry', async () => {
+      const scan = deferred<ScanResult>();
+      const first = fakeWorker({ scanFolder: () => scan.promise });
+      const { session, failWorker } = sessionOf([first, fakeWorker()]);
+      await session.start();
+      const opening = session.open(source);
+      await vi.waitFor(() => expect(first.scanFolder).toHaveBeenCalled());
+      failWorker();
+      await session.retry();
+      expect(session.state.view.kind).toBe('start');
+
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(session.state.view.kind).toBe('start');
     });
   });
 

@@ -68,16 +68,16 @@ async function listArchivesOrEmpty(): Promise<ArchiveRecord[]> {
 
 export class AppSession implements StateSource<AppState> {
   private readonly store: StateStore<AppState>;
-  private readonly connection: WorkerConnection;
+  private connection: WorkerConnection;
   private connectionFailed = false;
   private openCount = 0;
   private answerFolderMismatchWith: ((accepted: boolean) => void) | undefined;
 
   constructor(
-    connect: ConnectWorker,
+    private readonly connect: ConnectWorker,
     private readonly options: AppSessionOptions,
   ) {
-    this.connection = connect((error) => this.fail(error));
+    this.connection = this.connectWorker();
     this.store = new StateStore<AppState>({
       view: { kind: 'starting' },
       storage: undefined,
@@ -123,6 +123,21 @@ export class AppSession implements StateSource<AppState> {
         view: { kind: 'startup-error', reason: describeError(error) },
       });
     }
+  }
+
+  /** From the startup error or the locked view: stops the worker, starts a fresh one and starts again. Elsewhere it does nothing. */
+  async retry(): Promise<void> {
+    const { kind } = this.state.view;
+    if (kind !== 'startup-error' && kind !== 'locked') return;
+    this.connection.terminate();
+    this.connection = this.connectWorker();
+    this.connectionFailed = false;
+    this.store.update({
+      view: { kind: 'starting' },
+      storage: undefined,
+      worker: this.connection.api,
+    });
+    await this.start();
   }
 
   async open(source: FolderSource): Promise<void> {
@@ -241,6 +256,10 @@ export class AppSession implements StateSource<AppState> {
 
   showNotice(notice: StartNotice): void {
     this.store.update({ view: { kind: 'start', notice } });
+  }
+
+  private connectWorker(): WorkerConnection {
+    return this.connect((error) => this.fail(error));
   }
 
   private fail(error: WorkerFailedError): void {

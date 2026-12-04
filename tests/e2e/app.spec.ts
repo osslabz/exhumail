@@ -90,6 +90,26 @@ test('shows a startup error when the worker cannot load', async ({
   await expect(page.getByText('Starting')).toBeHidden();
 });
 
+test('starts again after the worker could not load', async ({
+  page,
+  origin,
+}) => {
+  test.skip(origin !== 'http');
+  await page.route(WORKER_SCRIPT, (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByTestId('startup-error')).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.unroute(WORKER_SCRIPT);
+
+  await page.getByRole('button', { name: 'Try again' }).click();
+
+  await expect(page.getByTestId('storage-mode')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByTestId('startup-error')).toHaveCount(0);
+});
+
 // The hosted worker script has no CSP of its own, so only page-level violations are observable here.
 test('the page itself has no CSP violations', async ({ page, appUrl }) => {
   const readViolations = await collectCspViolations(page);

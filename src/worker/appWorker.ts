@@ -15,6 +15,7 @@ import {
   type FileReadMode,
   type ReadBlob,
 } from './source/fileReads';
+import { startOnce } from './startOnce';
 import { installStoragePool } from './storagePool';
 import { transferMessage } from './transferMessage';
 
@@ -24,7 +25,7 @@ async function startStorage() {
 }
 
 // The pool stays installed for the worker lifetime: the index database lives on it.
-let storage: ReturnType<typeof startStorage> | undefined;
+const storage = startOnce(startStorage);
 
 // `scanFolder` waits for it so a scan sent at start reads the right way.
 let fileReadsReady: Promise<unknown> = Promise.resolve();
@@ -53,12 +54,11 @@ async function chooseFileReads(
 
 const session = new IndexSession({
   openDatabase: async (archiveId, options) => {
-    storage ??= startStorage();
-    const installed = await storage;
+    const installed = await storage();
     return openIndexDatabase(installed.sqlite3, installed, archiveId, options);
   },
   removeDatabase: async (archiveId) =>
-    removeIndexDatabase(await (storage ??= startStorage()), archiveId),
+    removeIndexDatabase(await storage(), archiveId),
   indexer: {
     formats: MAILBOX_FORMATS,
     parse: parseMessage,
@@ -76,8 +76,7 @@ const api: AppWorkerApi = {
     return mode;
   },
   async initStorage() {
-    storage ??= startStorage();
-    return (await storage).status;
+    return (await storage()).status;
   },
   async scanFolder(source, archiveId) {
     await fileReadsReady;

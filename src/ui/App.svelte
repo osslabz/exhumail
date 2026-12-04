@@ -49,6 +49,13 @@
     <p data-testid="startup-error" role="alert">
       Exhumail could not start: {view.reason}
     </p>
+    <button
+      type="button"
+      data-testid="retry-start"
+      onclick={() => void session.retry()}
+    >
+      Try again
+    </button>
   {:else if storage}
     <div class="shell">
       {#if view.kind === 'archive' && storage}

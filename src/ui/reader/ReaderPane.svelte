@@ -291,18 +291,27 @@
         <h3>{copiesHeading(locations)}</h3>
         <ul>
           {#each locations as location (location.id)}
+            {@const label = `${location.folderPath.normalize('NFC')}${location.deleted ? ' (deleted)' : ''}`}
             <li>
-              <button
-                type="button"
-                data-testid="message-location"
-                data-shown={location.shown ? 'true' : undefined}
-                aria-current={location.shown ? 'true' : undefined}
-                onclick={() => onSelectFolder(location.folderPath)}
-              >
-                {location.folderPath.normalize('NFC')}{location.deleted
-                  ? ' (deleted)'
-                  : ''}
-              </button>
+              {#if location.listed}
+                <button
+                  type="button"
+                  data-testid="message-location"
+                  data-shown={location.shown ? 'true' : undefined}
+                  aria-current={location.shown ? 'true' : undefined}
+                  onclick={() => onSelectFolder(location.folderPath)}
+                >
+                  {label}
+                </button>
+              {:else}
+                <span
+                  data-testid="message-location"
+                  data-shown={location.shown ? 'true' : undefined}
+                  aria-current={location.shown ? 'true' : undefined}
+                >
+                  {label}
+                </span>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -481,7 +490,7 @@
     text-align: left;
   }
 
-  .locations button[data-shown='true'] {
+  .locations [data-shown='true'] {
     font-weight: 600;
   }
 

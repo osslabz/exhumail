@@ -763,7 +763,9 @@ describe('IndexSession', () => {
       expect(outcome).toMatchObject({
         kind: 'loaded',
         message: { subject: 'Stromrechnung März' },
-        locations: [{ folderPath: INBOX, deleted: false, shown: true }],
+        locations: [
+          { folderPath: INBOX, deleted: false, listed: true, shown: true },
+        ],
       });
     });
 

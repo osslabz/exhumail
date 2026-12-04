@@ -117,6 +117,7 @@ function describeLocations(
     id: location.id,
     folderPath: location.folderPath,
     deleted: (location.flags & LOCATION_FLAG.deleted) !== 0,
+    listed: location.listed,
     shown: location === shown,
   }));
 }

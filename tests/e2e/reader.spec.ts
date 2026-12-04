@@ -20,6 +20,7 @@ import {
   writeDeletedCopyArchive,
   writeDuplicateArchive,
   writeHugeMessageArchive,
+  writeNestedCopyArchive,
   writeNewsletterArchive,
   writeNoSenderArchive,
   writeProblemArchive,
@@ -384,7 +385,38 @@ test('labels a message without sender in the reader', async ({
   }
 });
 
-test("selects a deleted copy's folder inside a collapsed one", async ({
+test("selects a copy's folder inside a collapsed one", async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  const violations = await collectCspViolations(page);
+  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-nested-copy-'));
+  try {
+    await page.goto(appUrl);
+    await openViaInput(page, writeNestedCopyArchive(tempDir));
+    await waitForIndex(page);
+    await folderRow(page, 'Inbox').getByTestId('folder-toggle').click();
+    await openMessage(page, 'Kept twice');
+
+    await page
+      .getByTestId('message-location')
+      .filter({ hasText: /Old$/ })
+      .click();
+
+    await expect(page.getByTestId('search-scope')).toHaveText('Old');
+    await expect(rowBySubject(page, 'Kept twice')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await expect(folderItem(page, 'Inbox')).toHaveAttribute('tabindex', '0');
+    expect(await violations()).toEqual([]);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("names a deleted copy's folder without linking to it", async ({
   page,
   appUrl,
 }) => {
@@ -395,21 +427,20 @@ test("selects a deleted copy's folder inside a collapsed one", async ({
     await page.goto(appUrl);
     await openViaInput(page, writeDeletedCopyArchive(tempDir));
     await waitForIndex(page);
-    await folderRow(page, 'Inbox').getByTestId('folder-toggle').click();
     await openMessage(page, 'Kept and deleted');
 
-    await page
-      .getByTestId('message-location')
-      .filter({ hasText: / \(deleted\)$/ })
-      .click();
-
+    await expect(
+      page.getByTestId('message-location').filter({ hasText: / \(deleted\)$/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: / \(deleted\)$/ }),
+    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Inbox$/ })).toBeVisible();
+    await folderRow(page, 'Old').click();
     await expect(page.getByTestId('search-scope')).toHaveText('Old');
     await expect(page.getByTestId('show-deleted')).not.toBeChecked();
-    await expect(rowBySubject(page, 'Kept and deleted')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await expect(folderItem(page, 'Inbox')).toHaveAttribute('tabindex', '0');
+    await expect(page.getByTestId('message-count')).toHaveText('No messages');
+    await expect(rowBySubject(page, 'Kept and deleted')).toHaveCount(0);
     expect(await violations()).toEqual([]);
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
@@ -697,6 +728,40 @@ test.describe('after the mailbox changed', () => {
       'HTML showcase',
     );
     await removeOpfsFolder(page, folder);
+  });
+
+  test('marks the deleted copy it read when the live one changed', async ({
+    page,
+    appUrl,
+  }) => {
+    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-fallback-'));
+    try {
+      const archiveDir = writeDeletedCopyArchive(tempDir);
+      const folder = await openFromOpfs(page, appUrl, archiveDir);
+      await openMessage(page, 'Other message');
+      const original = readFileSync(join(archiveDir, 'Inbox'));
+      await writeOpfsFile(
+        page,
+        folder,
+        'Inbox',
+        Buffer.concat([Buffer.from('\n\n'), original]),
+      );
+
+      await openMessage(page, 'Kept and deleted');
+
+      const shown = page.locator(
+        '[data-testid="message-location"][data-shown="true"]',
+      );
+      await expect(shown).toHaveText(/ \(deleted\)$/);
+      await expect(shown).toHaveAttribute('aria-current', 'true');
+      await expect(shown).toHaveCSS('font-weight', '600');
+      await expect(
+        page.getByRole('button', { name: / \(deleted\)$/ }),
+      ).toHaveCount(0);
+      await removeOpfsFolder(page, folder);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 
   test('says so when the message is gone after indexing again', async ({

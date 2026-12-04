@@ -30,6 +30,7 @@ function locationOf(
     offset,
     length: raw.length,
     flags: 0,
+    listed: true,
   };
 }
 

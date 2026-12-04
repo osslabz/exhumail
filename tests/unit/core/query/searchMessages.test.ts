@@ -13,6 +13,7 @@ import {
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
+import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { buildQueryCorpus, subjectKeys } from '../../helpers/queryCorpus';
 
@@ -491,5 +492,46 @@ describe('searchMessages on a query SQLite cannot run', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('searchMessages on a message with an expunged copy', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await buildExpungedCopyIndex();
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function subjects(query: string, overrides: Partial<SearchRequest> = {}) {
+    return searchMessages(db, { ...defaults, query, ...overrides }).rows.map(
+      (row) => row.subject,
+    );
+  }
+
+  it('lists a moved message only where it lives', () => {
+    expect(subjects('folder:old')).toEqual([]);
+    expect(subjects('', { folderPath: 'Old' })).toEqual([]);
+    expect(subjects('folder:inbox')).toEqual(['Moved']);
+    expect(subjects('', { folderPath: 'Inbox' })).toEqual(['Moved']);
+  });
+
+  it('lists a fully expunged message in each of its folders when deleted messages show', () => {
+    expect(subjects('folder:old', { includeDeleted: true })).toEqual(['Gone']);
+    expect(subjects('', { folderPath: 'Old', includeDeleted: true })).toEqual([
+      'Gone',
+    ]);
+    expect(subjects('', { folderPath: 'Trash', includeDeleted: true })).toEqual(
+      ['Gone'],
+    );
+    expect(subjects('', { includeDeleted: true })).toEqual(['Moved', 'Gone']);
+  });
+
+  it('takes flags from the live copy', () => {
+    expect(subjects('is:flagged')).toEqual([]);
+    expect(subjects('is:unread')).toEqual(['Moved']);
   });
 });

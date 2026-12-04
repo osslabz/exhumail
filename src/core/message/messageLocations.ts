@@ -1,6 +1,6 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
-import { LOCATION_FLAG } from '../index/locationFlags';
+import { LOCATION_FLAG, memberLocationCondition } from '../index/locationFlags';
 
 export interface StoredLocation {
   /** The `message_location` row, unique per copy even inside one mailbox. */
@@ -11,6 +11,8 @@ export interface StoredLocation {
   offset: number;
   length: number;
   flags: number;
+  /** True when the message is listed in this location's folder. */
+  listed: boolean;
 }
 
 export interface StoredMessageLocations {
@@ -30,8 +32,10 @@ export function readMessageLocations(
   if (contentHash === undefined) return undefined;
   const locations = db
     .selectObjects(
-      `SELECT l.id, s.path, s.format, s.folder_path, l.byte_offset, l.byte_len, l.flags
+      `SELECT l.id, s.path, s.format, s.folder_path, l.byte_offset, l.byte_len, l.flags,
+        ${memberLocationCondition('l', 'm')} AS listed
       FROM message_location l JOIN source s ON s.id = l.source_id
+      JOIN message m ON m.id = l.message_id
       WHERE l.message_id = ?
       ORDER BY (l.flags & ${LOCATION_FLAG.deleted}) = ${LOCATION_FLAG.deleted}, l.id`,
       [messageId],
@@ -44,6 +48,7 @@ export function readMessageLocations(
       offset: row.byte_offset as number,
       length: row.byte_len as number,
       flags: row.flags as number,
+      listed: row.listed === 1,
     }));
   return { contentHash, locations };
 }

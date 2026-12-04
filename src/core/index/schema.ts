@@ -11,7 +11,7 @@ export type SchemaState = 'current' | 'outdated';
 
 const { known, read, flagged, deleted } = LOCATION_FLAG;
 
-// Deleted when every location is, unread when every location is known and unread, flagged when any is.
+// Deleted when every location is; unread and flagged come from the live locations, or from all when none is live.
 function locationAggregateTrigger(
   name: string,
   event: 'INSERT' | 'DELETE',
@@ -22,8 +22,10 @@ CREATE TRIGGER ${name} AFTER ${event} ON message_location BEGIN
   UPDATE message SET (location_count, is_deleted, is_unread, is_flagged) = (
     SELECT count(*),
       coalesce(min((flags & ${deleted}) = ${deleted}), 0),
-      coalesce(min((flags & ${known | read}) = ${known}), 0),
-      coalesce(max((flags & ${flagged}) = ${flagged}), 0)
+      coalesce(min(CASE WHEN (flags & ${deleted}) = 0 THEN (flags & ${known | read}) = ${known} END),
+        min((flags & ${known | read}) = ${known}), 0),
+      coalesce(max(CASE WHEN (flags & ${deleted}) = 0 THEN (flags & ${flagged}) = ${flagged} END),
+        max((flags & ${flagged}) = ${flagged}), 0)
     FROM message_location WHERE message_id = ${row}.message_id)
   WHERE id = ${row}.message_id;
 END;`;

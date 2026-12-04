@@ -1,6 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listFolderCounts } from '../../../../src/core/query/folderCounts';
+import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
 import { buildQueryCorpus } from '../../helpers/queryCorpus';
 
 describe('listFolderCounts', () => {
@@ -30,5 +31,31 @@ describe('listFolderCounts', () => {
       ({ folderPath }) => folderPath === 'Mail/Local Folders/Inbox',
     );
     expect(inbox?.messages).toBe(4);
+  });
+});
+
+describe('listFolderCounts with an expunged copy', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await buildExpungedCopyIndex();
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  it('counts a moved message only where it lives', () => {
+    expect(listFolderCounts(db, { includeDeleted: false })).toEqual([
+      { folderPath: 'Inbox', messages: 1 },
+    ]);
+  });
+
+  it('counts a fully expunged message in each of its folders when asked', () => {
+    expect(listFolderCounts(db, { includeDeleted: true })).toEqual([
+      { folderPath: 'Inbox', messages: 1 },
+      { folderPath: 'Old', messages: 1 },
+      { folderPath: 'Trash', messages: 1 },
+    ]);
   });
 });

@@ -202,6 +202,27 @@ describe('prepareSchema', () => {
     expect(aggregates()).toMatchObject({ is_deleted: 0 });
   });
 
+  it('reads unread and flagged from the live locations when one exists', () => {
+    prepareSchema(db);
+    insertMessage();
+    insertLocation(1); // known, unread, live
+    insertLocation(27); // known, read, flagged, deleted
+    expect(aggregates()).toEqual({
+      location_count: 2,
+      is_deleted: 0,
+      is_unread: 1,
+      is_flagged: 0,
+    });
+
+    db.exec(`DELETE FROM message_location WHERE flags = 1`);
+    expect(aggregates()).toEqual({
+      location_count: 1,
+      is_deleted: 1,
+      is_unread: 0,
+      is_flagged: 1,
+    });
+  });
+
   it('keeps aggregates of different messages apart', () => {
     prepareSchema(db);
     insertMessage();

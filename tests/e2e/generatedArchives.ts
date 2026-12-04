@@ -178,6 +178,25 @@ export function writeDeletedCopyArchive(parentDir: string): string {
   return archiveDir;
 }
 
+/** `Kept twice` in Inbox and in the subfolder Old; Inbox holds one more message. */
+export function writeNestedCopyArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'nested-copy-archive');
+  const kept = message('Kept twice', '<kept-twice@example.org>');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(kept),
+      entryOf(message('Other message', '<other@example.org>')),
+    ]),
+  );
+  mkdirSync(join(archiveDir, 'Inbox.sbd'));
+  writeFileSync(
+    join(archiveDir, 'Inbox.sbd', 'Old'),
+    mboxFile([entryOf(kept)]),
+  );
+  return archiveDir;
+}
+
 /** The mailbox of `writeTwoMessageArchive`, optionally without the message `Doomed`. */
 export function twoMessageMailbox(withDoomed: boolean): Uint8Array {
   const keeper = entryOf(message('Keeper', '<keeper@example.org>'));

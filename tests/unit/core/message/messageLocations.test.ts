@@ -9,6 +9,7 @@ import {
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
+import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { buildQueryCorpus } from '../../helpers/queryCorpus';
 
@@ -50,6 +51,7 @@ describe('readMessageLocations', () => {
           offset: stored[0]?.byte_offset,
           length: stored[0]?.byte_len,
           flags: stored[0]?.flags,
+          listed: true,
         },
         {
           id: stored[1]?.id,
@@ -59,12 +61,42 @@ describe('readMessageLocations', () => {
           offset: stored[1]?.byte_offset,
           length: stored[1]?.byte_len,
           flags: LOCATION_FLAG.known | LOCATION_FLAG.read,
+          listed: true,
         },
       ]);
     });
 
     it('returns undefined for an unknown id', () => {
       expect(readMessageLocations(db, 987654)).toBeUndefined();
+    });
+  });
+
+  describe('on expunged copies', () => {
+    let db: Database;
+
+    beforeAll(async () => {
+      db = await buildExpungedCopyIndex();
+    });
+
+    afterAll(() => {
+      db.close();
+    });
+
+    function listedByFolder(subject: string): Record<string, boolean> {
+      const id = db.selectValue(`SELECT id FROM message WHERE subject = ?`, [
+        subject,
+      ]) as number;
+      const locations = readMessageLocations(db, id)?.locations ?? [];
+      return Object.fromEntries(
+        locations.map(({ folderPath, listed }) => [folderPath, listed]),
+      );
+    }
+
+    it('marks the copies whose folder lists the message', () => {
+      // "Moved": live in Inbox, expunged in Old
+      expect(listedByFolder('Moved')).toEqual({ Inbox: true, Old: false });
+      // "Gone": every copy expunged, so each folder lists it when deleted messages show
+      expect(listedByFolder('Gone')).toEqual({ Old: true, Trash: true });
     });
   });
 

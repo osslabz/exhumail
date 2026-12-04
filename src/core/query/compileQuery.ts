@@ -1,4 +1,5 @@
 import { foldCase } from '../foldCase';
+import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, Term } from './ast';
 
@@ -87,9 +88,10 @@ function textLeaf(atom: TextAtom): Fragment {
   };
 }
 
-/** The messages with a location in a source that satisfies the condition on `source`. */
+/** The messages with a member location in a source that satisfies the condition on `source`. */
 function messagesInSources(condition: string): string {
-  return `SELECT message_id AS id FROM message_location WHERE source_id IN (SELECT id FROM source WHERE ${condition})`;
+  return `SELECT l.message_id AS id FROM message_location l JOIN message lm ON lm.id = l.message_id
+    WHERE ${memberLocationCondition('l', 'lm')} AND l.source_id IN (SELECT id FROM source WHERE ${condition})`;
 }
 
 function substringLeaf({ field, value }: SubstringAtom): Fragment {

@@ -37,6 +37,8 @@ export interface LocationInfo {
   id: number;
   folderPath: string;
   deleted: boolean;
+  /** True when the message is listed in this copy's folder. */
+  listed: boolean;
   /** The copy the message was read from. */
   shown: boolean;
 }

@@ -8,7 +8,7 @@ export interface TextRange {
   end: number;
 }
 
-/** A term, or its first word run if it has one, shorter than this matches only at a word start, like the trigram index's short-term path. */
+/** A term, or its first word run if it has one, shorter than this matches only at a word start, like the trigram index's short-term path; a term with word runs that begins with separators always needs one. */
 const MIN_ANYWHERE_LENGTH = 3;
 
 /** Positive free-text and subject terms the search can answer, for marking matches in a message. */
@@ -118,12 +118,12 @@ function originalEndOf(pieces: readonly Piece[], index: number): number {
   return isLast ? Math.max(end, piece.marksEnd) : end;
 }
 
-/** Every CJK letter starts a bigram token in the word index. */
 function isWordStart(folded: string, index: number): boolean {
   if (index === 0) return true;
   const before = folded.charAt(index - 1);
   return (
-    !/[\p{L}\p{N}]/u.test(before) ||
+    !WORD_CHARACTER.test(before) ||
+    // Every CJK letter starts a bigram token in the word index.
     isCjkLetter(before) ||
     isCjkLetter(folded.slice(index, index + codePointLengthAt(folded, index)))
   );

@@ -58,6 +58,18 @@ describe('findHighlightRanges', () => {
     ]);
   });
 
+  it('does not start a word after a private-use character', () => {
+    expect(findHighlightRanges('\uE000ab ab', ['ab'])).toEqual([
+      { start: 4, end: 6 },
+    ]);
+  });
+
+  it('starts a word after a CJK letter', () => {
+    expect(findHighlightRanges('東京ab', ['ab'])).toEqual([
+      { start: 2, end: 4 },
+    ]);
+  });
+
   it('merges overlapping ranges', () => {
     expect(findHighlightRanges('abcdef', ['abcd', 'cdef'])).toEqual([
       { start: 0, end: 6 },

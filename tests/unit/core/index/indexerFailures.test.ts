@@ -56,6 +56,11 @@ describe('indexArchive failures', () => {
     expect(
       db.selectValue(`SELECT count(*) FROM message WHERE subject = ''`),
     ).toBe(1);
+    expect(
+      db.selectValue(
+        `SELECT sender_sort IS NULL AND subject_sort IS NULL FROM message WHERE subject = ''`,
+      ),
+    ).toBe(1);
     const brokenOffset = db.selectValue(
       `SELECT l.byte_offset FROM message_location l JOIN message m ON m.id = l.message_id WHERE m.subject = ''`,
     );

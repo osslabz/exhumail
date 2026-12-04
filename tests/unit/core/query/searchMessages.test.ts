@@ -625,16 +625,20 @@ describe('searchMessages sorted by sender and subject', () => {
   );
 
   it('pages are stable across ties', () => {
-    for (const sort of [
-      'sender-ascending',
-      'sender-descending',
-      'subject-ascending',
-      'subject-descending',
-    ] as const) {
-      const pages = [0, 2, 4].flatMap((offset) =>
-        subjects('', { sort, limit: 2, offset }),
-      );
-      expect(pages).toEqual(subjects('', { sort }));
+    for (const query of ['', 'body']) {
+      for (const sort of [
+        'sender-ascending',
+        'sender-descending',
+        'subject-ascending',
+        'subject-descending',
+      ] as const) {
+        const pages = [0, 2, 4].flatMap((offset) =>
+          subjects(query, { sort, limit: 2, offset }),
+        );
+        const all = subjects(query, { sort });
+        expect(all).toHaveLength(5);
+        expect(pages).toEqual(all);
+      }
     }
   });
 });

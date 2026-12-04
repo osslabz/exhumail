@@ -97,7 +97,7 @@ export class IndexStore {
       `SELECT 1 FROM message WHERE content_hash = ?`,
     );
     this.insertSource = prepare(
-      `INSERT INTO source(path, format, size, mtime, folder_path) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO source(path, format, size, mtime, folder_path, folder_path_folded) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
     );
     this.markCompleteStatement = prepare(
       `UPDATE source SET indexed_complete = 1 WHERE id = ?`,
@@ -179,6 +179,7 @@ export class IndexStore {
         source.size,
         source.lastModified,
         source.folderPath,
+        foldCase(source.folderPath),
       ]) as number;
     }
     inTransaction(this.db, () => {
@@ -193,12 +194,13 @@ export class IndexStore {
         bind: [existing.id],
       });
       this.db.exec({
-        sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, indexed_complete = 0 WHERE id = ?`,
+        sql: `UPDATE source SET format = ?, size = ?, mtime = ?, folder_path = ?, folder_path_folded = ?, indexed_complete = 0 WHERE id = ?`,
         bind: [
           source.format,
           source.size,
           source.lastModified,
           source.folderPath,
+          foldCase(source.folderPath),
           existing.id,
         ],
       });

@@ -210,6 +210,13 @@ describe('compileQuery', () => {
     expect(compiled.countSql).toContain('folder_path = ?');
   });
 
+  it('matches folder: against the folded folder path', () => {
+    const compiled = compile('folder:BÜRO');
+    expect(compiled.sql).toContain('folder_path_folded LIKE ?');
+    expect(compiled.params).toContain('%büro%');
+    expect(compiled.params).not.toContain('%BÜRO%'.normalize('NFD'));
+  });
+
   it('counts the hidden deleted messages with the same parameters', () => {
     const compiled = compile('abc', { folderPath: 'Mail/Inbox' });
     expect(compiled.hiddenDeletedCountSql).toBe(

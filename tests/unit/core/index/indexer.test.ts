@@ -139,6 +139,29 @@ describe('indexArchive', () => {
     ]);
   });
 
+  it('stores the folded folder path and refolds it when the folder changes', async () => {
+    const file = mbox(simple('a'));
+    await indexArchive(
+      [
+        memorySource('a.mbox', file, {
+          folderPath: 'Archiv/ÜBERSICHT'.normalize('NFD'),
+        }),
+      ],
+      testDeps(db),
+    );
+    expect(
+      db.selectArrays(`SELECT folder_path, folder_path_folded FROM source`),
+    ).toEqual([['Archiv/ÜBERSICHT'.normalize('NFD'), 'archiv/übersicht']]);
+
+    await indexArchive(
+      [memorySource('a.mbox', file, { folderPath: 'Büro', lastModified: 2 })],
+      testDeps(db),
+    );
+    expect(db.selectValue(`SELECT folder_path_folded FROM source`)).toBe(
+      'büro',
+    );
+  });
+
   it('keeps the location bytes exactly', async () => {
     const file = mbox(simple('one'), simple('two'));
     const { messages } = await readAll(file);

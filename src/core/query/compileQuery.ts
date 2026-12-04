@@ -95,16 +95,13 @@ function messagesInSources(condition: string): string {
 }
 
 function substringLeaf({ field, value }: SubstringAtom): Fragment {
-  const nfc = cleaned(value);
+  const pattern = likePattern(foldCase(cleaned(value)));
   if (field === 'folder') {
     return {
-      sql: messagesInSources(
-        `folder_path LIKE ? ESCAPE '\\' OR folder_path LIKE ? ESCAPE '\\'`,
-      ),
-      params: [likePattern(nfc), likePattern(nfc.normalize('NFD'))],
+      sql: messagesInSources(`folder_path_folded LIKE ? ESCAPE '\\'`),
+      params: [pattern],
     };
   }
-  const pattern = likePattern(foldCase(nfc));
   return {
     sql: `SELECT message_id AS id FROM address WHERE role = ?
       AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,

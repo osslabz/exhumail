@@ -182,6 +182,11 @@ describe('searchMessages on the corpus', () => {
     expect(keys('folder:büro'.normalize('NFC'))).toEqual(['M5', 'M6']);
   });
 
+  it('folder: folds the case of non-ASCII letters', () => {
+    expect(keys('folder:BÜRO')).toEqual(['M5', 'M6']);
+    expect(keys('folder:BÜRO'.normalize('NFD'))).toEqual(['M5', 'M6']);
+  });
+
   it('matches an NFD query against an NFC-indexed subject', () => {
     expect(keys('subject:märz'.normalize('NFD'))).toEqual(['M1']);
   });
@@ -421,6 +426,32 @@ describe('searchMessages on non-ASCII address case', () => {
       }
     },
   );
+});
+
+describe('searchMessages on non-ASCII folder case', () => {
+  it.each([
+    ['ÜBERSICHT', 'folder:übersicht'],
+    ['Büro', 'folder:BÜRO'],
+    ['BÜRO'.normalize('NFD'), 'folder:büro'],
+  ])('finds folder %s with %s', async (folderPath, query) => {
+    const db = await openTestDatabase();
+    try {
+      const message = corpusMessage({
+        from: 'sender@example.com',
+        to: ['rcpt@example.com'],
+        subject: 'Hallo',
+        body: 'text',
+        messageId: '<folder@example.com>',
+      });
+      await indexArchive(
+        [memorySource('a.mbox', mbox(message), { folderPath })],
+        testDeps(db),
+      );
+      expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
 });
 
 describe('searchMessages on a query SQLite cannot run', () => {

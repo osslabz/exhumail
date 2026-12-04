@@ -66,7 +66,7 @@ describe('prepareSchema', () => {
       ],
     );
     db.exec(`
-      INSERT INTO source(id, path, format, size, mtime, folder_path) VALUES (1, 'a', 'mbox', 1, 1, '');
+      INSERT INTO source(id, path, format, size, mtime, folder_path, folder_path_folded) VALUES (1, 'a', 'mbox', 1, 1, '', '');
       INSERT INTO message(id, content_hash, size) VALUES (1, 'h', 1);
       INSERT INTO message_location(message_id, source_id, byte_offset, byte_len, flags) VALUES (1, 1, 0, 1, 0);
       INSERT INTO address(message_id, role, name, email, name_folded, email_folded) VALUES (1, 'from', 'A', 'a@example.com', 'a', 'a@example.com');

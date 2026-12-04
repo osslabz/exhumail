@@ -276,7 +276,7 @@ describe('MessageListModel', () => {
       await refresh;
     });
 
-    it('stays true when a refresh interrupts a pending search', async () => {
+    it('stays true while a refresh waits for a pending search', async () => {
       const { calls, fetchPage } = deferredFetcher();
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
@@ -286,6 +286,7 @@ describe('MessageListModel', () => {
       void model.setFilter(filterOf({ query: 'b' }), visible);
       void model.refresh(visible);
       expect(model.searching).toBe(true);
+      expect(calls).toHaveLength(2);
     });
 
     it('is false after the search failed', async () => {
@@ -507,7 +508,7 @@ describe('MessageListModel', () => {
     expect(model.error).toBeUndefined();
   });
 
-  it('refresh during a pending filter change refreshes the pending filter', async () => {
+  it('refresh during a pending filter change refreshes it once it has landed', async () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
@@ -518,12 +519,139 @@ describe('MessageListModel', () => {
       end: 10,
     });
     const refreshed = model.refresh({ start: 0, end: 10 });
-    expect(calls[2]?.filter.query).toBe('b');
+    expect(calls).toHaveLength(2);
     calls[1]?.resolve();
+    await changed;
+    expect(calls).toHaveLength(3);
+    expect(calls[2]?.filter.query).toBe('b');
     calls[2]?.resolve();
-    await Promise.all([changed, refreshed]);
+    await refreshed;
     expect(model.filter?.query).toBe('b');
     expect(model.rowAt(0)?.id).toBe(100_000);
+  });
+
+  describe('refresh while a request is pending', () => {
+    const r = { start: 0, end: 10 };
+
+    async function loadedModel() {
+      const fetcher = deferredFetcher();
+      const model = new MessageListModel(fetcher.fetchPage, () => {});
+      const first = model.setFilter(filterOf(), r);
+      fetcher.calls[0]?.resolve();
+      await first;
+      return { ...fetcher, model };
+    }
+
+    it('lands a slow refresh before the next one starts', async () => {
+      const { calls, model } = await loadedModel();
+      const slow = model.refresh(r);
+      const next = model.refresh(r);
+      expect(calls).toHaveLength(2);
+      calls[1]?.resolve({ total: 1001 });
+      await slow;
+      expect(model.total).toBe(1001);
+      expect(calls).toHaveLength(3);
+      calls[2]?.resolve({ total: 1002 });
+      await next;
+      expect(model.total).toBe(1002);
+    });
+
+    it('starts one refresh with the latest range for several waiting ones', async () => {
+      const { calls, fetchPage } = deferredFetcher();
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+      const a = model.refresh({ start: 0, end: 10 });
+      const b = model.refresh({ start: 200, end: 210 });
+      expect(calls).toHaveLength(1);
+      calls[0]?.resolve();
+      await first;
+      expect(calls).toHaveLength(2);
+      expect(calls[1]?.offset).toBe(200);
+      calls[1]?.resolve();
+      await Promise.all([a, b]);
+      expect(model.busy).toBe(false);
+    });
+
+    it('drops a waiting refresh when the filter changes', async () => {
+      const { calls, model } = await loadedModel();
+      const refreshing = model.refresh(r);
+      const waiting = model.refresh(r);
+      const changed = model.setFilter(filterOf({ query: 'b' }), r);
+      expect(calls).toHaveLength(3);
+      calls[1]?.resolve();
+      calls[2]?.resolve();
+      await Promise.all([refreshing, waiting, changed]);
+      expect(calls).toHaveLength(3);
+      expect(model.filter?.query).toBe('b');
+    });
+
+    it('runs the waiting refresh after the pending one failed', async () => {
+      const { calls, model } = await loadedModel();
+      const failing = model.refresh(r);
+      const waiting = model.refresh(r);
+      calls[1]?.reject(new Error('boom'));
+      await failing;
+      expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+      expect(calls).toHaveLength(3);
+      calls[2]?.resolve();
+      await waiting;
+      expect(model.error).toBeUndefined();
+    });
+
+    it('the follow-up refresh loads the range scrolled to while it waited', async () => {
+      const { calls, model } = await loadedModel();
+      const refreshing = model.refresh(r);
+      const waiting = model.refresh(r);
+      const loading = model.load({ start: 300, end: 310 });
+      expect(calls).toHaveLength(3);
+      calls[2]?.resolve();
+      await loading;
+      calls[1]?.resolve();
+      await refreshing;
+      expect(calls).toHaveLength(4);
+      expect(calls[3]?.offset).toBe(3 * PAGE_SIZE);
+      calls[3]?.resolve();
+      await waiting;
+      expect(calls).toHaveLength(4);
+    });
+
+    it('settles a waiting refresh when the follow-up cannot start', async () => {
+      const fetcher = deferredFetcher();
+      const released = new Error('Proxy has been released');
+      let isReleased = false;
+      const fetchPage: typeof fetcher.fetchPage = (...request) => {
+        if (isReleased) throw released;
+        return fetcher.fetchPage(...request);
+      };
+      const model = new MessageListModel(fetchPage, () => {});
+      const first = model.setFilter(filterOf(), r);
+      fetcher.calls[0]?.resolve();
+      await first;
+      const refreshing = model.refresh(r);
+      const waiting = model.refresh(r);
+      isReleased = true;
+      fetcher.calls[1]?.resolve();
+      await refreshing;
+      await expect(waiting).rejects.toBe(released);
+    });
+
+    it('a refresh during the follow-up waits for it in turn', async () => {
+      const { calls, model } = await loadedModel();
+      const refreshing = model.refresh(r);
+      const waiting = model.refresh(r);
+      calls[1]?.resolve();
+      await refreshing;
+      expect(calls).toHaveLength(3);
+      const chained = model.refresh(r);
+      expect(calls).toHaveLength(3);
+      calls[2]?.resolve();
+      await waiting;
+      expect(calls).toHaveLength(4);
+      calls[3]?.resolve();
+      await chained;
+      expect(calls).toHaveLength(4);
+      expect(model.busy).toBe(false);
+    });
   });
 
   it('drops a late page of the replaced generation', async () => {

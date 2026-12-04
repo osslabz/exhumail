@@ -35,6 +35,12 @@ export function listFailureOf(error: unknown): ListFailure {
     : { kind: 'failed', detail: describeError(error) };
 }
 
+/** A refresh asked for while a generation was pending; the waiting ones run as one once it has landed. */
+interface WaitingRefresh {
+  landed: () => void;
+  failed: (error: unknown) => void;
+}
+
 /** The pages of one filter. A response only counts while its generation is current or pending. */
 interface Generation {
   filter: ListFilter;
@@ -45,6 +51,7 @@ interface Generation {
   warnings: QueryWarning[];
   totalRequested: boolean;
   failure: ListFailure | undefined;
+  waitingRefreshes: WaitingRefresh[];
 }
 
 const sameFilter = (a: ListFilter, b: ListFilter) =>
@@ -114,9 +121,17 @@ export class MessageListModel {
     return this.startGeneration(filter, visible);
   }
 
+  /** Refetches the current filter. While a request is pending it starts nothing: the pending one lands first, then one refresh runs with the latest range. */
   async refresh(visible: RowRange): Promise<void> {
-    const filter = this.pending?.filter ?? this.current?.filter;
-    if (filter) await this.startGeneration(filter, visible);
+    const { pending, current } = this;
+    if (pending) {
+      this.lastRange = visible;
+      await new Promise<void>((landed, failed) => {
+        pending.waitingRefreshes.push({ landed, failed });
+      });
+    } else if (current) {
+      await this.startGeneration(current.filter, visible);
+    }
   }
 
   async load(visible: RowRange): Promise<void> {
@@ -152,7 +167,10 @@ export class MessageListModel {
       warnings: [],
       totalRequested: false,
       failure: undefined,
+      waitingRefreshes: [],
     };
+    // A filter change drops the refresh that waited for the generation it supersedes.
+    this.pending?.waitingRefreshes.forEach(({ landed }) => landed());
     this.pending = generation;
     this.lastRange = visible;
     this.onChange();
@@ -165,14 +183,21 @@ export class MessageListModel {
     if (generation.failure && current?.filter === filter) {
       // A failed refresh keeps the rows the user already sees.
       current.failure = generation.failure;
-      this.error = generation.failure;
-      this.onChange();
-      return;
+    } else {
+      this.current = generation;
+      this.evict(generation);
     }
-    this.current = generation;
     this.error = generation.failure;
-    this.evict(generation);
     this.onChange();
+    const { waitingRefreshes } = generation;
+    if (waitingRefreshes.length > 0) {
+      // Loads and later refreshes may have moved the visible range while these waited.
+      this.startGeneration(filter, this.lastRange).then(
+        () => waitingRefreshes.forEach(({ landed }) => landed()),
+        (error: unknown) =>
+          waitingRefreshes.forEach(({ failed }) => failed(error)),
+      );
+    }
   }
 
   private isLive(generation: Generation): boolean {

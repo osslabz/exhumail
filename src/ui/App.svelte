@@ -37,7 +37,6 @@
         archiveId: string;
         scan?: ScanResult;
         record?: ArchiveRecord;
-        indexInMemoryConfirmed: boolean;
       };
 
   const worker = createWorkerClient();
@@ -137,7 +136,6 @@
       openCount: (openCount += 1),
       archiveId: record.id,
       record,
-      indexInMemoryConfirmed: false,
     };
   }
 
@@ -179,7 +177,6 @@
           archiveId: outcome.archiveId,
           scan: outcome.scan,
           record: outcome.record,
-          indexInMemoryConfirmed: false,
         };
         break;
       case 'no-archive':
@@ -221,11 +218,6 @@
             scan={view.scan}
             record={view.record}
             storageMode={storage.mode}
-            indexInMemoryConfirmed={view.indexInMemoryConfirmed}
-            onconfirmmemory={() => {
-              if (view.kind === 'archive')
-                view = { ...view, indexInMemoryConfirmed: true };
-            }}
             onclose={close}
             onpickfolder={(source: FolderSource) => reopen(source, archiveId)}
           />

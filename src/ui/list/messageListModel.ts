@@ -76,6 +76,7 @@ export class MessageListModel {
   private current: Generation | undefined;
   private pending: Generation | undefined;
   private lastRange: RowRange = { start: 0, end: 0 };
+  private disposed = false;
 
   constructor(
     private readonly fetchPage: PageFetcher,
@@ -118,11 +119,13 @@ export class MessageListModel {
   }
 
   setFilter(filter: ListFilter, visible: RowRange): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     return this.startGeneration(filter, visible);
   }
 
   /** Refetches the current filter. While a request is pending it starts nothing: the pending one lands first, then one refresh runs with the latest range. */
   async refresh(visible: RowRange): Promise<void> {
+    if (this.disposed) return;
     const { pending, current } = this;
     if (pending) {
       this.lastRange = visible;
@@ -137,7 +140,7 @@ export class MessageListModel {
   async load(visible: RowRange): Promise<void> {
     const generation = this.current;
     // A failed page is retried by refresh or a filter change only, never by the next load.
-    if (!generation || generation.failure) return;
+    if (!generation || generation.failure || this.disposed) return;
     this.lastRange = visible;
     const known = generation.total;
     const range =
@@ -147,11 +150,17 @@ export class MessageListModel {
     const pages = pagesCovering(range);
     if (pages.length === 0 && generation.total === undefined) pages.push(0);
     await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
-    if (generation !== this.current) return;
+    if (generation !== this.current || this.disposed) return;
     const evicted = this.evict(generation);
     const errorChanged = this.error !== generation.failure;
     this.error = generation.failure;
     if (evicted || errorChanged) this.onChange();
+  }
+
+  /** Fetches nothing more and calls `onChange` no more; refreshes that wait for a pending generation settle at once. */
+  dispose(): void {
+    this.disposed = true;
+    this.pending?.waitingRefreshes.forEach(({ landed }) => landed());
   }
 
   private async startGeneration(
@@ -177,7 +186,7 @@ export class MessageListModel {
     const pages = pagesCovering(visible);
     if (pages.length === 0) pages.push(0);
     await Promise.all(pages.map((page) => this.ensurePage(generation, page)));
-    if (generation !== this.pending) return;
+    if (generation !== this.pending || this.disposed) return;
     this.pending = undefined;
     const current = this.current;
     if (generation.failure && current?.filter === filter) {
@@ -201,7 +210,10 @@ export class MessageListModel {
   }
 
   private isLive(generation: Generation): boolean {
-    return generation === this.current || generation === this.pending;
+    return (
+      !this.disposed &&
+      (generation === this.current || generation === this.pending)
+    );
   }
 
   private ensurePage(generation: Generation, page: number): Promise<void> {

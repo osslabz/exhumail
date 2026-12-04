@@ -2,29 +2,17 @@
   import type * as Comlink from 'comlink';
   import { onMount, untrack } from 'svelte';
   import logoUrl from '../../../public/icon.svg';
-  import {
-    exceedsMemoryModeLimit,
-    type ScanResult,
-  } from '../../core/archive/model';
+  import type { ScanResult } from '../../core/archive/model';
   import type { AppWorkerApi, FolderSource } from '../../worker/api';
-  import { requestPersistenceOnce } from '../storage/persistence';
   import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from './describeScan';
   import IndexDetailsDialog from './IndexDetailsDialog.svelte';
-  import { IndexLifecycle } from './indexLifecycle';
   import IndexStatus from './IndexStatus.svelte';
-  import type { IndexView } from './indexState';
-  import { isIndexUnfinished, summarizeIssues } from './indexText';
   import StorageUsage from './StorageUsage.svelte';
   import { formatBytes } from './formatBytes';
   import FolderTree from './FolderTree.svelte';
-  import { folderOptions } from './folderOptions';
-  import { folderTreeFromReport } from './indexedTree';
-  import { folderNameAt } from './treeNavigation';
   import type { SearchSort } from '../../core/query/compileQuery';
-  import { describeEmptyList } from '../list/emptyList';
   import MessageList from '../list/MessageList.svelte';
-  import { LIST_REFRESH_MS } from '../list/messageListModel';
   import { ArchiveViewModel } from './archiveViewModel';
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
   import {
@@ -36,7 +24,6 @@
   import ReaderPane from '../reader/ReaderPane.svelte';
   import { reactiveState } from '../reactiveState';
   import SearchBar from '../search/SearchBar.svelte';
-  import { throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
   import {
     DEFAULT_LAYOUT,
@@ -53,8 +40,6 @@
   } from '../preferences/preferences';
   import { tooltip } from '../tooltip/tooltip';
 
-  const PROGRESS_INTERVAL_MS = 100;
-
   interface Props {
     worker: Comlink.Remote<AppWorkerApi>;
     archiveId: string;
@@ -62,8 +47,6 @@
     scan?: ScanResult;
     record?: ArchiveRecord;
     storageMode: 'opfs-sahpool' | 'memory';
-    indexInMemoryConfirmed: boolean;
-    onconfirmmemory: () => void;
     onclose: () => void;
     onpickfolder: (source: FolderSource) => void;
   }
@@ -74,8 +57,6 @@
     scan,
     record,
     storageMode,
-    indexInMemoryConfirmed,
-    onconfirmmemory,
     onclose,
     onpickfolder,
   }: Props = $props();
@@ -95,14 +76,18 @@
     move(direction: 'next-message' | 'previous-message'): Promise<void>;
     resetScroll(): void;
   }>();
-  let closed = false;
   let searchBar = $state<{ focus(): void; focusAndSelect(): void }>();
   let readerPane = $state<HTMLElement>();
 
-  // The view is made for one archive, so the initial worker is the one to use.
+  // The view is made for one archive, so the initial props are the ones to use.
   const model = untrack(
     () =>
       new ArchiveViewModel(worker, {
+        archiveId,
+        scan,
+        record,
+        storageMode,
+        storage: navigator.storage,
         scrollListToTop: () => messageList?.resetScroll(),
       }),
   );
@@ -120,101 +105,31 @@
   const selectedId = $derived(archive.current.selectedId);
   // Named apart from the `reader` snippet, which would shadow it in the markup.
   const readerState = reactiveState(model.reader);
+  const rootName = $derived(archive.current.rootName);
+  const indexOnly = $derived(archive.current.indexOnly);
+  const tree = $derived(archive.current.tree);
+  const searchFolders = $derived(archive.current.searchFolders);
+  const scopeName = $derived(archive.current.scopeName);
+  const indexState = $derived(archive.current.index.state);
+  const progress = $derived(archive.current.index.progress);
+  const report = $derived(archive.current.index.report);
+  const reportError = $derived(archive.current.index.reportError);
+  const problemCount = $derived(archive.current.problemCount);
+  const indexUnfinished = $derived(archive.current.indexUnfinished);
+  const showMemoryWarning = $derived(archive.current.showMemoryWarning);
+  const emptyList = $derived(archive.current.emptyList);
 
-  let view = $state.raw<IndexView>({ state: { kind: 'idle' } });
-  const rootName = $derived(record?.rootName ?? scan?.tree.name ?? archiveId);
-  const indexOnly = $derived(scan === undefined);
-  const tree = $derived(
-    scan?.tree ??
-      folderTreeFromReport(rootName, view.report ?? { sources: [] }),
-  );
-  const searchFolders = $derived(folderOptions(tree));
-  const folderLabel = (path: string | null) =>
-    path === null || path === '' ? null : folderNameAt(tree, path);
-  const scopeName = $derived(folderLabel(folderPath));
-
-  let indexOpened = $state(false);
-  let storageRefresh = $state(0);
   let detailsOpen = $state(false);
   let shortcutsOpen = $state(false);
 
-  // The view is made for one archive, so the initial worker and id are the ones to use.
-  const lifecycle = untrack(
-    () =>
-      new IndexLifecycle(worker, {
-        archiveId,
-        existingOnly: scan === undefined,
-        indexInMemoryConfirmed: () => indexInMemoryConfirmed,
-        progressIntervalMs: PROGRESS_INTERVAL_MS,
-        onChange: (next) => {
-          if (next.report !== view.report) storageRefresh += 1;
-          view = next;
-        },
-      }),
-  );
-
-  // The worker can want the confirmation even where the scan alone did not call for it.
-  const showMemoryWarning = $derived(
-    scan !== undefined &&
-      !indexInMemoryConfirmed &&
-      (view.state.kind === 'needs-memory-confirmation' ||
-        (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
-  );
-
-  const emptyList = $derived(
-    describeEmptyList({
-      query: listState.filter?.query ?? query,
-      indexing: view.state.kind === 'running',
-      folderName: listState.filter
-        ? folderLabel(listState.filter.folderPath)
-        : scopeName,
-    }),
-  );
-
-  const problemCount = $derived(
-    view.report
-      ? summarizeIssues(view.report).reduce((sum, { count }) => sum + count, 0)
-      : 0,
-  );
-
-  const indexUnfinished = $derived(
-    indexOnly && view.report !== undefined && isIndexUnfinished(view.report),
-  );
-
-  function startIndexing() {
-    if (scan === undefined) return;
-    if (storageMode === 'opfs-sahpool') {
-      void requestPersistenceOnce(navigator.storage);
-    }
-    void lifecycle.run().then(() => {
-      if (closed) return;
-      model.reader.reload();
-      void model.reloadFolderCounts();
-      void model.refreshList();
-    });
-  }
-
-  const refreshWhileIndexing = throttle(
-    () => void model.refreshList(),
-    LIST_REFRESH_MS,
-  );
-
   function close() {
-    lifecycle.dispose();
+    model.dispose();
     onclose();
   }
 
   onMount(() => {
-    void lifecycle.open().then((opened) => {
-      indexOpened = opened;
-      if (opened) model.startListing();
-    });
-    return () => {
-      closed = true;
-      refreshWhileIndexing.cancel();
-      lifecycle.dispose();
-      model.dispose();
-    };
+    void model.open();
+    return () => model.dispose();
   });
 
   const NON_TEXT_INPUT_TYPES = [
@@ -276,19 +191,6 @@
     selectFolder('', false);
     searchBar?.focus();
   }
-
-  $effect(() => {
-    if (view.state.kind === 'running' && view.progress) {
-      untrack(refreshWhileIndexing);
-    }
-  });
-
-  // Indexing waits for the user's answer to the memory warning.
-  $effect(() => {
-    if (indexOpened && scan !== undefined && !showMemoryWarning) {
-      untrack(startIndexing);
-    }
-  });
 </script>
 
 <svelte:document onkeydown={keydown} />
@@ -376,7 +278,7 @@
     </div>
   {/snippet}
   {#snippet banner()}
-    {#if indexOnly && view.state.kind === 'missing'}
+    {#if indexOnly && indexState.kind === 'missing'}
       <p class="banner" data-testid="index-missing">
         The index for this archive is gone. Open the folder to index it again.
         <ReopenFolder
@@ -395,16 +297,16 @@
         />
       </p>
     {/if}
-    {#if indexOnly && view.reportError}
+    {#if indexOnly && reportError}
       <p class="banner" data-testid="index-report-error" role="alert">
-        The folders could not be listed: {view.reportError}
+        The folders could not be listed: {reportError}
       </p>
     {/if}
     {#if showMemoryWarning && scan}
       <p class="memory-warning" data-testid="memory-warning" role="alert">
         This archive has {formatBytes(scan.counts.mailboxBytes)} of mailboxes. This
         browser keeps the index in memory, and an archive this large may not fit.
-        <button type="button" onclick={onconfirmmemory}>
+        <button type="button" onclick={() => model.confirmMemory()}>
           Index in memory anyway
         </button>
       </p>
@@ -439,7 +341,7 @@
       reader={readerState.current}
       controls={model.reader}
       {query}
-      onReindex={startIndexing}
+      onReindex={() => model.startIndexing()}
       onPickFolder={onpickfolder}
       onSelectFolder={(path: string) => selectFolder(path, false)}
     />
@@ -448,26 +350,21 @@
     <StatusBar {storageMode} scanSummary={scan && describeScan(scan.counts)}>
       {#snippet index()}
         <IndexStatus
-          state={view.state}
-          progress={view.progress}
+          state={indexState}
+          {progress}
           {problemCount}
-          hasDetails={view.report !== undefined ||
-            view.reportError !== undefined}
-          oncancel={() => lifecycle.cancel()}
-          onresume={startIndexing}
+          hasDetails={report !== undefined || reportError !== undefined}
+          oncancel={() => model.cancelIndexing()}
+          onresume={() => model.startIndexing()}
           onshowdetails={() => (detailsOpen = true)}
         />
       {/snippet}
       {#snippet storageUsage()}
-        <StorageUsage storage={navigator.storage} refresh={storageRefresh} />
+        <StorageUsage storage={navigator.storage} refresh={report} />
       {/snippet}
     </StatusBar>
-    {#if view.report || view.reportError}
-      <IndexDetailsDialog
-        bind:open={detailsOpen}
-        report={view.report}
-        reportError={view.reportError}
-      />
+    {#if report || reportError}
+      <IndexDetailsDialog bind:open={detailsOpen} {report} {reportError} />
     {/if}
   {/snippet}
 </ArchiveLayout>

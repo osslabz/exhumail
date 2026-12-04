@@ -4,7 +4,7 @@
   interface Props {
     storage: StorageManager | undefined;
     /** Changes whenever the stored size may have changed. */
-    refresh: number;
+    refresh: unknown;
   }
 
   const { storage, refresh }: Props = $props();

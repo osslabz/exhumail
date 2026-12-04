@@ -752,4 +752,30 @@ describe('MessageListModel', () => {
     await model.load({ start: 0, end: 10 });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('stays quiet after dispose', async () => {
+    const { calls, fetchPage } = deferredFetcher();
+    const onChange = vi.fn();
+    const model = new MessageListModel(fetchPage, onChange);
+    const first = model.setFilter(filterOf(), { start: 0, end: 10 });
+    calls[0]?.resolve();
+    await first;
+    const loading = model.load({ start: 100, end: 210 });
+    const refreshed = model.refresh({ start: 0, end: 10 });
+    const waiting = model.refresh({ start: 0, end: 10 });
+    const fetched = calls.length;
+    onChange.mockClear();
+
+    model.dispose();
+    calls.forEach((call) => call.resolve());
+    await Promise.all([loading, refreshed, waiting]);
+    await model.setFilter(filterOf({ query: 'b' }), { start: 0, end: 10 });
+    await model.refresh({ start: 0, end: 10 });
+    await model.load({ start: 300, end: 310 });
+    await settle();
+
+    expect(calls).toHaveLength(fetched);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(model.rowAt(100)).toBeUndefined();
+  });
 });

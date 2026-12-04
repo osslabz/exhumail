@@ -1,4 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MEMORY_MODE_LIMIT_BYTES,
+  type ScanResult,
+} from '../../../../src/core/archive/model.ts';
+import type { IndexedSource } from '../../../../src/core/index/indexReport.ts';
+import type { IndexProgress } from '../../../../src/core/index/types.ts';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
 import type { FolderCount } from '../../../../src/core/query/folderCounts.ts';
 import type {
@@ -8,18 +14,29 @@ import type {
 } from '../../../../src/core/query/searchMessages.ts';
 import {
   ArchiveViewModel,
+  type ArchiveViewOptions,
   type ArchiveViewWorker,
   FOLDER_KEY_DELAY_MS,
+  PROGRESS_INTERVAL_MS,
   SCROLL_LOAD_DELAY_MS,
 } from '../../../../src/ui/archive/archiveViewModel.ts';
 import { READER_SELECT_DELAY_MS } from '../../../../src/ui/keyboard/shortcuts.ts';
-import { PAGE_SIZE } from '../../../../src/ui/list/messageListModel.ts';
+import {
+  LIST_REFRESH_MS,
+  PAGE_SIZE,
+} from '../../../../src/ui/list/messageListModel.ts';
 import { describeMessageCount } from '../../../../src/ui/list/rowText.ts';
 import { localTimeZone } from '../../../../src/ui/text/formatDate.ts';
 import type {
   MessageOutcome,
   RawMessageOutcome,
 } from '../../../../src/worker/api.ts';
+import type {
+  IndexOutcome,
+  OpenIndexOutcome,
+  StartIndexOptions,
+} from '../../../../src/worker/indexSession.ts';
+import { counts } from '../../helpers/counts.ts';
 
 const rowWith = (id: number): MessageRow => ({
   id,
@@ -52,13 +69,65 @@ interface PendingCount {
   reject(error: unknown): void;
 }
 
-/** Worker whose calls the test settles by hand; a search answers the rows of its page out of `total`. */
-function fakeWorker(total = 1000) {
+interface PendingRun {
+  options: StartIndexOptions;
+  onProgress(progress: IndexProgress): void;
+  resolve(outcome: IndexOutcome): void;
+}
+
+const OPENED: OpenIndexOutcome = {
+  kind: 'opened',
+  storage: 'opfs-sahpool',
+  messageCount: 0,
+};
+
+const FINISHED: IndexOutcome = {
+  kind: 'finished',
+  summary: {
+    status: 'completed',
+    sources: [],
+    messagesRead: 0,
+    messagesAdded: 0,
+    bytesRead: 0,
+  },
+};
+
+const PROGRESS: IndexProgress = {
+  source: null,
+  total: {
+    sourcesDone: 0,
+    sourcesTotal: 1,
+    messages: 7,
+    bytesRead: 1,
+    bytesTotal: 2,
+    errors: 0,
+  },
+};
+
+/** Worker whose calls the test settles by hand; a search answers the rows of its page out of `total`, the index opens with `openOutcome`. */
+function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
   const searches: PendingSearch[] = [];
   const folderCalls: PendingCount[] = [];
   const messages: PendingCall<MessageOutcome>[] = [];
   const sources: PendingCall<RawMessageOutcome>[] = [];
+  const opens: Parameters<ArchiveViewWorker['openIndex']>[] = [];
+  const runs: PendingRun[] = [];
+  let cancels = 0;
+  const report = { sources: [] as IndexedSource[] };
   const worker: ArchiveViewWorker = {
+    openIndex: (...args) => {
+      opens.push(args);
+      return Promise.resolve(openOutcome);
+    },
+    startIndex: (options, onProgress) =>
+      new Promise<IndexOutcome>((resolve) =>
+        runs.push({ options, onProgress, resolve }),
+      ),
+    cancelIndex: () => {
+      cancels += 1;
+      return Promise.resolve();
+    },
+    getIndexReport: () => Promise.resolve({ sources: [...report.sources] }),
     search: (request) =>
       new Promise<SearchResponse>((resolve, reject) => {
         searches.push({
@@ -88,31 +157,83 @@ function fakeWorker(total = 1000) {
     getRawMessage: (id) =>
       new Promise((resolve, reject) => sources.push({ id, resolve, reject })),
   };
-  return { ...worker, searches, folderCalls, messages, sources };
+  return {
+    ...worker,
+    searches,
+    folderCalls,
+    messages,
+    sources,
+    opens,
+    runs,
+    cancels: () => cancels,
+    /** The sources every later report lists. */
+    report,
+  };
 }
 
-function modelWith() {
-  const worker = fakeWorker();
+type ModelSetup = Partial<
+  Pick<ArchiveViewOptions, 'scan' | 'record' | 'storageMode' | 'storage'>
+> & { openOutcome?: OpenIndexOutcome };
+
+/** An index-only archive unless the setup passes a `scan`. */
+function modelWith({ openOutcome, ...options }: ModelSetup = {}) {
+  const worker = fakeWorker(1000, openOutcome);
   let scrolls = 0;
   const model = new ArchiveViewModel(worker, {
+    archiveId: 'mail',
+    storageMode: 'opfs-sahpool',
+    storage: undefined,
+    ...options,
     scrollListToTop: () => (scrolls += 1),
   });
   return {
     model,
     worker,
     scrolledToTop: () => scrolls,
-    openIndex: (): Promise<void> => {
-      model.startListing();
-      return Promise.resolve();
-    },
+    openIndex: () => model.open(),
   };
 }
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** A scanned folder of `mailboxBytes` whose tree holds an Inbox. */
+const scanWith = (mailboxBytes = 0): ScanResult => ({
+  rootName: 'mail',
+  mailboxes: [],
+  tree: {
+    name: 'mail',
+    path: '',
+    mailboxes: [],
+    children: [{ name: 'Inbox', path: 'Inbox', mailboxes: [], children: [] }],
+  },
+  counts: counts({ mailboxBytes }),
+  unreadablePaths: [],
+  unlistedPaths: [],
+});
+
+const sourceIn = (
+  folderPath: string,
+  overrides: Partial<IndexedSource> = {},
+): IndexedSource => ({
+  path: `${folderPath}.mbox`,
+  format: 'mbox',
+  size: 10,
+  lastModified: 0,
+  folderPath,
+  messages: 1,
+  complete: true,
+  issues: [],
+  ...overrides,
+});
+
+const fakeStorage = () => ({
+  persisted: () => Promise.resolve(false),
+  persist: vi.fn(() => Promise.resolve(true)),
+});
+
 /** A model whose index is open and whose first page and counts have answered. */
-async function listedModel() {
-  const fixture = modelWith();
+async function listedModel(setup: ModelSetup = {}) {
+  const fixture = modelWith(setup);
   await fixture.openIndex();
   fixture.worker.searches[0]?.resolve();
   fixture.worker.folderCalls[0]?.resolve([]);
@@ -511,7 +632,18 @@ describe('ArchiveViewModel', () => {
   });
 
   it('stays quiet after dispose', async () => {
-    const { model, worker } = await listedModel();
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.select(1, 1);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    model.setIncludeDeleted(true);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    worker.runs[0]?.onProgress(PROGRESS);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS);
+    // Waits in the list's refresh throttle.
+    worker.runs[0]?.onProgress(PROGRESS);
     model.select(3, 3);
     void model.moveSelection('last-message', 10);
     const moveSearch = worker.searches.at(-1);
@@ -523,10 +655,18 @@ describe('ArchiveViewModel', () => {
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
     const state = model.state;
+    const readerState = model.reader.state;
 
     model.dispose();
     worker.searches.at(-1)?.resolve();
     moveSearch?.resolve();
+    worker.searches.forEach((search) => search.resolve());
+    worker.folderCalls.forEach((call) =>
+      call.resolve([{ folderPath: 'Inbox', messages: 3 }]),
+    );
+    worker.messages.forEach((message) => message.resolve(NOT_FOUND));
+    worker.runs[0]?.onProgress(PROGRESS);
+    worker.runs[0]?.resolve(FINISHED);
     await settle();
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
     model.select(9, 9);
@@ -534,17 +674,325 @@ describe('ArchiveViewModel', () => {
     model.followSelectedRow();
     model.setQuery('x');
     model.selectFolder('Inbox', false);
-    model.setIncludeDeleted(true);
+    model.setIncludeDeleted(false);
     model.setSort('oldest');
     model.showRows({ start: 600, end: 630 });
-    void model.reloadFolderCounts();
+    model.startIndexing();
+    model.confirmMemory();
+    model.cancelIndexing();
+    void model.open();
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
+    await vi.advanceTimersByTimeAsync(LIST_REFRESH_MS);
     await settle();
 
     expect(worker.searches).toHaveLength(searches);
     expect(worker.folderCalls).toHaveLength(folderCalls);
-    expect(worker.messages).toHaveLength(0);
+    expect(worker.messages.map(({ id }) => id)).toEqual([1]);
+    expect(worker.runs).toHaveLength(1);
+    expect(worker.cancels()).toBe(0);
+    expect(worker.opens).toHaveLength(1);
     expect(listener).not.toHaveBeenCalled();
     expect(model.state).toBe(state);
+    expect(model.reader.state).toBe(readerState);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('opens the index, then lists, counts and indexes', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    expect(worker.opens).toEqual([['mail', { existingOnly: false }]]);
+    expect(worker.searches).toHaveLength(1);
+    expect(worker.folderCalls).toHaveLength(1);
+    expect(worker.runs.map(({ options }) => options)).toEqual([
+      { indexInMemoryConfirmed: false },
+    ]);
+  });
+
+  it('starts one run when the index opens', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    await settle();
+    expect(model.state.index.state).toEqual({ kind: 'running' });
+    expect(worker.runs).toHaveLength(1);
+    // A second start would return early and still reload the counts and the list.
+    expect(worker.folderCalls).toHaveLength(1);
+    expect(worker.searches).toHaveLength(1);
+  });
+
+  it('opens an index-only archive without indexing', async () => {
+    const { model, worker } = modelWith();
+    await model.open();
+    model.startIndexing();
+    await settle();
+    expect(worker.opens).toEqual([['mail', { existingOnly: true }]]);
+    expect(worker.runs).toHaveLength(0);
+    expect(model.state.indexOnly).toBe(true);
+  });
+
+  it('lists nothing when the index does not open', async () => {
+    const { model, worker } = modelWith({
+      scan: scanWith(),
+      openOutcome: { kind: 'locked', reason: 'open elsewhere' },
+    });
+    await model.open();
+    await settle();
+    expect(worker.searches).toHaveLength(0);
+    expect(worker.folderCalls).toHaveLength(0);
+    expect(worker.runs).toHaveLength(0);
+    expect(model.state.index.state).toEqual({ kind: 'locked' });
+  });
+
+  it('asks to keep persistent storage when a run starts', async () => {
+    const persistent = fakeStorage();
+    const { model, worker } = modelWith({
+      scan: scanWith(),
+      storage: persistent,
+    });
+    await model.open();
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+    model.startIndexing();
+    await settle();
+    expect(worker.runs).toHaveLength(2);
+    expect(persistent.persist).toHaveBeenCalledTimes(1);
+
+    const inMemory = fakeStorage();
+    const memory = modelWith({
+      scan: scanWith(),
+      storageMode: 'memory',
+      storage: inMemory,
+    });
+    await memory.model.open();
+    await settle();
+    expect(memory.worker.runs).toHaveLength(1);
+    expect(inMemory.persist).not.toHaveBeenCalled();
+  });
+
+  it('holds the run for the memory warning until confirmed', async () => {
+    const { model, worker } = modelWith({
+      scan: scanWith(MEMORY_MODE_LIMIT_BYTES + 1),
+      storageMode: 'memory',
+    });
+    await model.open();
+    await settle();
+    expect(model.state.showMemoryWarning).toBe(true);
+    expect(worker.runs).toHaveLength(0);
+
+    model.confirmMemory();
+    expect(model.state.showMemoryWarning).toBe(false);
+    expect(worker.runs.map(({ options }) => options)).toEqual([
+      { indexInMemoryConfirmed: true },
+    ]);
+  });
+
+  it('starts one run for a repeated confirmation', async () => {
+    const { model, worker } = modelWith({
+      scan: scanWith(MEMORY_MODE_LIMIT_BYTES + 1),
+      storageMode: 'memory',
+    });
+    await model.open();
+    model.confirmMemory();
+    model.confirmMemory();
+    await settle();
+    expect(worker.runs).toHaveLength(1);
+  });
+
+  it('asks again when the worker wants the confirmation', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    expect(model.state.showMemoryWarning).toBe(false);
+    worker.runs[0]?.resolve({
+      kind: 'needs-memory-confirmation',
+      mailboxBytes: 5,
+    });
+    await settle();
+    expect(model.state.showMemoryWarning).toBe(true);
+
+    model.confirmMemory();
+    expect(model.state.showMemoryWarning).toBe(false);
+    expect(worker.runs.map(({ options }) => options)).toEqual([
+      { indexInMemoryConfirmed: false },
+      { indexInMemoryConfirmed: true },
+    ]);
+  });
+
+  it('reloads the open message, the counts and the list after a run', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.select(5, 5);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+    const searches = worker.searches.length;
+    const folderCalls = worker.folderCalls.length;
+
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+
+    expect(model.state.index.state).toEqual({ kind: 'complete' });
+    expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
+    expect(worker.folderCalls).toHaveLength(folderCalls + 1);
+    expect(worker.searches).toHaveLength(searches + 1);
+  });
+
+  it('reloads after a run that returned early because one was going (WP5 changes this)', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.select(5, 5);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+    const searches = worker.searches.length;
+    const folderCalls = worker.folderCalls.length;
+
+    model.startIndexing();
+    await settle();
+
+    expect(worker.runs).toHaveLength(1);
+    expect(model.state.index.state).toEqual({ kind: 'running' });
+    expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
+    expect(worker.folderCalls).toHaveLength(folderCalls + 1);
+    expect(worker.searches).toHaveLength(searches + 1);
+  });
+
+  it('refreshes the list at most every 2 s while progress comes in', async () => {
+    const { worker } = await listedModel({ scan: scanWith() });
+    const searches = worker.searches.length;
+
+    worker.runs[0]?.onProgress(PROGRESS);
+    expect(worker.searches).toHaveLength(searches + 1);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    await vi.advanceTimersByTimeAsync(500);
+    worker.runs[0]?.onProgress(PROGRESS);
+    await vi.advanceTimersByTimeAsync(500);
+    worker.runs[0]?.onProgress(PROGRESS);
+    await vi.advanceTimersByTimeAsync(LIST_REFRESH_MS - 1000 - 1);
+    expect(worker.searches).toHaveLength(searches + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(worker.searches).toHaveLength(searches + 2);
+  });
+
+  it('keeps the report while only progress changes', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    const { index, searchFolders, emptyList } = model.state;
+    const report = index.report;
+    expect(report).toBeDefined();
+
+    worker.runs[0]?.onProgress(PROGRESS);
+    expect(model.state.index).not.toBe(index);
+    expect(model.state.index.progress).toEqual(PROGRESS);
+    expect(model.state.index.report).toBe(report);
+    expect(model.state.searchFolders).toBe(searchFolders);
+    expect(model.state.emptyList).toBe(emptyList);
+
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+    expect(model.state.index.report).toEqual(report);
+    expect(model.state.index.report).not.toBe(report);
+  });
+
+  it('builds the tree from the report for an index-only archive', async () => {
+    const { model, worker } = modelWith({
+      record: { id: 'mail', rootName: 'Old mail', lastOpenedAt: 0 },
+    });
+    worker.report.sources = [sourceIn('Inbox')];
+    expect(model.state.rootName).toBe('Old mail');
+    expect(model.state.tree).toMatchObject({ name: 'Old mail', children: [] });
+
+    await model.open();
+
+    expect(model.state.tree).toMatchObject({
+      name: 'Old mail',
+      children: [{ name: 'Inbox', path: 'Inbox' }],
+    });
+    expect(model.state.searchFolders).toEqual([
+      { value: 'Inbox', label: 'Inbox' },
+    ]);
+  });
+
+  it('shows the scan tree for an open folder', async () => {
+    const scan = scanWith();
+    const { model, worker } = modelWith({ scan });
+    worker.report.sources = [sourceIn('Elsewhere')];
+    expect(model.state.rootName).toBe('mail');
+    expect(model.state.tree).toBe(scan.tree);
+    await model.open();
+    expect(model.state.tree).toBe(scan.tree);
+    expect(model.state.indexOnly).toBe(false);
+  });
+
+  it('names the archive after its id without a record or a scan', () => {
+    const { model } = modelWith();
+    expect(model.state.rootName).toBe('mail');
+  });
+
+  it('names the scope after the folder in the tree, and none for a folder it lacks (WP9 changes the second half)', () => {
+    const { model } = modelWith({ scan: scanWith() });
+    expect(model.state.scopeName).toBeNull();
+    model.selectFolder('Inbox', false);
+    expect(model.state.scopeName).toBe('Inbox');
+    model.selectFolder('Nowhere', false);
+    expect(model.state.scopeName).toBeNull();
+  });
+
+  it('describes the empty list for the filter on screen', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    model.setQuery('x');
+    model.selectFolder('Inbox', false);
+    await model.open();
+    worker.searches.at(-1)?.resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.emptyList).toEqual({
+      text: 'No messages match this search in Inbox.',
+      offerAllFolders: true,
+    });
+
+    model.setQuery('');
+    expect(model.state.emptyList).toEqual({
+      text: 'No messages match this search in Inbox.',
+      offerAllFolders: true,
+    });
+    worker.searches.at(-1)?.resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.index.state).toEqual({ kind: 'running' });
+    expect(model.state.emptyList).toEqual({
+      text: 'Messages appear here as they are indexed.',
+      offerAllFolders: false,
+    });
+  });
+
+  it('counts the problems of the report', async () => {
+    const { model, worker } = modelWith();
+    worker.report.sources = [
+      sourceIn('Inbox', { issues: [{ kind: 'parse-error', count: 2 }] }),
+      sourceIn('Sent', { issues: [{ kind: 'read-error', count: 1 }] }),
+    ];
+    expect(model.state.problemCount).toBe(0);
+    await model.open();
+    expect(model.state.problemCount).toBe(3);
+  });
+
+  it('marks an unfinished index only without the folder', async () => {
+    const indexOnly = modelWith();
+    indexOnly.worker.report.sources = [sourceIn('Inbox', { complete: false })];
+    expect(indexOnly.model.state.indexUnfinished).toBe(false);
+    await indexOnly.model.open();
+    expect(indexOnly.model.state.indexUnfinished).toBe(true);
+
+    const finished = modelWith();
+    finished.worker.report.sources = [sourceIn('Inbox')];
+    await finished.model.open();
+    expect(finished.model.state.indexUnfinished).toBe(false);
+
+    const withFolder = modelWith({ scan: scanWith() });
+    withFolder.worker.report.sources = [sourceIn('Inbox', { complete: false })];
+    await withFolder.model.open();
+    expect(withFolder.model.state.indexUnfinished).toBe(false);
+  });
+
+  it('cancels the run', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    model.cancelIndexing();
+    expect(worker.cancels()).toBe(1);
   });
 });

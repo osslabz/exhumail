@@ -1,4 +1,4 @@
-type PersistentStorage = Pick<StorageManager, 'persist' | 'persisted'>;
+export type PersistentStorage = Pick<StorageManager, 'persist' | 'persisted'>;
 
 const requests = new WeakMap<PersistentStorage, Promise<boolean>>();
 

@@ -1,13 +1,25 @@
+import {
+  exceedsMemoryModeLimit,
+  type FolderNode,
+  type ScanResult,
+} from '../../core/archive/model';
+import type { IndexReport } from '../../core/index/indexReport';
 import type { QueryWarning } from '../../core/query/ast';
 import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
 import type { AppWorkerApi } from '../../worker/api';
+import type { ArchiveRecord } from '../archives/archiveStore';
 import { READER_SELECT_DELAY_MS } from '../keyboard/shortcuts';
+import {
+  describeEmptyList,
+  type EmptyListDescription,
+} from '../list/emptyList';
 import type { ListMove } from '../list/listNavigation';
 import { ListSelection } from '../list/listSelection';
 import { effectiveSort } from '../list/listSort';
 import {
+  LIST_REFRESH_MS,
   MessageListModel,
   type ListFailure,
   type ListFilter,
@@ -16,21 +28,41 @@ import { describeMessageCount } from '../list/rowText';
 import type { RowRange } from '../list/visibleRange';
 import { ReaderModel } from '../reader/readerModel';
 import { StateStore, type StateSource } from '../stateStore';
+import {
+  requestPersistenceOnce,
+  type PersistentStorage,
+} from '../storage/persistence';
 import { localTimeZone } from '../text/formatDate';
-import { debounce } from '../timing';
+import { debounce, throttle } from '../timing';
+import { folderOptions, type FolderOption } from './folderOptions';
+import {
+  IndexLifecycle,
+  type IndexLifecycleWorker,
+  type IndexView,
+} from './indexLifecycle';
+import { folderTreeFromReport } from './indexedTree';
+import { isIndexUnfinished, summarizeIssues } from './indexText';
+import { folderNameAt } from './treeNavigation';
 
 // Arrowing through folders must not queue a search for every folder passed.
 export const FOLDER_KEY_DELAY_MS = 100;
 // Scrolling through many positions must not queue a page fetch for each of them.
 export const SCROLL_LOAD_DELAY_MS = 100;
+export const PROGRESS_INTERVAL_MS = 100;
 const FIRST_ROW = { start: 0, end: 1 };
+const NO_SOURCES: IndexReport = { sources: [] };
 
-export type ArchiveViewWorker = Pick<
-  AppWorkerApi,
-  'search' | 'listFolders' | 'getMessage' | 'getRawMessage'
->;
+export type ArchiveViewWorker = IndexLifecycleWorker &
+  Pick<AppWorkerApi, 'search' | 'listFolders' | 'getMessage' | 'getRawMessage'>;
 
 export interface ArchiveViewOptions {
+  archiveId: string;
+  /** Absent while the archive's folder isn't open: the view then reads the index alone. */
+  scan?: ScanResult;
+  record?: ArchiveRecord;
+  storageMode: 'opfs-sahpool' | 'memory';
+  /** Asked once to keep the index when a run starts in persistent storage. */
+  storage: PersistentStorage | undefined;
   /** Scrolls the message list to its first row; a new filter lists from the top. */
   scrollListToTop(): void;
 }
@@ -63,7 +95,28 @@ export interface ArchiveViewState {
   readonly resultCount: string | null;
   /** Warnings of the query on screen; none while a different filter loads. */
   readonly warnings: QueryWarning[];
+  readonly rootName: string;
+  readonly indexOnly: boolean;
+  readonly tree: FolderNode;
+  readonly searchFolders: FolderOption[];
+  /** The selected folder's name in the tree; null for all folders or a folder the tree lacks. */
+  readonly scopeName: string | null;
+  readonly index: IndexView;
+  readonly problemCount: number;
+  readonly indexUnfinished: boolean;
+  readonly showMemoryWarning: boolean;
+  readonly emptyList: EmptyListDescription;
 }
+
+type ReportParts = Pick<
+  ArchiveViewState,
+  'tree' | 'searchFolders' | 'problemCount' | 'indexUnfinished'
+>;
+
+type ViewParts = Pick<
+  ArchiveViewState,
+  'scopeName' | 'showMemoryWarning' | 'emptyList'
+>;
 
 export type ListControls = Pick<
   ArchiveViewModel,
@@ -74,9 +127,13 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   readonly reader: ReaderModel;
   private readonly list: MessageListModel;
   private readonly selection: ListSelection;
+  private readonly lifecycle: IndexLifecycle;
   private readonly store: StateStore<ArchiveViewState>;
   private sortChoice: SearchSort = 'relevance';
   private listing = false;
+  private indexOpened = false;
+  private memoryConfirmed = false;
+  private readyToIndex = false;
   private delayNextFilter = false;
   private disposed = false;
   private folderCountsRequest = 0;
@@ -93,18 +150,18 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     (id: number | null) => this.reader.show(id),
     READER_SELECT_DELAY_MS,
   );
+  private readonly refreshWhileIndexing = throttle(
+    () => void this.refreshList(),
+    LIST_REFRESH_MS,
+  );
 
   constructor(
     private readonly worker: ArchiveViewWorker,
     private readonly options: ArchiveViewOptions,
   ) {
     this.list = new MessageListModel(
-      (filter, offset, limit, withTotal) => {
-        // The list model has no dispose: a refresh that waited for a pending page still fetches after it.
-        if (this.disposed) {
-          return Promise.reject(new Error('The archive view is closed.'));
-        }
-        return this.worker.search({
+      (filter, offset, limit, withTotal) =>
+        this.worker.search({
           query: filter.query,
           sort: filter.sort,
           offset,
@@ -113,14 +170,12 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
           withTotal,
           folderPath: filter.folderPath ?? undefined,
           timeZone: localTimeZone(),
-        });
-      },
+        }),
       () => {
-        if (this.disposed) return;
         if (this.list.filter !== this.state.list.filter) {
           this.selection.forgetIndex();
         }
-        this.store.update(this.listParts());
+        this.publish(this.listParts());
       },
     );
     const { list } = this;
@@ -132,7 +187,16 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       load: (visible) => list.load(visible),
     });
     this.reader = new ReaderModel(worker);
-    this.store = new StateStore<ArchiveViewState>({
+    const { archiveId, scan, record } = options;
+    this.lifecycle = new IndexLifecycle(worker, {
+      archiveId,
+      existingOnly: scan === undefined,
+      indexInMemoryConfirmed: () => this.memoryConfirmed,
+      progressIntervalMs: PROGRESS_INTERVAL_MS,
+      onChange: (index) => this.showIndex(index),
+    });
+    const rootName = record?.rootName ?? scan?.tree.name ?? archiveId;
+    const initial = {
       query: '',
       folderPath: '',
       includeDeleted: false,
@@ -141,6 +205,14 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       folderCounts: undefined,
       ...this.listParts(),
       selectedId: null,
+      rootName,
+      indexOnly: scan === undefined,
+      index: { state: { kind: 'idle' } },
+      ...this.reportParts(undefined, rootName),
+    } satisfies Omit<ArchiveViewState, keyof ViewParts>;
+    this.store = new StateStore<ArchiveViewState>({
+      ...initial,
+      ...this.viewParts(initial),
     });
   }
 
@@ -152,12 +224,41 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     return this.store.subscribe(listener);
   }
 
-  /** Lists the current filter from the top and counts folders; called once the index is open. Task 5 makes it private. */
-  startListing(): void {
+  /** Opens the index; once open, lists, counts and, with the folder present and no memory warning, indexes. */
+  async open(): Promise<void> {
     if (this.disposed) return;
-    this.listing = true;
-    this.applyFilterChange();
-    void this.reloadFolderCounts();
+    const opened = await this.lifecycle.open();
+    if (!opened || this.disposed) return;
+    this.indexOpened = true;
+    this.startListing();
+    this.indexWhenReady();
+  }
+
+  /** Indexes the open folder, then reloads the open message, the counts and the list, also when a run was already going. */
+  startIndexing(): void {
+    if (this.disposed || this.options.scan === undefined) return;
+    if (this.options.storageMode === 'opfs-sahpool') {
+      void requestPersistenceOnce(this.options.storage);
+    }
+    void this.lifecycle.run().then(() => {
+      if (this.disposed) return;
+      this.reader.reload();
+      void this.reloadFolderCounts();
+      void this.refreshList();
+    });
+  }
+
+  cancelIndexing(): void {
+    if (this.disposed) return;
+    this.lifecycle.cancel();
+  }
+
+  /** The user's yes to indexing a large archive in memory. */
+  confirmMemory(): void {
+    if (this.disposed || this.memoryConfirmed) return;
+    this.memoryConfirmed = true;
+    this.publish({});
+    this.indexWhenReady();
   }
 
   setQuery(text: string): void {
@@ -221,8 +322,27 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     return this.selection.followSelectedRow();
   }
 
-  /** Task 5 makes it private. */
-  async reloadFolderCounts(): Promise<void> {
+  /** Cancels the timers and stops the reader, the list and the index run's reports; later answers publish nothing. */
+  dispose(): void {
+    this.disposed = true;
+    this.applyFilterLater.cancel();
+    this.loadLater.cancel();
+    this.showSelectedLater.cancel();
+    this.refreshWhileIndexing.cancel();
+    this.reader.dispose();
+    this.list.dispose();
+    this.lifecycle.dispose();
+  }
+
+  /** Lists the current filter from the top and counts folders; called once the index is open. */
+  private startListing(): void {
+    if (this.disposed) return;
+    this.listing = true;
+    this.applyFilterChange();
+    void this.reloadFolderCounts();
+  }
+
+  private async reloadFolderCounts(): Promise<void> {
     if (this.disposed) return;
     const request = ++this.folderCountsRequest;
     try {
@@ -230,7 +350,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         includeDeleted: this.state.includeDeleted,
       });
       if (request !== this.folderCountsRequest || this.disposed) return;
-      this.store.update({
+      this.publish({
         folderCounts: new Map(counts.map((c) => [c.folderPath, c.messages])),
       });
     } catch {
@@ -238,26 +358,48 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     }
   }
 
-  /** Cancels the timers and stops the reader; later answers publish nothing. */
-  dispose(): void {
-    this.disposed = true;
-    this.applyFilterLater.cancel();
-    this.loadLater.cancel();
-    this.showSelectedLater.cancel();
-    this.reader.dispose();
+  private showIndex(index: IndexView): void {
+    this.publish({
+      index,
+      ...(index.report !== this.state.index.report &&
+        this.reportParts(index.report, this.state.rootName, this.state)),
+    });
+    if (index.state.kind === 'running' && index.progress) {
+      this.refreshWhileIndexing();
+    }
+    this.indexWhenReady();
+  }
+
+  // A run starts each time the index is open, the folder present and no memory warning shown.
+  private indexWhenReady(): void {
+    const ready =
+      this.indexOpened &&
+      this.options.scan !== undefined &&
+      !this.state.showMemoryWarning;
+    const starts = ready && !this.readyToIndex;
+    // Recorded first: a run reports `running` at once, and that report checks again.
+    this.readyToIndex = ready;
+    if (starts) this.startIndexing();
   }
 
   private publishSelection(): void {
     const id = this.selection.id;
     if (this.disposed || id === this.state.selectedId) return;
-    this.store.update({ selectedId: id });
+    this.publish({ selectedId: id });
     this.showSelectedLater(id);
   }
 
   private changeFilter(change: Partial<ArchiveViewState>): void {
     if (this.disposed) return;
-    this.store.update(change);
+    this.publish(change);
     if (this.listing) this.applyFilterChange();
+  }
+
+  private publish(change: Partial<ArchiveViewState>): void {
+    this.store.update({
+      ...change,
+      ...this.viewParts({ ...this.state, ...change }, this.state.emptyList),
+    });
   }
 
   private applyFilterChange(): void {
@@ -304,6 +446,58 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       resultCount:
         total === undefined || searching ? null : describeMessageCount(total),
       warnings: searching ? [] : list.warnings,
+    };
+  }
+
+  /** The parts that follow the report; a tree that stays the same keeps its folder options. */
+  private reportParts(
+    report: IndexReport | undefined,
+    rootName: string,
+    known?: Pick<ArchiveViewState, 'tree' | 'searchFolders'>,
+  ): ReportParts {
+    const { scan } = this.options;
+    const tree =
+      scan?.tree ?? folderTreeFromReport(rootName, report ?? NO_SOURCES);
+    return {
+      tree,
+      searchFolders:
+        tree === known?.tree ? known.searchFolders : folderOptions(tree),
+      problemCount: report
+        ? summarizeIssues(report).reduce((sum, { count }) => sum + count, 0)
+        : 0,
+      indexUnfinished:
+        scan === undefined && report !== undefined && isIndexUnfinished(report),
+    };
+  }
+
+  /** The parts derived from the rest of the state; an unchanged empty-list text keeps its identity. */
+  private viewParts(
+    state: Omit<ArchiveViewState, keyof ViewParts>,
+    previousEmptyList?: EmptyListDescription,
+  ): ViewParts {
+    const { scan, storageMode } = this.options;
+    const { tree, list, index } = state;
+    const folderName = (path: string | null) =>
+      path === null || path === '' ? null : folderNameAt(tree, path);
+    const scopeName = folderName(state.folderPath);
+    const emptyList = describeEmptyList({
+      query: list.filter?.query ?? state.query,
+      indexing: index.state.kind === 'running',
+      folderName: list.filter ? folderName(list.filter.folderPath) : scopeName,
+    });
+    return {
+      scopeName,
+      // The worker can want the confirmation even where the scan alone did not call for it.
+      showMemoryWarning:
+        scan !== undefined &&
+        !this.memoryConfirmed &&
+        (index.state.kind === 'needs-memory-confirmation' ||
+          (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
+      emptyList:
+        previousEmptyList?.text === emptyList.text &&
+        previousEmptyList.offerAllFolders === emptyList.offerAllFolders
+          ? previousEmptyList
+          : emptyList,
     };
   }
 }

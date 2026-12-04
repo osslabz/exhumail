@@ -2,7 +2,7 @@ import type { Database, PreparedStatement } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
 import { foldCase } from '../foldCase';
 import { bigramCjkRuns } from '../ftsText';
-import type { ParsedMessage } from '../parse/parseMessage';
+import type { AddressRole, ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
 import { senderSortKey, subjectSortKey } from './sortKeys';
@@ -48,16 +48,24 @@ function joinWords(words: readonly string[]): string {
     .normalize('NFC');
 }
 
+function addressesText(
+  parsed: ParsedMessage,
+  isIncluded: (role: AddressRole) => boolean,
+): string {
+  return joinWords(
+    parsed.addresses
+      .filter(({ role }) => isIncluded(role))
+      .flatMap(({ name, email }) => [name, email]),
+  );
+}
+
+// Every member of a group From, so text search agrees with from:.
 function senderText(parsed: ParsedMessage): string {
-  return joinWords([parsed.from?.name ?? '', parsed.from?.email ?? '']);
+  return addressesText(parsed, (role) => role === 'from');
 }
 
 function recipientsText(parsed: ParsedMessage): string {
-  return joinWords(
-    parsed.addresses
-      .filter(({ role }) => role !== 'from')
-      .flatMap(({ name, email }) => [name, email]),
-  );
+  return addressesText(parsed, (role) => role !== 'from');
 }
 
 function attachmentNamesText(parsed: ParsedMessage): string {

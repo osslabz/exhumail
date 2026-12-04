@@ -781,6 +781,38 @@ describe('searchMessages on an archive stored in NFD', () => {
   });
 });
 
+describe('searchMessages on a group From header', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const message = corpusMessage({
+      from: 'Team: Anna <anna@x.org>, Bert Mueller <bert@x.org>;',
+      to: ['b@example.com'],
+      subject: 'Hello',
+      body: 'text',
+      messageId: '<group@example.com>',
+    });
+    await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  it.each(['mueller', 'from:mueller', 'bert@x.org', 'anna'])(
+    'finds every sender with %s',
+    (query) => {
+      expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
+    },
+  );
+
+  it('lists the first sender', () => {
+    const [row] = searchMessages(db, defaults).rows;
+    expect([row?.fromName, row?.fromEmail]).toEqual(['Anna', 'anna@x.org']);
+  });
+});
+
 describe('searchMessages on a body stored in NFD', () => {
   it('finds decomposed Hangul with an NFC query', async () => {
     const db = await openTestDatabase();

@@ -138,3 +138,7 @@ Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (
 Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query. Warm queries read no pages from OPFS, because the 64 MiB cache holds the working set.
 
 Computing the total on the first page only would halve the work of the slowest queries.
+
+### CJK bigrams
+
+The word index stores each run of CJK letters as its overlapping bigrams. To measure the cost, `npm run bench -- --only node` ran once before and once after that change. The Node database on the bench archive was 532 504 576 bytes (532.5 MB) both times, a change of 0.0%. The bench archive holds no CJK text, so this says nothing about the cost for CJK-heavy mail.

@@ -455,6 +455,70 @@ describe('searchMessages on symbol-only terms', () => {
   });
 });
 
+describe('searchMessages on CJK body text', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const message = (subject: string, body: string, date: string, id: string) =>
+      corpusMessage({
+        from: 'a@example.com',
+        to: ['b@example.com'],
+        subject,
+        body,
+        date,
+        messageId: `<${id}@example.com>`,
+      });
+    await indexArchive(
+      [
+        memorySource(
+          'Inbox',
+          mbox(
+            message(
+              'Reise',
+              '今日は東京都庁に行きました。新しいiPhone東京店',
+              'Fri, 3 Jan 2020 10:00:00 +0000',
+              'reise',
+            ),
+            message(
+              'Other',
+              'nothing here',
+              'Thu, 2 Jan 2020 10:00:00 +0000',
+              'other',
+            ),
+          ),
+        ),
+      ],
+      testDeps(db),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function subjects(query: string, overrides: Partial<SearchRequest> = {}) {
+    return searchMessages(db, { ...defaults, query, ...overrides }).rows.map(
+      (row) => row.subject,
+    );
+  }
+
+  it.each(['東京', '京都', '都庁に', '東京都庁', '行きました', 'iPhone東京'])(
+    'finds %j in a body',
+    (query) => {
+      expect(subjects(query)).toEqual(['Reise']);
+    },
+  );
+
+  it('does not find CJK characters that are not consecutive', () => {
+    expect(subjects('東庁')).toEqual([]);
+  });
+
+  it('ranks a CJK hit under relevance', () => {
+    expect(subjects('東京', { sort: 'relevance' })).toEqual(['Reise']);
+  });
+});
+
 describe('searchMessages on an archive stored in NFD', () => {
   it('finds NFD names, subjects and addresses with NFC queries', async () => {
     const db = await openTestDatabase();

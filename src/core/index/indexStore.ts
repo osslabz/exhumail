@@ -1,6 +1,7 @@
 import type { Database, PreparedStatement } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
 import { foldCase } from '../foldCase';
+import { bigramCjkRuns } from '../ftsText';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
@@ -390,14 +391,15 @@ export class IndexStore {
     const subject = parsed.subject.normalize('NFC');
     const sender = senderText(parsed);
     const recipients = recipientsText(parsed);
-    this.run(this.insertFts, [
-      messageId,
+    // unicode61 keeps a CJK run as one token, so the word index stores its bigrams.
+    const wordColumns = [
       subject,
       sender,
       recipients,
       parsed.bodyText.normalize('NFC'),
       attachmentNamesText(parsed),
-    ]);
+    ].map(bigramCjkRuns);
+    this.run(this.insertFts, [messageId, ...wordColumns]);
     this.run(this.insertFtsTrigram, [messageId, subject, sender, recipients]);
   }
 

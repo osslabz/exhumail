@@ -135,6 +135,12 @@ describe('findHighlightRanges', () => {
     ]);
   });
 
+  it('matches a two-letter CJK term inside a run', () => {
+    expect(findHighlightRanges('東京都庁', ['京都'])).toEqual([
+      { start: 1, end: 3 },
+    ]);
+  });
+
   it('returns nothing without terms', () => {
     expect(findHighlightRanges('anything', [])).toEqual([]);
     expect(findHighlightRanges('anything', [''])).toEqual([]);

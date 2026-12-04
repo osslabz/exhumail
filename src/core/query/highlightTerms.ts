@@ -1,5 +1,5 @@
 import { foldCaseAndDiacritics } from '../foldCase';
-import { textSearchOf, WORD_CHARACTER } from '../ftsText';
+import { isCjkLetter, textSearchOf, WORD_CHARACTER } from '../ftsText';
 import { elementAt } from '../indexedAccess';
 import type { QueryAst } from './ast';
 
@@ -118,8 +118,15 @@ function originalEndOf(pieces: readonly Piece[], index: number): number {
   return isLast ? Math.max(end, piece.marksEnd) : end;
 }
 
+/** Every CJK letter starts a bigram token in the word index. */
 function isWordStart(folded: string, index: number): boolean {
-  return index === 0 || !/[\p{L}\p{N}]/u.test(folded.charAt(index - 1));
+  if (index === 0) return true;
+  const before = folded.charAt(index - 1);
+  return (
+    !/[\p{L}\p{N}]/u.test(before) ||
+    isCjkLetter(before) ||
+    isCjkLetter(folded.slice(index, index + codePointLengthAt(folded, index)))
+  );
 }
 
 function escapeRegExp(value: string): string {

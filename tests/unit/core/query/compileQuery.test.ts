@@ -182,6 +182,12 @@ describe('compileQuery', () => {
     expect(compile('Büro').params).toContain('"Büro"');
   });
 
+  it('splits CJK runs into bigrams for the word index only', () => {
+    const { params } = compile('東京都');
+    expect(params).toContain('" 東京 京都 "');
+    expect(params).toContain('"東京都"');
+  });
+
   it('searches text without word characters in the trigram table only', () => {
     for (const query of ['"..."', '$$$', ':-)', '😀😀😀']) {
       const compiled = compile(query);

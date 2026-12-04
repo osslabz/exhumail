@@ -1,5 +1,10 @@
 import { foldCase } from '../foldCase';
-import { TRIGRAM_MIN_LENGTH, textSearchOf, type TextSearch } from '../ftsText';
+import {
+  bigramCjkRuns,
+  TRIGRAM_MIN_LENGTH,
+  textSearchOf,
+  type TextSearch,
+} from '../ftsText';
 import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, QueryWarning, Term } from './ast';
@@ -71,7 +76,10 @@ function likePattern(value: string): string {
 }
 
 function ftsPhrase(atom: TextAtom, trigram: boolean): string {
-  const phrase = `"${cleaned(atom.value).replaceAll('"', '""')}"`;
+  const value = cleaned(atom.value);
+  // The word index stores CJK runs as bigrams; the trigram index keeps them whole.
+  const text = trigram ? value : bigramCjkRuns(value);
+  const phrase = `"${text.replaceAll('"', '""')}"`;
   const column = atom.field === 'subject' ? 'subject : ' : '';
   return `${column}${phrase}${atom.prefix && !trigram ? '*' : ''}`;
 }

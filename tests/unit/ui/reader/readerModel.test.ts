@@ -11,6 +11,7 @@ import type {
   MessageOutcome,
   RawMessageOutcome,
 } from '../../../../src/worker/api.ts';
+import { REFUSAL } from '../../helpers/refusedReadError.ts';
 
 function part(overrides: Partial<ViewAttachment>): ViewAttachment {
   return {
@@ -45,11 +46,6 @@ const SOURCE: RawMessageOutcome = {
 };
 
 const RELOADED_SOURCE: RawMessageOutcome = { ...SOURCE, text: 'Subject: Hi' };
-
-// A worker error arrives as Comlink rebuilds it: a plain Error that keeps its name and message.
-const REFUSAL = Object.assign(new Error('Another archive is open'), {
-  name: 'OtherArchiveOpenError',
-});
 
 interface PendingCall<T> {
   archiveId: string;

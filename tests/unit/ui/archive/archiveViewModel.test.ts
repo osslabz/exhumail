@@ -38,6 +38,7 @@ import type {
 } from '../../../../src/worker/indexSession.ts';
 import { counts } from '../../helpers/counts.ts';
 import { rowWith } from '../../helpers/messageRow.ts';
+import { REFUSAL } from '../../helpers/refusedReadError.ts';
 
 interface PendingSearch {
   archiveId: string;
@@ -249,11 +250,6 @@ async function listedModel(setup: ModelSetup = {}) {
 const WARNING: QueryWarning = { kind: 'unterminated-quote', token: '"abc' };
 
 const NOT_FOUND: MessageOutcome = { kind: 'not-found' };
-
-// A worker error arrives as Comlink rebuilds it: a plain Error that keeps its name and message.
-const REFUSAL = Object.assign(new Error('Another archive is open'), {
-  name: 'OtherArchiveOpenError',
-});
 
 /** A first page whose rows sit three below where the fake worker's ids put them: id 5 at index 8. */
 const ROWS_SHIFTED_BY_THREE = Array.from({ length: PAGE_SIZE }, (_, i) =>

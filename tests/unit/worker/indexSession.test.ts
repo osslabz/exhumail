@@ -1800,24 +1800,34 @@ describe('IndexSession', () => {
     });
 
     it("finishes the run when the page's progress handler throws", async () => {
-      let calls = 0;
-      const page = pageProgress(() => {
-        calls++;
+      const received: IndexProgress[] = [];
+      const page = pageProgress((progress) => {
+        received.push(progress);
         throw new Error('page gone');
       });
       const session = await scannedSession();
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const outcome = await session.startIndex(
+          unconfirmed,
+          relayProgress(page),
+        );
 
-      const outcome = await session.startIndex(
-        unconfirmed,
-        relayProgress(page),
-      );
+        expect(outcome).toMatchObject({
+          kind: 'finished',
+          summary: { status: 'completed' },
+        });
+        expect(session.search('archive', search).total).toBe(7);
+        await vi.waitFor(() => expect(received.length).toBeGreaterThan(0));
+        // The port answers in order, so the relayed reports have their rejections by the time this one arrives.
+        await expect(page(received[0])).rejects.toThrow('page gone');
+        await new Promise((resolve) => setImmediate(resolve));
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
 
-      expect(outcome).toMatchObject({
-        kind: 'finished',
-        summary: { status: 'completed' },
-      });
-      expect(session.search('archive', search).total).toBe(7);
-      await vi.waitFor(() => expect(calls).toBeGreaterThan(0));
+      expect(unhandled).not.toHaveBeenCalled();
     });
 
     it('finishes the run when the page released its progress handler', async () => {

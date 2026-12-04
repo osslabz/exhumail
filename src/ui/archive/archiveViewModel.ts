@@ -190,8 +190,8 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       rowAt: (index) => list.rowAt(index),
       load: (visible) => list.load(visible),
     });
-    this.reader = new ReaderModel(worker, options.archiveId);
     const { archiveId, scan, record } = options;
+    this.reader = new ReaderModel(worker, archiveId);
     this.lifecycle = new IndexLifecycle(worker, {
       archiveId,
       existingOnly: scan === undefined,

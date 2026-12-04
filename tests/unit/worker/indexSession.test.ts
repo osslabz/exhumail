@@ -20,6 +20,7 @@ import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 import {
   listSourceTree,
   type ListedFile,
+  type SourceEntry,
   type SourceTree,
 } from '../../../src/core/source/sourceTree';
 import {
@@ -48,6 +49,7 @@ import { corpusMessage, mbox } from '../helpers/corpusMessage';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
 import { storeMeta } from '../helpers/indexTestDb';
 import { sha256 } from '../helpers/sha256';
+import { collectGarbage } from '../helpers/collectGarbage';
 
 const silent = () => undefined;
 
@@ -122,6 +124,44 @@ async function corpusScan(): Promise<{
 }> {
   const tree = treeOf(queryCorpusMailboxes());
   return { tree, detected: await detectArchive(tree) };
+}
+
+/** Hands the session a corpus scan; the caller gets only weak references to the entries of its walk. */
+async function useWatchedScan(
+  session: IndexSession,
+  prepare: (detected: DetectedArchive) => DetectedArchive = (detected) =>
+    detected,
+): Promise<WeakRef<SourceEntry>[]> {
+  const walked: WeakRef<SourceEntry>[] = [];
+  const corpus = treeOf(queryCorpusMailboxes());
+  const tree: SourceTree = {
+    rootName: corpus.rootName,
+    async *entries(options) {
+      for await (const entry of corpus.entries(options)) {
+        walked.push(new WeakRef(entry));
+        yield entry;
+      }
+    },
+  };
+  session.useScan(tree, prepare(await detectArchive(tree)), 'archive');
+  return walked;
+}
+
+function expectCollected(walked: WeakRef<SourceEntry>[]): void {
+  expect(walked).toHaveLength(queryCorpusMailboxes().length);
+  expect(walked.map((entry) => entry.deref())).toEqual(
+    walked.map(() => undefined),
+  );
+}
+
+function exceedingMemoryLimit(detected: DetectedArchive): DetectedArchive {
+  return {
+    ...detected,
+    scan: {
+      ...detected.scan,
+      counts: { ...detected.scan.counts, mailboxBytes: 1_000_000_001 },
+    },
+  };
 }
 
 describe('IndexSession', () => {
@@ -471,17 +511,7 @@ describe('IndexSession', () => {
     const session = newSession();
     const { tree, detected } = await corpusScan();
     await session.open('archive');
-    session.useScan(
-      tree,
-      {
-        ...detected,
-        scan: {
-          ...detected.scan,
-          counts: { ...detected.scan.counts, mailboxBytes: 1_000_000_001 },
-        },
-      },
-      'archive',
-    );
+    session.useScan(tree, exceedingMemoryLimit(detected), 'archive');
 
     await expect(session.startIndex(unconfirmed, silent)).resolves.toEqual({
       kind: 'needs-memory-confirmation',
@@ -502,17 +532,7 @@ describe('IndexSession', () => {
     );
     const { tree, detected } = await corpusScan();
     await session.open('archive');
-    session.useScan(
-      tree,
-      {
-        ...detected,
-        scan: {
-          ...detected.scan,
-          counts: { ...detected.scan.counts, mailboxBytes: 1_000_000_001 },
-        },
-      },
-      'archive',
-    );
+    session.useScan(tree, exceedingMemoryLimit(detected), 'archive');
 
     await expect(
       session.startIndex(unconfirmed, silent),
@@ -961,6 +981,91 @@ describe('IndexSession', () => {
   });
 
   describe('one walk per open', () => {
+    it('walks again for a run confirmed after it was declined', async () => {
+      const session = newSession();
+      const counted = countingWalks(treeOf(queryCorpusMailboxes()));
+      const detected = exceedingMemoryLimit(await detectArchive(counted.tree));
+      await session.open('archive');
+      session.useScan(counted.tree, detected, 'archive');
+
+      await expect(
+        session.startIndex(unconfirmed, silent),
+      ).resolves.toMatchObject({
+        kind: 'needs-memory-confirmation',
+      });
+      await expect(
+        session.startIndex({ indexInMemoryConfirmed: true }, silent),
+      ).resolves.toMatchObject({ kind: 'finished' });
+
+      expect(counted.walks()).toBe(2);
+    });
+
+    it("lets go of the scan's walk when a run is declined", async () => {
+      const session = newSession();
+      await session.open('archive');
+      const walked = await useWatchedScan(session, exceedingMemoryLimit);
+      await expect(
+        session.startIndex(unconfirmed, silent),
+      ).resolves.toMatchObject({ kind: 'needs-memory-confirmation' });
+
+      await collectGarbage();
+
+      expectCollected(walked);
+      expect(session.search('archive', search).total).toBe(0);
+    });
+
+    it("lets go of the scan's walk when opening the index fails", async () => {
+      const session = newSession(() =>
+        Promise.reject(new Error('storage gone')),
+      );
+      const walked = await useWatchedScan(session);
+      await expect(session.open('archive')).rejects.toThrow('storage gone');
+
+      await collectGarbage();
+
+      expectCollected(walked);
+      await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+        'No index is open',
+      );
+    });
+
+    it("lets go of the scan's walk when the index does not open", async () => {
+      const session = newSession(() =>
+        Promise.resolve({ kind: 'locked', reason: 'held' }),
+      );
+      const walked = await useWatchedScan(session);
+      await expect(session.open('archive')).resolves.toMatchObject({
+        kind: 'locked',
+      });
+
+      await collectGarbage();
+
+      expectCollected(walked);
+      await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
+        'No index is open',
+      );
+    });
+
+    it('indexes the same messages after a declined run as on the scan walk', async () => {
+      async function indexedRows(declineFirst: boolean) {
+        const session = newSession();
+        const { tree, detected } = await corpusScan();
+        await session.open('archive');
+        session.useScan(tree, exceedingMemoryLimit(detected), 'archive');
+        if (declineFirst) await session.startIndex(unconfirmed, silent);
+        await session.startIndex({ indexInMemoryConfirmed: true }, silent);
+        return {
+          rows: session.search('archive', search).rows,
+          folders: session.listFolders('archive', { includeDeleted: false }),
+        };
+      }
+
+      const onScanWalk = await indexedRows(false);
+
+      expect(onScanWalk.rows).toHaveLength(7);
+      expect(await indexedRows(true)).toEqual(onScanWalk);
+    });
+
     it("runs the first index on the scan's walk", async () => {
       const session = newSession();
       const counted = countingWalks(treeOf(queryCorpusMailboxes()));

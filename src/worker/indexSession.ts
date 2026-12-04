@@ -115,7 +115,7 @@ interface ScannedFolder {
   archiveId: string;
   tree: SourceTree;
   scan: ScanResult;
-  /** The scan's walk, kept until an index run starts; later runs walk again to see changed files. */
+  /** The scan's walk, kept until an index run starts or is declined; later runs walk again to see changed files. */
   scanEntries: readonly SourceEntry[] | undefined;
 }
 
@@ -257,6 +257,19 @@ export class IndexSession {
     // A scan from before this open may be of another folder, so only a fresh one carries over.
     if (!this.folderIsFresh) this.forgetFolder();
     this.folderIsFresh = false;
+    try {
+      return await this.replaceIndex(archiveId, options);
+    } finally {
+      // Nothing reads the scan without an open index, and the next open would drop it anyway.
+      if (this.index === undefined) this.forgetFolder();
+    }
+  }
+
+  /** Closes the open index and opens the one of `archiveId`, rebuilding it when outdated. */
+  private async replaceIndex(
+    archiveId: string,
+    options: OpenIndexOptions,
+  ): Promise<OpenIndexOutcome> {
     await this.closeIndex();
     let opened = await this.openPrepared(archiveId, options);
     if (opened.kind === 'outdated') {
@@ -342,6 +355,8 @@ export class IndexSession {
       exceedsMemoryModeLimit(folder.scan.counts) &&
       !options.indexInMemoryConfirmed
     ) {
+      // A declined run may never be confirmed, so its walk is not kept.
+      folder.scanEntries = undefined;
       return { kind: 'needs-memory-confirmation', mailboxBytes };
     }
     this.folderIsFresh = false;

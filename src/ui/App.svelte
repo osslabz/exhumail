@@ -42,7 +42,7 @@
 
   const worker = createWorkerClient();
 
-  let view = $state<View>({ kind: 'starting' });
+  let view = $state.raw<View>({ kind: 'starting' });
   let storage = $state<Exclude<StorageStatus, { mode: 'locked' }>>();
   let remembered = $state<ArchiveRecord[]>([]);
   let openCount = 0;
@@ -223,7 +223,8 @@
             storageMode={storage.mode}
             indexInMemoryConfirmed={view.indexInMemoryConfirmed}
             onconfirmmemory={() => {
-              if (view.kind === 'archive') view.indexInMemoryConfirmed = true;
+              if (view.kind === 'archive')
+                view = { ...view, indexInMemoryConfirmed: true };
             }}
             onclose={close}
             onpickfolder={(source: FolderSource) => reopen(source, archiveId)}

@@ -188,6 +188,50 @@ test.describe('cancel and resume', () => {
   });
 });
 
+test.describe('storage usage', () => {
+  test.skip(
+    ({ browserName, origin }) =>
+      browserName !== 'chromium' || origin !== 'http',
+  );
+
+  type EstimateCounter = Window & { __estimateCalls?: number };
+
+  test('reads the storage usage once per index report', async ({
+    page,
+    appUrl,
+  }) => {
+    test.setTimeout(180_000);
+    await page.addInitScript(() => {
+      const counter = window as EstimateCounter;
+      counter.__estimateCalls = 0;
+      const storage = navigator.storage;
+      const estimate = storage.estimate.bind(storage);
+      storage.estimate = () => {
+        counter.__estimateCalls = (counter.__estimateCalls ?? 0) + 1;
+        return estimate();
+      };
+    });
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(
+        mkdtempSync(join(tempDir, 'estimate-')),
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+    await expect(page.getByTestId('index-progress')).toBeVisible();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Index complete.',
+      { timeout: INDEX_TIMEOUT_MS },
+    );
+
+    // On mount, for the opened index's report, for the finished run's report.
+    expect(
+      await page.evaluate(() => (window as EstimateCounter).__estimateCalls),
+    ).toBe(3);
+  });
+});
+
 test.describe('closing while indexing', () => {
   test.skip(
     ({ browserName, origin }) =>

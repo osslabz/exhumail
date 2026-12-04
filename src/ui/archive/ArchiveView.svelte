@@ -151,7 +151,7 @@
     includeDeleted,
     sort,
   });
-  let view = $state<IndexView>({ state: { kind: 'idle' } });
+  let view = $state.raw<IndexView>({ state: { kind: 'idle' } });
   const rootName = $derived(record?.rootName ?? scan?.tree.name ?? archiveId);
   const indexOnly = $derived(scan === undefined);
   const tree = $derived(

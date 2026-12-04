@@ -93,8 +93,9 @@ export function searchMessages(
 }
 
 function runSearch(db: Database, request: SearchRequest): SearchResponse {
-  const { ast, warnings } = parseQuery(request.query);
-  const compiled = compileQuery(ast, request);
+  const parsed = parseQuery(request.query);
+  const compiled = compileQuery(parsed.ast, request);
+  const warnings = [...parsed.warnings, ...compiled.warnings];
   const rows = db
     .selectArrays(compiled.sql, compiled.params)
     .map(

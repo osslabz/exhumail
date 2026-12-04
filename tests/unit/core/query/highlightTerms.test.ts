@@ -21,6 +21,13 @@ describe('highlightTermsOf', () => {
     const { ast } = parseQuery('Mu\u0308ller Müller');
     expect(highlightTermsOf(ast)).toEqual(['Müller']);
   });
+
+  it('leaves out terms the search cannot answer', () => {
+    expect(highlightTermsOf(parseQuery('meeting OR !! $$$').ast)).toEqual([
+      'meeting',
+      '$$$',
+    ]);
+  });
 });
 
 describe('findHighlightRanges', () => {

@@ -30,7 +30,8 @@ export type QueryWarningKind =
   | 'empty-value'
   | 'dangling-or'
   | 'invalid-date'
-  | 'invalid-value';
+  | 'invalid-value'
+  | 'unsearchable-term';
 
 export interface QueryWarning {
   kind: QueryWarningKind;

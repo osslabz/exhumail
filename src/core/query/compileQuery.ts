@@ -1,8 +1,10 @@
 import { foldCase } from '../foldCase';
+import { TRIGRAM_MIN_LENGTH, textSearchOf, type TextSearch } from '../ftsText';
 import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
-import type { Atom, QueryAst, Term } from './ast';
+import type { Atom, QueryAst, QueryWarning, Term } from './ast';
 import { startOfLocalDay } from './localDay';
+import { printQuery } from './printQuery';
 
 export type SearchSort = 'relevance' | 'newest' | 'oldest';
 export type SqlParam = string | number;
@@ -25,6 +27,8 @@ export interface CompiledQuery {
   countParams: SqlParam[];
   /** Counts the same hits among the deleted messages; undefined when deleted messages are shown. */
   hiddenDeletedCountSql: string | undefined;
+  /** One `unsearchable-term` per text term that cannot be searched; the token is that term printed alone. */
+  warnings: QueryWarning[];
 }
 
 interface Fragment {
@@ -41,9 +45,6 @@ interface CompiledTerm {
   leaf: Fragment;
 }
 
-const TRIGRAM_MIN_LENGTH = 3;
-// What FTS5's unicode61 tokenizer keeps as token characters.
-const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
 const ALL_MESSAGES = 'SELECT id FROM message';
 // SQLite sorts NULL last under DESC, so undated messages follow the dated ones.
 const NEWEST_FIRST = 'm.date DESC, m.id DESC';
@@ -65,10 +66,6 @@ function cleaned(value: string): string {
   return value.normalize('NFC').replaceAll('\0', '');
 }
 
-function hasWordCharacter(value: string): boolean {
-  return WORD_CHARACTER.test(value);
-}
-
 function likePattern(value: string): string {
   return `%${value.replaceAll(/[\\%_]/g, '\\$&')}%`;
 }
@@ -79,16 +76,35 @@ function ftsPhrase(atom: TextAtom, trigram: boolean): string {
   return `${column}${phrase}${atom.prefix && !trigram ? '*' : ''}`;
 }
 
+function trigramLeaf(atom: TextAtom): Fragment {
+  return {
+    sql: 'SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ?',
+    params: [ftsPhrase(atom, true)],
+  };
+}
+
 function textLeaf(atom: TextAtom): Fragment {
   const fts: Fragment = {
     sql: 'SELECT rowid AS id FROM fts WHERE fts MATCH ?',
     params: [ftsPhrase(atom, false)],
   };
   if ([...cleaned(atom.value)].length < TRIGRAM_MIN_LENGTH) return fts;
-  return {
-    sql: `${fts.sql} UNION SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ?`,
-    params: [...fts.params, ftsPhrase(atom, true)],
-  };
+  return joinFragments([fts, trigramLeaf(atom)], 'UNION');
+}
+
+function textSearchOfAtom(atom: TextAtom): TextSearch {
+  return textSearchOf(cleaned(atom.value));
+}
+
+function searchedTextLeaf(atom: TextAtom): Fragment {
+  switch (textSearchOfAtom(atom)) {
+    case 'words':
+      return textLeaf(atom);
+    case 'symbols':
+      return trigramLeaf(atom);
+    case 'none':
+      return { sql: 'SELECT id FROM message WHERE 0', params: [] };
+  }
 }
 
 /** The messages with a member location in a source that satisfies the condition on `source`. */
@@ -125,11 +141,10 @@ function dateLeaf(atom: DateAtom, timeZone: string): Fragment {
   };
 }
 
-/** Text without word characters would reach FTS5 as an empty phrase, so it is left out. */
-function leafOf(atom: Atom, timeZone: string): Fragment | null {
+function leafOf(atom: Atom, timeZone: string): Fragment {
   switch (atom.kind) {
     case 'text':
-      return hasWordCharacter(cleaned(atom.value)) ? textLeaf(atom) : null;
+      return searchedTextLeaf(atom);
     case 'substring':
       return substringLeaf(atom);
     case 'flag':
@@ -146,14 +161,24 @@ function compileTerms(
   clauses: readonly (readonly Term[])[],
   timeZone: string,
 ): CompiledTerm[][] {
-  return clauses
-    .map((clause) =>
-      clause.flatMap(({ negated, atom }) => {
-        const leaf = leafOf(atom, timeZone);
-        return leaf === null ? [] : [{ negated, leaf }];
-      }),
+  return clauses.map((clause) =>
+    clause.map(({ negated, atom }) => ({
+      negated,
+      leaf: leafOf(atom, timeZone),
+    })),
+  );
+}
+
+function unsearchableTermWarnings(ast: QueryAst): QueryWarning[] {
+  return ast.clauses
+    .flat()
+    .filter(
+      ({ atom }) => atom.kind === 'text' && textSearchOfAtom(atom) === 'none',
     )
-    .filter((clause) => clause.length > 0);
+    .map((term) => ({
+      kind: 'unsearchable-term',
+      token: printQuery({ clauses: [[term]] }),
+    }));
 }
 
 function joinFragments(fragments: Fragment[], operator: string): Fragment {
@@ -204,7 +229,7 @@ function rankedTextAtoms(ast: QueryAst): TextAtom[] {
       !negated &&
       atom.kind === 'text' &&
       atom.field === 'any' &&
-      hasWordCharacter(cleaned(atom.value))
+      textSearchOfAtom(atom) === 'words'
         ? [atom]
         : [],
     );
@@ -273,5 +298,6 @@ LIMIT ? OFFSET ?`,
     hiddenDeletedCountSql: hidesDeleted
       ? `SELECT count(*) FROM message m ${whereWith('m.is_deleted = 1')}`
       : undefined,
+    warnings: unsearchableTermWarnings(ast),
   };
 }

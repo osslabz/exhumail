@@ -9,6 +9,7 @@ const LABELS: Record<QueryWarningKind, string> = {
   'dangling-or': 'OR without a term',
   'invalid-date': 'Not a date',
   'invalid-value': 'Unknown value',
+  'unsearchable-term': 'Needs a letter, a digit or three symbols',
 };
 
 export function describeQueryWarning({ kind, token }: QueryWarning): string {

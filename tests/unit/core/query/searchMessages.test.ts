@@ -209,16 +209,34 @@ describe('searchMessages on the corpus', () => {
     expect(db.selectValue('SELECT count(*) FROM message')).toBe(8);
   });
 
-  it.each(['   ', '"  "', '...', '"-"', 'subject:"!!"', '-"  "'])(
-    'skips text with no word characters: %j',
-    (query) => {
-      expect(keys(query)).toEqual(keys(''));
-    },
-  );
+  it('treats whitespace alone as no term', () => {
+    expect(keys('   ')).toEqual(keys(''));
+  });
 
-  it('drops a text atom with no word characters from its clause', () => {
+  it.each([
+    ['"  "', '"  "'],
+    ['"-"', '"-"'],
+    ['subject:"!!"', 'subject:!!'],
+    ['😀', '😀'],
+    [':)', ':)'],
+  ])('finds nothing for %j and warns', (query, token) => {
+    const response = searchMessages(db, { ...defaults, query });
+    expect(response.rows).toEqual([]);
+    expect(response.total).toBe(0);
+    expect(response.warnings).toEqual([{ kind: 'unsearchable-term', token }]);
+  });
+
+  it('excludes nothing for a negated term it cannot search', () => {
+    expect(keys('-"  "')).toEqual(keys(''));
+    expect(
+      searchMessages(db, { ...defaults, query: '-"  "' }).warnings,
+    ).toEqual([{ kind: 'unsearchable-term', token: '-"  "' }]);
+  });
+
+  it('combines a term it cannot search as no hits', () => {
     expect(keys('meeting OR "..."')).toEqual(keys('meeting'));
-    expect(keys('meeting "..."')).toEqual(keys('meeting'));
+    expect(keys('meeting OR !!')).toEqual(keys('meeting'));
+    expect(keys('meeting !!')).toEqual([]);
   });
 
   it('searches quotes, asterisks and colons inside a phrase as text', () => {
@@ -371,6 +389,69 @@ describe('searchMessages paging', () => {
     } finally {
       db.close();
     }
+  });
+});
+
+describe('searchMessages on symbol-only terms', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const message = (subject: string, body: string, date: string, id: string) =>
+      corpusMessage({
+        from: 'a@example.com',
+        to: ['b@example.com'],
+        subject,
+        body,
+        date,
+        messageId: `<${id}@example.com>`,
+      });
+    await indexArchive(
+      [
+        memorySource(
+          'Inbox',
+          mbox(
+            message(
+              'Price $$$ now',
+              'plain',
+              'Fri, 3 Jan 2020 10:00:00 +0000',
+              'price',
+            ),
+            message(
+              'Thanks :-)',
+              'plain',
+              'Thu, 2 Jan 2020 10:00:00 +0000',
+              'thanks',
+            ),
+            message(
+              'Plain',
+              'see ### here',
+              'Wed, 1 Jan 2020 10:00:00 +0000',
+              'plain',
+            ),
+          ),
+        ),
+      ],
+      testDeps(db),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  function subjects(query: string) {
+    return searchMessages(db, { ...defaults, query }).rows.map(
+      (row) => row.subject,
+    );
+  }
+
+  it('finds symbols in subjects and addresses only', () => {
+    expect(subjects('$$$')).toEqual(['Price $$$ now']);
+    expect(subjects(':-)')).toEqual(['Thanks :-)']);
+    expect(subjects('subject:$$$')).toEqual(['Price $$$ now']);
+    expect(subjects('###')).toEqual([]);
+    expect(subjects('-$$$')).toEqual(['Thanks :-)', 'Plain']);
   });
 });
 

@@ -18,6 +18,8 @@ const word = fc.constantFrom(
   'urgent',
   'budget',
   'muller',
+  '$$$',
+  '!!',
 );
 
 const atom: fc.Arbitrary<Atom> = fc.oneof(

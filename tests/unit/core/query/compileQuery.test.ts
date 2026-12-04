@@ -182,13 +182,30 @@ describe('compileQuery', () => {
     expect(compile('Büro').params).toContain('"Büro"');
   });
 
-  it('skips text atoms without word characters', () => {
-    for (const query of ['"  "', '"..."', '-"..."', 'subject:"!"']) {
+  it('searches text without word characters in the trigram table only', () => {
+    for (const query of ['"..."', '$$$', ':-)', '😀😀😀']) {
+      const compiled = compile(query);
+      expect(compiled.sql).toContain('FROM fts_tri WHERE fts_tri MATCH ?');
+      expect(compiled.sql).not.toContain('FROM fts WHERE');
+      expect(compiled.warnings).toEqual([]);
+    }
+    expect(compile('subject:!!!').params).toContain('subject : "!!!"');
+  });
+
+  it('matches nothing and warns for a term it cannot search', () => {
+    for (const [query, token] of [
+      ['"  "', '"  "'],
+      ['!!', '!!'],
+      ['😀', '😀'],
+      ['subject:"!"', 'subject:!'],
+      ['-"-"', '-"-"'],
+    ]) {
       const compiled = compile(query);
       expect(compiled.sql).not.toContain('MATCH');
       expect(compiled.params).toEqual([10, 0]);
+      expect(compiled.warnings).toEqual([{ kind: 'unsearchable-term', token }]);
     }
-    expect(compile('a OR "..."').params).toEqual(compile('a').params);
+    expect(compile('a OR !!').params).toEqual(compile('a').params);
   });
 
   it('escapes LIKE wildcards', () => {

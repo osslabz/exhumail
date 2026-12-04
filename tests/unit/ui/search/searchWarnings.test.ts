@@ -11,6 +11,7 @@ describe('search warnings', () => {
       'dangling-or': 'OR without a term',
       'invalid-date': 'Not a date',
       'invalid-value': 'Unknown value',
+      'unsearchable-term': 'Needs a letter, a digit or three symbols',
     };
     for (const [kind, label] of Object.entries(labels)) {
       expect(

@@ -1,3 +1,4 @@
+import { textSearchOf } from '../ftsText';
 import { elementAt } from '../indexedAccess';
 import type { QueryAst } from './ast';
 
@@ -9,13 +10,14 @@ export interface TextRange {
 /** Terms shorter than this match only at a word start, like the trigram index's short-term path. */
 const MIN_ANYWHERE_LENGTH = 3;
 
-/** Positive free-text and subject terms, for marking matches in a message. */
+/** Positive free-text and subject terms the search can answer, for marking matches in a message. */
 export function highlightTermsOf(ast: QueryAst): string[] {
   const terms = new Set<string>();
   for (const clause of ast.clauses) {
     for (const { negated, atom } of clause) {
       if (!negated && atom.kind === 'text') {
-        terms.add(atom.value.normalize('NFC'));
+        const term = atom.value.normalize('NFC');
+        if (textSearchOf(term) !== 'none') terms.add(term);
       }
     }
   }

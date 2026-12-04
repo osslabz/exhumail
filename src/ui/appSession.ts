@@ -25,7 +25,12 @@ export type OpenStorage = Exclude<StorageStatus, { mode: 'locked' }>;
 export type AppView =
   | { kind: 'starting' }
   | { kind: 'locked' }
-  | { kind: 'startup-error'; reason: string }
+  | {
+      kind: 'startup-error';
+      reason: string;
+      /** True when storage had started before the error, so the app was running. */
+      hadStarted: boolean;
+    }
   | { kind: 'start'; notice?: StartNotice; noArchive?: NoArchiveResult }
   | { kind: 'scanning'; rootName: string }
   | {
@@ -119,9 +124,7 @@ export class AppSession implements StateSource<AppState> {
       }
     } catch (error) {
       if (!this.isCurrent(connection)) return;
-      this.store.update({
-        view: { kind: 'startup-error', reason: describeError(error) },
-      });
+      this.store.update({ view: this.errorView(describeError(error)) });
     }
   }
 
@@ -266,9 +269,17 @@ export class AppSession implements StateSource<AppState> {
     this.connectionFailed = true;
     this.answerFolderMismatch(false);
     this.store.update({
-      view: { kind: 'startup-error', reason: error.message },
+      view: this.errorView(error.message),
       askingFolderMismatch: false,
     });
+  }
+
+  private errorView(reason: string): AppView {
+    return {
+      kind: 'startup-error',
+      reason,
+      hadStarted: this.state.storage !== undefined,
+    };
   }
 
   /** A view change worked out with a connection that failed or was replaced is dropped. */

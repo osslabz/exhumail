@@ -164,6 +164,7 @@ describe('AppSession', () => {
       expect(session.state.view).toEqual({
         kind: 'startup-error',
         reason: describeError(error),
+        hadStarted: false,
       });
     });
 
@@ -651,7 +652,12 @@ describe('AppSession', () => {
   });
 
   describe('when the worker fails', () => {
-    const startupError = { kind: 'startup-error', reason: WORKER_STOPPED };
+    const couldNotStart = {
+      kind: 'startup-error',
+      reason: WORKER_STOPPED,
+      hadStarted: false,
+    };
+    const stoppedWorking = { ...couldNotStart, hadStarted: true };
     const stopped = () => new WorkerFailedError(WORKER_STOPPED);
 
     it('shows the startup error when the worker fails while starting', () => {
@@ -662,7 +668,7 @@ describe('AppSession', () => {
       void session.start();
       failWorker();
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(couldNotStart);
     });
 
     it('stays on the startup error when the failed start answers', async () => {
@@ -676,7 +682,7 @@ describe('AppSession', () => {
       storage.reject(stopped());
       await starting;
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(couldNotStart);
     });
 
     it('drops a storage answer that comes after the worker failed', async () => {
@@ -690,7 +696,7 @@ describe('AppSession', () => {
       storage.resolve({ mode: 'opfs-sahpool' });
       await starting;
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(couldNotStart);
       expect(session.state.storage).toBeUndefined();
     });
 
@@ -713,7 +719,7 @@ describe('AppSession', () => {
 
       await session.start();
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
       expect(worker.scanFolder).not.toHaveBeenCalled();
     });
 
@@ -727,11 +733,11 @@ describe('AppSession', () => {
       expect(session.state.view.kind).toBe('scanning');
       await vi.waitFor(() => expect(worker.scanFolder).toHaveBeenCalled());
       failWorker();
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
       scan.reject(stopped());
       await opening;
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
     });
 
     it('leaves the archive for the startup error', async () => {
@@ -740,7 +746,16 @@ describe('AppSession', () => {
 
       failWorker();
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
+    });
+
+    it('says the app stopped working when the worker fails on the start screen', async () => {
+      const { session, failWorker } = await started();
+      expect(session.state.view.kind).toBe('start');
+
+      failWorker();
+
+      expect(session.state.view).toEqual(stoppedWorking);
     });
 
     it('declines a pending folder question when the worker fails', async () => {
@@ -758,7 +773,7 @@ describe('AppSession', () => {
       expect(session.state.askingFolderMismatch).toBe(false);
       await reopening;
       expect(worker.scanFolder).toHaveBeenCalledOnce();
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
     });
 
     it('drops a reopen of its own folder that the worker failed during', async () => {
@@ -768,7 +783,7 @@ describe('AppSession', () => {
       failWorker();
       await reopening;
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
     });
 
     it.each<
@@ -795,7 +810,7 @@ describe('AppSession', () => {
         answer(permission);
         await reopening;
 
-        expect(session.state.view).toEqual(startupError);
+        expect(session.state.view).toEqual(stoppedWorking);
         expect(worker.scanFolder).not.toHaveBeenCalled();
       },
     );
@@ -816,7 +831,7 @@ describe('AppSession', () => {
         answer(closing);
         await opening;
 
-        expect(session.state.view).toEqual(startupError);
+        expect(session.state.view).toEqual(stoppedWorking);
         expect(shownParams).toEqual([]);
       },
     );
@@ -832,7 +847,7 @@ describe('AppSession', () => {
       closing.reject(stopped());
       await close;
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
       expect(shownParams).not.toContain(null);
     });
 
@@ -849,7 +864,7 @@ describe('AppSession', () => {
 
       await session.close();
 
-      expect(session.state.view).toEqual(startupError);
+      expect(session.state.view).toEqual(stoppedWorking);
     });
 
     it('hands the archive view the worker it started with', () => {
@@ -923,6 +938,21 @@ describe('AppSession', () => {
       await session.retry();
 
       expect(session.state.view.kind).toBe('start');
+    });
+
+    it('says the app stopped working when the fresh worker fails after it started', async () => {
+      const { session, failWorker } = sessionOf([failingStart(), fakeWorker()]);
+      await session.start();
+      expect(session.state.view).toMatchObject({ hadStarted: false });
+      await session.retry();
+
+      failWorker(1);
+
+      expect(session.state.view).toEqual({
+        kind: 'startup-error',
+        reason: WORKER_STOPPED,
+        hadStarted: true,
+      });
     });
 
     it('starts one fresh worker for a double retry', async () => {

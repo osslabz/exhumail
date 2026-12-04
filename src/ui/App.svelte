@@ -47,7 +47,9 @@
     </p>
   {:else if view.kind === 'startup-error'}
     <p data-testid="startup-error" role="alert">
-      Exhumail could not start: {view.reason}
+      {view.hadStarted
+        ? 'Exhumail stopped working'
+        : 'Exhumail could not start'}: {view.reason}
     </p>
     <button
       type="button"

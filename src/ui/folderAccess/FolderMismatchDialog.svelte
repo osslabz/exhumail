@@ -1,27 +1,19 @@
 <script lang="ts">
+  import ModalDialog from '../dialog/ModalDialog.svelte';
+
   interface Props {
     open: boolean;
     onanswer: (accepted: boolean) => void;
   }
 
   const { open, onanswer }: Props = $props();
-
-  let dialog: HTMLDialogElement;
-
-  $effect(() => {
-    if (open && !dialog.open) {
-      // Escape leaves the previous answer in place, so each ask starts from no answer.
-      dialog.returnValue = '';
-      dialog.showModal();
-    }
-  });
 </script>
 
-<dialog
-  bind:this={dialog}
-  data-testid="folder-mismatch-dialog"
-  aria-labelledby="folder-mismatch-question"
-  onclose={() => onanswer(dialog.returnValue === 'accept')}
+<ModalDialog
+  {open}
+  testId="folder-mismatch-dialog"
+  labelledBy="folder-mismatch-question"
+  onClose={(value) => onanswer(value === 'accept')}
 >
   <form method="dialog">
     <p id="folder-mismatch-question">
@@ -32,4 +24,4 @@
       Use this folder
     </button>
   </form>
-</dialog>
+</ModalDialog>

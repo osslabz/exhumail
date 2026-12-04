@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ModalDialog from '../dialog/ModalDialog.svelte';
   import { SHORTCUTS } from './shortcuts';
 
   interface Props {
@@ -6,22 +7,9 @@
   }
 
   let { open = $bindable() }: Props = $props();
-
-  let dialog: HTMLDialogElement;
-
-  // The browser closes the dialog itself on Escape and on the Close button.
-  $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
-  });
 </script>
 
-<dialog
-  bind:this={dialog}
-  data-testid="shortcuts-dialog"
-  aria-labelledby="shortcuts-heading"
-  onclose={() => (open = false)}
->
-  <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+<ModalDialog bind:open testId="shortcuts-dialog" heading="Keyboard shortcuts">
   <ul>
     {#each SHORTCUTS as { keys, description } (description)}
       <li data-testid="shortcut-row">
@@ -42,26 +30,9 @@
   <form method="dialog">
     <button type="submit">Close</button>
   </form>
-</dialog>
+</ModalDialog>
 
 <style>
-  dialog {
-    max-width: min(32rem, 90vw);
-    max-height: 80vh;
-    overflow: auto;
-    color: var(--fg);
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-
-  h2 {
-    margin-top: 0;
-  }
-
   ul {
     padding: 0;
     margin: 0;

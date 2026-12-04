@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { IndexReport } from '../../core/index/indexReport';
+  import ModalDialog from '../dialog/ModalDialog.svelte';
   import { describeIssue, summarizeIssues } from './indexText';
 
   interface Props {
@@ -10,22 +11,15 @@
 
   let { report, reportError, open = $bindable() }: Props = $props();
 
-  let dialog: HTMLDialogElement;
-
-  // The browser closes the dialog itself on Escape and on the Close button.
-  $effect(() => {
-    if (open && !dialog.open) dialog.showModal();
-  });
-
   const problems = $derived(report ? summarizeIssues(report) : []);
 </script>
 
-<dialog
-  bind:this={dialog}
-  data-testid="index-details-dialog"
-  onclose={() => (open = false)}
+<ModalDialog
+  bind:open
+  testId="index-details-dialog"
+  heading="Index details"
+  maxWidth="48rem"
 >
-  <h2>Index details</h2>
   {#if reportError}
     <p data-testid="index-details-error" role="alert">
       The index details could not be loaded: {reportError}
@@ -71,26 +65,9 @@
   <form method="dialog">
     <button type="submit">Close</button>
   </form>
-</dialog>
+</ModalDialog>
 
 <style>
-  dialog {
-    max-width: min(48rem, 90vw);
-    max-height: 80vh;
-    overflow: auto;
-    color: var(--fg);
-    background: var(--bg);
-    border: 1px solid var(--border);
-  }
-
-  dialog::backdrop {
-    background: var(--backdrop);
-  }
-
-  h2 {
-    margin-top: 0;
-  }
-
   table {
     border-collapse: collapse;
   }

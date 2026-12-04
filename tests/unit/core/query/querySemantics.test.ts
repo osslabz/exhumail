@@ -1,9 +1,26 @@
-import type { Database } from '@sqlite.org/sqlite-wasm';
+import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MessageParseError } from '../../../../src/core/errors';
+import { foldCase } from '../../../../src/core/foldCase';
+import { indexArchive } from '../../../../src/core/index/indexer';
+import type {
+  ParsedAddress,
+  ParsedMessage,
+} from '../../../../src/core/parse/parseMessage';
 import type { Atom, QueryAst } from '../../../../src/core/query/ast';
 import { compileQuery } from '../../../../src/core/query/compileQuery';
 import { MAX_PAGE_SIZE } from '../../../../src/core/query/searchMessages';
+import {
+  corpusMessage,
+  mbox,
+  memorySource,
+  testDeps,
+} from '../../helpers/corpusMessage';
+import {
+  initTestSqlite,
+  openPreparedDatabase,
+} from '../../helpers/indexTestDb';
 import { buildQueryCorpus } from '../../helpers/queryCorpus';
 
 // A fixed seed keeps CI deterministic; a counterexample reproduces on every run.
@@ -179,4 +196,188 @@ describe('compiled query semantics', () => {
     };
     expect(ids(query, false).size).toBe(0);
   });
+});
+
+const QUERY_CHARACTERS = [
+  ...'abisABIS12.@_%\\üÜßẞİıΣσςᎠꭰ "*:',
+  String.fromCodePoint(0x308),
+  String.fromCodePoint(0x307),
+  String.fromCodePoint(0x1d49c),
+];
+const addressText = fc.string({
+  unit: fc.constantFrom(...QUERY_CHARACTERS, String.fromCodePoint(0)),
+  maxLength: 8,
+});
+const addressArbitrary = fc.record({ name: addressText, email: addressText });
+/** The addresses of a message by role, the first `from` being the listed sender; null when it fails to parse. */
+const storedMessage = fc.option(
+  fc.record({
+    from: fc.array(addressArbitrary, { maxLength: 3 }),
+    to: fc.array(addressArbitrary, { maxLength: 3 }),
+    cc: fc.array(addressArbitrary, { maxLength: 2 }),
+  }),
+  { nil: null, freq: 8 },
+);
+type StoredMessage = NonNullable<
+  typeof storedMessage extends fc.Arbitrary<infer T> ? T : never
+>;
+
+function parsedMessage(subject: string, stored: StoredMessage): ParsedMessage {
+  const addresses: ParsedAddress[] = (['from', 'to', 'cc'] as const).flatMap(
+    (role) => stored[role].map((address) => ({ role, ...address })),
+  );
+  const [from] = stored.from;
+  return {
+    subject,
+    addresses,
+    ...(from === undefined ? {} : { from }),
+    bodyText: '',
+    attachments: [],
+    hasAttachment: false,
+  };
+}
+
+const randomCase = fc.constantFrom(
+  (text: string) => text,
+  (text: string) => text.toUpperCase(),
+  (text: string) => text.toLowerCase(),
+  (text: string) => text.normalize('NFD'),
+);
+
+/** Arbitrary values, and pieces of the role's stored text in another case or form so that many of them match. */
+function queryValue(
+  messages: (StoredMessage | null)[],
+  role: 'from' | 'to' | 'cc',
+): fc.Arbitrary<string> {
+  const storedTexts = messages
+    .flatMap((message) =>
+      message === null
+        ? []
+        : message[role].flatMap(({ name, email }) => [name, email]),
+    )
+    .filter((text) => text !== '');
+  const arbitrary = fc.string({
+    unit: fc.constantFrom(...QUERY_CHARACTERS),
+    minLength: 1,
+    maxLength: 6,
+  });
+  if (storedTexts.length === 0) return arbitrary;
+  const piece = fc
+    .tuple(
+      fc.constantFrom(...storedTexts),
+      fc.nat(),
+      fc.integer({ min: 1, max: 6 }),
+      randomCase,
+    )
+    .map(([text, start, length, recase]) => {
+      const characters = [...text];
+      const from = start % characters.length;
+      return recase(characters.slice(from, from + length).join(''));
+    });
+  return fc.oneof({ arbitrary, weight: 1 }, { arbitrary: piece, weight: 3 });
+}
+
+describe('address search semantics', () => {
+  let sqlite3: Sqlite3Static;
+
+  beforeAll(async () => {
+    sqlite3 = await initTestSqlite();
+  });
+
+  async function indexed(
+    messages: (StoredMessage | null)[],
+  ): Promise<Database> {
+    const db = openPreparedDatabase(sqlite3);
+    const subjects = messages.map((_, index) => `m${index}`);
+    await indexArchive(
+      [
+        memorySource(
+          'Inbox',
+          mbox(
+            ...subjects.map((subject) =>
+              corpusMessage({
+                from: 'a@example.org',
+                to: ['b@example.org'],
+                subject,
+                body: 'text',
+              }),
+            ),
+          ),
+        ),
+      ],
+      testDeps(db, {
+        parse: (bytes) => {
+          const index = Number(
+            /Subject: m(\d+)/.exec(new TextDecoder().decode(bytes))?.[1],
+          );
+          const stored = messages[index];
+          return stored === null || stored === undefined
+            ? Promise.reject(new MessageParseError('failed on purpose'))
+            : Promise.resolve(parsedMessage(`m${index}`, stored));
+        },
+      }),
+    );
+    return db;
+  }
+
+  /** Today's LIKE condition applied to every address row. */
+  function likeMatches(db: Database, role: string, value: string): number[] {
+    const folded = foldCase(value.normalize('NFC').replaceAll('\0', ''));
+    const pattern = `%${folded.replaceAll(/[\\%_]/g, '\\$&')}%`;
+    return db
+      .selectValues(
+        `SELECT DISTINCT message_id FROM address WHERE role = ?
+          AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,
+        [role, pattern, pattern],
+      )
+      .map(Number);
+  }
+
+  function leafIds(db: Database, atom: Atom, negated: boolean): number[] {
+    const { sql, params } = compileQuery(
+      { clauses: [[{ negated, atom }]] },
+      {
+        sort: 'newest',
+        includeDeleted: true,
+        limit: MAX_PAGE_SIZE,
+        offset: 0,
+        timeZone: 'UTC',
+      },
+    );
+    return db.selectArrays(sql, params).map(([id]) => Number(id));
+  }
+
+  it('finds exactly the messages whose address rows the LIKE matches', async () => {
+    const scenario = fc
+      .array(storedMessage, { minLength: 1, maxLength: 6 })
+      .chain((messages) =>
+        fc
+          .constantFrom('from' as const, 'to' as const, 'cc' as const)
+          .chain((field) =>
+            fc.record({
+              messages: fc.constant(messages),
+              value: queryValue(messages, field),
+              field: fc.constant(field),
+            }),
+          ),
+      );
+    await fc.assert(
+      fc.asyncProperty(scenario, async ({ messages, value, field }) => {
+        const db = await indexed(messages);
+        try {
+          const all = db.selectValues('SELECT id FROM message').map(Number);
+          const matches = likeMatches(db, field, value);
+          const atom: Atom = { kind: 'substring', field, value };
+          const sorted = (ids: number[]) => [...ids].sort((a, b) => a - b);
+          expect(sorted(leafIds(db, atom, false))).toEqual(sorted(matches));
+          expect(sorted(leafIds(db, atom, true))).toEqual(
+            sorted(all.filter((id) => !matches.includes(id))),
+          );
+        } finally {
+          db.close();
+        }
+      }),
+      runs,
+    );
+  }, 120_000);
 });

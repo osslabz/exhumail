@@ -23,6 +23,22 @@ export function isCjkLetter(character: string): boolean {
   return CJK_LETTER.test(character);
 }
 
+// JavaScript's toLowerCase and SQLite's trigram tokenizer use different case tables; these ranges fold alike in both.
+const TRIGRAM_FOLDS_LIKE_FOLD_CASE =
+  /[\u0020-\u012F\u0131-\u019A\u019C-\u024F\u0370-\u037E\u0380-\u03F2\u03F4-\u04FF\u1E00-\u1EFF]/u;
+
+/** True when the trigram index finds every text whose `foldCase` contains the value's: it has TRIGRAM_MIN_LENGTH code points or more, each folded alike by both. Expects NFC without NUL. */
+export function trigramFindsSubstring(value: string): boolean {
+  const characters = [...value];
+  return (
+    characters.length >= TRIGRAM_MIN_LENGTH &&
+    characters.every(
+      (character) =>
+        TRIGRAM_FOLDS_LIKE_FOLD_CASE.test(character) || isCjkLetter(character),
+    )
+  );
+}
+
 /** Each run of CJK letters becomes its overlapping bigrams, space-separated and with a space on each side, so unicode61 makes one token per pair; a lone CJK letter stays one token. */
 export function bigramCjkRuns(text: string): string {
   return text.replace(CJK_RUN, (run) => {

@@ -3,11 +3,12 @@ import {
   bigramCjkRuns,
   TRIGRAM_MIN_LENGTH,
   textSearchOf,
+  trigramFindsSubstring,
   type TextSearch,
 } from '../ftsText';
 import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
-import type { Atom, QueryAst, QueryWarning, Term } from './ast';
+import type { Atom, QueryAst, QueryWarning, SubstringField, Term } from './ast';
 import { startOfLocalDay } from './localDay';
 import { printQuery } from './printQuery';
 
@@ -53,6 +54,7 @@ interface Fragment {
 
 type TextAtom = Extract<Atom, { kind: 'text' }>;
 type SubstringAtom = Extract<Atom, { kind: 'substring' }>;
+type AddressField = Exclude<SubstringField, 'folder'>;
 type DateAtom = Extract<Atom, { kind: 'date' }>;
 
 interface CompiledTerm {
@@ -90,6 +92,13 @@ const FLAG_COLUMNS = {
   flagged: 'is_flagged',
   deleted: 'is_deleted',
 } as const;
+const TRIGRAM_ADDRESS_COLUMNS: Record<AddressField, string> = {
+  from: 'sender',
+  to: 'recipients',
+  cc: 'recipients',
+};
+// FTS5 needs seconds and then runs out of memory for a phrase of tens of thousands of trigrams.
+const LONGEST_NARROWED_ADDRESS = 1000;
 
 function selectIds(fragment: string): string {
   return `SELECT id FROM (${fragment})`;
@@ -104,13 +113,18 @@ function likePattern(value: string): string {
   return `%${value.replaceAll(/[\\%_]/g, '\\$&')}%`;
 }
 
+/** The text as one quoted FTS5 phrase, in one column or in all, so no part of it reads as query syntax. */
+function columnPhrase(column: string | undefined, text: string): string {
+  const phrase = `"${text.replaceAll('"', '""')}"`;
+  return column === undefined ? phrase : `${column} : ${phrase}`;
+}
+
 function ftsPhrase(atom: TextAtom, trigram: boolean): string {
   const value = cleaned(atom.value);
   // The word index stores CJK runs as bigrams; the trigram index keeps them whole.
   const text = trigram ? value : bigramCjkRuns(value);
-  const phrase = `"${text.replaceAll('"', '""')}"`;
-  const column = atom.field === 'subject' ? 'subject : ' : '';
-  return `${column}${phrase}${atom.prefix && !trigram ? '*' : ''}`;
+  const column = atom.field === 'subject' ? 'subject' : undefined;
+  return `${columnPhrase(column, text)}${atom.prefix && !trigram ? '*' : ''}`;
 }
 
 function trigramLeaf(atom: TextAtom): Fragment {
@@ -150,18 +164,35 @@ function messagesInSources(condition: string): string {
     WHERE ${memberLocationCondition('l', 'lm')} AND l.source_id IN (SELECT id FROM source WHERE ${condition})`;
 }
 
-function substringLeaf({ field, value }: SubstringAtom): Fragment {
-  const pattern = likePattern(foldCase(cleaned(value)));
-  if (field === 'folder') {
-    return {
-      sql: messagesInSources(`folder_path_folded LIKE ? ESCAPE '\\'`),
-      params: [pattern],
-    };
-  }
-  return {
+function addressLeaf(field: AddressField, value: string): Fragment {
+  const pattern = likePattern(foldCase(value));
+  const scan: Fragment = {
     sql: `SELECT message_id AS id FROM address WHERE role = ?
       AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`,
     params: [field, pattern, pattern],
+  };
+  if (
+    [...value].length > LONGEST_NARROWED_ADDRESS ||
+    !trigramFindsSubstring(value)
+  ) {
+    return scan;
+  }
+  // Every address of the role is in this trigram column, so its matches include every LIKE match.
+  return {
+    sql: `${scan.sql}
+      AND message_id IN (SELECT rowid FROM fts_tri WHERE fts_tri MATCH ?)`,
+    params: [
+      ...scan.params,
+      columnPhrase(TRIGRAM_ADDRESS_COLUMNS[field], value),
+    ],
+  };
+}
+
+function substringLeaf({ field, value }: SubstringAtom): Fragment {
+  if (field !== 'folder') return addressLeaf(field, cleaned(value));
+  return {
+    sql: messagesInSources(`folder_path_folded LIKE ? ESCAPE '\\'`),
+    params: [likePattern(foldCase(cleaned(value)))],
   };
 }
 

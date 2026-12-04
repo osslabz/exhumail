@@ -1,8 +1,12 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { QueryTooComplexError } from '../../../../src/core/errors';
+import {
+  MessageParseError,
+  QueryTooComplexError,
+} from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
+import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { SearchSort } from '../../../../src/core/query/compileQuery';
 import {
   buildHitList,
@@ -810,6 +814,101 @@ describe('searchMessages on a group From header', () => {
   it('lists the first sender', () => {
     const [row] = searchMessages(db, defaults).rows;
     expect([row?.fromName, row?.fromEmail]).toEqual(['Anna', 'anna@x.org']);
+  });
+});
+
+describe('searchMessages on addresses that differ in case folding', () => {
+  let db: Database;
+
+  beforeAll(async () => {
+    db = await openTestDatabase();
+    const senders: [string, string, string[]?][] = [
+      ['nfc', 'Müller <mueller@example.org>'],
+      ['upper', 'MUELLER <boss@example.org>'],
+      ['nfd', 'Mu\u0308ller <nfd@example.org>'],
+      ['eszett', 'Strauß <strauss@example.org>'],
+      ['dotted', 'İnci Yılmaz <inci@example.org>'],
+      ['sigma', 'ΟΔΥΣΣΕΥΣ <odysseus@example.org>'],
+      ['wildcards', 'a_b%c@example.org'],
+      ['boundary', 'x@example.org', ['Anna Abc <ab@x.org>', 'Cora <cd@x.org>']],
+      ['group', 'Team: Anna <anna@x.org>, Bert Mueller <bert@x.org>;'],
+      ['broken', 'Mueller <broken@example.org>'],
+    ];
+    const messages = senders.map(([subject, from, to]) =>
+      corpusMessage({
+        from,
+        to: to ?? ['nobody@example.net'],
+        subject,
+        body: 'text',
+        messageId: `<${subject}@example.com>`,
+      }),
+    );
+    await indexArchive(
+      [memorySource('Inbox', mbox(...messages))],
+      testDeps(db, {
+        parse: (bytes) =>
+          new TextDecoder().decode(bytes).includes('Subject: broken')
+            ? Promise.reject(new MessageParseError('broken on purpose'))
+            : parseMessage(bytes),
+      }),
+    );
+  });
+
+  afterAll(() => {
+    db.close();
+  });
+
+  // The message that failed to parse lists without a subject.
+  const unparsed = '';
+  const everything = [
+    'nfc',
+    'upper',
+    'nfd',
+    'eszett',
+    'dotted',
+    'sigma',
+    'wildcards',
+    'boundary',
+    'group',
+    unparsed,
+  ];
+  const except = (...subjects: string[]) =>
+    everything.filter((subject) => !subjects.includes(subject));
+
+  it.each([
+    ['from:müller', ['nfc', 'nfd']],
+    ['from:MÜLLER', ['nfc', 'nfd']],
+    ['from:mueller', ['nfc', 'upper', 'group']],
+    ['from:strauß', ['eszett']],
+    ['from:STRAUẞ', ['eszett']],
+    ['from:strauss', ['eszett']],
+    ['from:İnci', ['dotted']],
+    ['from:i\u0307nc', ['dotted']],
+    ['from:yılmaz', ['dotted']],
+    ['from:YILMAZ', []],
+    ['from:ΟΔΥΣΣΕΥΣ', ['sigma']],
+    ['from:οδυσσευς', ['sigma']],
+    ['from:δυσσ', ['sigma']],
+    ['from:υσσευσ', []],
+    ['from:a_b%c', ['wildcards']],
+    ['from:a_b', ['wildcards']],
+    ['from:axb', []],
+    ['from:a%c', []],
+    ['to:cora', ['boundary']],
+    ['to:"x.org cora"', []],
+    ['to:ab@x.org', ['boundary']],
+    ['-from:mueller', except('nfc', 'upper', 'group')],
+    ['-to:cora', except('boundary')],
+    ['-from:ΟΔΥΣΣΕΥΣ', except('sigma')],
+  ])('finds %s in %j', (query, expected) => {
+    const { rows } = searchMessages(db, {
+      ...defaults,
+      query,
+      limit: MAX_PAGE_SIZE,
+    });
+    expect(rows.map(({ subject }) => subject).sort()).toEqual(
+      [...expected].sort(),
+    );
   });
 });
 

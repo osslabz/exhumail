@@ -40,6 +40,9 @@ const anyAst = fc.oneof(queryAstArbitrary, parsedAstArbitrary);
 
 const placeholders = (sql: string) => (sql.match(/\?/g) ?? []).length;
 
+const ADDRESS_SCAN = `SELECT message_id AS id FROM address WHERE role = ?
+      AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`;
+
 const options: CompileOptions = {
   sort: 'newest',
   includeDeleted: false,
@@ -95,6 +98,27 @@ describe('compileQuery properties', () => {
     expect(
       db.selectArrays(MESSAGE_ROWS_BY_ID_SQL, ['[3,1,2]']).map(([id]) => id),
     ).toEqual([3, 1, 2]);
+  });
+
+  it.each([
+    ['from:mueller', 'sender : "mueller"'],
+    ['to:mueller', 'recipients : "mueller"'],
+    ['cc:mueller', 'recipients : "mueller"'],
+  ])('narrows an address search by the trigram index: %s', (query, phrase) => {
+    const compiled = compile(query);
+    expect(compiled.sql).toContain('fts_tri MATCH ?');
+    expect(compiled.params).toContain(phrase);
+    const plan = db
+      .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)
+      .map((row) => row[3]);
+    expect(plan).toEqual([
+      'SEARCH m USING INTEGER PRIMARY KEY (rowid=?)',
+      'LIST SUBQUERY 4',
+      'SEARCH address USING INDEX address_message (message_id=?)',
+      'LIST SUBQUERY 1',
+      'SCAN fts_tri VIRTUAL TABLE INDEX 0:M3',
+      'USE TEMP B-TREE FOR ORDER BY',
+    ]);
   });
 
   it('emits one placeholder per parameter', () => {
@@ -276,6 +300,47 @@ describe('compileQuery', () => {
     }
     expect(compile('a OR !!').params).toEqual(compile('a').params);
   });
+
+  it('binds an address value as one quoted phrase', () => {
+    const compiled = compileQuery(
+      {
+        clauses: [
+          [
+            {
+              negated: false,
+              atom: { kind: 'substring', field: 'to', value: 'a" OR b*' },
+            },
+          ],
+        ],
+      },
+      options,
+    );
+    expect(compiled.sql).not.toContain('a"');
+    expect(compiled.params).toContain('recipients : "a"" OR b*"');
+  });
+
+  it('keeps the scan for an address value under three characters', () => {
+    const compiled = compile('from:ab');
+    expect(compiled.sql).toContain(ADDRESS_SCAN);
+    expect(compiled.sql).not.toContain('fts_tri');
+    expect(compiled.params).toEqual(['from', '%ab%', '%ab%', 10, 0]);
+  });
+
+  it('keeps the scan for an address value over 1000 characters', () => {
+    expect(compile(`from:${'a'.repeat(1000)}`).sql).toContain('fts_tri');
+    const compiled = compile(`from:${'a'.repeat(1001)}`);
+    expect(compiled.sql).toContain(ADDRESS_SCAN);
+    expect(compiled.sql).not.toContain('fts_tri');
+  });
+
+  it.each(['from:İnci', 'from:q\u0308rs', 'to:ᎠᎡᎢ', 'cc:ᲐᲑᲒ', 'from:abc😀'])(
+    'keeps the scan for a character not known to fold alike: %s',
+    (query) => {
+      const compiled = compile(query);
+      expect(compiled.sql).toContain(ADDRESS_SCAN);
+      expect(compiled.sql).not.toContain('fts_tri');
+    },
+  );
 
   it('escapes LIKE wildcards', () => {
     expect(compile('from:100%_\\x').params).toContain('%100\\%\\_\\\\x%');

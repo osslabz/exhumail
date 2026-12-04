@@ -159,6 +159,18 @@ describe('ListSelection', () => {
     expect(selection.id).toBe(72);
   });
 
+  it("keeps the pending move's target when a row is clicked before it loads (WP9 changes this)", async () => {
+    const { rows, loads } = fakeRows(idsOf(30, 10));
+    const selection = new ListSelection(rows);
+    selection.select(1009, 9);
+    const moved = selection.move('next-message', 10, NOTHING_VISIBLE);
+    selection.select(1003, 3);
+
+    loads[0]?.resolve({ 10: 77 });
+    await expect(moved).resolves.toBe(10);
+    expect(selection.id).toBe(77);
+  });
+
   it('moves nowhere in an empty list', async () => {
     const { rows, loads } = fakeRows([]);
     const selection = new ListSelection(rows);

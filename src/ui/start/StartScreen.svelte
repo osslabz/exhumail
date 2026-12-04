@@ -6,14 +6,10 @@
   import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from '../archive/describeScan';
   import {
-    pickDirectory,
-    supportsDirectoryPicker,
-  } from '../folderAccess/directoryPicker';
-  import {
     entriesFromDrop,
     readDroppedFolder,
   } from '../folderAccess/droppedFolder';
-  import { pickedFolderFromFiles } from '../folderAccess/pickedFolder';
+  import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
   import { focusAfterRemoval } from './removalFocus';
   import {
@@ -55,8 +51,7 @@
   // The single-file build has no service worker, so it cannot start offline.
   const OFFLINE_CAPABLE = import.meta.env.MODE !== 'single';
 
-  let input: HTMLInputElement;
-  let openButton: HTMLButtonElement;
+  let picker: { choose(): void; focus(): void } | undefined;
   let list: HTMLUListElement | undefined = $state();
   let asking = $state<ArchiveRecord>();
   let removing = false;
@@ -71,19 +66,6 @@
     }
   }
 
-  function choose() {
-    if (!supportsDirectoryPicker()) {
-      input.click();
-      return;
-    }
-    void reading(NO_FOLDER_NAME, async () => {
-      const handle = await pickDirectory(
-        window.showDirectoryPicker!.bind(window),
-      );
-      if (handle) onopen({ kind: 'handle', handle });
-    });
-  }
-
   // Only a persistent index outlives the session that built it.
   const indexOnly = (record: ArchiveRecord) =>
     !record.handle && storageMode === 'opfs-sahpool';
@@ -95,7 +77,7 @@
       return;
     }
     if (!handle) {
-      choose();
+      picker?.choose();
       return;
     }
     onreopen(record, handle);
@@ -129,17 +111,7 @@
       return;
     }
     const next = focusAfterRemoval(idsBefore, record.id);
-    (next === undefined ? openButton : rowButton('reopen', next))?.focus();
-  }
-
-  function chosen() {
-    const folder = pickedFolderFromFiles(input.files ?? []);
-    // Clearing lets the user pick the same folder again.
-    input.value = '';
-    onopen({
-      kind: 'files',
-      ...(folder ?? { rootName: NO_FOLDER_NAME, files: [] }),
-    });
+    (next === undefined ? picker : rowButton('reopen', next))?.focus();
   }
 
   // Moving over the card's children also fires dragleave on the card.
@@ -222,28 +194,20 @@
     ondragleave={leftDropZone}
     ondrop={dropped}
   >
-    <button
-      type="button"
+    <FolderPicker
+      bind:this={picker}
+      label="Open folder"
+      testId="open-folder"
+      inputTestId="folder-input"
       class="primary open-folder"
-      data-testid="open-folder"
-      bind:this={openButton}
       disabled={scanningName !== undefined}
-      onclick={choose}
-    >
-      Open folder
-    </button>
-    <p class="drop-hint">or drop a folder here</p>
-    <input
-      type="file"
-      webkitdirectory
-      data-testid="folder-input"
-      tabindex="-1"
-      aria-hidden="true"
-      class="visually-hidden"
-      disabled={scanningName !== undefined}
-      bind:this={input}
-      onchange={chosen}
+      onPick={onopen}
+      onEmpty={() =>
+        onopen({ kind: 'files', rootName: NO_FOLDER_NAME, files: [] })}
+      onFailure={(reason: string) =>
+        onnotice({ kind: 'unreadable', rootName: NO_FOLDER_NAME, reason })}
     />
+    <p class="drop-hint">or drop a folder here</p>
   </div>
 
   {#if remembered.length > 0}
@@ -366,7 +330,7 @@
     background: var(--selected);
   }
 
-  .open-folder {
+  .drop-zone :global(.open-folder) {
     min-height: 2.5rem;
     padding: 0 1.5rem;
     font-size: 1rem;

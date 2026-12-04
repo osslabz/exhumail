@@ -8,7 +8,7 @@
   import { parseQuery } from '../../core/query/parseQuery';
   import type { FolderSource, LocationInfo } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
-  import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
+  import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import { fromLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { cidImageUris } from './cidImages';
@@ -104,10 +104,10 @@
       class="notice"
     >
       <p>Open the folder again to read messages.</p>
-      <ReopenFolder
+      <FolderPicker
         testId="reopen-folder"
         label="Open folder again"
-        onpick={onPickFolder}
+        onPick={onPickFolder}
       />
     </div>
   {:else}

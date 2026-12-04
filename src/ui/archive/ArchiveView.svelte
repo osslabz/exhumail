@@ -17,7 +17,7 @@
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
   import { commandFor, type Command } from '../keyboard/shortcuts';
   import { currentFocusArea } from '../keyboard/focusArea';
-  import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
+  import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
   import { reactiveState } from '../reactiveState';
   import SearchBar from '../search/SearchBar.svelte';
@@ -244,19 +244,19 @@
     {#if indexOnly && indexState.kind === 'missing'}
       <p class="banner" data-testid="index-missing">
         The index for this archive is gone. Open the folder to index it again.
-        <ReopenFolder
+        <FolderPicker
           testId="open-folder-again"
           label="Open folder"
-          onpick={onpickfolder}
+          onPick={onpickfolder}
         />
       </p>
     {:else if indexUnfinished}
       <p class="banner" data-testid="index-incomplete">
         Indexing was not finished. Open the folder again to finish indexing.
-        <ReopenFolder
+        <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
-          onpick={onpickfolder}
+          onPick={onpickfolder}
         />
       </p>
     {/if}

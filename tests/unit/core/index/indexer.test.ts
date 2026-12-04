@@ -1,10 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
-import {
-  indexArchive,
-  plausibleDate,
-} from '../../../../src/core/index/indexer';
+import { indexArchive } from '../../../../src/core/index/indexer';
 import type { IndexProgress } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
@@ -22,6 +19,7 @@ import {
 import {
   corpusMessage,
   mbox,
+  mboxWith,
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
@@ -393,15 +391,31 @@ describe('indexArchive', () => {
     expect(db.selectValue(`SELECT date FROM message`)).toBe(883613263);
   });
 
+  const implausiblyDatedMessage = () =>
+    corpusMessage({ ...base(), date: 'Mon, 1 Jan 1900 00:00:00 +0000' });
+
   it('stores no date for an implausible Date', async () => {
-    const message = corpusMessage({
-      ...base(),
-      date: 'Mon, 1 Jan 1900 00:00:00 +0000',
-    });
+    const file = mboxWith(SEPARATORS.tokenNoYear, implausiblyDatedMessage());
+
+    await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+
+    expect(db.selectValue(`SELECT date FROM message`)).toBeNull();
+  });
+
+  it('falls back to the separator date for an implausible Date', async () => {
+    const message = implausiblyDatedMessage();
 
     await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
 
-    expect(db.selectValue(`SELECT date FROM message`)).toBeNull();
+    expect(db.selectValue(`SELECT date FROM message`)).toBe(1502709825);
+  });
+
+  it('falls back to the separator date without a Date header', async () => {
+    const message = corpusMessage({ ...base(), date: undefined });
+
+    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+
+    expect(db.selectValue(`SELECT date FROM message`)).toBe(1502709825);
   });
 
   it('writes in batches and reports progress', async () => {
@@ -668,19 +682,6 @@ describe('indexArchive', () => {
     );
 
     expect(events.at(-1)?.total.errors).toBe(3);
-  });
-});
-
-describe('plausibleDate', () => {
-  it.each([
-    { seconds: 0, expected: 0 },
-    { seconds: 1552636800, expected: 1552636800 },
-    { seconds: 4102444799, expected: 4102444799 },
-    { seconds: -1, expected: null },
-    { seconds: 4102444800, expected: null },
-    { seconds: undefined, expected: null },
-  ])('maps $seconds to $expected', ({ seconds, expected }) => {
-    expect(plausibleDate(seconds) ?? null).toBe(expected);
   });
 });
 

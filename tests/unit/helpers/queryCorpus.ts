@@ -1,7 +1,11 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { indexArchive } from '../../../src/core/index/indexer';
 import type { MessageRow } from '../../../src/core/query/searchMessages';
-import { SEPARATORS, rawMboxFile } from '../../../scripts/fixtures/mboxCases';
+import {
+  SEPARATORS,
+  rawMboxFile,
+  type RawMboxEntry,
+} from '../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
   memorySource,
@@ -82,28 +86,28 @@ const MESSAGES: Record<string, CorpusMessageSpec> = {
 };
 
 /** The status is bookkeeping the content hash ignores, so one message can sit in two folders. */
-function inMailbox(key: string, status?: string): Uint8Array {
-  return corpusMessage({
-    ...MESSAGES[key],
-    messageId: `<${key.toLowerCase()}@example.com>`,
-    status,
+function inMailbox(key: string, status?: string): RawMboxEntry {
+  const spec = MESSAGES[key];
+  return {
+    // An undated message needs a separator without a date to stay undated.
+    separator:
+      spec.date === undefined ? SEPARATORS.tokenNoYear : SEPARATORS.dash,
+    message: corpusMessage({
+      ...spec,
+      messageId: `<${key.toLowerCase()}@example.com>`,
+      status,
+      eol: 'crlf',
+    }),
     eol: 'crlf',
-  });
+  };
 }
 
 function mailbox(
   path: string,
   folderPath: string,
-  messages: Uint8Array[],
+  entries: RawMboxEntry[],
 ): CorpusMailbox {
-  const bytes = rawMboxFile(
-    messages.map((message) => ({
-      separator: SEPARATORS.dash,
-      message,
-      eol: 'crlf',
-    })),
-  );
-  return { path, folderPath, bytes: new Uint8Array(bytes) };
+  return { path, folderPath, bytes: new Uint8Array(rawMboxFile(entries)) };
 }
 
 export function queryCorpusMailboxes(): CorpusMailbox[] {

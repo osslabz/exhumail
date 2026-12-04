@@ -10,12 +10,14 @@ import {
 import {
   corpusMessage,
   mbox,
+  mboxWith,
   memorySource,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { buildQueryCorpus, subjectKeys } from '../../helpers/queryCorpus';
+import { SEPARATORS } from '../../../../scripts/fixtures/mboxCases';
 
 const defaults: SearchRequest = {
   query: '',
@@ -302,7 +304,7 @@ describe('searchMessages paging', () => {
         }),
       );
       await indexArchive(
-        [memorySource('Inbox', mbox(...messages))],
+        [memorySource('Inbox', mboxWith(SEPARATORS.tokenNoYear, ...messages))],
         testDeps(db),
       );
       const ids = (offset: number, limit: number) =>

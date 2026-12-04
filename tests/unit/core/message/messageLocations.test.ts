@@ -66,6 +66,13 @@ describe('readMessageLocations', () => {
       ]);
     });
 
+    it('returns the indexed date', () => {
+      expect(readMessageLocations(db, idOf('Stromrechnung März'))?.date).toBe(
+        1552636800,
+      );
+      expect(readMessageLocations(db, idOf('Undated note'))?.date).toBeNull();
+    });
+
     it('returns undefined for an unknown id', () => {
       expect(readMessageLocations(db, 987654)).toBeUndefined();
     });

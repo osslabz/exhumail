@@ -1,6 +1,7 @@
 import PostalMime from 'postal-mime';
 import type { Address, Attachment, Email, Mailbox } from 'postal-mime';
 import { MessageParseError } from '../errors';
+import { parseMailDate, plausibleDate, receivedDate } from './mailDate';
 import type {
   AddressRole,
   AttachmentInfo,
@@ -46,13 +47,23 @@ export function addressesOf(email: Email): ParsedAddress[] {
   ];
 }
 
-/** Unix seconds. */
+function* headerDates(
+  headers: Email['headers'],
+): Generator<number | undefined> {
+  const date = headers.find(({ key }) => key === 'date');
+  if (date !== undefined) yield parseMailDate(date.value);
+  for (const { key, value } of headers) {
+    if (key === 'received') yield receivedDate(value);
+  }
+}
+
+/** Unix seconds: the first plausible date of the Date header, then of each Received header. */
 export function dateOf(email: Email): number | undefined {
-  const milliseconds =
-    email.date === undefined ? Number.NaN : Date.parse(email.date);
-  return Number.isNaN(milliseconds)
-    ? undefined
-    : Math.floor(milliseconds / 1000);
+  for (const seconds of headerDates(email.headers)) {
+    const plausible = plausibleDate(seconds);
+    if (plausible !== undefined) return plausible;
+  }
+  return undefined;
 }
 
 export function attachmentInfoOf(attachment: Attachment): AttachmentInfo {

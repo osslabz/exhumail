@@ -335,12 +335,12 @@ export class IndexSession {
     }
     const locations = describeLocations(stored, loaded.location);
     try {
-      return {
-        kind: 'loaded',
-        message: await readMessage(loaded.bytes),
-        content: loaded.bytes,
-        locations,
-      };
+      const message = await readMessage(loaded.bytes);
+      // The list shows the indexed date, whose fallbacks lie outside the message bytes.
+      if (message.date === undefined && stored.date !== null) {
+        message.date = stored.date;
+      }
+      return { kind: 'loaded', message, content: loaded.bytes, locations };
     } catch (error) {
       if (!(error instanceof MessageParseError)) throw error;
       return {

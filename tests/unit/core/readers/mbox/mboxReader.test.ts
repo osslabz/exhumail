@@ -13,6 +13,7 @@ import {
   latin1,
   plainMessage,
   rawMboxFile,
+  SEPARATORS,
   utf8,
 } from '../../../../../scripts/fixtures/mboxCases';
 import { collect } from '../../../helpers/collect';
@@ -84,6 +85,17 @@ describe('mboxReader', () => {
     expect(mboxReader.format).toBe('mbox');
     const { messages } = await readAll(utf8('From \nA: 1\n'));
     expect(messages[0]).not.toHaveProperty('receivedAt');
+  });
+
+  it('carries the separator date as receivedAt', async () => {
+    const { messages } = await readAll(
+      rawMboxFile([
+        { separator: SEPARATORS.dash, message: utf8('A: 1\n') },
+        { separator: SEPARATORS.tokenNoYear, message: utf8('B: 2\n') },
+      ]),
+    );
+    expect(messages[0]?.receivedAt).toBe(1502709825);
+    expect(messages[1]).not.toHaveProperty('receivedAt');
   });
 
   it('places offsets and lengths exactly', async () => {

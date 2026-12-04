@@ -38,7 +38,11 @@ async function storedOf(
   locations: StoredLocation[],
   content: Uint8Array,
 ): Promise<StoredMessageLocations> {
-  return { contentHash: await contentHash(content, sha256), locations };
+  return {
+    contentHash: await contentHash(content, sha256),
+    date: null,
+    locations,
+  };
 }
 
 function opening(files: Record<string, ByteSource>): OpenSource {

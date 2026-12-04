@@ -7,7 +7,7 @@ import {
   type ReadOptions,
 } from '../types';
 import { flagsFromMozillaStatus } from './mozillaStatus';
-import { isMboxSeparatorBytes } from './separator';
+import { isMboxSeparatorBytes, mboxSeparatorDate } from './separator';
 
 const LF = 0x0a;
 const CR = 0x0d;
@@ -39,7 +39,10 @@ class PendingMessage {
   private inHeaders = true;
   private status: string | undefined;
 
-  constructor(private readonly offset: number) {}
+  constructor(
+    private readonly offset: number,
+    private readonly receivedAt: number | undefined,
+  ) {}
 
   add(line: Uint8Array): void {
     this.lines.push(line);
@@ -62,6 +65,7 @@ class PendingMessage {
       length: this.length,
       bytes,
       flags: flagsFromMozillaStatus(this.status),
+      ...(this.receivedAt !== undefined && { receivedAt: this.receivedAt }),
     };
   }
 }
@@ -81,7 +85,10 @@ async function* readMbox(
         yield pending.finish();
         signal?.throwIfAborted();
       }
-      pending = new PendingMessage(offset + bytes.length);
+      pending = new PendingMessage(
+        offset + bytes.length,
+        mboxSeparatorDate(bytes),
+      );
     } else if (pending) {
       pending.add(bytes);
     } else if (!seenLine) {

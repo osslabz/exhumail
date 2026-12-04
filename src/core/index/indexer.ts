@@ -2,6 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
 import { ExhumailError, MessageParseError, describeError } from '../errors';
 import { contentHash, type HashFunction } from '../parse/contentHash';
+import { plausibleDate } from '../parse/mailDate';
 import { messageContent } from '../parse/messageContent';
 import type { ParsedMessage } from '../parse/parseMessage';
 import type { MailboxReader, RawMessage, ReadOptions } from '../readers/types';
@@ -24,9 +25,6 @@ import type {
 
 export const DEFAULT_BATCH_SIZE = 500;
 export const BATCH_BYTE_LIMIT = 16 * 1024 * 1024;
-
-const FIRST_PLAUSIBLE_SECONDS = Date.UTC(1970, 0, 1) / 1000;
-const FIRST_IMPLAUSIBLE_SECONDS = Date.UTC(2100, 0, 1) / 1000;
 
 export type ParseFunction = (bytes: Uint8Array) => Promise<ParsedMessage>;
 
@@ -55,15 +53,6 @@ interface RunContext {
 
 /** Marks an error from the reader or the byte source, as opposed to one of ours. */
 class ReadFailure extends ExhumailError {}
-
-/** Mail dates outside 1970 to 2099 are mis-parses or forgeries and would wreck date sorting. */
-export function plausibleDate(seconds: number | undefined): number | undefined {
-  return seconds !== undefined &&
-    seconds >= FIRST_PLAUSIBLE_SECONDS &&
-    seconds < FIRST_IMPLAUSIBLE_SECONDS
-    ? seconds
-    : undefined;
-}
 
 function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
   return {

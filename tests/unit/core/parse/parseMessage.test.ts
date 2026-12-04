@@ -64,11 +64,68 @@ describe('parseMessage', () => {
       expect(await dateOf('Mon, 14 Aug 17 11:23:45 +0200')).toBe(1502702625);
     });
 
-    it('reads a zone-less date in local time', async () => {
-      const seconds = await dateOf('14 Aug 2017 11:23:45');
-      expect(Math.abs((seconds ?? 0) - 1502709825)).toBeLessThanOrEqual(
-        14 * 3600,
-      );
+    it('reads a zone-less date as UTC', async () => {
+      expect(await dateOf('14 Aug 2017 11:23:45')).toBe(1502709825);
+    });
+
+    const dateFrom = async (headers: string[]) =>
+      (
+        await parseMessage(
+          messageBytes([...headers, 'Subject: s', '', 'x'], 'lf'),
+        )
+      ).date;
+    const received = (date: string) =>
+      `Received: from a.example by b.example; ${date}`;
+
+    it('prefers the Date header over Received', async () => {
+      expect(
+        await dateFrom([
+          received('Tue, 5 Jan 1999 10:00:00 +0000'),
+          'Date: Mon, 4 Jan 1999 10:00:00 +0100',
+        ]),
+      ).toBe(915440400);
+    });
+
+    it('takes the first Received date without a usable Date header', async () => {
+      expect(
+        await dateFrom([
+          'Date: garbage',
+          received('Mon, 4 Jan 1999 10:00:00 +0100'),
+          received('Sun, 3 Jan 1999 10:00:00 +0000'),
+        ]),
+      ).toBe(915440400);
+    });
+
+    it('skips a Received header without a date', async () => {
+      expect(
+        await dateFrom([
+          'Received: from a.example by b.example',
+          received('Mon, 4 Jan 1999 10:00:00 +0100'),
+        ]),
+      ).toBe(915440400);
+    });
+
+    it('takes the Received date when the Date header is implausible', async () => {
+      expect(
+        await dateFrom([
+          'Date: Mon, 1 Jan 2150 00:00:00 +0000',
+          received('Mon, 4 Jan 1999 10:00:00 +0100'),
+        ]),
+      ).toBe(915440400);
+    });
+
+    it('takes a later Received date when the first is implausible', async () => {
+      expect(
+        await dateFrom([
+          'Date: garbage',
+          received('Mon, 1 Jan 2150 00:00:00 +0000'),
+          received('Mon, 4 Jan 1999 10:00:00 +0100'),
+        ]),
+      ).toBe(915440400);
+    });
+
+    it('reads an obsolete zone the engine would reject', async () => {
+      expect(await dateOf('Mon, 4 Jan 1999 10:00:00 MET')).toBe(915440400);
     });
   });
 

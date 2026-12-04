@@ -65,10 +65,15 @@ export function corpusMessage(spec: CorpusMessageSpec): Uint8Array {
   return messageBytes(lines, spec.eol ?? 'crlf');
 }
 
+export function mboxWith(
+  separator: string,
+  ...messages: Uint8Array[]
+): Uint8Array {
+  return rawMboxFile(messages.map((message) => ({ separator, message })));
+}
+
 export function mbox(...messages: Uint8Array[]): Uint8Array {
-  return rawMboxFile(
-    messages.map((message) => ({ separator: SEPARATORS.dash, message })),
-  );
+  return mboxWith(SEPARATORS.dash, ...messages);
 }
 
 export function memorySource(

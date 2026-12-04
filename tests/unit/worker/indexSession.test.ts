@@ -13,6 +13,7 @@ import type { MessageOutcome } from '../../../src/worker/api';
 import type { IndexProgress } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
+import { tbbReader } from '../../../src/core/readers/tbb/tbbReader';
 import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 import {
   listSourceTree,
@@ -30,6 +31,7 @@ import {
   largeAttachmentMessage,
   messageBytes,
 } from '../../../scripts/fixtures/mboxCases';
+import { tbbFile } from '../../../scripts/fixtures/tbb';
 import { corpusMessage, mbox } from '../helpers/corpusMessage';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
 import { storeMeta } from '../helpers/indexTestDb';
@@ -97,7 +99,7 @@ describe('IndexSession', () => {
       openDatabase,
       removeDatabase,
       indexer: {
-        readers: { mbox: mboxReader },
+        readers: { mbox: mboxReader, tbb: tbbReader },
         parse: parseMessage,
         hash: sha256,
       },
@@ -766,6 +768,59 @@ describe('IndexSession', () => {
         locations: [
           { folderPath: INBOX, deleted: false, listed: true, shown: true },
         ],
+      });
+    });
+
+    it('shows the header date the list shows', async () => {
+      const session = await indexedSession();
+      const [row] = session.search({ ...search, query: 'from:müller' }).rows;
+
+      const outcome = await session.getMessage(row.id);
+
+      expect(row.date).toBe(1552636800);
+      expect(outcome).toMatchObject({
+        kind: 'loaded',
+        message: { date: row.date },
+      });
+    });
+
+    it('shows the separator date the list shows without a header date', async () => {
+      const undated = messageBytes(['Subject: undated', '', 'x'], 'lf');
+      const session = await indexedSession([
+        { path: 'undated', bytes: mbox(undated) },
+      ]);
+      const [row] = session.search(search).rows;
+
+      const outcome = await session.getMessage(row.id);
+
+      expect(row.date).toBe(1502709825);
+      expect(outcome).toMatchObject({
+        kind: 'loaded',
+        message: { date: row.date },
+      });
+    });
+
+    it('shows the tbb record time the list shows without a header date', async () => {
+      const session = await indexedSession([
+        {
+          path: 'Bat/Inbox/MESSAGES.tbb',
+          bytes: tbbFile([
+            {
+              receivedAt: 883613263,
+              flags: 0,
+              message: 'Subject: undated\r\n\r\nx\r\n',
+            },
+          ]),
+        },
+      ]);
+      const [row] = session.search(search).rows;
+
+      const outcome = await session.getMessage(row.id);
+
+      expect(row.date).toBe(883613263);
+      expect(outcome).toMatchObject({
+        kind: 'loaded',
+        message: { date: row.date },
       });
     });
 

@@ -17,6 +17,8 @@ export interface StoredLocation {
 
 export interface StoredMessageLocations {
   contentHash: string;
+  /** The indexed date, which falls back to the mbox separator or tbb record time when the headers have none. */
+  date: number | null;
   /** Copies without the deleted bit first, then by location id. */
   locations: StoredLocation[];
 }
@@ -25,11 +27,11 @@ export function readMessageLocations(
   db: Database,
   messageId: number,
 ): StoredMessageLocations | undefined {
-  const contentHash = db.selectValue(
-    `SELECT content_hash FROM message WHERE id = ?`,
+  const message = db.selectObject(
+    `SELECT content_hash, date FROM message WHERE id = ?`,
     [messageId],
-  ) as string | undefined;
-  if (contentHash === undefined) return undefined;
+  );
+  if (message === undefined) return undefined;
   const locations = db
     .selectObjects(
       `SELECT l.id, s.path, s.format, s.folder_path, l.byte_offset, l.byte_len, l.flags,
@@ -50,5 +52,9 @@ export function readMessageLocations(
       flags: row.flags as number,
       listed: row.listed === 1,
     }));
-  return { contentHash, locations };
+  return {
+    contentHash: message.content_hash as string,
+    date: message.date as number | null,
+    locations,
+  };
 }

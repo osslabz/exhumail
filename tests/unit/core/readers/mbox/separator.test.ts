@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   isMboxSeparator,
   isMboxSeparatorBytes,
+  mboxSeparatorDate,
 } from '../../../../../src/core/readers/mbox/separator';
+import { SEPARATORS, utf8 } from '../../../../../scripts/fixtures/mboxCases';
 
 describe('isMboxSeparator', () => {
   it('accepts the bare IMAP offline form', () => {
@@ -136,5 +138,19 @@ describe('isMboxSeparatorBytes', () => {
     } finally {
       fromCharCode.mockRestore();
     }
+  });
+});
+
+describe('mboxSeparatorDate', () => {
+  it.each([
+    [SEPARATORS.dash, '\n', 1502709825],
+    [SEPARATORS.dash, '\r\n', 1502709825],
+    [SEPARATORS.dashPaddedDay, '\n', 1443690300],
+    [SEPARATORS.token, '\n', 1310126914],
+    [SEPARATORS.tokenNoSeconds, '\n', 1502709780],
+    [SEPARATORS.tokenNoYear, '\n', undefined],
+    [SEPARATORS.bare, '\n', undefined],
+  ])('reads %j ending in %j as %s', (line, lineBreak, expected) => {
+    expect(mboxSeparatorDate(utf8(line + lineBreak))).toBe(expected);
   });
 });

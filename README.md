@@ -19,6 +19,7 @@ Exhumail opens old email archives in the browser and makes them searchable: mbox
 ## Supported archives
 
 - mbox files, as written by Thunderbird and Postbox. Other mbox files open too, but only these were tested.
+- mbox files are read as mboxrd: a body line that starts with `>From ` loses one `>`. A mailbox written without this escaping, such as the offline copy of an IMAP folder, shows a quoted `>From ` line as `From `.
 - The Bat! `.tbb` message bases.
 - Not supported: `.tbk` and `.ebb` backups and PST files.
 

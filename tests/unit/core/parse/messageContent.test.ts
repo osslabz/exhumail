@@ -67,4 +67,23 @@ describe('messageContent', () => {
       await contentHash(imap.bytes, sha256),
     );
   });
+
+  it('reads a genuine >From line of a store that never escapes as From, the documented limit', async () => {
+    const imap = await readOnly(
+      rawMboxFile([
+        {
+          separator: SEPARATORS.bare,
+          message: plainMessage({
+            subject: 's',
+            eol: 'crlf',
+            body: ['>From Monday on I am away.'],
+          }),
+          eol: 'crlf',
+        },
+      ]),
+    );
+    const { bodyText } = await parseMessage(messageContent(imap.bytes, 'mbox'));
+    expect(bodyText).toContain('From Monday on I am away.');
+    expect(bodyText).not.toContain('>From Monday');
+  });
 });

@@ -75,6 +75,7 @@ async function run(): Promise<PageBenchResult> {
         limit: PAGE_SIZE,
         includeDeleted: false,
         withTotal: true,
+        timeZone: 'UTC',
       });
     for (let repeat = 0; repeat < WARMUP_REPEATS; repeat += 1) await search();
     const samples: number[] = [];

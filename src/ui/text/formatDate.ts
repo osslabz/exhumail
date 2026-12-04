@@ -71,6 +71,11 @@ export function formatLongDate(seconds: Seconds, locale?: string): string {
   return date ? formatterFor(locale, LONG_DATE_FORMAT).format(date) : '';
 }
 
+/** The zone the list shows dates in, so date filters cut days where the list does. */
+export function localTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export function isoDate(seconds: Seconds): string {
   return toDate(seconds)?.toISOString() ?? '';
 }

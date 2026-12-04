@@ -120,6 +120,7 @@ function timeQuery(
       limit: PAGE_SIZE,
       includeDeleted: false,
       withTotal: true,
+      timeZone: 'UTC',
     });
   for (let repeat = 0; repeat < WARMUP_REPEATS; repeat += 1) run();
   const samples: number[] = [];
@@ -144,6 +145,7 @@ function planOf(db: Database, { query, sort }: BenchQuery): string[] {
     includeDeleted: false,
     limit: PAGE_SIZE,
     offset: 0,
+    timeZone: 'UTC',
   });
   return db
     .selectArrays(`EXPLAIN QUERY PLAN ${compiled.sql}`, compiled.params)

@@ -2,6 +2,7 @@ import { foldCase } from '../foldCase';
 import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, Term } from './ast';
+import { startOfLocalDay } from './localDay';
 
 export type SearchSort = 'relevance' | 'newest' | 'oldest';
 export type SqlParam = string | number;
@@ -13,6 +14,8 @@ export interface CompileOptions {
   offset: number;
   /** Exact `source.folder_path`, as the folder tree reports it. */
   folderPath?: string;
+  /** IANA zone whose calendar days `before:` and `after:` mean, e.g. `Europe/Berlin`. */
+  timeZone: string;
 }
 
 export interface CompiledQuery {
@@ -109,23 +112,21 @@ function substringLeaf({ field, value }: SubstringAtom): Fragment {
   };
 }
 
-/** First second of the year, month or day, in UTC; `Date.UTC` would map years below 100 into the 1900s. */
-function startOfPeriod({ year, month, day }: DateAtom): number {
-  const start = new Date(0);
-  start.setUTCFullYear(year, (month ?? 1) - 1, day ?? 1);
-  return start.getTime() / 1000;
+/** First second of the year, month or day in the zone. */
+function startOfPeriod(atom: DateAtom, timeZone: string): number {
+  return startOfLocalDay(atom.year, atom.month ?? 1, atom.day ?? 1, timeZone);
 }
 
-function dateLeaf(atom: DateAtom): Fragment {
+function dateLeaf(atom: DateAtom, timeZone: string): Fragment {
   const comparison = atom.bound === 'after' ? '>=' : '<';
   return {
     sql: `SELECT id FROM message WHERE date ${comparison} ?`,
-    params: [startOfPeriod(atom)],
+    params: [startOfPeriod(atom, timeZone)],
   };
 }
 
 /** Text without word characters would reach FTS5 as an empty phrase, so it is left out. */
-function leafOf(atom: Atom): Fragment | null {
+function leafOf(atom: Atom, timeZone: string): Fragment | null {
   switch (atom.kind) {
     case 'text':
       return hasWordCharacter(cleaned(atom.value)) ? textLeaf(atom) : null;
@@ -137,15 +138,18 @@ function leafOf(atom: Atom): Fragment | null {
         params: [],
       };
     case 'date':
-      return dateLeaf(atom);
+      return dateLeaf(atom, timeZone);
   }
 }
 
-function compileTerms(clauses: readonly (readonly Term[])[]): CompiledTerm[][] {
+function compileTerms(
+  clauses: readonly (readonly Term[])[],
+  timeZone: string,
+): CompiledTerm[][] {
   return clauses
     .map((clause) =>
       clause.flatMap(({ negated, atom }) => {
-        const leaf = leafOf(atom);
+        const leaf = leafOf(atom, timeZone);
         return leaf === null ? [] : [{ negated, leaf }];
       }),
     )
@@ -224,7 +228,7 @@ export function compileQuery(
   ast: QueryAst,
   options: CompileOptions,
 ): CompiledQuery {
-  const hits = hitSet(compileTerms(ast.clauses));
+  const hits = hitSet(compileTerms(ast.clauses, options.timeZone));
   const hidesDeleted = !options.includeDeleted && !asksForDeleted(ast);
   const folderParams =
     options.folderPath === undefined ? [] : [options.folderPath];

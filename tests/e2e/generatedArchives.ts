@@ -11,12 +11,16 @@ function createArchiveDir(parentDir: string, archiveName: string): string {
   return archiveDir;
 }
 
-const message = (subject: string, messageId: string) =>
+const message = (
+  subject: string,
+  messageId: string,
+  date = new Date('2020-03-13T12:00:00Z'),
+) =>
   simpleMessage({
     from: 'sender@example.org',
     to: 'reader@example.org',
     subject,
-    date: new Date('2020-03-13T12:00:00Z'),
+    date,
     messageId,
     body: 'Body.',
   });
@@ -34,6 +38,24 @@ export function writeLargeArchive(parentDir: string, messages: number): string {
   const entries = Array.from({ length: messages }, (_, index) =>
     entryOf(
       message(`Large message ${index + 1}`, `<large-${index + 1}@example.org>`),
+    ),
+  );
+  writeFileSync(join(archiveDir, 'Inbox'), mboxFile(entries));
+  return archiveDir;
+}
+
+/** An Inbox of three messages around midnight of New Year 2020 in Berlin. */
+export function writeNewYearArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'new-year-archive');
+  const entries = (
+    [
+      ["Late on New Year's Eve", '2019-12-31T22:30:00Z'],
+      ['Just after midnight', '2019-12-31T23:00:00Z'],
+      ["New Year's noon", '2020-01-01T11:00:00Z'],
+    ] as const
+  ).map(([subject, date], index) =>
+    entryOf(
+      message(subject, `<new-year-${index + 1}@example.org>`, new Date(date)),
     ),
   );
   writeFileSync(join(archiveDir, 'Inbox'), mboxFile(entries));

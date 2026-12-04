@@ -24,6 +24,7 @@ const optionsArbitrary: fc.Arbitrary<CompileOptions> = fc.record({
   limit: fc.integer({ min: 1, max: 500 }),
   offset: fc.integer({ min: 0, max: 1000 }),
   folderPath: fc.option(fc.string(), { nil: undefined }),
+  timeZone: fc.constantFrom('UTC', 'Europe/Berlin', 'America/Sao_Paulo'),
 });
 
 const parsedAstArbitrary: fc.Arbitrary<QueryAst> = queryTextArbitrary.map(
@@ -39,6 +40,7 @@ const options: CompileOptions = {
   includeDeleted: false,
   limit: 10,
   offset: 0,
+  timeZone: 'UTC',
 };
 
 function compile(query: string, overrides: Partial<CompileOptions> = {}) {
@@ -278,13 +280,18 @@ describe('compileQuery', () => {
   });
 
   it.each([
-    ['after:2020', Date.UTC(2020, 0, 1)],
-    ['after:2020-03', Date.UTC(2020, 2, 1)],
-    ['after:2020-03-15', Date.UTC(2020, 2, 15)],
-    ['after:2020-12-31', Date.UTC(2020, 11, 31)],
-  ])('starts the day, month or year of %s at 00:00:00 UTC', (query, ms) => {
-    expect(compile(query).params[0]).toBe(ms / 1000);
-  });
+    ['after:2020', 1577833200],
+    ['after:2020-03', 1583017200],
+    ['after:2020-03-15', 1584226800],
+    ['after:2020-12-31', 1609369200],
+  ])(
+    'starts the day, month or year of %s at Berlin midnight',
+    (query, seconds) => {
+      expect(compile(query, { timeZone: 'Europe/Berlin' }).params[0]).toBe(
+        seconds,
+      );
+    },
+  );
 
   it('does not map years below 100 into the 1900s', () => {
     const firstDayOfYear50 = new Date(0);

@@ -88,6 +88,7 @@ describe('compiled query semantics', () => {
       includeDeleted,
       limit: MAX_PAGE_SIZE,
       offset: 0,
+      timeZone: 'UTC',
     });
     return new Set(db.selectArrays(sql, params).map(([id]) => id as number));
   }

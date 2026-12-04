@@ -26,6 +26,7 @@ const defaults: SearchRequest = {
   limit: 50,
   includeDeleted: false,
   withTotal: true,
+  timeZone: 'UTC',
 };
 
 describe('searchMessages on the corpus', () => {
@@ -251,6 +252,20 @@ describe('searchMessages on the corpus', () => {
     it('keeps the last second of a day inside the day', () => {
       expect(keys('after:2020-01-10 before:2020-01-11')).toEqual(['M3', 'M2']);
       expect(keys('after:2018-12-31 before:2019-01-01')).toEqual(['M7']);
+    });
+
+    it('cuts days at midnight in the given time zone', () => {
+      expect(keys('after:2020-01-11', { timeZone: 'Europe/Berlin' })).toEqual([
+        'M5',
+        'M8',
+        'M3',
+      ]);
+      expect(
+        keys('after:2019 before:2020', { timeZone: 'Europe/Berlin' }),
+      ).toEqual(['M1', 'M7']);
+      expect(
+        keys('before:2020-01-11', { timeZone: 'America/New_York' }),
+      ).toEqual(['M8', 'M3', 'M2', 'M1', 'M7']);
     });
 
     it('rolls month and year over', () => {

@@ -21,6 +21,8 @@ export interface SearchRequest {
   withTotal?: boolean;
   /** Limits hits to messages with a location in the folder with exactly this path. */
   folderPath?: string;
+  /** IANA zone whose calendar days `before:` and `after:` mean, e.g. `Europe/Berlin`. */
+  timeZone: string;
 }
 
 export interface MessageRow {

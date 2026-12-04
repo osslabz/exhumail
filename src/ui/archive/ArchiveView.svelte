@@ -28,6 +28,7 @@
   import { parseQuery } from '../../core/query/parseQuery';
   import { describeEmptyList } from '../list/emptyList';
   import { describeMessageCount } from '../list/rowText';
+  import { localTimeZone } from '../text/formatDate';
   import { effectiveSort } from '../list/listSort';
   import MessageList from '../list/MessageList.svelte';
   import {
@@ -136,6 +137,7 @@
             includeDeleted: filter.includeDeleted,
             withTotal,
             folderPath: filter.folderPath ?? undefined,
+            timeZone: localTimeZone(),
           }),
         () => (listRevision += 1),
       ),

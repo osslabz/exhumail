@@ -48,6 +48,7 @@ const search: SearchRequest = {
   limit: 50,
   includeDeleted: false,
   withTotal: true,
+  timeZone: 'UTC',
 };
 
 const unconfirmed: StartIndexOptions = { indexInMemoryConfirmed: false };

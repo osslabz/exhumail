@@ -62,9 +62,9 @@
     if (!(event.target instanceof Element)) return;
     const item = itemOf(event.target);
     if (item?.dataset.path === undefined) return;
-    if (event.target.closest('[data-testid="folder-toggle"]')) {
+    if (event.target.closest('[data-folder-toggle]')) {
       setCollapsed(item.dataset.path, !collapsed.has(item.dataset.path));
-    } else if (event.target.closest('[data-testid="folder-select"]')) {
+    } else if (event.target.closest('[data-folder-row]')) {
       onSelect(item.dataset.path, false);
       focusItem(item.dataset.path);
     }
@@ -100,10 +100,11 @@
     aria-expanded={parent ? !collapsed.has(node.path) : undefined}
     tabindex={node.path === tabStop ? 0 : -1}
   >
-    <div class="row" data-testid="folder-select">
+    <div class="row" data-testid="folder-select" data-folder-row>
       <span
         class="toggle"
         data-testid={parent ? 'folder-toggle' : undefined}
+        data-folder-toggle={parent ? '' : undefined}
         aria-hidden="true"
       >
         {#if parent}{collapsed.has(node.path) ? '▸' : '▾'}{/if}
@@ -127,6 +128,7 @@
   role="tree"
   aria-label="Folders"
   data-testid="folder-tree"
+  data-focus-area="tree"
   bind:this={tree}
   onclick={click}
   onkeydown={keydown}

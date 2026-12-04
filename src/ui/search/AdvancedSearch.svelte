@@ -82,6 +82,7 @@
   aria-label="Search options"
   tabindex="-1"
   data-testid="advanced-search"
+  data-focus-area="text-field"
   hidden={!open}
   oninput={formChanged}
   onchange={formChanged}

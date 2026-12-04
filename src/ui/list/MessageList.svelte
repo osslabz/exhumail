@@ -270,6 +270,7 @@
       aria-label="Messages"
       aria-activedescendant={activeDescendant}
       data-testid="message-list"
+      data-focus-area="list"
       style:--row-height="{ROW_HEIGHT}px"
       bind:this={viewport}
       bind:clientHeight={viewportHeight}

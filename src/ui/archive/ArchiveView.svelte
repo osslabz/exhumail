@@ -15,11 +15,8 @@
   import MessageList from '../list/MessageList.svelte';
   import { ArchiveViewModel } from './archiveViewModel';
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
-  import {
-    commandFor,
-    type Command,
-    type FocusArea,
-  } from '../keyboard/shortcuts';
+  import { commandFor, type Command } from '../keyboard/shortcuts';
+  import { currentFocusArea } from '../keyboard/focusArea';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
   import { reactiveState } from '../reactiveState';
@@ -132,40 +129,6 @@
     return () => model.dispose();
   });
 
-  const NON_TEXT_INPUT_TYPES = [
-    'button',
-    'checkbox',
-    'color',
-    'file',
-    'hidden',
-    'image',
-    'radio',
-    'range',
-    'reset',
-    'submit',
-  ];
-  const TEXT_ENTRY_CONTROLS = [
-    `input${NON_TEXT_INPUT_TYPES.map((type) => `:not([type="${type}" i])`).join('')}`,
-    'textarea',
-    'select',
-    '[contenteditable]:not([contenteditable="false" i])',
-  ].join(', ');
-
-  function focusAreaOf(active: Element | null): FocusArea {
-    if (document.querySelector('dialog:modal')) return 'dialog';
-    if (!active) return 'other';
-    const inside = (testId: string) =>
-      active.closest(`[data-testid="${testId}"]`) !== null;
-    if (inside('search-input')) return 'search';
-    if (inside('advanced-search') || active.matches(TEXT_ENTRY_CONTROLS)) {
-      return 'text-field';
-    }
-    if (inside('folder-tree')) return 'tree';
-    if (inside('message-list')) return 'list';
-    if (inside('reader-pane')) return 'reader';
-    return 'other';
-  }
-
   const commands: Record<Command, () => void> = {
     'focus-search': () => searchBar?.focusAndSelect(),
     'next-message': () => void messageList?.move('next-message'),
@@ -177,7 +140,7 @@
 
   function keydown(event: KeyboardEvent) {
     if (event.defaultPrevented || event.isComposing) return;
-    const command = commandFor(event, focusAreaOf(document.activeElement));
+    const command = commandFor(event, currentFocusArea(document));
     if (!command) return;
     event.preventDefault();
     commands[command]();

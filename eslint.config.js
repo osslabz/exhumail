@@ -4,6 +4,9 @@ import globals from 'globals';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
+const TEST_ID_MESSAGE =
+  'Test ids are for tests; give production code an attribute of its own.';
+
 export default defineConfig(
   {
     ignores: [
@@ -39,6 +42,33 @@ export default defineConfig(
   {
     files: ['*.{js,ts}', 'build/**', 'scripts/**', 'tests/**'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['src/**'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'Literal[value=/data-testid/]', message: TEST_ID_MESSAGE },
+        {
+          selector: 'TemplateElement[value.raw=/data-testid/]',
+          message: TEST_ID_MESSAGE,
+        },
+        {
+          selector:
+            "MemberExpression[property.name='testid']:not(AssignmentExpression > MemberExpression.left)",
+          message: TEST_ID_MESSAGE,
+        },
+        {
+          selector:
+            "MemberExpression[computed=true][property.value='testid']:not(AssignmentExpression > MemberExpression.left)",
+          message: TEST_ID_MESSAGE,
+        },
+        {
+          selector: "ObjectPattern > Property[key.name='testid']",
+          message: TEST_ID_MESSAGE,
+        },
+      ],
+    },
   },
   {
     files: ['src/core/**'],

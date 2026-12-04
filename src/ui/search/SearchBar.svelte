@@ -160,6 +160,7 @@
       <input
         type="search"
         data-testid="search-input"
+        data-focus-area="search"
         placeholder="Search mail"
         aria-label="Search mail"
         bind:this={input}

@@ -133,6 +133,7 @@
     <section
       class="pane reader"
       data-testid="reader-pane"
+      data-focus-area="reader"
       aria-label="Message"
       tabindex="0"
       bind:this={readerPane}

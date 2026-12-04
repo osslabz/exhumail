@@ -3,6 +3,7 @@ import type { DetectedArchive } from '../core/archive/detectArchive';
 import { exceedsMemoryModeLimit, type ScanResult } from '../core/archive/model';
 import {
   describeError,
+  ExhumailError,
   MessageParseError,
   SchemaVersionError,
 } from '../core/errors';
@@ -72,6 +73,15 @@ type PreparedIndexDatabase =
   | OpenedIndexDatabase
   | Extract<OpenIndexOutcome, { kind: 'newer-schema' }>
   | { kind: 'outdated' };
+
+export class OtherArchiveOpenError extends ExhumailError {
+  // Class names are mangled in the production bundle; the literal still matches across the worker boundary.
+  override readonly name = 'OtherArchiveOpenError';
+
+  constructor() {
+    super('Another archive is open');
+  }
+}
 
 export interface StartIndexOptions {
   indexInMemoryConfirmed: boolean;
@@ -360,8 +370,8 @@ export class IndexSession {
     await this.running?.settled;
   }
 
-  search(request: SearchRequest): SearchResponse {
-    const { db } = this.requireIndex();
+  search(archiveId: string, request: SearchRequest): SearchResponse {
+    const { db } = this.requireIndex(archiveId);
     // Committed batches change the hits between pages, so a list would go stale at once.
     if (this.running !== undefined) return searchMessages(db, request);
     const key = hitListKey(request);
@@ -379,8 +389,11 @@ export class IndexSession {
     };
   }
 
-  listFolders({ includeDeleted }: { includeDeleted: boolean }): FolderCount[] {
-    const index = this.requireIndex();
+  listFolders(
+    archiveId: string,
+    { includeDeleted }: { includeDeleted: boolean },
+  ): FolderCount[] {
+    const index = this.requireIndex(archiveId);
     let counts = index.folderCounts.get(includeDeleted);
     if (counts === undefined) {
       counts = listFolderCounts(index.db, { includeDeleted });
@@ -389,12 +402,15 @@ export class IndexSession {
     return counts.map((count) => ({ ...count }));
   }
 
-  getIndexReport(): IndexReport {
-    return readIndexReport(this.requireIndex().db);
+  getIndexReport(archiveId: string): IndexReport {
+    return readIndexReport(this.requireIndex(archiveId).db);
   }
 
-  async getMessage(messageId: number): Promise<MessageOutcome> {
-    const found = await this.loadBytes(messageId);
+  async getMessage(
+    archiveId: string,
+    messageId: number,
+  ): Promise<MessageOutcome> {
+    const found = await this.loadBytes(archiveId, messageId);
     if (found === undefined) return { kind: 'not-found' };
     const { stored, loaded } = found;
     if (loaded.kind !== 'loaded') {
@@ -419,8 +435,11 @@ export class IndexSession {
     }
   }
 
-  async getRawMessage(messageId: number): Promise<RawMessageOutcome> {
-    const found = await this.loadBytes(messageId);
+  async getRawMessage(
+    archiveId: string,
+    messageId: number,
+  ): Promise<RawMessageOutcome> {
+    const found = await this.loadBytes(archiveId, messageId);
     if (found === undefined) return { kind: 'not-found' };
     const { loaded } = found;
     if (loaded.kind !== 'loaded') return loaded;
@@ -432,11 +451,12 @@ export class IndexSession {
   }
 
   private async loadBytes(
+    archiveId: string,
     messageId: number,
   ): Promise<
     { stored: StoredMessageLocations; loaded: LoadedMessageBytes } | undefined
   > {
-    const { db } = this.requireIndex();
+    const { db } = this.requireIndex(archiveId);
     const stored = readMessageLocations(db, messageId);
     if (stored === undefined) return undefined;
     const loaded = await loadMessageBytes(
@@ -491,8 +511,12 @@ export class IndexSession {
     }
   }
 
-  private requireIndex(): OpenIndex {
+  /** With `archiveId`, refuses an index opened for another archive. */
+  private requireIndex(archiveId?: string): OpenIndex {
     if (this.index === undefined) throw new Error('No index is open');
+    if (archiveId !== undefined && archiveId !== this.index.archiveId) {
+      throw new OtherArchiveOpenError();
+    }
     return this.index;
   }
 }

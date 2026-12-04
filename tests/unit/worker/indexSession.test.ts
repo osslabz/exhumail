@@ -30,6 +30,7 @@ import { trackTransactions } from '../../../src/core/index/transaction';
 import type { OpenedIndexDatabase } from '../../../src/worker/indexDatabase';
 import {
   IndexSession,
+  OtherArchiveOpenError,
   type IndexSessionDeps,
   type StartIndexOptions,
 } from '../../../src/worker/indexSession';
@@ -83,8 +84,12 @@ function mailboxesWithChangedInbox() {
   });
 }
 
-function idOf(session: IndexSession, query: string): number {
-  const { rows } = session.search({ ...search, query });
+function idOf(
+  session: IndexSession,
+  query: string,
+  archiveId = 'archive',
+): number {
+  const { rows } = session.search(archiveId, { ...search, query });
   expect(rows).toHaveLength(1);
   return rows[0].id;
 }
@@ -192,7 +197,7 @@ describe('IndexSession', () => {
       supported: SCHEMA_VERSION,
     });
     expect(opened.db.isOpen()).toBe(false);
-    expect(() => session.search(search)).toThrow('No index is open');
+    expect(() => session.search('archive', search)).toThrow('No index is open');
   });
 
   it.each<{ name: string; meta: Record<string, string> }>([
@@ -230,7 +235,7 @@ describe('IndexSession', () => {
     const { tree, detected } = await corpusScan();
     session.useScan(tree, detected, 'archive');
     await session.startIndex(unconfirmed, silent);
-    expect(session.search(search).total).toBe(7);
+    expect(session.search('archive', search).total).toBe(7);
   });
 
   it('removes an outdated index and reports it missing when only an existing index may open', async () => {
@@ -251,7 +256,7 @@ describe('IndexSession', () => {
     expect(openWhenRemoved).toBe(false);
     expect(removeDatabase).toHaveBeenCalledExactlyOnceWith('archive');
     expect(openDatabase).toHaveBeenCalledTimes(1);
-    expect(() => session.search(search)).toThrow('No index is open');
+    expect(() => session.search('archive', search)).toThrow('No index is open');
   });
 
   it('passes a locked removal of an outdated index through', async () => {
@@ -267,7 +272,7 @@ describe('IndexSession', () => {
       reason: 'held',
     });
     expect(openDatabase).toHaveBeenCalledTimes(1);
-    expect(() => session.search(search)).toThrow('No index is open');
+    expect(() => session.search('archive', search)).toThrow('No index is open');
   });
 
   it('fails when the rebuilt index is still outdated', async () => {
@@ -289,7 +294,7 @@ describe('IndexSession', () => {
       handles.map((handle) => handle.kind === 'opened' && handle.db.isOpen()),
     ).toEqual([false, false]);
     expect(removeDatabase).toHaveBeenCalledExactlyOnceWith('archive');
-    expect(() => session.search(search)).toThrow('No index is open');
+    expect(() => session.search('archive', search)).toThrow('No index is open');
   });
 
   it('passes a locked outcome through', async () => {
@@ -301,7 +306,7 @@ describe('IndexSession', () => {
       kind: 'locked',
       reason: 'held',
     });
-    expect(() => session.search(search)).toThrow('No index is open');
+    expect(() => session.search('archive', search)).toThrow('No index is open');
   });
 
   it('rejects the calls that need an index when none is open', async () => {
@@ -312,9 +317,9 @@ describe('IndexSession', () => {
     await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
       'No index is open',
     );
-    expect(() => session.listFolders({ includeDeleted: false })).toThrow(
-      'No index is open',
-    );
+    expect(() =>
+      session.listFolders('archive', { includeDeleted: false }),
+    ).toThrow('No index is open');
   });
 
   it('indexes the scanned folder and searches it', async () => {
@@ -329,11 +334,12 @@ describe('IndexSession', () => {
       kind: 'finished',
       summary: { status: 'completed' },
     });
-    expect(session.search(search).total).toBe(7);
+    expect(session.search('archive', search).total).toBe(7);
     expect(
-      session.search({ ...search, limit: 2, withTotal: false }).total,
+      session.search('archive', { ...search, limit: 2, withTotal: false })
+        .total,
     ).toBeUndefined();
-    expect(session.listFolders({ includeDeleted: false })).toEqual([
+    expect(session.listFolders('archive', { includeDeleted: false })).toEqual([
       {
         folderPath: 'ImapMail/imap.example.com/Büro'.normalize('NFD'),
         messages: 2,
@@ -442,7 +448,7 @@ describe('IndexSession', () => {
     await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
       'No folder has been scanned',
     );
-    expect(session.search(search).total).toBe(0);
+    expect(session.search('b', search).total).toBe(0);
   });
 
   it('uses a scan made after the open', async () => {
@@ -476,7 +482,7 @@ describe('IndexSession', () => {
       kind: 'needs-memory-confirmation',
       mailboxBytes: 1_000_000_001,
     });
-    expect(session.search(search).total).toBe(0);
+    expect(session.search('archive', search).total).toBe(0);
     await expect(
       session.startIndex(
         { ...unconfirmed, indexInMemoryConfirmed: true },
@@ -565,13 +571,13 @@ describe('IndexSession', () => {
 
     await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
       if (total.sourcesDone === 0) return;
-      totals.push(session.search(search).total ?? -1);
+      totals.push(session.search('archive', search).total ?? -1);
     });
 
     expect(totals.length).toBeGreaterThan(0);
     expect(totals[0]).toBeGreaterThan(0);
     expect(totals.every((total) => total >= 0 && total <= 7)).toBe(true);
-    expect(session.search(search).total).toBe(7);
+    expect(session.search('archive', search).total).toBe(7);
   });
 
   describe('paging from a hit list', () => {
@@ -598,9 +604,13 @@ describe('IndexSession', () => {
     }
 
     /** Starts a query generation and builds its hit list; returns the ids at offset 4 in that list. */
-    function buildList(session: IndexSession, db: Database): number[] {
-      session.search(firstPage);
-      session.search(page(2));
+    function buildList(
+      session: IndexSession,
+      db: Database,
+      archiveId = 'archive',
+    ): number[] {
+      session.search(archiveId, firstPage);
+      session.search(archiveId, page(2));
       return ids(searchMessages(db, page(4)).rows);
     }
 
@@ -612,9 +622,9 @@ describe('IndexSession', () => {
       const fresh = searchMessages(db, page(4)).rows;
 
       expect(ids(fresh)).not.toEqual(listed);
-      expect(ids(session.search(page(4)).rows)).toEqual(listed);
-      session.search(firstPage);
-      expect(session.search(page(4)).rows).toEqual(fresh);
+      expect(ids(session.search('archive', page(4)).rows)).toEqual(listed);
+      session.search('archive', firstPage);
+      expect(session.search('archive', page(4)).rows).toEqual(fresh);
     });
 
     it.each([
@@ -639,14 +649,14 @@ describe('IndexSession', () => {
       await session.open('a');
       session.useScan(tree, detected, 'a');
       await session.startIndex(unconfirmed, silent);
-      const listed = buildList(session, corpus.db);
+      const listed = buildList(session, corpus.db, 'a');
 
       await closing(session);
       await session.open('b');
       const fresh = searchMessages(undated, page(4)).rows;
 
       expect(ids(fresh)).not.toEqual(listed);
-      expect(session.search(page(4)).rows).toEqual(fresh);
+      expect(session.search('b', page(4)).rows).toEqual(fresh);
     });
 
     it.each([
@@ -669,11 +679,11 @@ describe('IndexSession', () => {
           withTotal: false,
         };
         const otherPage: SearchRequest = { ...listedPage, ...other };
-        session.search({ ...listedPage, withTotal: true });
-        const listedIds = ids(session.search(listedPage).rows);
+        session.search('archive', { ...listedPage, withTotal: true });
+        const listedIds = ids(session.search('archive', listedPage).rows);
         const otherBefore = searchMessages(db, otherPage).rows;
 
-        const { rows } = session.search(otherPage);
+        const { rows } = session.search('archive', otherPage);
 
         expect(rows).toEqual(otherBefore);
         expect(ids(rows)).not.toEqual(listedIds);
@@ -684,10 +694,24 @@ describe('IndexSession', () => {
 
         expect(ids(listedAfter)).not.toEqual(listedIds);
         expect(ids(otherAfter)).not.toEqual(ids(otherBefore));
-        expect(ids(session.search(listedPage).rows)).toEqual(listedIds);
-        expect(session.search(otherPage).rows).toEqual(otherAfter);
+        expect(ids(session.search('archive', listedPage).rows)).toEqual(
+          listedIds,
+        );
+        expect(session.search('archive', otherPage).rows).toEqual(otherAfter);
       },
     );
+
+    it('keeps the hit list across a refused search', async () => {
+      const { session, db } = await indexedCorpus();
+      const listed = buildList(session, db);
+      db.exec('UPDATE message SET date = NULL');
+
+      expect(() => session.search('other', firstPage)).toThrow(
+        OtherArchiveOpenError,
+      );
+
+      expect(ids(session.search('archive', page(4)).rows)).toEqual(listed);
+    });
 
     it('drops the hit list when an index run starts', async () => {
       const { session, db } = await indexedCorpus();
@@ -700,7 +724,7 @@ describe('IndexSession', () => {
       const fresh = searchMessages(db, page(4)).rows;
 
       expect(ids(fresh)).not.toEqual(listed);
-      expect(session.search(page(4)).rows).toEqual(fresh);
+      expect(session.search('archive', page(4)).rows).toEqual(fresh);
     });
 
     it('answers per page while an index run is in progress', async () => {
@@ -713,9 +737,9 @@ describe('IndexSession', () => {
       const answers: { served: MessageRow[]; fresh: MessageRow[] }[] = [];
 
       await session.startIndex(unconfirmed, () => {
-        if (answers.length === 0) session.search(firstPage);
+        if (answers.length === 0) session.search('archive', firstPage);
         answers.push({
-          served: session.search(page(2)).rows,
+          served: session.search('archive', page(2)).rows,
           fresh: searchMessages(opened.db, page(2)).rows,
         });
       });
@@ -743,7 +767,7 @@ describe('IndexSession', () => {
       kind: 'finished',
       summary: { status: 'cancelled' },
     });
-    expect(session.search(search).total).toBe(0);
+    expect(session.search('b', search).total).toBe(0);
   });
 
   it('closes the previous database when another archive opens', async () => {
@@ -772,7 +796,7 @@ describe('IndexSession', () => {
 
     expect(first.kind === 'opened' && first.db.isOpen()).toBe(false);
     expect(second.kind === 'opened' && second.db.isOpen()).toBe(true);
-    expect(session.search(search).total).toBe(0);
+    expect(session.search('b', search).total).toBe(0);
   });
 
   it('keeps opening after an open failed', async () => {
@@ -818,7 +842,7 @@ describe('IndexSession', () => {
     await session.open('archive');
     session.useScan(first, await detectArchive(first), 'archive');
     await session.startIndex(unconfirmed, silent);
-    const before = session.search(search).total;
+    const before = session.search('archive', search).total;
 
     const unreadable = listSourceTree(
       'archive',
@@ -828,7 +852,7 @@ describe('IndexSession', () => {
     session.useScan(unreadable, await detectArchive(unreadable), 'archive');
     await session.startIndex(unconfirmed, silent);
 
-    expect(session.search(search).total).toBe(before);
+    expect(session.search('archive', search).total).toBe(before);
   });
 
   describe('a directory whose listing fails on some walks only', () => {
@@ -863,7 +887,7 @@ describe('IndexSession', () => {
       await session.open('archive');
       session.useScan(tree, detected, 'archive');
       await session.startIndex(unconfirmed, silent);
-      return session.search(search).total ?? -1;
+      return session.search('archive', search).total ?? -1;
     }
 
     it('keeps the index when only the scan could not list it', async () => {
@@ -874,7 +898,7 @@ describe('IndexSession', () => {
       session.useScan(tree, await detectArchive(tree), 'archive');
       await session.startIndex(unconfirmed, silent);
 
-      expect(session.search(search).total).toBe(before);
+      expect(session.search('archive', search).total).toBe(before);
     });
 
     it('keeps the index when resuming after a scan that could not list it', async () => {
@@ -886,7 +910,7 @@ describe('IndexSession', () => {
       await session.startIndex(unconfirmed, silent);
       await session.startIndex(unconfirmed, silent);
 
-      expect(session.search(search).total).toBe(before);
+      expect(session.search('archive', search).total).toBe(before);
     });
   });
 
@@ -897,12 +921,16 @@ describe('IndexSession', () => {
     session.useScan(tree, detected, 'archive');
     await session.startIndex(unconfirmed, silent);
 
-    const counts = session.listFolders({ includeDeleted: false });
+    const counts = session.listFolders('archive', { includeDeleted: false });
     counts[0].messages = 99;
     counts.pop();
 
-    expect(session.listFolders({ includeDeleted: false })).toHaveLength(3);
-    expect(session.listFolders({ includeDeleted: false })[0].messages).toBe(2);
+    expect(
+      session.listFolders('archive', { includeDeleted: false }),
+    ).toHaveLength(3);
+    expect(
+      session.listFolders('archive', { includeDeleted: false })[0].messages,
+    ).toBe(2);
   });
 
   it('caches folder counts until the next index run finishes', async () => {
@@ -913,13 +941,16 @@ describe('IndexSession', () => {
     await session.open('archive');
     session.useScan(tree, detected, 'archive');
     await session.startIndex(unconfirmed, silent);
-    const folders = () => session.listFolders({ includeDeleted: false });
+    const folders = () =>
+      session.listFolders('archive', { includeDeleted: false });
     const before = folders();
 
     opened.db.exec('UPDATE message SET is_deleted = 1');
 
     expect(folders()).toEqual(before);
-    expect(session.listFolders({ includeDeleted: true })).not.toEqual(before);
+    expect(
+      session.listFolders('archive', { includeDeleted: true }),
+    ).not.toEqual(before);
     await session.startIndex(unconfirmed, silent);
     expect(folders()).toEqual([]);
   });
@@ -935,7 +966,7 @@ describe('IndexSession', () => {
       await session.startIndex(unconfirmed, silent);
 
       expect(counted.walks()).toBe(1);
-      expect(session.search(search).total).toBe(7);
+      expect(session.search('archive', search).total).toBe(7);
     });
 
     it('walks the folder again for a later run', async () => {
@@ -965,7 +996,9 @@ describe('IndexSession', () => {
       files = listedFiles(mailboxesWithChangedInbox(), 2);
       await session.startIndex(unconfirmed, silent);
 
-      expect(session.search({ ...search, query: 'xie' }).total).toBe(1);
+      expect(session.search('archive', { ...search, query: 'xie' }).total).toBe(
+        1,
+      );
     });
 
     it("serves a read before the first run from the scan's walk", async () => {
@@ -983,7 +1016,7 @@ describe('IndexSession', () => {
       );
 
       await expect(
-        session.getMessage(idOf(session, 'from:müller')),
+        session.getMessage('archive', idOf(session, 'from:müller')),
       ).resolves.toMatchObject({ kind: 'loaded' });
       expect(counted.walks()).toBe(1);
     });
@@ -1001,7 +1034,7 @@ describe('IndexSession', () => {
       await session.open('archive');
       session.useScan(counted.tree, detected, 'archive');
 
-      await session.getMessage(idOf(session, 'from:müller'));
+      await session.getMessage('archive', idOf(session, 'from:müller'));
 
       expect(detected.scan.mailboxes).toEqual([]);
       expect(counted.walks()).toBe(2);
@@ -1026,7 +1059,9 @@ describe('IndexSession', () => {
       await session.startIndex(unconfirmed, silent);
 
       expect(counted.walks()).toBe(1);
-      expect(session.search({ ...search, query: 'xie' }).total).toBe(1);
+      expect(session.search('archive', { ...search, query: 'xie' }).total).toBe(
+        1,
+      );
     });
   });
 
@@ -1050,7 +1085,10 @@ describe('IndexSession', () => {
     it('reads an indexed message from the scanned folder', async () => {
       const session = await indexedSession();
 
-      const outcome = await session.getMessage(idOf(session, 'from:müller'));
+      const outcome = await session.getMessage(
+        'archive',
+        idOf(session, 'from:müller'),
+      );
 
       expect(outcome).toMatchObject({
         kind: 'loaded',
@@ -1063,9 +1101,12 @@ describe('IndexSession', () => {
 
     it('shows the header date the list shows', async () => {
       const session = await indexedSession();
-      const [row] = session.search({ ...search, query: 'from:müller' }).rows;
+      const [row] = session.search('archive', {
+        ...search,
+        query: 'from:müller',
+      }).rows;
 
-      const outcome = await session.getMessage(row.id);
+      const outcome = await session.getMessage('archive', row.id);
 
       expect(row.date).toBe(1552636800);
       expect(outcome).toMatchObject({
@@ -1079,9 +1120,9 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'undated', bytes: mbox(undated) },
       ]);
-      const [row] = session.search(search).rows;
+      const [row] = session.search('archive', search).rows;
 
-      const outcome = await session.getMessage(row.id);
+      const outcome = await session.getMessage('archive', row.id);
 
       expect(row.date).toBe(1502709825);
       expect(outcome).toMatchObject({
@@ -1103,9 +1144,9 @@ describe('IndexSession', () => {
           ]),
         },
       ]);
-      const [row] = session.search(search).rows;
+      const [row] = session.search('archive', search).rows;
 
-      const outcome = await session.getMessage(row.id);
+      const outcome = await session.getMessage('archive', row.id);
 
       expect(row.date).toBe(883613263);
       expect(outcome).toMatchObject({
@@ -1118,6 +1159,7 @@ describe('IndexSession', () => {
       const session = await indexedSession();
 
       const outcome = await session.getMessage(
+        'archive',
         idOf(session, 'subject:quarterly'),
       );
 
@@ -1136,7 +1178,7 @@ describe('IndexSession', () => {
       const id = idOf(session, 'from:müller');
       const location = readMessageLocations(db, id)!.locations[0];
 
-      const outcome = await session.getRawMessage(id);
+      const outcome = await session.getRawMessage('archive', id);
 
       expect(outcome).toMatchObject({
         kind: 'loaded',
@@ -1152,9 +1194,9 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'big', bytes: mbox(largeAttachmentMessage(6_000_000)) },
       ]);
-      const [{ id }] = session.search(search).rows;
+      const [{ id }] = session.search('archive', search).rows;
 
-      const outcome = await session.getRawMessage(id);
+      const outcome = await session.getRawMessage('archive', id);
 
       expect(outcome).toMatchObject({ kind: 'loaded', truncated: true });
       if (outcome.kind !== 'loaded') return;
@@ -1173,17 +1215,19 @@ describe('IndexSession', () => {
           bytes: mbox(messageBytes([...padding, '', 'x'], 'lf')),
         },
       ]);
-      const [{ id }] = session.search(search).rows;
+      const [{ id }] = session.search('archive', search).rows;
 
-      const outcome = await session.getMessage(id);
+      const outcome = await session.getMessage('archive', id);
 
       expect(outcome).toMatchObject({ kind: 'parse-failed' });
       expect(outcome.kind === 'parse-failed' && outcome.reason).toMatch(
         /^MessageParseError/,
       );
-      await expect(session.getRawMessage(id)).resolves.toMatchObject({
-        kind: 'loaded',
-      });
+      await expect(session.getRawMessage('archive', id)).resolves.toMatchObject(
+        {
+          kind: 'loaded',
+        },
+      );
     });
 
     it('hands out the unescaped bytes of the shown copy', async () => {
@@ -1194,9 +1238,9 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'escaped', bytes: mbox(message) },
       ]);
-      const [{ id }] = session.search(search).rows;
+      const [{ id }] = session.search('archive', search).rows;
 
-      const outcome = await session.getMessage(id);
+      const outcome = await session.getMessage('archive', id);
 
       const text =
         outcome.kind === 'loaded'
@@ -1212,11 +1256,11 @@ describe('IndexSession', () => {
       const tree = treeOf(mailboxesWithChangedInbox());
       session.useScan(tree, await detectArchive(tree), 'archive');
 
-      await expect(session.getMessage(id)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', id)).resolves.toMatchObject({
         kind: 'stale',
         locations: [{ folderPath: INBOX, shown: false }],
       });
-      await expect(session.getRawMessage(id)).resolves.toEqual({
+      await expect(session.getRawMessage('archive', id)).resolves.toEqual({
         kind: 'stale',
       });
     });
@@ -1230,10 +1274,10 @@ describe('IndexSession', () => {
       const tree = treeOf(remaining);
       session.useScan(tree, await detectArchive(tree), 'archive');
 
-      await expect(session.getMessage(id)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', id)).resolves.toMatchObject({
         kind: 'stale',
       });
-      await expect(session.getRawMessage(id)).resolves.toEqual({
+      await expect(session.getRawMessage('archive', id)).resolves.toEqual({
         kind: 'stale',
       });
     });
@@ -1246,10 +1290,10 @@ describe('IndexSession', () => {
       );
       await session.open('archive');
 
-      await expect(session.getMessage(1)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', 1)).resolves.toMatchObject({
         kind: 'files-unavailable',
       });
-      await expect(session.getRawMessage(1)).resolves.toEqual({
+      await expect(session.getRawMessage('archive', 1)).resolves.toEqual({
         kind: 'files-unavailable',
       });
     });
@@ -1270,14 +1314,16 @@ describe('IndexSession', () => {
       const tree = treeOf(queryCorpusMailboxes());
       await session.open('archive');
       session.useScan(tree, await detectArchive(tree), 'archive');
-      await expect(session.getMessage(1)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', 1)).resolves.toMatchObject({
         kind: 'loaded',
       });
       await session.close();
-      await expect(session.getMessage(1)).rejects.toThrow('No index is open');
+      await expect(session.getMessage('archive', 1)).rejects.toThrow(
+        'No index is open',
+      );
       await session.open('archive');
 
-      await expect(session.getMessage(1)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', 1)).resolves.toMatchObject({
         kind: 'files-unavailable',
       });
     });
@@ -1291,7 +1337,7 @@ describe('IndexSession', () => {
 
       await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
         if (total.sourcesDone === 0) return;
-        reads.push(session.getMessage(1));
+        reads.push(session.getMessage('archive', 1));
       });
 
       expect(reads.length).toBeGreaterThan(0);
@@ -1316,9 +1362,12 @@ describe('IndexSession', () => {
       session.useScan(racing, detected, 'archive');
       await session.startIndex(unconfirmed, silent);
       await session.startIndex(unconfirmed, silent);
-      const [{ id }] = session.search({ ...search, query: 'from:müller' }).rows;
+      const [{ id }] = session.search('archive', {
+        ...search,
+        query: 'from:müller',
+      }).rows;
 
-      await expect(session.getMessage(id)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', id)).resolves.toMatchObject({
         kind: 'stale',
       });
     });
@@ -1328,11 +1377,11 @@ describe('IndexSession', () => {
       const id = idOf(session, 'from:müller');
       const changed = treeOf(mailboxesWithChangedInbox());
 
-      const read = session.getMessage(id);
+      const read = session.getMessage('archive', id);
       session.useScan(changed, await detectArchive(changed), 'archive');
 
       await expect(read).resolves.toMatchObject({ kind: 'loaded' });
-      await expect(session.getMessage(id)).resolves.toMatchObject({
+      await expect(session.getMessage('archive', id)).resolves.toMatchObject({
         kind: 'stale',
       });
     });
@@ -1349,12 +1398,12 @@ describe('IndexSession', () => {
       await session.open('a');
       session.useScan(tree, await detectArchive(tree), 'a');
 
-      const read = session.getMessage(1);
+      const read = session.getMessage('a', 1);
       const reopened = session.open('b');
 
       await expect(read).resolves.toMatchObject({ kind: 'loaded' });
       await reopened;
-      await expect(session.getMessage(1)).resolves.toEqual({
+      await expect(session.getMessage('b', 1)).resolves.toEqual({
         kind: 'not-found',
       });
     });
@@ -1375,7 +1424,9 @@ describe('IndexSession', () => {
         kind: 'finished',
         summary: { status: 'cancelled' },
       });
-      expect(() => session.search(search)).toThrow('No index is open');
+      expect(() => session.search('archive', search)).toThrow(
+        'No index is open',
+      );
     });
 
     it('cancels a running index before removing the database', async () => {
@@ -1403,10 +1454,10 @@ describe('IndexSession', () => {
     it('reports not-found for an unknown id', async () => {
       const session = await indexedSession();
 
-      await expect(session.getMessage(9999)).resolves.toEqual({
+      await expect(session.getMessage('archive', 9999)).resolves.toEqual({
         kind: 'not-found',
       });
-      await expect(session.getRawMessage(9999)).resolves.toEqual({
+      await expect(session.getRawMessage('archive', 9999)).resolves.toEqual({
         kind: 'not-found',
       });
     });
@@ -1414,18 +1465,65 @@ describe('IndexSession', () => {
     it('returns the index report', async () => {
       const session = await indexedSession();
 
-      expect(session.getIndexReport()).toEqual(readIndexReport(db));
+      expect(session.getIndexReport('archive')).toEqual(readIndexReport(db));
+    });
+
+    it('refuses reads for an archive that is not the open one', async () => {
+      const session = await indexedSession();
+      const id = idOf(session, 'from:müller');
+
+      expect(() => session.search('other', search)).toThrow(
+        OtherArchiveOpenError,
+      );
+      expect(() =>
+        session.listFolders('other', { includeDeleted: false }),
+      ).toThrow(OtherArchiveOpenError);
+      expect(() => session.getIndexReport('other')).toThrow(
+        OtherArchiveOpenError,
+      );
+      await expect(session.getMessage('other', id)).rejects.toThrow(
+        OtherArchiveOpenError,
+      );
+      await expect(session.getRawMessage('other', id)).rejects.toThrow(
+        OtherArchiveOpenError,
+      );
     });
 
     it('rejects reads without an open index', async () => {
       const session = newSession();
 
-      await expect(session.getMessage(1)).rejects.toThrow('No index is open');
-      await expect(session.getRawMessage(1)).rejects.toThrow(
+      await expect(session.getMessage('archive', 1)).rejects.toThrow(
         'No index is open',
       );
-      expect(() => session.getIndexReport()).toThrow('No index is open');
+      await expect(session.getRawMessage('archive', 1)).rejects.toThrow(
+        'No index is open',
+      );
+      expect(() => session.getIndexReport('archive')).toThrow(
+        'No index is open',
+      );
     });
+  });
+
+  it('refuses a read for the archive that was open before another opened', async () => {
+    const filled = await buildQueryCorpus();
+    databases.push(filled);
+    const queue: OpenedIndexDatabase[] = [
+      { kind: 'opened', db: filled, storage: 'memory' },
+      memoryDatabase(),
+    ];
+    const session = newSession(() => Promise.resolve(queue.shift()!));
+    await session.open('a');
+    await session.open('b');
+
+    expect(() => session.search('a', search)).toThrow(OtherArchiveOpenError);
+    expect(session.search('b', search).total).toBe(0);
+  });
+
+  it('names the refusal so it survives the worker boundary', () => {
+    const refusal = new OtherArchiveOpenError();
+
+    expect(refusal.name).toBe('OtherArchiveOpenError');
+    expect(refusal.message).toBe('Another archive is open');
   });
 
   it('refuses to index a scan of another archive', async () => {
@@ -1437,7 +1535,7 @@ describe('IndexSession', () => {
     await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
       'The scan belongs to another archive',
     );
-    expect(session.search(search).total).toBe(0);
+    expect(session.search('b', search).total).toBe(0);
   });
 
   it('refuses a scan made before opening another archive', async () => {

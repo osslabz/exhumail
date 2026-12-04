@@ -161,7 +161,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   ) {
     this.list = new MessageListModel(
       (filter, offset, limit, withTotal) =>
-        this.worker.search({
+        this.worker.search(this.options.archiveId, {
           query: filter.query,
           sort: filter.sort,
           offset,
@@ -186,7 +186,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       rowAt: (index) => list.rowAt(index),
       load: (visible) => list.load(visible),
     });
-    this.reader = new ReaderModel(worker);
+    this.reader = new ReaderModel(worker, options.archiveId);
     const { archiveId, scan, record } = options;
     this.lifecycle = new IndexLifecycle(worker, {
       archiveId,
@@ -346,7 +346,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     if (this.disposed) return;
     const request = ++this.folderCountsRequest;
     try {
-      const counts = await this.worker.listFolders({
+      const counts = await this.worker.listFolders(this.options.archiveId, {
         includeDeleted: this.state.includeDeleted,
       });
       if (request !== this.folderCountsRequest || this.disposed) return;

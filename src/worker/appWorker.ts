@@ -98,12 +98,16 @@ const api: AppWorkerApi = {
     }
   },
   cancelIndex: () => session.cancelIndex(),
-  search: (request) => Promise.resolve(session.search(request)),
-  listFolders: (options) => Promise.resolve(session.listFolders(options)),
-  getMessage: async (messageId) =>
-    transferMessage(await session.getMessage(messageId)),
-  getRawMessage: (messageId) => session.getRawMessage(messageId),
-  getIndexReport: () => Promise.resolve(session.getIndexReport()),
+  search: (archiveId, request) =>
+    Promise.resolve(session.search(archiveId, request)),
+  listFolders: (archiveId, options) =>
+    Promise.resolve(session.listFolders(archiveId, options)),
+  getMessage: async (archiveId, messageId) =>
+    transferMessage(await session.getMessage(archiveId, messageId)),
+  getRawMessage: (archiveId, messageId) =>
+    session.getRawMessage(archiveId, messageId),
+  getIndexReport: (archiveId) =>
+    Promise.resolve(session.getIndexReport(archiveId)),
   closeArchive: () => session.close(),
   removeArchiveIndex: (archiveId) => session.removeIndex(archiveId),
 };

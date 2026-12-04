@@ -85,11 +85,18 @@ export interface AppWorkerApi {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexOutcome>;
   cancelIndex(): Promise<void>;
-  search(request: SearchRequest): Promise<SearchResponse>;
-  listFolders(options: { includeDeleted: boolean }): Promise<FolderCount[]>;
-  getMessage(messageId: number): Promise<MessageOutcome>;
-  getRawMessage(messageId: number): Promise<RawMessageOutcome>;
-  getIndexReport(): Promise<IndexReport>;
+  /** `archiveId` names the index the caller expects; a call for another open index rejects with OtherArchiveOpenError. */
+  search(archiveId: string, request: SearchRequest): Promise<SearchResponse>;
+  listFolders(
+    archiveId: string,
+    options: { includeDeleted: boolean },
+  ): Promise<FolderCount[]>;
+  getMessage(archiveId: string, messageId: number): Promise<MessageOutcome>;
+  getRawMessage(
+    archiveId: string,
+    messageId: number,
+  ): Promise<RawMessageOutcome>;
+  getIndexReport(archiveId: string): Promise<IndexReport>;
   closeArchive(): Promise<void>;
   /** Deletes the archive's index from this browser; the mail files are never touched. */
   removeArchiveIndex(archiveId: string): Promise<RemoveIndexOutcome>;

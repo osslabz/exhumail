@@ -46,7 +46,13 @@ const SOURCE: RawMessageOutcome = {
 
 const RELOADED_SOURCE: RawMessageOutcome = { ...SOURCE, text: 'Subject: Hi' };
 
+// A worker error arrives as Comlink rebuilds it: a plain Error that keeps its name and message.
+const REFUSAL = Object.assign(new Error('Another archive is open'), {
+  name: 'OtherArchiveOpenError',
+});
+
 interface PendingCall<T> {
+  archiveId: string;
   id: number;
   resolve(value: T): void;
   reject(error: unknown): void;
@@ -57,10 +63,14 @@ function deferredWorker() {
   const messages: PendingCall<MessageOutcome>[] = [];
   const sources: PendingCall<RawMessageOutcome>[] = [];
   const worker: ReaderWorker = {
-    getMessage: (id) =>
-      new Promise((resolve, reject) => messages.push({ id, resolve, reject })),
-    getRawMessage: (id) =>
-      new Promise((resolve, reject) => sources.push({ id, resolve, reject })),
+    getMessage: (archiveId, id) =>
+      new Promise((resolve, reject) =>
+        messages.push({ archiveId, id, resolve, reject }),
+      ),
+    getRawMessage: (archiveId, id) =>
+      new Promise((resolve, reject) =>
+        sources.push({ archiveId, id, resolve, reject }),
+      ),
   };
   return { worker, messages, sources };
 }
@@ -85,7 +95,7 @@ function readerWithFakes() {
   const { worker, messages, sources } = deferredWorker();
   const { urls, blobs, live } = fakeUrls();
   return {
-    model: new ReaderModel(worker, urls),
+    model: new ReaderModel(worker, 'mail', urls),
     messages,
     sources,
     blobs,
@@ -103,7 +113,7 @@ const linksOf = (model: ReaderModel) => [
 describe('ReaderModel', () => {
   it('starts with no message', () => {
     expect(
-      new ReaderModel(deferredWorker().worker, fakeUrls().urls).state,
+      new ReaderModel(deferredWorker().worker, 'mail', fakeUrls().urls).state,
     ).toEqual({
       messageId: null,
       outcome: undefined,
@@ -133,6 +143,22 @@ describe('ReaderModel', () => {
     messages[0]?.resolve(LOADED);
     await settle();
     expect(seen.at(-1)).toBe(LOADED);
+  });
+
+  it('asks for the message and source of its archive', async () => {
+    const { model, messages, sources } = readerWithFakes();
+    model.show(7);
+    messages[0]?.resolve(LOADED);
+    await settle();
+
+    model.toggleSource();
+
+    expect(messages.map(({ archiveId, id }) => [archiveId, id])).toEqual([
+      ['mail', 7],
+    ]);
+    expect(sources.map(({ archiveId, id }) => [archiveId, id])).toEqual([
+      ['mail', 7],
+    ]);
   });
 
   it('drops a message that answers after another was shown', async () => {
@@ -399,17 +425,21 @@ describe('ReaderModel', () => {
   });
 
   it('revokes every link and ignores answers after dispose', async () => {
-    const { model, messages, live } = readerWithFakes();
+    const { model, messages, sources, live } = readerWithFakes();
     model.show(1);
     messages[0]?.resolve(LOADED);
     await settle();
     model.show(2);
+    model.toggleSource();
     model.dispose();
     messages[1]?.resolve(LOADED);
+    // Once another archive is open, the worker refuses the source still in flight.
+    sources[0]?.reject(REFUSAL);
     await settle();
     expect(live.size).toBe(0);
     expect(model.state.messageId).toBe(2);
     expect(model.state.outcome).toBeUndefined();
+    expect(model.state.raw).toBeUndefined();
   });
 
   it('revokes the links of the shown message on dispose', async () => {

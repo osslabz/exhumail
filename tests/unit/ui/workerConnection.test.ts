@@ -93,7 +93,7 @@ describe('connectWorker', () => {
         }),
     });
     const answered = async () =>
-      new WeakRef(await connection.api.getRawMessage(1));
+      new WeakRef(await connection.api.getRawMessage('mail', 1));
 
     const answers = [await answered(), await answered()];
     await new Promise((resolve) => setImmediate(resolve));
@@ -126,7 +126,7 @@ describe('connectWorker', () => {
         { indexInMemoryConfirmed: false },
         Comlink.proxy(() => {}),
       ),
-      connection.api.search({
+      connection.api.search('mail', {
         query: '',
         sort: 'newest',
         offset: 0,

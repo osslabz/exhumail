@@ -106,7 +106,7 @@ export class IndexLifecycle {
     if (this.disposed) return;
     try {
       this.update({
-        report: await this.worker.getIndexReport(),
+        report: await this.worker.getIndexReport(this.options.archiveId),
         reportError: undefined,
       });
     } catch (error) {

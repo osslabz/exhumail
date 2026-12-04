@@ -39,18 +39,21 @@ import { counts } from '../../helpers/counts.ts';
 import { rowWith } from '../../helpers/messageRow.ts';
 
 interface PendingSearch {
+  archiveId: string;
   request: SearchRequest;
   resolve(overrides?: Partial<SearchResponse>): void;
   reject(error: unknown): void;
 }
 
 interface PendingCall<T> {
+  archiveId: string;
   id: number;
   resolve(value: T): void;
   reject(error: unknown): void;
 }
 
 interface PendingCount {
+  archiveId: string;
   options: { includeDeleted: boolean };
   resolve(counts: FolderCount[]): void;
   reject(error: unknown): void;
@@ -99,6 +102,7 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
   const sources: PendingCall<RawMessageOutcome>[] = [];
   const opens: Parameters<ArchiveViewWorker['openIndex']>[] = [];
   const runs: PendingRun[] = [];
+  const reports: string[] = [];
   let cancels = 0;
   const report = { sources: [] as IndexedSource[] };
   const worker: ArchiveViewWorker = {
@@ -114,10 +118,14 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
       cancels += 1;
       return Promise.resolve();
     },
-    getIndexReport: () => Promise.resolve({ sources: [...report.sources] }),
-    search: (request) =>
+    getIndexReport: (archiveId) => {
+      reports.push(archiveId);
+      return Promise.resolve({ sources: [...report.sources] });
+    },
+    search: (archiveId, request) =>
       new Promise<SearchResponse>((resolve, reject) => {
         searches.push({
+          archiveId,
           request,
           resolve: (overrides = {}) => {
             const { offset, limit } = request;
@@ -135,14 +143,18 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
           reject,
         });
       }),
-    listFolders: (options) =>
+    listFolders: (archiveId, options) =>
       new Promise<FolderCount[]>((resolve, reject) => {
-        folderCalls.push({ options, resolve, reject });
+        folderCalls.push({ archiveId, options, resolve, reject });
       }),
-    getMessage: (id) =>
-      new Promise((resolve, reject) => messages.push({ id, resolve, reject })),
-    getRawMessage: (id) =>
-      new Promise((resolve, reject) => sources.push({ id, resolve, reject })),
+    getMessage: (archiveId, id) =>
+      new Promise((resolve, reject) =>
+        messages.push({ archiveId, id, resolve, reject }),
+      ),
+    getRawMessage: (archiveId, id) =>
+      new Promise((resolve, reject) =>
+        sources.push({ archiveId, id, resolve, reject }),
+      ),
   };
   return {
     ...worker,
@@ -152,6 +164,7 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
     sources,
     opens,
     runs,
+    reports,
     cancels: () => cancels,
     /** The sources every later report lists. */
     report,
@@ -231,6 +244,11 @@ async function listedModel(setup: ModelSetup = {}) {
 const WARNING: QueryWarning = { kind: 'unterminated-quote', token: '"abc' };
 
 const NOT_FOUND: MessageOutcome = { kind: 'not-found' };
+
+// A worker error arrives as Comlink rebuilds it: a plain Error that keeps its name and message.
+const REFUSAL = Object.assign(new Error('Another archive is open'), {
+  name: 'OtherArchiveOpenError',
+});
 
 /** A first page whose rows sit three below where the fake worker's ids put them: id 5 at index 8. */
 const ROWS_SHIFTED_BY_THREE = Array.from({ length: PAGE_SIZE }, (_, i) =>
@@ -622,6 +640,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(1, 1);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    model.reader.toggleSource();
     model.setIncludeDeleted(true);
     worker.searches.at(-1)?.resolve();
     await settle();
@@ -645,7 +664,9 @@ describe('ArchiveViewModel', () => {
     const readerState = model.reader.state;
 
     model.dispose();
-    worker.searches.at(-1)?.resolve();
+    // Once another archive is open, the worker refuses what this one still has in flight.
+    worker.searches.at(-1)?.reject(REFUSAL);
+    worker.sources.forEach((source) => source.reject(REFUSAL));
     moveSearch?.resolve();
     worker.searches.forEach((search) => search.resolve());
     worker.folderCalls.forEach((call) =>
@@ -675,6 +696,7 @@ describe('ArchiveViewModel', () => {
     expect(worker.searches).toHaveLength(searches);
     expect(worker.folderCalls).toHaveLength(folderCalls);
     expect(worker.messages.map(({ id }) => id)).toEqual([1]);
+    expect(worker.sources.map(({ id }) => id)).toEqual([1]);
     expect(worker.runs).toHaveLength(1);
     expect(worker.cancels()).toBe(0);
     expect(worker.opens).toHaveLength(1);
@@ -682,6 +704,28 @@ describe('ArchiveViewModel', () => {
     expect(model.state).toBe(state);
     expect(model.reader.state).toBe(readerState);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('names its archive in every read', async () => {
+    const { model, worker, openIndex } = modelWith();
+    await openIndex();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+
+    model.reader.toggleSource();
+
+    const reads = [
+      worker.searches,
+      worker.folderCalls,
+      worker.messages,
+      worker.sources,
+    ].map((calls) => calls.map(({ archiveId }) => archiveId));
+    for (const archiveIds of [...reads, worker.reports]) {
+      expect(archiveIds.length).toBeGreaterThan(0);
+      expect(new Set(archiveIds)).toEqual(new Set(['mail']));
+    }
   });
 
   it('opens the index, then lists, counts and indexes', async () => {

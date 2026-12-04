@@ -97,6 +97,17 @@ describe('IndexLifecycle.open', () => {
     expect(last()?.state).toEqual({ kind });
   });
 
+  it('loads the report of its archive', async () => {
+    const getIndexReport = vi.fn<IndexLifecycleWorker['getIndexReport']>(() =>
+      Promise.resolve(EMPTY_REPORT),
+    );
+    const { lifecycle } = lifecycleFor(fakeWorker({ getIndexReport }));
+
+    await lifecycle.open();
+
+    expect(getIndexReport).toHaveBeenCalledExactlyOnceWith('mail');
+  });
+
   it('opens an index that exists only when told so', async () => {
     const openIndex = vi.fn<IndexLifecycleWorker['openIndex']>(() =>
       Promise.resolve({ kind: 'missing' }),

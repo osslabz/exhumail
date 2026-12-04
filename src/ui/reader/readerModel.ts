@@ -64,6 +64,7 @@ export class ReaderModel implements StateSource<ReaderState> {
 
   constructor(
     private readonly worker: ReaderWorker,
+    private readonly archiveId: string,
     private readonly urls: ObjectUrls = BROWSER_URLS,
   ) {}
 
@@ -117,7 +118,7 @@ export class ReaderModel implements StateSource<ReaderState> {
     const { messageId } = this.state;
     if (messageId === null) return;
     const current = () => request === this.messageRequest;
-    void this.worker.getMessage(messageId).then(
+    void this.worker.getMessage(this.archiveId, messageId).then(
       (outcome) => {
         if (current()) this.replaceOutcome(outcome);
       },
@@ -139,7 +140,7 @@ export class ReaderModel implements StateSource<ReaderState> {
     const { messageId, showSource, raw } = this.state;
     if (messageId === null || !showSource || raw !== undefined) return;
     const current = () => request === this.sourceRequest;
-    void this.worker.getRawMessage(messageId).then(
+    void this.worker.getRawMessage(this.archiveId, messageId).then(
       (result) => {
         if (current()) this.store.update({ raw: result });
       },

@@ -73,7 +73,7 @@ async function run(): Promise<PageBenchResult> {
   const queries: QueryTiming[] = [];
   for (const { label, query, sort } of BENCH_QUERIES) {
     const search = () =>
-      worker.search({
+      worker.search(ARCHIVE_ID, {
         query,
         sort,
         offset: 0,
@@ -102,7 +102,7 @@ async function run(): Promise<PageBenchResult> {
   const deepPages: DeepPageTiming[] = [];
   for (const { label, query, sort, folderPath } of DEEP_PAGE_QUERIES) {
     const request = { query, sort, folderPath, includeDeleted: false };
-    const { total = 0 } = await worker.search({
+    const { total = 0 } = await worker.search(ARCHIVE_ID, {
       ...request,
       offset: 0,
       limit: LIST_PAGE_SIZE,
@@ -111,7 +111,7 @@ async function run(): Promise<PageBenchResult> {
     });
     const offset = deepestOffset(total, LIST_PAGE_SIZE);
     const search = () =>
-      worker.search({
+      worker.search(ARCHIVE_ID, {
         ...request,
         offset,
         limit: LIST_PAGE_SIZE,

@@ -29,16 +29,14 @@
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
   import {
     commandFor,
-    READER_SELECT_DELAY_MS,
     type Command,
     type FocusArea,
   } from '../keyboard/shortcuts';
   import ReopenFolder from '../folderAccess/ReopenFolder.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
-  import { ReaderModel } from '../reader/readerModel';
   import { reactiveState } from '../reactiveState';
   import SearchBar from '../search/SearchBar.svelte';
-  import { debounce, throttle } from '../timing';
+  import { throttle } from '../timing';
   import ArchiveLayout from '../layout/ArchiveLayout.svelte';
   import {
     DEFAULT_LAYOUT,
@@ -92,7 +90,6 @@
     if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
-  let selectedId = $state<number | null>(null);
   let messageList = $state<{
     focus(): void;
     move(direction: 'next-message' | 'previous-message'): Promise<void>;
@@ -120,6 +117,9 @@
   const listState = $derived(archive.current.list);
   const resultCount = $derived(archive.current.resultCount);
   const warnings = $derived(archive.current.warnings);
+  const selectedId = $derived(archive.current.selectedId);
+  // Named apart from the `reader` snippet, which would shadow it in the markup.
+  const readerState = reactiveState(model.reader);
 
   let view = $state.raw<IndexView>({ state: { kind: 'idle' } });
   const rootName = $derived(record?.rootName ?? scan?.tree.name ?? archiveId);
@@ -152,10 +152,6 @@
         },
       }),
   );
-
-  // The view is made for one archive, so the initial worker is the one to use.
-  const readerModel = untrack(() => new ReaderModel(worker));
-  const readerState = reactiveState(readerModel);
 
   // The worker can want the confirmation even where the scan alone did not call for it.
   const showMemoryWarning = $derived(
@@ -192,7 +188,7 @@
     }
     void lifecycle.run().then(() => {
       if (closed) return;
-      readerModel.reload();
+      model.reader.reload();
       void model.reloadFolderCounts();
       void model.refreshList();
     });
@@ -216,21 +212,9 @@
     return () => {
       closed = true;
       refreshWhileIndexing.cancel();
-      showSelectedLater.cancel();
       lifecycle.dispose();
-      readerModel.dispose();
       model.dispose();
     };
-  });
-
-  // Holding a key through the list must not read every message passed.
-  const showSelectedLater = debounce(
-    (id: number | null) => readerModel.show(id),
-    READER_SELECT_DELAY_MS,
-  );
-
-  $effect(() => {
-    showSelectedLater(selectedId);
   });
 
   const NON_TEXT_INPUT_TYPES = [
@@ -441,7 +425,6 @@
       list={listState}
       controls={model}
       {selectedId}
-      onSelect={(id: number) => (selectedId = id)}
       {sort}
       {ranked}
       onSort={(choice: SearchSort) => model.setSort(choice)}
@@ -454,7 +437,7 @@
   {#snippet reader()}
     <ReaderPane
       reader={readerState.current}
-      controls={readerModel}
+      controls={model.reader}
       {query}
       onReindex={startIndexing}
       onPickFolder={onpickfolder}

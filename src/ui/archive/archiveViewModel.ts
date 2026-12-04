@@ -3,6 +3,9 @@ import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
 import type { AppWorkerApi } from '../../worker/api';
+import { READER_SELECT_DELAY_MS } from '../keyboard/shortcuts';
+import type { ListMove } from '../list/listNavigation';
+import { ListSelection } from '../list/listSelection';
 import { effectiveSort } from '../list/listSort';
 import {
   MessageListModel,
@@ -11,6 +14,7 @@ import {
 } from '../list/messageListModel';
 import { describeMessageCount } from '../list/rowText';
 import type { RowRange } from '../list/visibleRange';
+import { ReaderModel } from '../reader/readerModel';
 import { StateStore, type StateSource } from '../stateStore';
 import { localTimeZone } from '../text/formatDate';
 import { debounce } from '../timing';
@@ -21,7 +25,10 @@ export const FOLDER_KEY_DELAY_MS = 100;
 export const SCROLL_LOAD_DELAY_MS = 100;
 const FIRST_ROW = { start: 0, end: 1 };
 
-export type ArchiveViewWorker = Pick<AppWorkerApi, 'search' | 'listFolders'>;
+export type ArchiveViewWorker = Pick<
+  AppWorkerApi,
+  'search' | 'listFolders' | 'getMessage' | 'getRawMessage'
+>;
 
 export interface ArchiveViewOptions {
   /** Scrolls the message list to its first row; a new filter lists from the top. */
@@ -51,6 +58,7 @@ export interface ArchiveViewState {
   /** Messages per raw folder path; undefined until the first count lands. */
   readonly folderCounts: ReadonlyMap<string, number> | undefined;
   readonly list: ListState;
+  readonly selectedId: number | null;
   /** The count beside the search box; null while a different filter loads or before the first answer. */
   readonly resultCount: string | null;
   /** Warnings of the query on screen; none while a different filter loads. */
@@ -59,11 +67,13 @@ export interface ArchiveViewState {
 
 export type ListControls = Pick<
   ArchiveViewModel,
-  'showRows' | 'loadRows' | 'refreshList'
+  'showRows' | 'refreshList' | 'select' | 'moveSelection' | 'followSelectedRow'
 >;
 
 export class ArchiveViewModel implements StateSource<ArchiveViewState> {
+  readonly reader: ReaderModel;
   private readonly list: MessageListModel;
+  private readonly selection: ListSelection;
   private readonly store: StateStore<ArchiveViewState>;
   private sortChoice: SearchSort = 'relevance';
   private listing = false;
@@ -78,6 +88,10 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private readonly loadLater = debounce(
     (visible: RowRange) => void this.list.load(visible),
     SCROLL_LOAD_DELAY_MS,
+  );
+  private readonly showSelectedLater = debounce(
+    (id: number | null) => this.reader.show(id),
+    READER_SELECT_DELAY_MS,
   );
 
   constructor(
@@ -102,9 +116,22 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         });
       },
       () => {
-        if (!this.disposed) this.store.update(this.listParts());
+        if (this.disposed) return;
+        if (this.list.filter !== this.state.list.filter) {
+          this.selection.forgetIndex();
+        }
+        this.store.update(this.listParts());
       },
     );
+    const { list } = this;
+    this.selection = new ListSelection({
+      get total() {
+        return list.total ?? 0;
+      },
+      rowAt: (index) => list.rowAt(index),
+      load: (visible) => list.load(visible),
+    });
+    this.reader = new ReaderModel(worker);
     this.store = new StateStore<ArchiveViewState>({
       query: '',
       folderPath: '',
@@ -113,6 +140,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       ranked: false,
       folderCounts: undefined,
       ...this.listParts(),
+      selectedId: null,
     });
   }
 
@@ -167,14 +195,30 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     this.loadLater(visible);
   }
 
-  /** Loads rows now; Task 4 removes it from the public surface. */
-  loadRows(visible: RowRange): Promise<void> {
-    return this.list.load(visible);
-  }
-
   /** Refetches the current filter for the rows on screen. */
   refreshList(): Promise<void> {
     return this.list.refresh(this.visible);
+  }
+
+  /** Selects a row; the reader follows after READER_SELECT_DELAY_MS, so holding a key reads no message per row passed. */
+  select(id: number, index: number): void {
+    this.selection.select(id, index);
+    this.publishSelection();
+  }
+
+  async moveSelection(
+    direction: ListMove,
+    pageRows: number,
+  ): Promise<number | undefined> {
+    if (this.disposed) return undefined;
+    const index = await this.selection.move(direction, pageRows, this.visible);
+    if (index !== undefined) this.publishSelection();
+    return index;
+  }
+
+  /** Publishes nothing. */
+  followSelectedRow(): number {
+    return this.selection.followSelectedRow();
   }
 
   /** Task 5 makes it private. */
@@ -194,11 +238,20 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     }
   }
 
-  /** Cancels the timers; later answers publish nothing. */
+  /** Cancels the timers and stops the reader; later answers publish nothing. */
   dispose(): void {
     this.disposed = true;
     this.applyFilterLater.cancel();
     this.loadLater.cancel();
+    this.showSelectedLater.cancel();
+    this.reader.dispose();
+  }
+
+  private publishSelection(): void {
+    const id = this.selection.id;
+    if (this.disposed || id === this.state.selectedId) return;
+    this.store.update({ selectedId: id });
+    this.showSelectedLater(id);
   }
 
   private changeFilter(change: Partial<ArchiveViewState>): void {

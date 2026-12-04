@@ -5,8 +5,7 @@
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
   import { dateSortAfterClick } from './listSort';
   import type { EmptyListDescription } from './emptyList';
-  import { moveSelection, type ListMove } from './listNavigation';
-  import { PAGE_SIZE } from './messageListModel';
+  import type { ListMove } from './listNavigation';
   import { describeMessageCount, senderLabel, subjectLabel } from './rowText';
   import {
     rowOffset,
@@ -14,13 +13,12 @@
     scrollTopForRow,
     virtualTop,
   } from './scrollGeometry';
-  import { ROW_HEIGHT, visibleRange, type RowRange } from './visibleRange';
+  import { ROW_HEIGHT, visibleRange } from './visibleRange';
 
   interface Props {
     list: ListState;
     controls: ListControls;
     selectedId: number | null;
-    onSelect: (id: number) => void;
     /** The sort in effect, so `relevance` only while the query has ranked text. */
     sort: SearchSort;
     ranked: boolean;
@@ -35,7 +33,6 @@
     list,
     controls,
     selectedId,
-    onSelect,
     sort,
     ranked,
     onSort,
@@ -53,16 +50,11 @@
     PageDown: 'page-down',
     PageUp: 'page-up',
   };
-  // How far around the last selected index the selected message is looked for.
-  const SELECTION_SEARCH_ROWS = 2 * PAGE_SIZE;
 
   let viewport = $state<HTMLDivElement>();
   let showDeleted = $state<HTMLInputElement>();
   let scrollTop = $state(0);
   let viewportHeight = $state(0);
-  let lastSelectedIndex: number | null = null;
-  let moveCount = 0;
-  let pendingTarget: number | null = null;
   let announcement = $state('');
 
   // Stable across refreshes, which keep the filter object of the list they replace.
@@ -105,7 +97,6 @@
 
   $effect(() => {
     void listFilter;
-    lastSelectedIndex = null;
     untrack(() => {
       if (list.total === undefined) return;
       announcement =
@@ -130,42 +121,11 @@
   }
 
   function keepSelectionInPlace() {
-    if (selectedId === null || lastSelectedIndex === null || !viewport) return;
-    const found = findLoaded(selectedId, nearLastSelected());
-    if (found === null || found === lastSelectedIndex) return;
-    const shift = ((found - lastSelectedIndex) * ROW_HEIGHT) / geometry.ratio;
-    lastSelectedIndex = found;
-    viewport.scrollTop += shift;
+    if (!viewport) return;
+    const shift = controls.followSelectedRow();
+    if (shift === 0) return;
+    viewport.scrollTop += (shift * ROW_HEIGHT) / geometry.ratio;
     scrollTop = viewport.scrollTop;
-  }
-
-  function nearLastSelected(): RowRange {
-    const center = lastSelectedIndex ?? 0;
-    return {
-      start: center - SELECTION_SEARCH_ROWS,
-      end: center + SELECTION_SEARCH_ROWS,
-    };
-  }
-
-  function findLoaded(id: number, { start, end }: RowRange): number | null {
-    for (let i = Math.max(0, start); i < Math.min(total, end); i++) {
-      if (rowAt(i)?.id === id) return i;
-    }
-    return null;
-  }
-
-  function indexOfSelected(): number | null {
-    if (selectedId === null) return null;
-    if (lastSelectedIndex !== null) {
-      const near = findLoaded(selectedId, nearLastSelected());
-      if (near !== null) return near;
-    }
-    return findLoaded(selectedId, range);
-  }
-
-  function select(index: number, id: number) {
-    lastSelectedIndex = index;
-    onSelect(id);
   }
 
   function reveal(index: number) {
@@ -182,7 +142,7 @@
         ? event.target.closest<HTMLElement>('[data-message-id]')
         : null;
     if (!row) return;
-    select(Number(row.dataset.index), Number(row.dataset.messageId));
+    controls.select(Number(row.dataset.messageId), Number(row.dataset.index));
   }
 
   function keydown(event: KeyboardEvent) {
@@ -194,26 +154,8 @@
 
   /** Selects the row the move leads to and scrolls it into view. */
   export async function move(direction: ListMove) {
-    // A key pressed while an earlier move still loads continues from that move's target.
-    const from = pendingTarget ?? indexOfSelected() ?? lastSelectedIndex;
-    const target = moveSelection(from, direction, total, pageRows);
-    if (target === null) return;
-    pendingTarget = target;
-    const thisMove = ++moveCount;
-    const row = await loadRow(target);
-    if (thisMove !== moveCount) return;
-    pendingTarget = null;
-    if (!row) return;
-    select(target, row.id);
-    reveal(target);
-  }
-
-  // A refresh can replace the generation while the page loads, so the page is asked for once more.
-  async function loadRow(index: number) {
-    for (let attempt = 0; attempt < 2 && !rowAt(index); attempt++) {
-      await controls.loadRows({ start: index, end: index + 1 });
-    }
-    return rowAt(index);
+    const index = await controls.moveSelection(direction, pageRows);
+    if (index !== undefined) reveal(index);
   }
 
   function tryAgain() {

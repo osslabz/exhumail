@@ -12,9 +12,14 @@ import {
   FOLDER_KEY_DELAY_MS,
   SCROLL_LOAD_DELAY_MS,
 } from '../../../../src/ui/archive/archiveViewModel.ts';
+import { READER_SELECT_DELAY_MS } from '../../../../src/ui/keyboard/shortcuts.ts';
 import { PAGE_SIZE } from '../../../../src/ui/list/messageListModel.ts';
 import { describeMessageCount } from '../../../../src/ui/list/rowText.ts';
 import { localTimeZone } from '../../../../src/ui/text/formatDate.ts';
+import type {
+  MessageOutcome,
+  RawMessageOutcome,
+} from '../../../../src/worker/api.ts';
 
 const rowWith = (id: number): MessageRow => ({
   id,
@@ -35,6 +40,12 @@ interface PendingSearch {
   reject(error: unknown): void;
 }
 
+interface PendingCall<T> {
+  id: number;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+}
+
 interface PendingCount {
   options: { includeDeleted: boolean };
   resolve(counts: FolderCount[]): void;
@@ -45,6 +56,8 @@ interface PendingCount {
 function fakeWorker(total = 1000) {
   const searches: PendingSearch[] = [];
   const folderCalls: PendingCount[] = [];
+  const messages: PendingCall<MessageOutcome>[] = [];
+  const sources: PendingCall<RawMessageOutcome>[] = [];
   const worker: ArchiveViewWorker = {
     search: (request) =>
       new Promise<SearchResponse>((resolve, reject) => {
@@ -70,8 +83,12 @@ function fakeWorker(total = 1000) {
       new Promise<FolderCount[]>((resolve, reject) => {
         folderCalls.push({ options, resolve, reject });
       }),
+    getMessage: (id) =>
+      new Promise((resolve, reject) => messages.push({ id, resolve, reject })),
+    getRawMessage: (id) =>
+      new Promise((resolve, reject) => sources.push({ id, resolve, reject })),
   };
-  return { ...worker, searches, folderCalls };
+  return { ...worker, searches, folderCalls, messages, sources };
 }
 
 function modelWith() {
@@ -104,6 +121,13 @@ async function listedModel() {
 }
 
 const WARNING: QueryWarning = { kind: 'unterminated-quote', token: '"abc' };
+
+const NOT_FOUND: MessageOutcome = { kind: 'not-found' };
+
+/** A first page whose rows sit three below where the fake worker's ids put them: id 5 at index 8. */
+const ROWS_SHIFTED_BY_THREE = Array.from({ length: PAGE_SIZE }, (_, i) =>
+  rowWith(i < 3 ? 900 + i : i - 3),
+);
 
 describe('ArchiveViewModel', () => {
   beforeEach(() => {
@@ -349,6 +373,115 @@ describe('ArchiveViewModel', () => {
     ]);
   });
 
+  it('shows the selected message in the reader 100 ms later', async () => {
+    const { model, worker } = modelWith();
+    model.select(7, 0);
+    expect(model.state.selectedId).toBe(7);
+    expect(model.reader.state.messageId).toBeNull();
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS - 1);
+    expect(model.reader.state.messageId).toBeNull();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(model.reader.state.messageId).toBe(7);
+    expect(worker.messages.map(({ id }) => id)).toEqual([7]);
+  });
+
+  it('reads only the last of quick selections', async () => {
+    const { model, worker } = modelWith();
+    model.select(1, 0);
+    model.select(2, 1);
+    model.select(3, 2);
+    expect(model.state.selectedId).toBe(3);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(worker.messages.map(({ id }) => id)).toEqual([3]);
+  });
+
+  it('keeps the delay running when the same message is selected again', async () => {
+    const { model, worker } = modelWith();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS / 2);
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS / 2);
+    expect(model.reader.state.messageId).toBe(7);
+    expect(worker.messages.map(({ id }) => id)).toEqual([7]);
+  });
+
+  it('moves the selection and returns the row to reveal', async () => {
+    const { model } = await listedModel();
+    await expect(model.moveSelection('next-message', 10)).resolves.toBe(0);
+    expect(model.state.selectedId).toBe(model.state.list.rowAt(0)?.id);
+  });
+
+  it("forgets the selected row's index when the list shows another filter", async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    model.setQuery('b');
+    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    expect(model.state.list.rowAt(8)?.id).toBe(5);
+    expect(model.followSelectedRow()).toBe(0);
+  });
+
+  it('follows the selected row across a refresh', async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    void model.refreshList();
+    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    expect(model.followSelectedRow()).toBe(3);
+  });
+
+  it("moves from the stale index of a selected row a refresh did not reload (today's behaviour, fixed later)", async () => {
+    const { model, worker } = await listedModel();
+    model.showRows({ start: 250, end: 260 });
+    await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    model.select(250, 250);
+
+    // Three new messages arrive at the top while only the first page is on screen.
+    model.showRows({ start: 0, end: 10 });
+    void model.refreshList();
+    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    expect(model.followSelectedRow()).toBe(0);
+
+    const moved = model.moveSelection('next-message', 10);
+    await settle();
+    expect(worker.searches.at(-1)?.request).toMatchObject({ offset: 200 });
+    worker.searches.at(-1)?.resolve({
+      rows: Array.from({ length: PAGE_SIZE }, (_, i) => rowWith(197 + i)),
+    });
+    await expect(moved).resolves.toBe(251);
+    expect(model.state.selectedId).toBe(248);
+  });
+
+  it('publishes nothing when following the selected row', async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    void model.refreshList();
+    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    const listener = vi.fn();
+    model.subscribe(listener);
+    expect(model.followSelectedRow()).toBe(3);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('stops the reader on dispose', async () => {
+    const { model, worker } = modelWith();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    model.select(8, 1);
+
+    model.dispose();
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    worker.messages[0]?.resolve(NOT_FOUND);
+    await settle();
+
+    expect(worker.messages.map(({ id }) => id)).toEqual([7]);
+    expect(model.reader.state.outcome).toBeUndefined();
+  });
+
   it('changes nothing after dispose', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
@@ -379,6 +512,9 @@ describe('ArchiveViewModel', () => {
 
   it('stays quiet after dispose', async () => {
     const { model, worker } = await listedModel();
+    model.select(3, 3);
+    void model.moveSelection('last-message', 10);
+    const moveSearch = worker.searches.at(-1);
     void model.refreshList();
     void model.refreshList();
     model.showRows({ start: 300, end: 330 });
@@ -390,9 +526,12 @@ describe('ArchiveViewModel', () => {
 
     model.dispose();
     worker.searches.at(-1)?.resolve();
+    moveSearch?.resolve();
     await settle();
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
-    void model.loadRows({ start: 500, end: 530 });
+    model.select(9, 9);
+    void model.moveSelection('page-down', 10);
+    model.followSelectedRow();
     model.setQuery('x');
     model.selectFolder('Inbox', false);
     model.setIncludeDeleted(true);
@@ -404,6 +543,7 @@ describe('ArchiveViewModel', () => {
 
     expect(worker.searches).toHaveLength(searches);
     expect(worker.folderCalls).toHaveLength(folderCalls);
+    expect(worker.messages).toHaveLength(0);
     expect(listener).not.toHaveBeenCalled();
     expect(model.state).toBe(state);
   });

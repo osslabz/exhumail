@@ -397,9 +397,15 @@ describe('searchMessages on symbol-only terms', () => {
 
   beforeAll(async () => {
     db = await openTestDatabase();
-    const message = (subject: string, body: string, date: string, id: string) =>
+    const message = (
+      subject: string,
+      body: string,
+      date: string,
+      id: string,
+      from = 'a@example.com',
+    ) =>
       corpusMessage({
-        from: 'a@example.com',
+        from,
         to: ['b@example.com'],
         subject,
         body,
@@ -429,6 +435,13 @@ describe('searchMessages on symbol-only terms', () => {
               'Wed, 1 Jan 2020 10:00:00 +0000',
               'plain',
             ),
+            message(
+              'Payday',
+              'plain',
+              'Tue, 31 Dec 2019 10:00:00 +0000',
+              'payday',
+              'cash$$$@example.com',
+            ),
           ),
         ),
       ],
@@ -447,7 +460,7 @@ describe('searchMessages on symbol-only terms', () => {
   }
 
   it('finds symbols in subjects and addresses only', () => {
-    expect(subjects('$$$')).toEqual(['Price $$$ now']);
+    expect(subjects('$$$')).toEqual(['Price $$$ now', 'Payday']);
     expect(subjects(':-)')).toEqual(['Thanks :-)']);
     expect(subjects('subject:$$$')).toEqual(['Price $$$ now']);
     expect(subjects('###')).toEqual([]);

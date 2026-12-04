@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ByteCursor } from '../../../../src/core/readers/byteCursor.ts';
+import {
+  ByteCursor,
+  indexOfPattern,
+} from '../../../../src/core/readers/byteCursor.ts';
 import { DEFAULT_CHUNK_SIZE } from '../../../../src/core/readers/types.ts';
 import { countCopiedBytes } from '../../helpers/copyCounter.ts';
 import { spySource } from '../../helpers/spySource.ts';
@@ -99,6 +102,23 @@ describe.each([1, 2, 3, 5, 64, DEFAULT_CHUNK_SIZE])(
     });
   },
 );
+
+describe('indexOfPattern', () => {
+  it.each([
+    ['abc', 'ab', 0],
+    ['aaab', 'ab', 2],
+    ['xaxabc', 'abc', 3],
+    ['xxab', 'ab', 2],
+    ['xxa', 'ab', -1],
+    ['xab', 'abc', -1],
+    ['aaa', 'ab', -1],
+    ['xb', 'b', 1],
+    ['', 'a', -1],
+    ['ab', 'abc', -1],
+  ])('in %j finds %j at %i', (haystack, pattern, expected) => {
+    expect(indexOfPattern(encode(haystack), encode(pattern))).toBe(expected);
+  });
+});
 
 describe('ByteCursor', () => {
   it('throws RangeError for a length past the end', async () => {

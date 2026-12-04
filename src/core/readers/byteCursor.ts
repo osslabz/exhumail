@@ -2,6 +2,17 @@ import { elementAt } from '../indexedAccess';
 import type { ByteSource } from '../source/sourceTree';
 import { readChunks, type ScanOptions } from './chunks';
 
+function matchesRestAt(
+  bytes: Uint8Array,
+  pattern: Uint8Array,
+  at: number,
+): boolean {
+  for (let i = 1; i < pattern.length; i++) {
+    if (bytes[at + i] !== pattern[i]) return false;
+  }
+  return true;
+}
+
 /** Where `pattern` first starts in `bytes`, or -1. */
 export function indexOfPattern(bytes: Uint8Array, pattern: Uint8Array): number {
   const last = bytes.byteLength - pattern.length;
@@ -11,7 +22,7 @@ export function indexOfPattern(bytes: Uint8Array, pattern: Uint8Array): number {
     at !== -1 && at <= last;
     at = bytes.indexOf(first, at + 1)
   ) {
-    if (pattern.every((byte, i) => bytes[at + i] === byte)) return at;
+    if (matchesRestAt(bytes, pattern, at)) return at;
   }
   return -1;
 }

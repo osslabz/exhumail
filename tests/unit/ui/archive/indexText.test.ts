@@ -58,8 +58,6 @@ describe('describeIssue', () => {
     ['parse-error', 2, '2 messages could not be parsed'],
     ['read-error', 1, '1 mailbox could not be read'],
     ['read-error', 2, '2 mailboxes could not be read'],
-    ['no-reader', 1, '1 mailbox in a format Exhumail cannot read'],
-    ['no-reader', 2, '2 mailboxes in a format Exhumail cannot read'],
     ['anomaly:bad-record-magic', 1, '1 damaged region (bad-record-magic)'],
     ['anomaly:bad-record-magic', 2, '2 damaged regions (bad-record-magic)'],
   ] as const)('describes %s x %i', (kind, count, text) => {
@@ -85,13 +83,13 @@ describe('summarizeIssues', () => {
     const report: IndexReport = {
       sources: [
         source('a', [{ kind: 'read-error', count: 1 }]),
-        source('b', [{ kind: 'no-reader', count: 1 }]),
+        source('b', [{ kind: 'anomaly:bad-record-magic', count: 1 }]),
         source('c', [{ kind: 'parse-error', count: 1 }]),
       ],
     };
 
     expect(summarizeIssues(report).map(({ kind }) => kind)).toEqual([
-      'no-reader',
+      'anomaly:bad-record-magic',
       'parse-error',
       'read-error',
     ]);

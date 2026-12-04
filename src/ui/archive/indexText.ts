@@ -17,8 +17,6 @@ export function describeIssue(kind: IssueKind, count: number): string {
       return `${countLabel(count, 'message', 'messages')} could not be parsed`;
     case 'read-error':
       return `${countLabel(count, 'mailbox', 'mailboxes')} could not be read`;
-    case 'no-reader':
-      return `${countLabel(count, 'mailbox', 'mailboxes')} in a format Exhumail cannot read`;
     default:
       return `${countLabel(count, 'damaged region', 'damaged regions')} (${kind.slice(ANOMALY_PREFIX.length)})`;
   }

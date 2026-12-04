@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { unescapeMboxrdFrom } from '../../../../src/core/parse/unescapeFrom.ts';
-import { utf8 } from '../../../../scripts/fixtures/mboxCases';
+import { unescapeMboxrdFrom } from '../../../../../src/core/readers/mbox/unescapeFrom.ts';
+import { utf8 } from '../../../../../scripts/fixtures/mboxCases';
 
 const decoder = new TextDecoder();
 

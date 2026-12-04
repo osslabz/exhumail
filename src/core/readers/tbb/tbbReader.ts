@@ -6,7 +6,6 @@ import {
   type MailboxReader,
   type RawMessage,
   type ReadOptions,
-  type ReaderAnomalyKind,
 } from '../types';
 import {
   TBB_FILE_HEADER_LENGTH,
@@ -14,6 +13,13 @@ import {
   TBB_RECORD_MAGIC,
 } from './magic';
 import { flagsFromTbbStatus } from './status';
+
+export type TbbAnomalyKind =
+  | 'bad-file-header-length'
+  | 'truncated-file-header'
+  | 'bad-record-magic'
+  | 'bad-record-header-length'
+  | 'record-exceeds-file';
 
 const FILE_SIGNATURE_LENGTH = TBB_FILE_SIGNATURE.length;
 const HEADER_LENGTH_END = 6;
@@ -35,7 +41,7 @@ async function* readTbb(
 
   // Moves to the next record magic at or after `from`. Reports the anomaly with where reading resumes.
   async function resync(
-    kind: ReaderAnomalyKind,
+    kind: TbbAnomalyKind,
     offset: number,
     from: number,
   ): Promise<boolean> {
@@ -90,7 +96,7 @@ async function* readTbb(
       Math.min(remaining, MIN_RECORD_HEADER_LENGTH),
     );
     const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    let failure: ReaderAnomalyKind | undefined;
+    let failure: TbbAnomalyKind | undefined;
     if (remaining < TBB_RECORD_MAGIC.length) failure = 'record-exceeds-file';
     else if (!startsWith(head, TBB_RECORD_MAGIC)) failure = 'bad-record-magic';
     else if (remaining < HEADER_LENGTH_END) failure = 'record-exceeds-file';

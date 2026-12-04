@@ -4,7 +4,6 @@ import { MessageParseError } from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { readIndexReport } from '../../../../src/core/index/indexReport';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
-import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
@@ -95,17 +94,22 @@ describe('readIndexReport', () => {
 
   it('marks a failed source incomplete', async () => {
     await indexArchive(
-      [memorySource('Inbox', utf8('x'), { format: 'tbb' })],
-      testDeps(db, { readers: { mbox: mboxReader } }),
+      [
+        {
+          ...memorySource('Inbox', utf8('x')),
+          blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
+        },
+      ],
+      testDeps(db),
     );
 
     expect(readIndexReport(db).sources).toEqual([
       expect.objectContaining({
         path: 'Inbox',
-        format: 'tbb',
+        format: 'mbox',
         complete: false,
         messages: 0,
-        issues: [{ kind: 'no-reader', count: 1 }],
+        issues: [{ kind: 'read-error', count: 1 }],
       }),
     ]);
   });

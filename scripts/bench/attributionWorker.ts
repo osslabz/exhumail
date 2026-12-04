@@ -7,7 +7,7 @@ import type { IndexSource } from '../../src/core/index/types.ts';
 import { contentHash } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
-import { MAILBOX_READERS } from '../../src/core/readers/registry.ts';
+import { MAILBOX_FORMATS } from '../../src/core/readers/mailboxFormats.ts';
 import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
@@ -18,7 +18,7 @@ import type {
   ReindexReport,
 } from './chromiumAttribution.ts';
 import { mboxFile, simpleMessage, type Eol } from '../fixtures/mbox.ts';
-import { Stopwatch, timedReaders, timeStoreMethod } from './timing.ts';
+import { Stopwatch, timedFormats, timeStoreMethod } from './timing.ts';
 
 const REINDEXED_BOXES = ['Box-01', 'Box-10', 'Box-20'];
 const APPENDED_MESSAGE_DATE = new Date(Date.UTC(2025, 0, 1));
@@ -78,7 +78,7 @@ async function readAndHash(
 ): Promise<number> {
   const blob = await source.blob();
   const start = performance.now();
-  for await (const raw of MAILBOX_READERS[source.format].read(blob)) {
+  for await (const raw of MAILBOX_FORMATS[source.format].reader.read(blob)) {
     await contentHash(messageContent(raw.bytes, source.format), deps.hash);
   }
   return (performance.now() - start) / 1000;
@@ -170,7 +170,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     const writing = new Stopwatch();
     const deps: IndexDeps = {
       db,
-      readers: timedReaders(MAILBOX_READERS, reading),
+      formats: timedFormats(MAILBOX_FORMATS, reading),
       parse: (content) => parsing.time(() => parseMessage(content)),
       hash: (data) => hashing.time(() => crypto.subtle.digest('SHA-256', data)),
     };

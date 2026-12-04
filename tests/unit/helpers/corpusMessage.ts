@@ -1,8 +1,13 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
+import type { MailboxFormat } from '../../../src/core/archive/model';
 import type { IndexerDeps } from '../../../src/core/index/indexer';
 import type { IndexSource } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
-import { MAILBOX_READERS } from '../../../src/core/readers/registry';
+import { MAILBOX_FORMATS } from '../../../src/core/readers/mailboxFormats';
+import type {
+  MailboxFormatDescriptor,
+  MailboxReader,
+} from '../../../src/core/readers/types';
 import type { Eol } from '../../../scripts/fixtures/mbox';
 import {
   SEPARATORS,
@@ -94,13 +99,23 @@ export function memorySource(
   };
 }
 
+/** MAILBOX_FORMATS with `reader` in place of the real reader of `reader.format`. */
+export function formatsWithReader(
+  reader: MailboxReader,
+): Readonly<Record<MailboxFormat, MailboxFormatDescriptor>> {
+  return {
+    ...MAILBOX_FORMATS,
+    [reader.format]: { ...MAILBOX_FORMATS[reader.format], reader },
+  };
+}
+
 export function testDeps(
   db: Database,
   overrides: Partial<IndexerDeps> = {},
 ): IndexerDeps {
   return {
     db,
-    readers: MAILBOX_READERS,
+    formats: MAILBOX_FORMATS,
     parse: parseMessage,
     hash: sha256,
     ...overrides,

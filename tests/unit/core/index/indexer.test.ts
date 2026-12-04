@@ -1,12 +1,15 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
-import { indexArchive } from '../../../../src/core/index/indexer';
+import {
+  indexArchive,
+  type IndexerDeps,
+} from '../../../../src/core/index/indexer';
 import type { IndexProgress } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
-import { unescapeMboxrdFrom } from '../../../../src/core/parse/unescapeFrom';
-import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
+import { MAILBOX_FORMATS } from '../../../../src/core/readers/mailboxFormats';
+import { unescapeMboxrdFrom } from '../../../../src/core/readers/mbox/unescapeFrom';
 import type {
   MailboxReader,
   RawMessage,
@@ -18,6 +21,7 @@ import {
 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
+  formatsWithReader,
   mbox,
   mboxWith,
   memorySource,
@@ -385,7 +389,7 @@ describe('indexArchive', () => {
 
     await indexArchive(
       [memorySource('Inbox', bytes, { format: 'tbb' })],
-      testDeps(db, { readers: { tbb: reader } }),
+      testDeps(db, { formats: formatsWithReader(reader) }),
     );
 
     expect(db.selectValue(`SELECT date FROM message`)).toBe(883613263);
@@ -553,29 +557,10 @@ describe('indexArchive', () => {
     ]);
   });
 
-  it('fails a source without a reader and goes on', async () => {
-    const summary = await indexArchive(
-      [
-        memorySource('Inbox', utf8('x'), { format: 'tbb' }),
-        memorySource('a.mbox', mbox(simple('one'))),
-      ],
-      testDeps(db, { readers: { mbox: mboxReader } }),
-    );
-
-    expect(summary.status).toBe('completed');
-    expect(summary.sources.map(({ outcome }) => outcome)).toEqual([
-      'failed',
-      'indexed',
-    ]);
-    expect(summary.sources[0].readError).toBe('No reader for tbb');
-    expect(objects(`SELECT kind FROM index_issue`)).toEqual([
-      { kind: 'no-reader' },
-    ]);
-    expect(
-      db.selectValue(
-        `SELECT indexed_complete FROM source WHERE path = 'Inbox'`,
-      ),
-    ).toBe(0);
+  it('takes a descriptor for every format', () => {
+    // @ts-expect-error -- a formats table without tbb does not compile
+    const formats: IndexerDeps['formats'] = { mbox: MAILBOX_FORMATS.mbox };
+    expect(formats.mbox).toBe(MAILBOX_FORMATS.mbox);
   });
 
   it.each([1, 2])(
@@ -593,7 +578,7 @@ describe('indexArchive', () => {
 
       const summary = await indexArchive(
         [memorySource('a.mbox', utf8('x'))],
-        testDeps(db, { readers: { mbox: failing } }),
+        testDeps(db, { formats: formatsWithReader(failing) }),
         { batchSize },
       );
 
@@ -647,7 +632,7 @@ describe('indexArchive', () => {
 
     const summary = await indexArchive(
       [memorySource('a.mbox', utf8('x'))],
-      testDeps(db, { readers: { mbox: aborting } }),
+      testDeps(db, { formats: formatsWithReader(aborting) }),
       { signal: controller.signal, onProgress: (e) => events.push(e) },
     );
 

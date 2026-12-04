@@ -1,14 +1,10 @@
-import { isMboxSeparatorBytes } from '../readers/mbox/separator';
-import { hasTbbFileMagic } from '../readers/tbb/magic';
+import { MAILBOX_FORMATS } from '../readers/mailboxFormats';
 import type { MailboxFormat } from './model';
 
 export const SNIFF_BYTES = 1024;
 
-const LF = 0x0a;
+const FORMATS = Object.keys(MAILBOX_FORMATS) as MailboxFormat[];
 
 export function sniffMailboxFormat(head: Uint8Array): MailboxFormat | null {
-  if (hasTbbFileMagic(head)) return 'tbb';
-  const lineEnd = head.indexOf(LF);
-  if (lineEnd < 0) return null;
-  return isMboxSeparatorBytes(head.subarray(0, lineEnd + 1)) ? 'mbox' : null;
+  return FORMATS.find((format) => MAILBOX_FORMATS[format].sniff(head)) ?? null;
 }

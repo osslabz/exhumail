@@ -12,8 +12,7 @@ import { RAW_SOURCE_LIMIT } from '../../../src/core/parse/decodeRawMessage';
 import type { MessageOutcome } from '../../../src/worker/api';
 import type { IndexProgress } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
-import { mboxReader } from '../../../src/core/readers/mbox/mboxReader';
-import { tbbReader } from '../../../src/core/readers/tbb/tbbReader';
+import { MAILBOX_FORMATS } from '../../../src/core/readers/mailboxFormats';
 import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 import {
   listSourceTree,
@@ -99,7 +98,7 @@ describe('IndexSession', () => {
       openDatabase,
       removeDatabase,
       indexer: {
-        readers: { mbox: mboxReader, tbb: tbbReader },
+        formats: MAILBOX_FORMATS,
         parse: parseMessage,
         hash: sha256,
       },
@@ -1210,7 +1209,7 @@ describe('IndexSession', () => {
         openDatabase: () => Promise.resolve(memoryDatabase()),
         removeDatabase: () => Promise.resolve({ kind: 'removed' }),
         indexer: {
-          readers: { mbox: mboxReader },
+          formats: MAILBOX_FORMATS,
           parse: () => Promise.reject(error),
           hash: sha256,
         },

@@ -1,5 +1,5 @@
 import type { DetectedMailbox } from '../archive/model';
-import type { ReaderAnomalyKind } from '../readers/types';
+import type { ReaderAnomalyKind } from '../readers/mailboxFormats';
 import type { ByteSource } from '../source/sourceTree';
 
 export interface IndexSource extends Readonly<DetectedMailbox> {
@@ -51,4 +51,4 @@ export interface IndexRunSummary {
 }
 
 export type IssueKind =
-  'parse-error' | 'read-error' | 'no-reader' | `anomaly:${ReaderAnomalyKind}`;
+  'parse-error' | 'read-error' | `anomaly:${ReaderAnomalyKind}`;

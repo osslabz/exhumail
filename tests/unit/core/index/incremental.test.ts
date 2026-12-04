@@ -10,6 +10,7 @@ import type { MailboxReader } from '../../../../src/core/readers/types';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
+  formatsWithReader,
   mbox,
   memorySource,
   testDeps,
@@ -263,7 +264,7 @@ describe('incremental indexing', () => {
     };
     await indexArchive(
       [memorySource('a.mbox', mbox(simple('a')))],
-      testDeps(db, { readers: { mbox: reader } }),
+      testDeps(db, { formats: formatsWithReader(reader) }),
     );
     expect(count('index_issue')).toBe(1);
 
@@ -484,33 +485,6 @@ describe('incremental indexing', () => {
       ]);
       expect(count('index_issue')).toBe(0);
       expect(count('message_location')).toBe(1);
-    });
-  });
-
-  describe('a source without a reader', () => {
-    it('keeps the stored data of an existing source', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a')));
-      await indexArchive([source], testDeps(db));
-      const id = messageId('a');
-
-      const summary = await indexArchive(
-        [{ ...source, lastModified: 2 }],
-        testDeps(db, { readers: {} }),
-      );
-
-      expect(summary.sources[0]).toMatchObject({
-        outcome: 'failed',
-        readError: 'No reader for mbox',
-      });
-      expect(messageId('a')).toBe(id);
-      expect(matchIds('fts', 'worda')).toEqual([id]);
-      expect(count('message_location')).toBe(1);
-      expect(
-        db.selectObjects(`SELECT mtime, indexed_complete FROM source`),
-      ).toEqual([{ mtime: 1, indexed_complete: 1 }]);
-      expect(db.selectObjects(`SELECT kind FROM index_issue`)).toEqual([
-        { kind: 'no-reader' },
-      ]);
     });
   });
 

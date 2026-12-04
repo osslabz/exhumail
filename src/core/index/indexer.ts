@@ -3,9 +3,13 @@ import type { MailboxFormat } from '../archive/model';
 import { ExhumailError, MessageParseError, describeError } from '../errors';
 import { contentHash, type HashFunction } from '../parse/contentHash';
 import { plausibleDate } from '../parse/mailDate';
-import { messageContent } from '../parse/messageContent';
 import type { ParsedMessage } from '../parse/parseMessage';
-import type { MailboxReader, RawMessage, ReadOptions } from '../readers/types';
+import type {
+  MailboxFormatDescriptor,
+  MailboxReader,
+  RawMessage,
+  ReadOptions,
+} from '../readers/types';
 import type { ByteSource } from '../source/sourceTree';
 import {
   IndexStore,
@@ -30,7 +34,7 @@ export type ParseFunction = (bytes: Uint8Array) => Promise<ParsedMessage>;
 
 export interface IndexerDeps {
   db: Database;
-  readers: Partial<Record<MailboxFormat, MailboxReader>>;
+  formats: Readonly<Record<MailboxFormat, MailboxFormatDescriptor>>;
   parse: ParseFunction;
   hash: HashFunction;
 }
@@ -233,13 +237,7 @@ class SourceIndexing {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
     tracker.startSource(this.source.path, Math.max(this.source.size, 0));
-    const reader = deps.readers[this.source.format];
-    if (reader === undefined) {
-      this.sourceId = this.keepSource();
-      this.fail('no-reader', `No reader for ${this.source.format}`);
-    } else {
-      await this.open(reader);
-    }
+    await this.open(deps.formats[this.source.format].reader);
     tracker.finishSource(
       this.report.outcome === 'indexed'
         ? this.source.size
@@ -262,7 +260,7 @@ class SourceIndexing {
       blob = await this.source.blob();
     } catch (error) {
       this.sourceId = this.keepSource();
-      this.fail('read-error', describeError(error));
+      this.fail(describeError(error));
       return;
     }
     this.sourceId = this.context.store.prepareSource(
@@ -296,7 +294,7 @@ class SourceIndexing {
       store.completeSource(this.sourceId);
     } catch (error) {
       if (error instanceof ReadFailure) {
-        this.fail('read-error', error.message);
+        this.fail(error.message);
       } else if (signal?.aborted && error === signal.reason) {
         this.report.outcome = 'cancelled';
         this.flush();
@@ -308,7 +306,7 @@ class SourceIndexing {
 
   private async toEntry(raw: RawMessage): Promise<BatchEntry> {
     const { store, deps } = this.context;
-    const content = messageContent(raw.bytes, this.source.format);
+    const content = deps.formats[this.source.format].messageContent(raw.bytes);
     const hash = await contentHash(content, deps.hash);
     const entry: BatchEntry = {
       offset: raw.offset,
@@ -326,11 +324,11 @@ class SourceIndexing {
       : { ...entry, date, parsed: outcome.parsed };
   }
 
-  private fail(kind: 'no-reader' | 'read-error', detail: string): void {
+  private fail(detail: string): void {
     this.report.outcome = 'failed';
     this.report.readError = detail;
-    this.context.store.deleteIssues(this.sourceId, kind);
-    this.batch.issues.push({ kind, offset: null, detail });
+    this.context.store.deleteIssues(this.sourceId, 'read-error');
+    this.batch.issues.push({ kind: 'read-error', offset: null, detail });
     this.flush();
   }
 

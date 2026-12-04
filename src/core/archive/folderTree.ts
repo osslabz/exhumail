@@ -1,3 +1,4 @@
+import { MAILBOX_FORMATS } from '../readers/mailboxFormats';
 import type { DetectedMailbox, FolderNode, MailboxFormat } from './model';
 
 const SUBFOLDER_DIRECTORY_SUFFIX = '.sbd';
@@ -20,7 +21,11 @@ export function folderPathOf(
   const segments = mailboxPath.split('/');
   const fileName = segments.pop() as string;
   const folders = segments.map(toFolderName);
-  return (format === 'mbox' ? [...folders, fileName] : folders).join('/');
+  return (
+    MAILBOX_FORMATS[format].folderNamedBy === 'file'
+      ? [...folders, fileName]
+      : folders
+  ).join('/');
 }
 
 const createNode = (name: string, path: string): FolderNode => ({

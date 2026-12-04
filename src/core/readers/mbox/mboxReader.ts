@@ -9,6 +9,8 @@ import {
 import { flagsFromMozillaStatus } from './mozillaStatus';
 import { isMboxSeparatorBytes, mboxSeparatorDate } from './separator';
 
+export type MboxAnomalyKind = 'missing-leading-separator';
+
 const LF = 0x0a;
 const CR = 0x0d;
 const MOZILLA_STATUS_NAME = 'x-mozilla-status:';

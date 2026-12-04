@@ -7,6 +7,7 @@ import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
 import {
   corpusMessage,
+  formatsWithReader,
   mbox,
   memorySource,
   testDeps,
@@ -143,7 +144,7 @@ describe('indexArchive failures', () => {
 
     await indexArchive(
       [memorySource('a.mbox', mbox(simple('x')))],
-      testDeps(db, { readers: { mbox: spying } }),
+      testDeps(db, { formats: formatsWithReader(spying) }),
       { chunkSize: 64 },
     );
 

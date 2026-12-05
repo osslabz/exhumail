@@ -82,6 +82,17 @@ test('links the manifest without an inline script', () => {
   expect(inlineScripts).toEqual([]);
 });
 
+const HOSTED_POLICY =
+  "default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob: http: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const FIRST_HEAD_POLICY =
+  /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/;
+
+for (const entry of ['index.html', 'probe.html']) {
+  test(`sets the hosted policy first in the head of ${entry}`, () => {
+    expect(FIRST_HEAD_POLICY.exec(readDist(entry))?.[1]).toBe(HOSTED_POLICY);
+  });
+}
+
 test('describes the installable app', () => {
   const manifest = JSON.parse(readDist('manifest.webmanifest')) as Manifest;
   expect(manifest).toMatchObject({

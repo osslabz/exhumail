@@ -6,24 +6,41 @@ import {
 } from './bundledNotices';
 import { expect, SINGLE_FILE_PATH, test } from './fixtures';
 
+function readSingleEntry(entry: string): string {
+  try {
+    return readFileSync(join(dirname(SINGLE_FILE_PATH), entry), 'utf8');
+  } catch (error) {
+    throw new Error(
+      `dist-single/${entry} is missing, run \`npm run build:single\``,
+      { cause: error },
+    );
+  }
+}
+
 for (const entry of ['index.html', 'probe.html']) {
   test(`single-file ${entry} contains no external script or wasm references`, () => {
     test.skip(test.info().project.name !== 'chromium');
-    let html: string;
-    try {
-      html = readFileSync(join(dirname(SINGLE_FILE_PATH), entry), 'utf8');
-    } catch (error) {
-      throw new Error(
-        `dist-single/${entry} is missing, run \`npm run build:single\``,
-        { cause: error },
-      );
-    }
+    const html = readSingleEntry(entry);
     expect(html).not.toMatch(/<script[^>]*\ssrc=/);
     expect(html).not.toMatch(/\.wasm"/);
     // The message frame's own policy meta sits in the script, with a computed `content`.
     expect(
       html.match(/http-equiv="Content-Security-Policy" content="default-src/g),
     ).toHaveLength(1);
+  });
+}
+
+const SINGLE_POLICY =
+  "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src data:; img-src data: blob: http: https:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
+const FIRST_HEAD_POLICY =
+  /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/;
+
+for (const entry of ['index.html', 'probe.html']) {
+  test(`sets the single-file policy first in the head of ${entry}`, () => {
+    test.skip(test.info().project.name !== 'chromium');
+    expect(FIRST_HEAD_POLICY.exec(readSingleEntry(entry))?.[1]).toBe(
+      SINGLE_POLICY,
+    );
   });
 }
 

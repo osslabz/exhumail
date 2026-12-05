@@ -64,7 +64,7 @@ test('indexes the opened folder and reports completion', async ({
     ['Mail/Local Folders/Bulk', '1200'],
     ['Mail/Local Folders/Inbox', '4'],
     ['Mail/Local Folders/Inbox.sbd/Archiv', '2'],
-  ];
+  ] as const;
   for (const [path, messages] of expectedSources) {
     const row = sourceRow(dialog, path);
     await expect(row.getByTestId('index-source-messages')).toHaveText(messages);

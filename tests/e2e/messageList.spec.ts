@@ -9,6 +9,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { defined } from '../unit/helpers/defined';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -78,9 +79,11 @@ async function expectInside(inner: Locator, outer: Locator): Promise<void> {
   ]);
   expect(innerBox).not.toBeNull();
   expect(outerBox).not.toBeNull();
-  expect(innerBox!.y).toBeGreaterThanOrEqual(outerBox!.y);
-  expect(innerBox!.y + innerBox!.height).toBeLessThanOrEqual(
-    outerBox!.y + outerBox!.height + 1,
+  const innerEdges = defined(innerBox, 'a box for the inner element');
+  const outerEdges = defined(outerBox, 'a box for the outer element');
+  expect(innerEdges.y).toBeGreaterThanOrEqual(outerEdges.y);
+  expect(innerEdges.y + innerEdges.height).toBeLessThanOrEqual(
+    outerEdges.y + outerEdges.height + 1,
   );
 }
 
@@ -538,7 +541,9 @@ test('keeps the clear button of a long folder name visible', async ({
   ]);
   expect(clear).not.toBeNull();
   expect(input).not.toBeNull();
-  expect(clear!.x + clear!.width).toBeLessThanOrEqual(input!.x);
+  const clearBox = defined(clear, 'a box for the scope clear button');
+  const inputBox = defined(input, 'a box for the search input');
+  expect(clearBox.x + clearBox.width).toBeLessThanOrEqual(inputBox.x);
 });
 
 test('returns focus to the search box after searching all folders', async ({

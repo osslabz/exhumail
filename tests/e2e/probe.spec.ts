@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { ProbeReport } from '../../src/probe/report';
+import { defined } from '../unit/helpers/defined';
 import { expect, SINGLE_FILE_PATH, test } from './fixtures';
 
 const PROBE_OUTPUT_DIR = fileURLToPath(
@@ -15,7 +16,7 @@ async function runPhase(page: Page, url: string): Promise<ProbeReport> {
   await page.waitForFunction(() => window.__probe !== undefined, undefined, {
     timeout: PROBE_TIMEOUT_MS,
   });
-  return page.evaluate(() => window.__probe!);
+  return defined(await page.evaluate(() => window.__probe), 'a probe report');
 }
 
 test('probe records capabilities across a reload', async ({

@@ -8,6 +8,7 @@ import { collectCspViolations } from './cspViolations';
 import { DIST, serveDistCopy, type DistServer } from './distServer';
 import { writeLargeArchive } from './generatedArchives';
 import { routeRemoteContent } from './remoteContent';
+import { defined } from '../unit/helpers/defined';
 
 const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 const UPDATE_TEXT = 'A new version of Exhumail is available.';
@@ -83,7 +84,8 @@ async function requestUpdate(page: Page, server: DistServer): Promise<void> {
   server.publishUpdate();
   await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.getRegistration();
-    await registration!.update();
+    if (!registration) throw new Error('No service worker is registered.');
+    await registration.update();
   });
   await expect(page.getByTestId('update-available')).toContainText(UPDATE_TEXT);
 }
@@ -187,7 +189,10 @@ test.describe('in Chromium', () => {
         await openViaInput(page, writeLargeArchive(tempDir, 20_000));
         await expect(page.getByTestId('index-progress')).toBeVisible();
         await page.getByTestId('message-row').first().click();
-        const subject = await page.getByTestId('header-subject').textContent();
+        const subject = defined(
+          await page.getByTestId('header-subject').textContent(),
+          'a subject in the header',
+        );
         await page.evaluate(() => {
           (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
             true;
@@ -199,7 +204,7 @@ test.describe('in Chromium', () => {
           UPDATE_TEXT,
         );
         await expect(page.getByTestId('index-progress')).toBeVisible();
-        await expect(page.getByTestId('header-subject')).toHaveText(subject!);
+        await expect(page.getByTestId('header-subject')).toHaveText(subject);
         expect(
           await page.evaluate(
             () =>

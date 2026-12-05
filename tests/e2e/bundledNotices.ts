@@ -3,6 +3,7 @@ import {
   componentNotice,
 } from '../../build/bundledComponents.ts';
 import type { BuildFlavor } from '../../src/buildFlavor.ts';
+import { capture } from '../../src/core/indexedAccess.ts';
 
 export function licensedComponentNames(flavor: BuildFlavor): string[] {
   return bundledComponents(flavor)
@@ -23,5 +24,7 @@ export function componentsMissingFrom(
 }
 
 export function licenseHeadings(text: string): string[] {
-  return [...text.matchAll(/^## (\S+) - /gm)].map(([, name]) => name).sort();
+  return [...text.matchAll(/^## (\S+) - /gm)]
+    .map((heading) => capture(heading, 1))
+    .sort();
 }

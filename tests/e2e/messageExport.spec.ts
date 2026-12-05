@@ -14,6 +14,7 @@ import {
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import { writeProblemArchive } from './generatedArchives';
+import { defined } from '../unit/helpers/defined';
 
 skipFileOriginOutsideChromium();
 
@@ -152,9 +153,13 @@ test('sits left of the Source button', async ({ page, appUrl }) => {
 
   expect(link).not.toBeNull();
   expect(toggle).not.toBeNull();
-  expect(link!.x + link!.width).toBeLessThanOrEqual(toggle!.x);
+  const linkBox = defined(link, 'a box for the eml link');
+  const toggleBox = defined(toggle, 'a box for the source toggle');
+  expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(toggleBox.x);
   expect(
-    Math.abs(link!.y + link!.height / 2 - (toggle!.y + toggle!.height / 2)),
-  ).toBeLessThan(link!.height);
+    Math.abs(
+      linkBox.y + linkBox.height / 2 - (toggleBox.y + toggleBox.height / 2),
+    ),
+  ).toBeLessThan(linkBox.height);
   expect(await violations()).toEqual([]);
 });

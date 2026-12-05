@@ -10,6 +10,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { defined } from '../unit/helpers/defined';
 import {
   expect,
   skipFileOriginOutsideChromium,
@@ -269,7 +270,10 @@ test.describe('remembered with a directory handle', () => {
 
   async function pickFromOpfs(page: Page, fixtureDir: string) {
     await copyFixtureToOpfs(page, fixtureDir);
-    await setPickerTarget(page, fixtureDir.split('/').pop()!);
+    await setPickerTarget(
+      page,
+      defined(fixtureDir.split('/').pop(), 'a fixture folder name'),
+    );
     await page.getByTestId('open-folder').click();
     await expect(page.getByTestId('folder-tree')).toBeVisible();
   }

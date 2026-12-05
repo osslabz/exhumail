@@ -1,3 +1,4 @@
+import { elementAt } from '../../src/core/indexedAccess';
 import { expect, test } from './fixtures';
 import { collectCspViolations } from './cspViolations';
 
@@ -27,6 +28,6 @@ test('the subpath server serves .wasm as application/wasm', async ({
   await page.goto(SUBPATH_URL);
   await expect(page.getByTestId('storage-mode')).toBeVisible();
   expect(wasmUrls).not.toEqual([]);
-  const response = await request.get(wasmUrls[0]);
+  const response = await request.get(elementAt(wasmUrls, 0));
   expect(response.headers()['content-type']).toBe('application/wasm');
 });

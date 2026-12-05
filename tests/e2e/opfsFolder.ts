@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Page } from '@playwright/test';
+import { defined } from '../unit/helpers/defined';
 
 interface FixtureFile {
   path: string;
@@ -50,7 +51,7 @@ function readFixtureFiles(dir: string): FixtureFile[] {
 export async function copyFixtureToOpfs(
   page: Page,
   fixtureDir: string,
-  name = fixtureDir.split(/[\\/]/).pop()!,
+  name = defined(fixtureDir.split(/[\\/]/).pop(), 'a fixture folder name'),
 ): Promise<void> {
   await page.evaluate(
     async ({ name, files }) => {
@@ -58,7 +59,8 @@ export async function copyFixtureToOpfs(
       const target = await root.getDirectoryHandle(name, { create: true });
       for (const { path, base64 } of files) {
         const parts = path.split('/');
-        const fileName = parts.pop()!;
+        const fileName = parts.pop();
+        if (fileName === undefined) throw new Error(`${path} names no file.`);
         let directory = target;
         for (const part of parts) {
           directory = await directory.getDirectoryHandle(part, {
@@ -185,7 +187,8 @@ export async function writeOpfsFile(
     async ({ folderName, parts, base64 }) => {
       const root = await navigator.storage.getDirectory();
       let directory = await root.getDirectoryHandle(folderName);
-      const fileName = parts.pop()!;
+      const fileName = parts.pop();
+      if (fileName === undefined) throw new Error('The path names no file.');
       for (const part of parts) {
         directory = await directory.getDirectoryHandle(part);
       }

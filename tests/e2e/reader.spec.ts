@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
 import { REMOTE_ORIGIN } from '../../scripts/fixtures/remoteContent';
+import { elementAt } from '../../src/core/indexedAccess';
 import { LONG_DATE_FORMAT } from '../../src/ui/text/formatDate';
 import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
 import {
@@ -34,6 +35,7 @@ import {
   writeOpfsFile,
 } from './opfsFolder';
 import { routeRemoteContent } from './remoteContent';
+import { defined } from '../unit/helpers/defined';
 
 skipFileOriginOutsideChromium();
 
@@ -69,24 +71,32 @@ async function openMessage(page: Page, subject: string): Promise<void> {
 const frame = (page: Page) => page.frameLocator('[data-testid="message-body"]');
 
 /** The pixel in the bottom right corner of the frame, below the short message. */
-async function emptyCornerOfFrame(page: Page): Promise<number[]> {
+async function emptyCornerOfFrame(
+  page: Page,
+): Promise<{ red: number; green: number; blue: number }> {
   const png = await page.getByTestId('message-body').screenshot();
-  return page.evaluate(async (base64) => {
+  const pixel = await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
     const bitmap = await createImageBitmap(new Blob([bytes]));
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const context = canvas.getContext('2d')!;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('The canvas has no 2d context.');
     context.drawImage(bitmap, 0, 0);
     return [
       ...context.getImageData(bitmap.width - 4, bitmap.height - 4, 1, 1).data,
     ];
   }, png.toString('base64'));
+  return {
+    red: elementAt(pixel, 0),
+    green: elementAt(pixel, 1),
+    blue: elementAt(pixel, 2),
+  };
 }
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
   expect(box).not.toBeNull();
-  return box!;
+  return defined(box, 'a bounding box');
 }
 
 test('shows the headers of the HTML showcase', async ({ page, appUrl }) => {
@@ -463,7 +473,7 @@ test('keeps the message frame light in dark mode', async ({ page, appUrl }) => {
   await openMessage(page, 'HTML showcase');
 
   await expect(frame(page).locator('#styled')).toBeVisible();
-  const [red, green, blue] = await emptyCornerOfFrame(page);
+  const { red, green, blue } = await emptyCornerOfFrame(page);
   expect(Math.min(red, green, blue)).toBeGreaterThanOrEqual(250);
 
   await openMessage(page, 'Plain text note');
@@ -686,7 +696,7 @@ test.describe('after the mailbox changed', () => {
     appUrl: string,
     dir: string,
   ): Promise<string> {
-    const name = dir.split('/').pop()!;
+    const name = defined(dir.split('/').pop(), 'a folder name');
     await stubDirectoryPicker(page);
     await page.goto(appUrl);
     await copyFixtureToOpfs(page, dir);

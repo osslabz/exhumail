@@ -23,6 +23,8 @@ const CUSTOM_PROPERTY_PREFIX = '--';
 const OPAQUE_CUSTOM_VALUE = /\\|url|src|image|cross-fade|element|paint|attr/i;
 // WebKit reuses the parse of identical sheet text, deletions included, which hides URLs from a second pass's count.
 let parseCount = 0;
+// A namespace rule first makes every @import invalid, so the parser drops it without the constructed sheet's warning.
+const IMPORT_GUARD = '@namespace exhumail-import-guard "";';
 const FONT_FACE_SOURCE = 'src';
 const FONT_FACE_RULE = 'CSSFontFaceRule';
 // Others go, unknown ones too: `@function` defaults and `@property` initial values escape every declaration check.
@@ -194,10 +196,12 @@ export function neutralizeStyleSheet(css: string): NeutralCss | undefined {
   try {
     const sheet = new window.CSSStyleSheet();
     // A constructed sheet never loads anything and ignores @import.
-    sheet.replaceSync(`/*${parseCount++}*/${css}`);
+    sheet.replaceSync(`/*${parseCount++}*/${IMPORT_GUARD}\n${css}`);
     const held = new Set<string>();
     filterRules(sheet, held);
-    const serialized = Array.from(sheet.cssRules, (rule) => rule.cssText);
+    // The guard stays in the sheet, since deleteRule throws on a namespace rule while other rules exist.
+    const [, ...mailRules] = Array.from(sheet.cssRules);
+    const serialized = mailRules.map((rule) => rule.cssText);
     return { css: serialized.join('\n'), heldBack: [...held] };
   } catch {
     return undefined;

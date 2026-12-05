@@ -1,5 +1,9 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { referencesFetch } from '../../../../src/ui/reader/neutralizeCss';
+import {
+  neutralizeStyleSheet,
+  referencesFetch,
+} from '../../../../src/ui/reader/neutralizeCss';
 
 const R = 'https://remote.exhumail.test';
 
@@ -47,5 +51,23 @@ describe('referencesFetch', () => {
     ['font-family', '"Bob\'s Font", serif'],
   ])('keeps %s: %s', (property, value) => {
     expect(referencesFetch(property, value)).toBe(false);
+  });
+});
+
+describe('neutralizeStyleSheet', () => {
+  it('drops @import without a trace', () => {
+    expect(
+      neutralizeStyleSheet(`@import url("${R}/a.css"); p { color: red; }`)?.css,
+    ).toBe('p { color: red; }');
+  });
+
+  it("keeps the mail's own namespace rules", () => {
+    const css =
+      neutralizeStyleSheet(
+        '@namespace svg url(http://www.w3.org/2000/svg); svg|a { color: red; }',
+      )?.css ?? '';
+    expect(css).toContain('@namespace svg url("http://www.w3.org/2000/svg");');
+    expect(css).toContain('svg|a');
+    expect(css).not.toContain('exhumail-import-guard');
   });
 });

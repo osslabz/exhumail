@@ -1,4 +1,4 @@
-import type { FrameLocator, Page } from '@playwright/test';
+import type { ConsoleMessage, FrameLocator, Page } from '@playwright/test';
 import {
   PIXEL_PNG_BASE64,
   REMOTE_ORIGIN,
@@ -23,13 +23,17 @@ interface Rendered {
 /** Remote requests by vector name, filled by `render`. */
 const requests = new Map<string, number>();
 
-async function render(
+interface RenderOptions {
+  allowRemoteImages: boolean;
+  highlightTerms?: string[];
+}
+
+function sanitizeInPage(
   page: Page,
   html: string,
-  options: { allowRemoteImages: boolean; highlightTerms?: string[] },
-): Promise<Rendered> {
-  requests.clear();
-  const parts = await page.evaluate(
+  options: RenderOptions,
+): Promise<SanitizedHtml> {
+  return page.evaluate(
     ({ html, options }) => {
       const sanitizer = window.exhumailSanitizer;
       if (!sanitizer) throw new Error('The sanitizer bundle is not loaded');
@@ -37,6 +41,15 @@ async function render(
     },
     { html, options },
   );
+}
+
+async function render(
+  page: Page,
+  html: string,
+  options: RenderOptions,
+): Promise<Rendered> {
+  requests.clear();
+  const parts = await sanitizeInPage(page, html, options);
   await page.evaluate(() => document.getElementById('spike-frame')?.remove());
   const frame = await injectMessageFrame(page, messageDocument(parts, options));
   await expect(frame.locator('body')).toBeAttached();
@@ -197,6 +210,25 @@ test('counts a remote CSS URL as held back in both modes', async ({ page }) => {
   expect(
     (await render(page, html, { allowRemoteImages: true })).parts.heldBackUrls,
   ).toBe(1);
+});
+
+test('parses a sheet with @import without a console message', async ({
+  page,
+}) => {
+  const html = `<style>@import url("${R}/vec-quiet-import.css"); p{color:red}</style><p>x</p>`;
+  const options = { allowRemoteImages: false };
+  const messages: string[] = [];
+  const collect = (message: ConsoleMessage) =>
+    messages.push(`${message.type()}: ${message.text()}`);
+  // Chromium logs Playwright's own scripts in the sandboxed frame as blocked, so only the sanitizer run is heard.
+  page.on('console', collect);
+  await sanitizeInPage(page, html, options);
+  page.off('console', collect);
+  expect(messages).toEqual([]);
+  const { parts } = await render(page, html, options);
+  expect(parts.head).toContain('color: red');
+  expect(parts.head).not.toContain('exhumail-import-guard');
+  expect([...requests]).toEqual([]);
 });
 
 test('keeps CSS that holds no URL when a sheet has one', async ({ page }) => {

@@ -9,7 +9,13 @@
   import { fromLabel, senderLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { cidImageUris } from './cidImages';
-  import { copiesHeading, formatAddresses } from './headerText';
+  import {
+    copiesHeading,
+    formatAddresses,
+    recipientLine,
+    type RecipientLine,
+    type RecipientRole,
+  } from './headerText';
   import MessageFrame from './MessageFrame.svelte';
   import { messageDocument } from './messageDocument';
   import type {
@@ -48,6 +54,7 @@
     onPickFolder,
     onSelectFolder,
   }: Props = $props();
+  const uid = $props.id();
 
   const REMOTE_BANNER_TEXT = 'Remote images in this message are blocked.';
   const REMOTE_IMAGES_TITLE =
@@ -58,6 +65,15 @@
   );
   // Read apart from the snapshot, so a source toggle does not sanitize the body again.
   const remoteImagesAllowed = $derived(reader.remoteImagesAllowed);
+  const expandedRecipients = $derived(reader.expandedRecipients);
+  const toLine = $derived(
+    message &&
+      recipientLine(message.addresses, 'to', expandedRecipients.includes('to')),
+  );
+  const ccLine = $derived(
+    message &&
+      recipientLine(message.addresses, 'cc', expandedRecipients.includes('cc')),
+  );
 
   const cidImages = $derived(
     message?.html === undefined
@@ -201,6 +217,22 @@
   {/if}
 {/snippet}
 
+{#snippet recipients(role: RecipientRole, line: RecipientLine, id: string)}
+  {line.text}
+  {#if line.collapsible}
+    {@const expanded = expandedRecipients.includes(role)}
+    <button
+      type="button"
+      class="link-button"
+      aria-expanded={expanded}
+      aria-controls={id}
+      onclick={() => controls.toggleRecipients(role)}
+    >
+      {expanded ? 'Show fewer' : `Show all ${line.total}`}
+    </button>
+  {/if}
+{/snippet}
+
 <!-- Rendered inside the <pre>, so whitespace between its nodes would show in the text. -->
 <!-- prettier-ignore -->
 {#snippet segments(list: readonly TextSegment[])}{#each list as segment, index (index)}{#if segment.marked}<mark>{segment.text}</mark>{:else}{segment.text}{/if}{/each}{/snippet}
@@ -237,14 +269,16 @@
               formatAddresses(reader.outcome.message.addresses, 'from'),
             )}
           </dd>
-          <dt class="muted">To</dt>
-          <dd data-testid="header-to">
-            {formatAddresses(reader.outcome.message.addresses, 'to')}
-          </dd>
-          {#if formatAddresses(reader.outcome.message.addresses, 'cc') !== ''}
+          {#if toLine}
+            <dt class="muted">To</dt>
+            <dd id="{uid}-to" data-testid="header-to">
+              {@render recipients('to', toLine, `${uid}-to`)}
+            </dd>
+          {/if}
+          {#if ccLine && ccLine.text !== ''}
             <dt class="muted">Cc</dt>
-            <dd data-testid="header-cc">
-              {formatAddresses(reader.outcome.message.addresses, 'cc')}
+            <dd id="{uid}-cc" data-testid="header-cc">
+              {@render recipients('cc', ccLine, `${uid}-cc`)}
             </dd>
           {/if}
           <dt class="muted">Date</dt>
@@ -442,6 +476,11 @@
   dd {
     margin: 0;
     overflow-wrap: anywhere;
+  }
+
+  dd .link-button {
+    font-size: inherit;
+    text-decoration: underline;
   }
 
   .locations {

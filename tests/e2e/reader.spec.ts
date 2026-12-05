@@ -917,6 +917,66 @@ test.describe('reader edge cases', () => {
     // Whitespace between the tags inside the <pre> would show in the text.
     expect(await mailLink.textContent()).toBe('alice@example.com');
   });
+
+  test('collapses a long recipient list behind Show all', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, READER_EDGE_SUBJECTS.recipients);
+
+    const to = page.getByTestId('header-to');
+    await expect(to).toContainText('r05@example.org');
+    await expect(to).not.toContainText('r06@example.org');
+    const showAllTo = to.getByRole('button', { name: 'Show all 60' });
+    await expect(showAllTo).toHaveAttribute('aria-expanded', 'false');
+    await expect(showAllTo).toHaveAttribute(
+      'aria-controls',
+      defined(await to.getAttribute('id'), 'an id on the To line'),
+    );
+    await expect(
+      page
+        .getByTestId('header-cc')
+        .getByRole('button', { name: 'Show all 30' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('message-text')).toBeInViewport();
+
+    await showAllTo.focus();
+    await page.keyboard.press('Enter');
+    await expect(to).toContainText('r60@example.org');
+    const fewer = to.getByRole('button', { name: 'Show fewer' });
+    await expect(fewer).toBeFocused();
+    await expect(fewer).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByTestId('header-cc')).not.toContainText(
+      'c06@example.org',
+    );
+  });
+
+  test('keeps the body of a long recipient list in view on a narrow screen', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, READER_EDGE_SUBJECTS.recipients);
+
+    await expect(
+      page
+        .getByTestId('header-to')
+        .getByRole('button', { name: 'Show all 60' }),
+    ).toBeVisible();
+    await expect(page.getByTestId('message-text')).toBeInViewport();
+    const reader = page.getByTestId('reader-pane');
+    const { scrollWidth, clientWidth } = await reader.evaluate((element) => ({
+      scrollWidth: element.scrollWidth,
+      clientWidth: element.clientWidth,
+    }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+  });
 });
 
 test.describe('after the mailbox changed', () => {

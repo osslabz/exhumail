@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { ParsedAddress } from '../../../../src/core/parse/parseMessage';
+import type {
+  AddressRole,
+  ParsedAddress,
+} from '../../../../src/core/parse/parseMessage';
 import {
   copiesHeading,
   formatAddresses,
+  recipientLine,
 } from '../../../../src/ui/reader/headerText';
 
 const addresses: ParsedAddress[] = [
@@ -28,6 +32,48 @@ describe('formatAddresses', () => {
 
   it('is empty for a role without addresses', () => {
     expect(formatAddresses(addresses, 'bcc')).toBe('');
+  });
+});
+
+describe('recipientLine', () => {
+  const recipients = (role: AddressRole, count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      role,
+      name: '',
+      email: `r${i + 1}@x.test`,
+    }));
+
+  it('collapses only lines longer than eight', () => {
+    expect(recipientLine(recipients('to', 8), 'to', false)).toEqual({
+      text: formatAddresses(recipients('to', 8), 'to'),
+      total: 8,
+      collapsible: false,
+    });
+    expect(recipientLine(recipients('to', 9), 'to', false)).toEqual({
+      text: 'r1@x.test, r2@x.test, r3@x.test, r4@x.test, r5@x.test',
+      total: 9,
+      collapsible: true,
+    });
+  });
+
+  it('shows every address of an expanded line', () => {
+    const line = recipientLine(recipients('cc', 60), 'cc', true);
+    expect(line.text).toBe(formatAddresses(recipients('cc', 60), 'cc'));
+    expect(line.text.endsWith('r60@x.test')).toBe(true);
+    expect(line.collapsible).toBe(true);
+  });
+
+  it('reads only its own role', () => {
+    const mixed = [...recipients('cc', 9), ...recipients('to', 2)];
+    expect(recipientLine(mixed, 'to', false)).toEqual({
+      text: 'r1@x.test, r2@x.test',
+      total: 2,
+      collapsible: false,
+    });
+    expect(recipientLine(mixed, 'cc', false)).toMatchObject({
+      total: 9,
+      collapsible: true,
+    });
   });
 });
 

@@ -192,7 +192,17 @@ export function writeNewsletterArchive(
   return archiveDir;
 }
 
-export const READER_EDGE_SUBJECTS = { links: 'Links in plain text' } as const;
+export const READER_EDGE_SUBJECTS = {
+  links: 'Links in plain text',
+  recipients: 'Many recipients',
+} as const;
+
+/** `<prefix>01@example.org`, … as one folded header value. */
+const numberedAddresses = (prefix: string, count: number) =>
+  Array.from(
+    { length: count },
+    (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}@example.org`,
+  ).join(',\n ');
 
 /** An Inbox of plain-text messages for reader edge cases; returns the archive directory. */
 export function writeReaderEdgeArchive(parentDir: string): string {
@@ -213,6 +223,19 @@ export function writeReaderEdgeArchive(parentDir: string): string {
             'Not links: javascript:alert(1) ftp://example.com/file',
           ].join('\n'),
         ),
+      ),
+      entryOf(
+        [
+          'From: sender@example.org',
+          `To: ${numberedAddresses('r', 60)}`,
+          `Cc: ${numberedAddresses('c', 30)}`,
+          `Subject: ${READER_EDGE_SUBJECTS.recipients}`,
+          'Date: Fri, 13 Mar 2020 12:00:00 +0000',
+          'Message-ID: <recipients@example.org>',
+          '',
+          'Hello.',
+          '',
+        ].join('\n'),
       ),
     ]),
   );

@@ -5,6 +5,7 @@ import type {
   RawMessageOutcome,
 } from '../../worker/api';
 import { StateStore, type StateSource } from '../stateStore';
+import type { RecipientRole } from './headerText';
 import {
   attachmentDownloads,
   type AttachmentDownload,
@@ -42,11 +43,16 @@ export interface ReaderState {
   readonly attachments: readonly AttachmentEntry[];
   /** The name the stored message downloads under; null while there are no stored bytes to offer. */
   readonly emlFilename: string | null;
+  readonly expandedRecipients: readonly RecipientRole[];
 }
 
 export type ReaderControls = Pick<
   ReaderModel,
-  'toggleSource' | 'allowRemoteImages' | 'attachmentLink' | 'messageLink'
+  | 'toggleSource'
+  | 'allowRemoteImages'
+  | 'toggleRecipients'
+  | 'attachmentLink'
+  | 'messageLink'
 >;
 
 const BROWSER_URLS: ObjectUrls = {
@@ -62,6 +68,7 @@ const NO_MESSAGE: ReaderState = {
   remoteImagesAllowed: false,
   attachments: [],
   emlFilename: null,
+  expandedRecipients: [],
 };
 
 /** The message's bytes as the archive stores them, offered also when they did not parse. */
@@ -114,6 +121,7 @@ export class ReaderModel implements StateSource<ReaderState> {
       showSource: false,
       raw: undefined,
       remoteImagesAllowed: false,
+      expandedRecipients: [],
     });
     this.loadMessage();
     this.loadSourceIfShown();
@@ -134,6 +142,17 @@ export class ReaderModel implements StateSource<ReaderState> {
 
   allowRemoteImages(): void {
     this.store.update({ remoteImagesAllowed: true });
+  }
+
+  /** Expands or collapses one recipient line of the shown message. */
+  toggleRecipients(role: RecipientRole): void {
+    if (this.disposed) return;
+    const { expandedRecipients } = this.state;
+    this.store.update({
+      expandedRecipients: expandedRecipients.includes(role)
+        ? expandedRecipients.filter((expanded) => expanded !== role)
+        : [...expandedRecipients, role],
+    });
   }
 
   /** Builds the attachment's object URL on first use; the same link until the message changes. */

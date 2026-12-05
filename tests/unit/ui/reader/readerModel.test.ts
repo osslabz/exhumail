@@ -120,6 +120,7 @@ describe('ReaderModel', () => {
       remoteImagesAllowed: false,
       attachments: [],
       emlFilename: null,
+      expandedRecipients: [],
     });
   });
 
@@ -212,6 +213,37 @@ describe('ReaderModel', () => {
       raw: undefined,
       remoteImagesAllowed: false,
     });
+  });
+
+  it('starts each message with its recipients collapsed', () => {
+    const { model } = readerWithFakes();
+    model.show(7);
+    model.toggleRecipients('to');
+    model.show(8);
+    expect(model.state.expandedRecipients).toEqual([]);
+  });
+
+  it('expands and collapses one line at a time', () => {
+    const { model } = readerWithFakes();
+    model.show(7);
+    model.toggleRecipients('cc');
+    expect(model.state.expandedRecipients).toEqual(['cc']);
+    model.toggleRecipients('to');
+    expect([...model.state.expandedRecipients].sort()).toEqual(['cc', 'to']);
+    model.toggleRecipients('cc');
+    expect(model.state.expandedRecipients).toEqual(['to']);
+  });
+
+  it('keeps the expanded lines on reload', async () => {
+    const { model, messages } = readerWithFakes();
+    model.show(7);
+    elementAt(messages, 0).resolve(LOADED);
+    await settle();
+    model.toggleRecipients('to');
+    model.reload();
+    elementAt(messages, 1).resolve(LOADED);
+    await settle();
+    expect(model.state.expandedRecipients).toEqual(['to']);
   });
 
   it('clears the reader for no message', async () => {
@@ -454,6 +486,7 @@ describe('ReaderModel', () => {
     model.show(2);
     model.toggleSource();
     model.dispose();
+    model.toggleRecipients('to');
     elementAt(messages, 1).resolve(LOADED);
     // Once another archive is open, the worker refuses the source still in flight.
     elementAt(sources, 0).reject(REFUSAL);
@@ -462,6 +495,7 @@ describe('ReaderModel', () => {
     expect(model.state.messageId).toBe(2);
     expect(model.state.outcome).toBeUndefined();
     expect(model.state.raw).toBeUndefined();
+    expect(model.state.expandedRecipients).toEqual([]);
   });
 
   it('revokes the links of the shown message on dispose', async () => {

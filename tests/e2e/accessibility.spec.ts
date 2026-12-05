@@ -304,6 +304,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
       page.getByTestId('message-text').getByRole('link').locator('mark'),
     ).toHaveCount(4);
     expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByTestId('search-input').fill('');
+    await page
+      .getByTestId('message-row')
+      .filter({ hasText: READER_EDGE_SUBJECTS.recipients })
+      .click();
+    const showAll = page.getByRole('button', { name: 'Show all 60' });
+    await expect(showAll).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await showAll.click();
+    await expect(page.getByRole('button', { name: 'Show fewer' })).toHaveCount(
+      1,
+    );
+    expect(await violationsOfApp(page)).toEqual([]);
   });
 }
 

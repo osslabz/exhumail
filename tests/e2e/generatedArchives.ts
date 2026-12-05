@@ -112,19 +112,34 @@ export function writeLongFolderNameArchive(parentDir: string): string {
   return archiveDir;
 }
 
-const htmlMessage = (subject: string, messageId: string, html: string) =>
+const singlePartMessage = (
+  from: string,
+  contentType: string,
+  subject: string,
+  messageId: string,
+  body: string,
+) =>
   [
-    'From: news@example.org',
+    `From: ${from}`,
     'To: reader@example.org',
     `Subject: ${subject}`,
     'Date: Fri, 13 Mar 2020 12:00:00 +0000',
     `Message-ID: ${messageId}`,
     'MIME-Version: 1.0',
-    'Content-Type: text/html; charset=utf-8',
+    `Content-Type: ${contentType}`,
     '',
-    html,
+    body,
     '',
   ].join('\n');
+
+const htmlMessage = (subject: string, messageId: string, html: string) =>
+  singlePartMessage(
+    'news@example.org',
+    'text/html; charset=utf-8',
+    subject,
+    messageId,
+    html,
+  );
 
 /** Inbox: a newsletter on a colored body, HTML with remote CSS only, one with hostile base elements, remote images. */
 export function writeNewsletterArchive(
@@ -170,6 +185,33 @@ export function writeNewsletterArchive(
             `<p><img id="sized" src="${remoteOrigin}/sized.png" width="120" height="40" alt="Logo"></p>` +
             `<table><tr><td><img id="cell" src="${remoteOrigin}/cell.png" width="120" height="40" alt="Logo"></td></tr></table>` +
             '</body></html>',
+        ),
+      ),
+    ]),
+  );
+  return archiveDir;
+}
+
+export const READER_EDGE_SUBJECTS = { links: 'Links in plain text' } as const;
+
+/** An Inbox of plain-text messages for reader edge cases; returns the archive directory. */
+export function writeReaderEdgeArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'reader-edge-archive');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(
+        singlePartMessage(
+          'links@example.org',
+          'text/plain; charset=utf-8',
+          READER_EDGE_SUBJECTS.links,
+          '<links@example.org>',
+          [
+            'See https://example.com/page, or the wiki (https://example.com/wiki/Foo_(bar)).',
+            'Write to alice@example.com.',
+            'Old site: www.example.org.',
+            'Not links: javascript:alert(1) ftp://example.com/file',
+          ].join('\n'),
         ),
       ),
     ]),

@@ -51,6 +51,13 @@ The reader renders the HTML of a message in a frame.
 - The frame switches DNS prefetch off where the browser offers that control. Prefetching the host names of links would tell a DNS resolver that the mail was opened.
 - Links keep only absolute `http`, `https`, `mailto` and `tel` addresses. They open in a new browsing context without a referrer.
 
+## Plain-text messages in the app page
+
+The reader shows a plain-text message in the app page as text, never as HTML.
+
+- Its web and mail addresses become links by the rule of the message frame, and they open the same way.
+- The app page switches DNS prefetch off where the browser offers that control.
+
 ## What the tests check
 
 - `tests/e2e/privacy.spec.ts` checks in Chromium, Firefox and WebKit that no request from the page or the app worker leaves the origin while the hosted app indexes an archive, searches it and shows two messages. The worker limit above says what it does not see.

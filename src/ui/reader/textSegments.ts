@@ -1,4 +1,6 @@
+import { elementAt } from '../../core/indexedAccess';
 import type { TextRange } from '../../core/query/highlightTerms';
+import type { TextLink } from './plainTextLinks';
 
 export interface TextSegment {
   text: string;
@@ -22,4 +24,49 @@ export function textSegments(
   }
   push(position, text.length, false);
   return segments;
+}
+
+export interface TextRun {
+  readonly href: string | undefined;
+  readonly segments: readonly TextSegment[];
+}
+
+/** The text in link and non-link runs, each split at the marked ranges; a mark crossing a link edge is split there. */
+export function textRuns(
+  text: string,
+  links: readonly TextLink[],
+  marks: readonly TextRange[],
+): TextRun[] {
+  const runs: TextRun[] = [];
+  let firstMark = 0;
+  const push = (start: number, end: number, href: string | undefined) => {
+    if (end <= start) return;
+    while (
+      firstMark < marks.length &&
+      elementAt(marks, firstMark).end <= start
+    ) {
+      firstMark++;
+    }
+    const runMarks: TextRange[] = [];
+    for (let index = firstMark; index < marks.length; index++) {
+      const mark = elementAt(marks, index);
+      if (mark.start >= end) break;
+      runMarks.push({
+        start: Math.max(mark.start, start) - start,
+        end: Math.min(mark.end, end) - start,
+      });
+    }
+    runs.push({
+      href,
+      segments: textSegments(text.slice(start, end), runMarks),
+    });
+  };
+  let position = 0;
+  for (const link of links) {
+    push(position, link.start, undefined);
+    push(link.start, link.end, link.href);
+    position = link.end;
+  }
+  push(position, text.length, undefined);
+  return runs;
 }

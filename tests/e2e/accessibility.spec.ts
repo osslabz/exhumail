@@ -15,7 +15,12 @@ import {
   skipFileOriginOutsideChromium,
   test as base,
 } from './fixtures';
-import { MANY_FOLDERS, writeManyFolderArchive } from './generatedArchives';
+import {
+  MANY_FOLDERS,
+  READER_EDGE_SUBJECTS,
+  writeManyFolderArchive,
+  writeReaderEdgeArchive,
+} from './generatedArchives';
 import {
   openReaderCases,
   rememberWithoutIndex,
@@ -272,6 +277,32 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     await page.getByRole('button', { name: 'Folders', exact: true }).click();
     await expect(page.getByTestId('folders-pane')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the reader edge cases have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    parentDir,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, writeReaderEdgeArchive(parentDir));
+    await waitForIndex(page);
+    await page
+      .getByTestId('message-row')
+      .filter({ hasText: READER_EDGE_SUBJECTS.links })
+      .click();
+    await expect(page.getByTestId('message-text')).toBeVisible();
+
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByTestId('search-input').fill('example');
+    await expect(
+      page.getByTestId('message-text').getByRole('link').locator('mark'),
+    ).toHaveCount(4);
     expect(await violationsOfApp(page)).toEqual([]);
   });
 }

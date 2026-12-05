@@ -20,6 +20,7 @@ import {
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import {
+  READER_EDGE_SUBJECTS,
   twoMessageMailbox,
   writeDeletedCopyArchive,
   writeDuplicateArchive,
@@ -28,6 +29,7 @@ import {
   writeNewsletterArchive,
   writeNoSenderArchive,
   writeProblemArchive,
+  writeReaderEdgeArchive,
   writeTwoMessageArchive,
 } from './generatedArchives';
 import {
@@ -862,6 +864,58 @@ test.describe('generated archives', () => {
     await expect(page.getByTestId('load-remote')).toHaveCount(0);
     expect(remote.count('/import.css')).toBe(0);
     expect(remote.count('/bg.png')).toBe(0);
+  });
+});
+
+test.describe('reader edge cases', () => {
+  let tempDir: string;
+  let archiveDir: string;
+
+  test.beforeAll(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-edge-'));
+    archiveDir = writeReaderEdgeArchive(tempDir);
+  });
+
+  test.afterAll(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  // No test clicks a link: following one would contact example.com.
+  test('links web and mail addresses in a plain-text body', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, READER_EDGE_SUBJECTS.links);
+
+    const text = page.getByTestId('message-text');
+    await expect(text.getByRole('link')).toHaveCount(4);
+    const pageLink = text.getByRole('link', {
+      name: 'https://example.com/page',
+    });
+    await expect(pageLink).toHaveAttribute('href', 'https://example.com/page');
+    await expect(pageLink).toHaveAttribute('target', '_blank');
+    await expect(pageLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const mailLink = text.getByRole('link', { name: 'alice@example.com' });
+    await expect(mailLink).toHaveAttribute('href', 'mailto:alice@example.com');
+    await expect(
+      text.getByRole('link', { name: 'www.example.org' }),
+    ).toHaveAttribute('href', 'http://www.example.org/');
+    await expect(text).toContainText('javascript:alert(1)');
+    await expect(
+      text.getByRole('link', { name: /javascript|ftp/ }),
+    ).toHaveCount(0);
+    // Resolving the link hosts ahead would tell a DNS resolver that the mail was opened.
+    await expect(
+      page.locator('meta[http-equiv="x-dns-prefetch-control"]'),
+    ).toHaveAttribute('content', 'off');
+
+    await page.getByTestId('search-input').fill('example');
+    await expect(mailLink.locator('mark')).toHaveText('example');
+    // Whitespace between the tags inside the <pre> would show in the text.
+    expect(await mailLink.textContent()).toBe('alice@example.com');
   });
 });
 

@@ -1029,7 +1029,7 @@ describe('openFolder', () => {
     expect(outcome).toEqual({
       kind: 'unreadable',
       rootName: 'mail',
-      reason: 'NotAllowedError: denied',
+      reason: 'denied',
     });
   });
 

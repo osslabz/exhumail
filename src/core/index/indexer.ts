@@ -1,7 +1,11 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
 import type { TreeWalk } from '../archive/scanCoverage';
-import { ExhumailError, MessageParseError, describeError } from '../errors';
+import {
+  ExhumailError,
+  MessageParseError,
+  describeErrorForLog,
+} from '../errors';
 import { contentHash, type HashFunction } from '../parse/contentHash';
 import { plausibleDate } from '../parse/mailDate';
 import type { ParsedMessage } from '../parse/parseMessage';
@@ -191,7 +195,7 @@ async function* readMessages(
     yield* reader.read(blob, options);
   } catch (error) {
     if (options.signal?.aborted && error === options.signal.reason) throw error;
-    throw new ReadFailure(describeError(error), { cause: error });
+    throw new ReadFailure(describeErrorForLog(error), { cause: error });
   }
 }
 
@@ -203,7 +207,7 @@ async function tryParse(
     return { parsed: await parse(content) };
   } catch (error) {
     if (!(error instanceof MessageParseError)) throw error;
-    return { parsed: null, parseError: describeError(error) };
+    return { parsed: null, parseError: describeErrorForLog(error) };
   }
 }
 
@@ -264,7 +268,7 @@ class MailboxIndexing {
       blob = await this.source.blob();
     } catch (error) {
       this.sourceId = this.keepSource();
-      this.fail(describeError(error));
+      this.fail(describeErrorForLog(error));
       return;
     }
     this.sourceId = this.context.store.prepareSource(

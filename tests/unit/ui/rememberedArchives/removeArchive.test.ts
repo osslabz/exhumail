@@ -63,7 +63,7 @@ describe('removeArchive', () => {
       'a',
     );
 
-    expect(outcome).toEqual({ kind: 'failed', reason: 'Error: disk' });
+    expect(outcome).toEqual({ kind: 'failed', reason: 'disk' });
     expect(await ids()).toEqual(['a']);
   });
 });

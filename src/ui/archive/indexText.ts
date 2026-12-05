@@ -1,6 +1,7 @@
 import type { IndexReport, IssueCount } from '../../core/index/indexReport';
 import type { IndexProgress, IssueKind } from '../../core/index/types';
 import { countLabel } from '../text/countLabel';
+import { endSentence } from '../text/endSentence';
 import { formatBytes } from './formatBytes';
 
 export function describeProgress({ total }: IndexProgress): string {
@@ -9,9 +10,12 @@ export function describeProgress({ total }: IndexProgress): string {
   return `Indexing: ${total.mailboxesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
 }
 
-// Browser error messages sometimes end with a full stop and sometimes not.
 export function describeOpenFailure(reason: string): string {
-  return `The index could not be opened: ${reason.replace(/\.?$/, '.')} Close the archive and open it again.`;
+  return `The index could not be opened: ${endSentence(reason)} Close the archive and open it again.`;
+}
+
+export function describeWriteFailure(reason: string): string {
+  return `The index could not be saved: ${endSentence(reason)} Free some disk space, then resume indexing.`;
 }
 
 const ANOMALY_PREFIX = 'anomaly:';

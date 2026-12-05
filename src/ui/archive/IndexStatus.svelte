@@ -2,7 +2,11 @@
   import type { IndexProgress } from '../../core/index/types';
   import { countLabel } from '../text/countLabel';
   import type { IndexState } from './indexState';
-  import { describeOpenFailure, describeProgress } from './indexText';
+  import {
+    describeOpenFailure,
+    describeProgress,
+    describeWriteFailure,
+  } from './indexText';
 
   interface Props {
     state: IndexState;
@@ -52,10 +56,7 @@
       This index was written by a newer version of Exhumail.
     </span>
   {:else if state.kind === 'write-failed'}
-    <span data-testid="index-error">
-      The index could not be saved: {state.reason}. Free some disk space, then
-      resume indexing.
-    </span>
+    <span data-testid="index-error">{describeWriteFailure(state.reason)}</span>
   {:else if state.kind === 'open-failed'}
     <span data-testid="index-error">{describeOpenFailure(state.reason)}</span>
   {:else if state.kind === 'failed'}

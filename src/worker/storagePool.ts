@@ -1,5 +1,5 @@
 import type { Sqlite3Static, SAHPoolUtil } from '@sqlite.org/sqlite-wasm';
-import { describeError } from '../core/errors';
+import { describeErrorForLog } from '../core/errors';
 
 export type StorageStatus =
   | { mode: 'opfs-sahpool' }
@@ -28,7 +28,7 @@ function holdsLockedError(error: unknown): boolean {
 export function classifyPoolFailure(error: unknown): StorageStatus {
   return {
     mode: holdsLockedError(error) ? 'locked' : 'memory',
-    reason: describeError(error),
+    reason: describeErrorForLog(error),
   };
 }
 

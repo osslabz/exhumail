@@ -75,7 +75,7 @@ describe('chooseStartup', () => {
     expect(await chooseStartup([gone], null)).toEqual({
       kind: 'folder-unavailable',
       record: gone,
-      reason: 'NotFoundError: gone',
+      reason: 'gone',
     });
   });
 

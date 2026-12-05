@@ -1331,7 +1331,7 @@ describe('IndexSession', () => {
 
       expect(outcome).toMatchObject({ kind: 'parse-failed' });
       expect(outcome.kind === 'parse-failed' && outcome.reason).toMatch(
-        /^MessageParseError/,
+        /^Could not parse the message/,
       );
       await expect(session.getRawMessage('archive', id)).resolves.toMatchObject(
         {

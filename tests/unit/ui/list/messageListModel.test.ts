@@ -311,7 +311,7 @@ describe('MessageListModel', () => {
 
     expect(model.error).toEqual({
       kind: 'failed',
-      detail: `WorkerFailedError: ${WORKER_STOPPED}`,
+      detail: WORKER_STOPPED,
     });
     expect(model.busy).toBe(false);
   });
@@ -417,7 +417,7 @@ describe('MessageListModel', () => {
     const done = model.setFilter(filterOf(), { start: 0, end: 10 });
     calls[0]?.reject(new Error('boom'));
     await done;
-    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+    expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.filter).toEqual(filterOf());
     expect(onChange).toHaveBeenCalled();
   });
@@ -459,7 +459,7 @@ describe('MessageListModel', () => {
     });
     calls[1]?.reject(new Error('boom'));
     await next;
-    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+    expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.filter?.query).toBe('b');
     expect(model.rowAt(0)).toBeUndefined();
   });
@@ -492,7 +492,7 @@ describe('MessageListModel', () => {
     const refreshed = model.refresh({ start: 0, end: 10 });
     calls[1]?.reject(new Error('boom'));
     await refreshed;
-    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+    expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.rowAt(0)?.id).toBe(0);
     expect(model.total).toBe(1000);
   });
@@ -595,7 +595,7 @@ describe('MessageListModel', () => {
       const waiting = model.refresh(r);
       calls[1]?.reject(new Error('boom'));
       await failing;
-      expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+      expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
       expect(calls).toHaveLength(3);
       calls[2]?.resolve();
       await waiting;
@@ -708,7 +708,7 @@ describe('MessageListModel', () => {
     await failing;
     await model.load({ start: 100, end: 110 });
     expect(calls).toHaveLength(2);
-    expect(model.error).toEqual({ kind: 'failed', detail: 'Error: boom' });
+    expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
   });
 
   it('retries after an explicit refresh', async () => {

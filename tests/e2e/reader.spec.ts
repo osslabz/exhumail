@@ -592,7 +592,7 @@ test.describe('generated archives', () => {
     await rowBySubject(page, '(no subject)').click();
 
     await expect(page.getByTestId('reader-error')).toContainText(
-      'Exhumail could not parse this message: ',
+      'Exhumail could not parse this message.',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await page.getByTestId('toggle-source').click();

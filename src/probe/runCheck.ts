@@ -1,10 +1,5 @@
+import { describeErrorForLog } from '../core/errors';
 import type { CheckId, CheckResult } from './report';
-
-export function describeError(error: unknown): string {
-  return error instanceof Error
-    ? `${error.name}: ${error.message}`
-    : String(error);
-}
 
 // Thrown by a check when the API it needs is absent, as opposed to present and failing.
 export class UnsupportedError extends Error {
@@ -41,7 +36,7 @@ export async function runCheck(
       if (error instanceof UnsupportedError) {
         return { id, status: 'unsupported', detail: error.message };
       }
-      return { id, status: 'error', detail: describeError(error) };
+      return { id, status: 'error', detail: describeErrorForLog(error) };
     }
   })();
   try {

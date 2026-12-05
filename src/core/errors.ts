@@ -5,10 +5,18 @@ export class ExhumailError extends Error {
   }
 }
 
+export const NO_ERROR_DETAILS = 'No details were given.';
+
+/** For UI text: the message only, since class names say nothing to a user and are mangled in production builds. */
 export function describeError(error: unknown): string {
-  return error instanceof Error
-    ? `${error.name}: ${error.message}`
-    : String(error);
+  const description = error instanceof Error ? error.message : String(error);
+  return description === '' ? NO_ERROR_DETAILS : description;
+}
+
+/** For logs: `Name: message`, or the name alone for an empty message. */
+export function describeErrorForLog(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  return error.message === '' ? error.name : `${error.name}: ${error.message}`;
 }
 
 export class MessageParseError extends ExhumailError {}

@@ -1,10 +1,10 @@
 import * as Comlink from 'comlink';
 import { createProbeWorker } from '#create-probe-worker';
 import type { BuildFlavor } from '../buildFlavor';
+import { describeErrorForLog } from '../core/errors';
 import { runMainThreadChecks } from './mainThreadChecks';
 import type { ProbeWorkerApi, ProbeWorkerResult } from './probeWorker';
 import { WORKER_CHECK_IDS, type CheckResult, type ProbeReport } from './report';
-import { describeError } from './runCheck';
 
 const WORKER_TIMEOUT_MS = 60000;
 
@@ -60,7 +60,9 @@ async function runProbeWorker(phase: 1 | 2): Promise<ProbeWorkerResult> {
     const api = Comlink.wrap<ProbeWorkerApi>(worker);
     return await Promise.race([api.runWorkerChecks(phase), failed]);
   } catch (error) {
-    return failedWorkerChecks(`probe worker failed: ${describeError(error)}`);
+    return failedWorkerChecks(
+      `probe worker failed: ${describeErrorForLog(error)}`,
+    );
   } finally {
     clearTimeout(timer);
     worker?.terminate();

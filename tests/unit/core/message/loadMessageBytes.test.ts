@@ -201,7 +201,7 @@ describe('loadMessageBytes', () => {
 
     expect(loaded).toEqual({
       kind: 'unreadable',
-      reason: 'Error: disk error',
+      reason: 'disk error',
     });
   });
 });

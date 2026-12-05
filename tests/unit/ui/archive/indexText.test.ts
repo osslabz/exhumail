@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { NO_ERROR_DETAILS } from '../../../../src/core/errors.ts';
 import type {
   IndexedMailbox,
   IndexReport,
@@ -9,6 +10,7 @@ import {
   describeOpenFailure,
   describeProgress,
   describeStorageEstimate,
+  describeWriteFailure,
   isIndexUnfinished,
   summarizeIssues,
 } from '../../../../src/ui/archive/indexText.ts';
@@ -156,6 +158,32 @@ describe('describeOpenFailure', () => {
       describeOpenFailure('NotFoundError: The object can not be found here.'),
     ).toBe(
       'The index could not be opened: NotFoundError: The object can not be found here. Close the archive and open it again.',
+    );
+  });
+
+  it('adds no full stop after a reason that ends with a question mark', () => {
+    expect(describeOpenFailure('Is the disk full?')).toBe(
+      'The index could not be opened: Is the disk full? Close the archive and open it again.',
+    );
+  });
+});
+
+describe('describeWriteFailure', () => {
+  it('says what to do after the reason', () => {
+    expect(describeWriteFailure('database or disk is full')).toBe(
+      'The index could not be saved: database or disk is full. Free some disk space, then resume indexing.',
+    );
+  });
+
+  it('keeps a single full stop after a reason that ends with one', () => {
+    expect(describeWriteFailure(NO_ERROR_DETAILS)).toBe(
+      'The index could not be saved: No details were given. Free some disk space, then resume indexing.',
+    );
+  });
+
+  it('adds no full stop after a reason that ends with a question mark', () => {
+    expect(describeWriteFailure('Is the disk full?')).toBe(
+      'The index could not be saved: Is the disk full? Free some disk space, then resume indexing.',
     );
   });
 });

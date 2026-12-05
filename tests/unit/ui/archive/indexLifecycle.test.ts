@@ -134,7 +134,7 @@ describe('IndexLifecycle.open', () => {
 
     expect(last()).toMatchObject({
       state: { kind: 'idle' },
-      reportError: 'Error: unreadable',
+      reportError: 'unreadable',
     });
   });
 
@@ -147,7 +147,7 @@ describe('IndexLifecycle.open', () => {
 
     expect(last()?.state).toEqual({
       kind: 'open-failed',
-      reason: 'Error: boom',
+      reason: 'boom',
     });
   });
 });
@@ -213,7 +213,7 @@ describe('IndexLifecycle.run', () => {
     expect(last()).toMatchObject({
       state: { kind: 'write-failed', reason: 'SQLITE_FULL' },
       report: EMPTY_REPORT,
-      reportError: 'Error: disk full',
+      reportError: 'disk full',
     });
   });
 
@@ -233,7 +233,7 @@ describe('IndexLifecycle.run', () => {
 
     expect(last()).toMatchObject({
       state: { kind: 'complete' },
-      reportError: 'Error: unreadable',
+      reportError: 'unreadable',
     });
   });
 
@@ -245,7 +245,7 @@ describe('IndexLifecycle.run', () => {
 
     await lifecycle.run();
 
-    expect(last()?.state).toEqual({ kind: 'failed', reason: 'Error: boom' });
+    expect(last()?.state).toEqual({ kind: 'failed', reason: 'boom' });
   });
 
   it('starts a new run after a failed one', async () => {
@@ -256,7 +256,7 @@ describe('IndexLifecycle.run', () => {
     await lifecycle.open();
 
     await lifecycle.run();
-    expect(last()?.state).toEqual({ kind: 'failed', reason: 'Error: boom' });
+    expect(last()?.state).toEqual({ kind: 'failed', reason: 'boom' });
 
     await lifecycle.run();
     expect(last()?.state).toEqual({ kind: 'complete' });

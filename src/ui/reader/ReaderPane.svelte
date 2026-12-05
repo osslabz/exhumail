@@ -140,7 +140,7 @@
       {:else if kind === 'not-found'}
         <p>This message is no longer in the index.</p>
       {:else if kind === 'parse-failed'}
-        <p>Exhumail could not parse this message: {reason}</p>
+        <p>Exhumail could not parse this message.</p>
       {:else}
         <p>Exhumail could not read this message: {reason}</p>
       {/if}

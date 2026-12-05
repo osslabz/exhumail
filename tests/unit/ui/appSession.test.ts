@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../src/core/archive/model.ts';
 import { scanFingerprint } from '../../../src/core/archive/scanFingerprint.ts';
 import { describeError } from '../../../src/core/errors.ts';
+import { elementAt } from '../../../src/core/indexedAccess.ts';
 import { AppSession } from '../../../src/ui/appSession.ts';
 import {
   listArchives,
@@ -895,7 +896,7 @@ describe('AppSession', () => {
       });
       const { session, worker } = sessionWith(fakeWorker(), 'unknown');
       await session.start();
-      const [record] = session.state.remembered;
+      const record = elementAt(session.state.remembered, 0);
       const { handle } = handleAnswering('mail', () =>
         Promise.resolve('granted'),
       );

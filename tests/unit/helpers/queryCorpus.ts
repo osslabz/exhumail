@@ -12,6 +12,7 @@ import {
   testDeps,
   type CorpusMessageSpec,
 } from './corpusMessage';
+import { defined } from './defined';
 import { openTestDatabase } from './indexTestDb';
 
 interface CorpusMailbox {
@@ -87,7 +88,7 @@ const MESSAGES: Record<string, CorpusMessageSpec> = {
 
 /** The status is bookkeeping the content hash ignores, so one message can sit in two folders. */
 function inMailbox(key: string, status?: string): RawMboxEntry {
-  const spec = MESSAGES[key];
+  const spec = defined(MESSAGES[key], `a corpus message named ${key}`);
   return {
     // An undated message needs a separator without a date to stay undated.
     separator:

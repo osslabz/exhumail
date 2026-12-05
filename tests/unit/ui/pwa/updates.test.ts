@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import {
   watchForUpdates,
   type PendingUpdate,
   type RegisterServiceWorker,
 } from '../../../../src/ui/pwa/updates.ts';
+import { defined } from '../../helpers/defined.ts';
 
 type Options = Parameters<RegisterServiceWorker>[0];
 
@@ -31,7 +33,7 @@ function setup() {
     updates,
     warn,
     finishReload: () => finishReload(),
-    options: () => options!,
+    options: () => defined(options, 'the registration options'),
   };
 }
 
@@ -56,7 +58,9 @@ describe('watchForUpdates', () => {
     expect(applyUpdate).not.toHaveBeenCalled();
 
     let settled = false;
-    const reloading = updates[0].reload().then(() => (settled = true));
+    const reloading = elementAt(updates, 0)
+      .reload()
+      .then(() => (settled = true));
     expect(applyUpdate).toHaveBeenCalledTimes(1);
     await Promise.resolve();
     expect(settled).toBe(false);
@@ -69,7 +73,7 @@ describe('watchForUpdates', () => {
   it('reloads the page when the new version takes control after this tab asked for it', () => {
     const { options, updates, reloadPage } = setup();
     options().onNeedRefresh();
-    void updates[0].reload();
+    void elementAt(updates, 0).reload();
     expect(reloadPage).not.toHaveBeenCalled();
 
     options().onNeedReload();
@@ -79,7 +83,7 @@ describe('watchForUpdates', () => {
   it('reloads once when the plugin reports the takeover twice', () => {
     const { options, updates, reloadPage } = setup();
     options().onNeedRefresh();
-    void updates[0].reload();
+    void elementAt(updates, 0).reload();
 
     options().onNeedReload();
     options().onNeedReload();
@@ -98,7 +102,7 @@ describe('watchForUpdates', () => {
     options().onNeedRefresh();
     options().onNeedReload();
 
-    await updates[0].reload();
+    await elementAt(updates, 0).reload();
     expect(reloadPage).toHaveBeenCalledTimes(1);
     expect(applyUpdate).not.toHaveBeenCalled();
   });
@@ -126,7 +130,7 @@ describe('watchForUpdates', () => {
         () => {},
       );
       const error = new Error('blocked');
-      options!.onRegisterError(error);
+      defined(options, 'the registration options').onRegisterError(error);
       expect(consoleWarn).toHaveBeenCalledExactlyOnceWith(
         'Offline support is unavailable:',
         error,

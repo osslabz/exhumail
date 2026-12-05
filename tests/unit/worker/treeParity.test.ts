@@ -7,6 +7,7 @@ import {
 } from '../../../src/core/source/sourceTree.ts';
 import { directorySourceTree } from '../../../src/worker/source/directorySourceTree.ts';
 import { collect } from '../helpers/collect.ts';
+import { defined } from '../helpers/defined.ts';
 import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
 
 const bothTrees = (shape: Record<string, string>) => ({
@@ -14,7 +15,7 @@ const bothTrees = (shape: Record<string, string>) => ({
     'root',
     Object.entries(shape).map(([path, content]) => ({
       path,
-      file: new File([content], path.split('/').pop()!),
+      file: new File([content], defined(path.split('/').pop(), 'a file name')),
     })),
   ),
   fromHandle: directorySourceTree(fakeDirectoryHandle('root', shape)),

@@ -11,6 +11,7 @@ import type {
   MessageOutcome,
   RawMessageOutcome,
 } from '../../../../src/worker/api.ts';
+import { defined } from '../../helpers/defined.ts';
 import { REFUSAL } from '../../helpers/refusedReadError.ts';
 
 function part(overrides: Partial<ViewAttachment>): ViewAttachment {
@@ -348,7 +349,8 @@ describe('ReaderModel', () => {
     expect(model.state.attachments).toEqual([
       { filename: 'a.pdf', size: 3, url: 'blob:1' },
     ]);
-    expect(new Uint8Array(await blobs.get('blob:1')!.arrayBuffer())).toEqual(
+    const attachmentBlob = defined(blobs.get('blob:1'), 'a blob at blob:1');
+    expect(new Uint8Array(await attachmentBlob.arrayBuffer())).toEqual(
       Uint8Array.of(1, 2, 3),
     );
 
@@ -378,7 +380,10 @@ describe('ReaderModel', () => {
     await settle();
     const eml = model.state.eml;
     expect(eml).toEqual({ filename: emlFilename('Hello'), url: 'blob:2' });
-    const blob = blobs.get(eml!.url)!;
+    const blob = defined(
+      blobs.get(defined(eml, 'an eml link').url),
+      'the blob of the eml link',
+    );
     expect(blob.type).toBe('message/rfc822');
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(
       Uint8Array.of(1, 2, 3),

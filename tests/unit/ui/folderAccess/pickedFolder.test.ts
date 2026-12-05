@@ -6,10 +6,14 @@ import {
 import { pickedFolderFromFiles } from '../../../../src/ui/folderAccess/pickedFolder.ts';
 import { directorySourceTree } from '../../../../src/worker/source/directorySourceTree.ts';
 import { collect } from '../../helpers/collect.ts';
+import { defined } from '../../helpers/defined.ts';
 import { fakeDirectoryHandle } from '../../helpers/fakeDirectoryHandle.ts';
 
 function fileAt(webkitRelativePath: string): File {
-  const file = new File(['x'], webkitRelativePath.split('/').pop()!);
+  const file = new File(
+    ['x'],
+    defined(webkitRelativePath.split('/').pop(), 'a file name'),
+  );
   Object.defineProperty(file, 'webkitRelativePath', {
     value: webkitRelativePath,
   });
@@ -41,9 +45,12 @@ describe('pickedFolderFromFiles', () => {
   it('yields the same paths as the directory handle tree, NFD preserved', async () => {
     const nfd = 'cafe\u0301.txt';
     const shape = { 'a.txt': 'a', [`dir/${nfd}`]: 'b', 'dir/sub/c.txt': 'c' };
-    const picked = pickedFolderFromFiles(
-      Object.keys(shape).map((path) => fileAt(`root/${path}`)),
-    )!;
+    const picked = defined(
+      pickedFolderFromFiles(
+        Object.keys(shape).map((path) => fileAt(`root/${path}`)),
+      ),
+      'a picked folder',
+    );
     const fromList = listSourceTree(picked.rootName, picked.files);
     const fromHandle = directorySourceTree(fakeDirectoryHandle('root', shape));
 

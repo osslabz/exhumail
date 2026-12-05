@@ -81,7 +81,7 @@ describe('readDroppedFolder', () => {
 
   it('keeps reading after a short batch', async () => {
     const entries = [1, 2, 3].map((n) => fakeFileEntry(`f${n}.txt`, 'x'));
-    const batches = [[entries[0]], [entries[1], entries[2]], []];
+    const batches = [entries.slice(0, 1), entries.slice(1), []];
     const root = {
       isFile: false,
       isDirectory: true,

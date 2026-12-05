@@ -6,6 +6,7 @@ import {
   type DetectedArchive,
 } from '../../../src/core/archive/detectArchive';
 import { readIndexReport } from '../../../src/core/index/indexReport';
+import { elementAt } from '../../../src/core/indexedAccess';
 import {
   INDEXER_VERSION,
   SCHEMA_VERSION,
@@ -46,6 +47,7 @@ import {
 } from '../../../scripts/fixtures/mboxCases';
 import { tbbFile } from '../../../scripts/fixtures/tbb';
 import { corpusMessage, mbox } from '../helpers/corpusMessage';
+import { defined } from '../helpers/defined';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
 import { storeMeta } from '../helpers/indexTestDb';
 import { sha256 } from '../helpers/sha256';
@@ -98,7 +100,7 @@ function idOf(
 ): number {
   const { rows } = session.search(archiveId, { ...search, query });
   expect(rows).toHaveLength(1);
-  return rows[0].id;
+  return elementAt(rows, 0).id;
 }
 
 function countingWalks(tree: SourceTree): {
@@ -669,7 +671,9 @@ describe('IndexSession', () => {
         corpus,
         { kind: 'opened', db: undated, storage: 'memory' },
       ];
-      const session = newSession(() => Promise.resolve(queue.shift()!));
+      const session = newSession(() =>
+        Promise.resolve(defined(queue.shift(), 'a queued database')),
+      );
       const { tree, detected } = await corpusScan();
       await session.open('a');
       session.useScan(tree, detected, 'a');
@@ -799,7 +803,9 @@ describe('IndexSession', () => {
     const first = memoryDatabase();
     const second = memoryDatabase();
     const queue = [first, second];
-    const session = newSession(() => Promise.resolve(queue.shift()!));
+    const session = newSession(() =>
+      Promise.resolve(defined(queue.shift(), 'a queued database')),
+    );
 
     await session.open('a');
     await session.open('b');
@@ -814,7 +820,7 @@ describe('IndexSession', () => {
     const queue = [first, second];
     const session = newSession(async () => {
       await Promise.resolve();
-      return queue.shift()!;
+      return defined(queue.shift(), 'a queued database');
     });
 
     await Promise.all([session.open('a'), session.open('b')]);
@@ -827,7 +833,7 @@ describe('IndexSession', () => {
   it('keeps opening after an open failed', async () => {
     const queue = [new Error('boom'), memoryDatabase()];
     const session = newSession(() => {
-      const next = queue.shift()!;
+      const next = defined(queue.shift(), 'a queued open result');
       return next instanceof Error
         ? Promise.reject(next)
         : Promise.resolve(next);
@@ -869,10 +875,11 @@ describe('IndexSession', () => {
     await session.startIndex(unconfirmed, silent);
     const before = session.search('archive', search).total;
 
+    const unlistedMailboxPath = elementAt(mailboxes, 2).path;
     const unreadable = listSourceTree(
       'archive',
-      filesOf(mailboxes[0].path).slice(0, 2),
-      [mailboxes[2].path.slice(0, mailboxes[2].path.lastIndexOf('/'))],
+      filesOf(elementAt(mailboxes, 0).path).slice(0, 2),
+      [unlistedMailboxPath.slice(0, unlistedMailboxPath.lastIndexOf('/'))],
     );
     session.useScan(unreadable, await detectArchive(unreadable), 'archive');
     await session.startIndex(unconfirmed, silent);
@@ -947,14 +954,15 @@ describe('IndexSession', () => {
     await session.startIndex(unconfirmed, silent);
 
     const counts = session.listFolders('archive', { includeDeleted: false });
-    counts[0].messages = 99;
+    elementAt(counts, 0).messages = 99;
     counts.pop();
 
     expect(
       session.listFolders('archive', { includeDeleted: false }),
     ).toHaveLength(3);
     expect(
-      session.listFolders('archive', { includeDeleted: false })[0].messages,
+      elementAt(session.listFolders('archive', { includeDeleted: false }), 0)
+        .messages,
     ).toBe(2);
   });
 
@@ -1211,10 +1219,10 @@ describe('IndexSession', () => {
 
     it('shows the header date the list shows', async () => {
       const session = await indexedSession();
-      const [row] = session.search('archive', {
-        ...search,
-        query: 'from:müller',
-      }).rows;
+      const row = elementAt(
+        session.search('archive', { ...search, query: 'from:müller' }).rows,
+        0,
+      );
 
       const outcome = await session.getMessage('archive', row.id);
 
@@ -1230,7 +1238,7 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'undated', bytes: mbox(undated) },
       ]);
-      const [row] = session.search('archive', search).rows;
+      const row = elementAt(session.search('archive', search).rows, 0);
 
       const outcome = await session.getMessage('archive', row.id);
 
@@ -1254,7 +1262,7 @@ describe('IndexSession', () => {
           ]),
         },
       ]);
-      const [row] = session.search('archive', search).rows;
+      const row = elementAt(session.search('archive', search).rows, 0);
 
       const outcome = await session.getMessage('archive', row.id);
 
@@ -1286,7 +1294,11 @@ describe('IndexSession', () => {
     it('returns the raw source as stored', async () => {
       const session = await indexedSession();
       const id = idOf(session, 'from:müller');
-      const location = readMessageLocations(db, id)!.locations[0];
+      const location = elementAt(
+        defined(readMessageLocations(db, id), 'the locations of the message')
+          .locations,
+        0,
+      );
 
       const outcome = await session.getRawMessage('archive', id);
 
@@ -1304,7 +1316,7 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'big', bytes: mbox(largeAttachmentMessage(6_000_000)) },
       ]);
-      const [{ id }] = session.search('archive', search).rows;
+      const { id } = elementAt(session.search('archive', search).rows, 0);
 
       const outcome = await session.getRawMessage('archive', id);
 
@@ -1325,7 +1337,7 @@ describe('IndexSession', () => {
           bytes: mbox(messageBytes([...padding, '', 'x'], 'lf')),
         },
       ]);
-      const [{ id }] = session.search('archive', search).rows;
+      const { id } = elementAt(session.search('archive', search).rows, 0);
 
       const outcome = await session.getMessage('archive', id);
 
@@ -1348,7 +1360,7 @@ describe('IndexSession', () => {
       const session = await indexedSession([
         { path: 'escaped', bytes: mbox(message) },
       ]);
-      const [{ id }] = session.search('archive', search).rows;
+      const { id } = elementAt(session.search('archive', search).rows, 0);
 
       const outcome = await session.getMessage('archive', id);
 
@@ -1438,7 +1450,7 @@ describe('IndexSession', () => {
       const session = newSession(() =>
         Promise.resolve({
           kind: 'opened',
-          db: filled.shift()!,
+          db: defined(filled.shift(), 'a filled database'),
           storage: 'memory',
         }),
       );
@@ -1493,10 +1505,10 @@ describe('IndexSession', () => {
       session.useScan(racing, detected, 'archive');
       await session.startIndex(unconfirmed, silent);
       await session.startIndex(unconfirmed, silent);
-      const [{ id }] = session.search('archive', {
-        ...search,
-        query: 'from:müller',
-      }).rows;
+      const { id } = elementAt(
+        session.search('archive', { ...search, query: 'from:müller' }).rows,
+        0,
+      );
 
       await expect(session.getMessage('archive', id)).resolves.toMatchObject({
         kind: 'stale',
@@ -1524,7 +1536,9 @@ describe('IndexSession', () => {
         { kind: 'opened', db: filled, storage: 'memory' },
         memoryDatabase(),
       ];
-      const session = newSession(() => Promise.resolve(queue.shift()!));
+      const session = newSession(() =>
+        Promise.resolve(defined(queue.shift(), 'a queued database')),
+      );
       const tree = treeOf(queryCorpusMailboxes());
       await session.open('a');
       session.useScan(tree, await detectArchive(tree), 'a');
@@ -1642,7 +1656,9 @@ describe('IndexSession', () => {
       { kind: 'opened', db: filled, storage: 'memory' },
       memoryDatabase(),
     ];
-    const session = newSession(() => Promise.resolve(queue.shift()!));
+    const session = newSession(() =>
+      Promise.resolve(defined(queue.shift(), 'a queued database')),
+    );
     await session.open('a');
     await session.open('b');
 
@@ -1867,7 +1883,7 @@ describe('IndexSession', () => {
         expect(session.search('archive', search).total).toBe(7);
         await vi.waitFor(() => expect(received.length).toBeGreaterThan(0));
         // The port answers in order, so the relayed reports have their rejections by the time this one arrives.
-        await expect(page(received[0])).rejects.toThrow('page gone');
+        await expect(page(elementAt(received, 0))).rejects.toThrow('page gone');
         await new Promise((resolve) => setImmediate(resolve));
       } finally {
         process.off('unhandledRejection', unhandled);

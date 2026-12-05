@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../src/core/indexedAccess.ts';
 import { directorySourceTree } from '../../../src/worker/source/directorySourceTree.ts';
 import { collect } from '../helpers/collect.ts';
 import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
@@ -26,7 +27,10 @@ describe('directorySourceTree', () => {
 
   it('reports size and lastModified from the file', async () => {
     const handle = fakeDirectoryHandle('root', { 'a.txt': 'hello' }, 1234);
-    const [entry] = await collect(directorySourceTree(handle).entries());
+    const entry = elementAt(
+      await collect(directorySourceTree(handle).entries()),
+      0,
+    );
     expect(entry).toMatchObject({ path: 'a.txt', size: 5, lastModified: 1234 });
     expect((await entry.blob()).size).toBe(5);
   });
@@ -46,7 +50,10 @@ describe('directorySourceTree', () => {
         yield ['a', file];
       },
     } as unknown as FileSystemDirectoryHandle;
-    const [entry] = await collect(directorySourceTree(handle).entries());
+    const entry = elementAt(
+      await collect(directorySourceTree(handle).entries()),
+      0,
+    );
 
     content = 'changed!';
 
@@ -115,7 +122,7 @@ describe('directorySourceTree', () => {
     );
     const entries = await collect(directorySourceTree(handle).entries());
     expect(entries.map((e) => e.path)).toEqual(['a', 'bad', 'z']);
-    const bad = entries[1];
+    const bad = elementAt(entries, 1);
     expect(bad).toMatchObject({ size: 0, lastModified: 0 });
     await expect(bad.blob()).rejects.toThrow('cannot read bad');
   });

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import {
   deleteArchive,
   listArchives,
@@ -71,7 +72,7 @@ describe('archive store', () => {
       handle: (() => {}) as unknown as FileSystemDirectoryHandle,
       fingerprint,
     });
-    const [stored] = await listArchives();
+    const stored = elementAt(await listArchives(), 0);
     expect(stored).toEqual({ ...record('mail', 1), fingerprint });
     expect('handle' in stored).toBe(false);
   });

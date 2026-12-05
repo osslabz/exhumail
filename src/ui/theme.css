@@ -134,15 +134,6 @@ button.icon {
   padding: 0;
 }
 
-button.icon svg {
-  display: block;
-  width: 1rem;
-  height: 1rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-}
-
 button.quiet {
   border-color: transparent;
   background: transparent;
@@ -160,6 +151,25 @@ button.compact {
   min-height: 1.5rem;
   padding: 0 0.5rem;
   font-size: inherit;
+}
+
+.link-button {
+  justify-content: flex-start;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+}
+
+.line-icon {
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
 :where(

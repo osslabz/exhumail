@@ -137,7 +137,7 @@
 <div class="search" bind:this={search}>
   <form role="search" onsubmit={submit}>
     <div class="box" data-testid="search-box">
-      <svg class="magnifier" viewBox="0 0 16 16" aria-hidden="true">
+      <svg class="magnifier line-icon" viewBox="0 0 16 16" aria-hidden="true">
         <circle cx="7" cy="7" r="4.5" />
         <path d="M10.5 10.5L14 14" />
       </svg>
@@ -152,7 +152,7 @@
             use:tooltip
             onclick={onClearScope}
           >
-            <svg viewBox="0 0 16 16" aria-hidden="true">
+            <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M4 4l8 8M12 4l-8 8" />
             </svg>
           </button>
@@ -180,7 +180,7 @@
         onclick={() => (optionsOpen ? closeOptions() : openOptions())}
         onkeydown={keydown}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M2 4.5h12M2 11.5h12" />
           <circle cx="10" cy="4.5" r="1.75" />
           <circle cx="6" cy="11.5" r="1.75" />
@@ -235,13 +235,7 @@
 
   .magnifier,
   .clear svg {
-    display: block;
     flex: none;
-    width: 1rem;
-    height: 1rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
   }
 
   .magnifier {

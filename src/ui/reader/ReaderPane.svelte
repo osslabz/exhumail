@@ -213,6 +213,7 @@
               {#if location.listed}
                 <button
                   type="button"
+                  class="link-button"
                   data-testid="message-location"
                   data-shown={location.shown ? 'true' : undefined}
                   aria-current={location.shown ? 'true' : undefined}
@@ -397,14 +398,7 @@
   }
 
   .locations button {
-    justify-content: flex-start;
-    min-height: 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
     font-size: inherit;
-    text-align: left;
   }
 
   .locations [data-shown='true'] {

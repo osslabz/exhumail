@@ -214,7 +214,7 @@
         aria-pressed={!layout.foldersCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'folders'))}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
           <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
           <path d="M6 2.5v11" />
         </svg>
@@ -228,7 +228,7 @@
         aria-pressed={!layout.readerCollapsed}
         onclick={() => changeLayout(toggleCollapsed(layout, 'reader'))}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
           <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
           <path d="M10 2.5v11" />
         </svg>
@@ -242,7 +242,7 @@
         use:tooltip
         onclick={() => (shortcutsOpen = true)}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="8" cy="8" r="6.5" />
           <path d="M6.2 6.3a1.9 1.9 0 1 1 2.6 1.8c-.5.3-.8.6-.8 1.2" />
           <path d="M8 11.4v.1" />
@@ -257,7 +257,7 @@
         use:tooltip
         onclick={close}
       >
-        <svg viewBox="0 0 16 16" aria-hidden="true">
+        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
           <path d="M4 4l8 8M12 4l-8 8" />
         </svg>
       </button>

@@ -305,6 +305,7 @@
               <span class="flag">
                 {#if row.isFlagged}
                   <svg
+                    class="line-icon"
                     viewBox="0 0 16 16"
                     role="img"
                     aria-label="Flagged"
@@ -331,6 +332,7 @@
               <span class="attachment">
                 {#if row.hasAttachment}
                   <svg
+                    class="line-icon"
                     viewBox="0 0 16 16"
                     role="img"
                     aria-label="Has attachments"
@@ -489,15 +491,6 @@
   .row[data-deleted='true'] :is(.sender, .subject, .date) {
     color: var(--muted);
     text-decoration: line-through;
-  }
-
-  svg {
-    display: block;
-    width: 1rem;
-    height: 1rem;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.5;
   }
 
   .empty {

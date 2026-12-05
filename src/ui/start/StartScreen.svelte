@@ -218,7 +218,7 @@
           <li data-testid="remembered-archive">
             <button
               type="button"
-              class="reopen"
+              class="link-button reopen"
               data-reopen={record.id}
               disabled={scanningName !== undefined}
               onclick={() => reopen(record)}
@@ -370,15 +370,9 @@
 
   .reopen {
     grid-column: 1;
-    justify-content: flex-start;
-    min-height: 0;
     padding: 0.25rem 0;
-    border: 0;
-    background: none;
-    color: var(--accent);
     font-size: var(--text-md);
     font-weight: 600;
-    text-align: left;
     overflow-wrap: anywhere;
   }
 

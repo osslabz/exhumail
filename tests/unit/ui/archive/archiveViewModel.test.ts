@@ -352,6 +352,26 @@ describe('ArchiveViewModel', () => {
     expect(model.state.highlightTerms).toEqual([]);
   });
 
+  it('marks the rows with the words of the listing they show', async () => {
+    const { model, worker } = await listedModel();
+    model.setQuery('alpha');
+    newest(worker.searches, 2).resolve();
+    await settle();
+    const alpha = model.state.rowHighlightTerms;
+    expect(alpha).toEqual(['alpha']);
+
+    model.setQuery('beta');
+    expect(model.state.highlightTerms).toEqual(['beta']);
+    expect(model.state.rowHighlightTerms).toBe(alpha);
+    model.setQuery('beta is:unread');
+    expect(model.state.rowHighlightTerms).toBe(alpha);
+
+    newest(worker.searches, 4).resolve();
+    await settle();
+    expect(model.state.list.filter?.query).toBe('beta is:unread');
+    expect(model.state.rowHighlightTerms).toEqual(['beta']);
+  });
+
   it('searches again only when the filter in effect changes', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;

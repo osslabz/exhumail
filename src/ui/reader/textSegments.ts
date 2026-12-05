@@ -1,5 +1,8 @@
 import { elementAt } from '../../core/indexedAccess';
-import type { TextRange } from '../../core/query/highlightTerms';
+import {
+  findHighlightRanges,
+  type TextRange,
+} from '../../core/query/highlightTerms';
 import type { TextLink } from './plainTextLinks';
 
 export interface TextSegment {
@@ -24,6 +27,14 @@ export function textSegments(
   }
   push(position, text.length, false);
   return segments;
+}
+
+/** `text` split at the matches of `terms`, as the reader marks them. */
+export function highlightSegments(
+  text: string,
+  terms: readonly string[],
+): TextSegment[] {
+  return textSegments(text, findHighlightRanges(text, terms));
 }
 
 export interface TextRun {

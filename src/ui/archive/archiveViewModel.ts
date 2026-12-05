@@ -100,7 +100,7 @@ export interface ListState {
 
 export interface ArchiveViewState {
   readonly query: string;
-  /** The words the list and the reader mark; the same array while the words stay the same. */
+  /** The words the reader marks; the same array while the words stay the same. */
   readonly highlightTerms: readonly string[];
   /** The selected folder's raw path; '' while the list covers all folders. */
   readonly folderPath: string;
@@ -133,6 +133,8 @@ export interface ArchiveViewState {
   readonly indexUnfinished: boolean;
   readonly showMemoryWarning: boolean;
   readonly emptyList: EmptyListDescription;
+  /** The words the rows on screen mark, from the listing they show; the same array while the words stay the same. */
+  readonly rowHighlightTerms: readonly string[];
 }
 
 type ReportParts = Pick<
@@ -142,7 +144,7 @@ type ReportParts = Pick<
 
 type ViewParts = Pick<
   ArchiveViewState,
-  'scopeName' | 'showMemoryWarning' | 'emptyList'
+  'scopeName' | 'showMemoryWarning' | 'emptyList' | 'rowHighlightTerms'
 >;
 
 export type ListControls = Pick<
@@ -448,7 +450,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private publish(change: Partial<ArchiveViewState>): void {
     this.store.update({
       ...change,
-      ...this.viewParts({ ...this.state, ...change }, this.state.emptyList),
+      ...this.viewParts({ ...this.state, ...change }, this.state),
     });
   }
 
@@ -521,18 +523,19 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     };
   }
 
-  /** The parts derived from the rest of the state; an unchanged empty-list text keeps its identity. */
+  /** The parts derived from the rest of the state; an unchanged empty-list text or row words keep their identity. */
   private viewParts(
     state: Omit<ArchiveViewState, keyof ViewParts>,
-    previousEmptyList?: EmptyListDescription,
+    previous?: ViewParts,
   ): ViewParts {
     const { scan, storageMode } = this.options;
     const { tree, list, index } = state;
     const folderName = (path: string | null) =>
       path === null || path === '' ? null : folderNameAt(tree, path);
     const scopeName = folderName(state.folderPath);
+    const rowQuery = list.filter?.query ?? state.query;
     const emptyList = describeEmptyList({
-      query: list.filter?.query ?? state.query,
+      query: rowQuery,
       indexing: index.state.kind === 'running',
       folderName: list.filter ? folderName(list.filter.folderPath) : scopeName,
     });
@@ -545,10 +548,17 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         (index.state.kind === 'needs-memory-confirmation' ||
           (storageMode === 'memory' && exceedsMemoryModeLimit(scan.counts))),
       emptyList:
-        previousEmptyList?.text === emptyList.text &&
-        previousEmptyList.offerAllFolders === emptyList.offerAllFolders
-          ? previousEmptyList
+        previous?.emptyList.text === emptyList.text &&
+        previous.emptyList.offerAllFolders === emptyList.offerAllFolders
+          ? previous.emptyList
           : emptyList,
+      // The typed query's words are parsed already; only the rows of an older listing need their own.
+      rowHighlightTerms: keepSameWords(
+        previous?.rowHighlightTerms ?? [],
+        rowQuery === state.query
+          ? state.highlightTerms
+          : highlightTermsOf(parseQuery(rowQuery).ast),
+      ),
     };
   }
 }

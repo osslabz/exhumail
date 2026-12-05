@@ -2,6 +2,8 @@
   import { untrack } from 'svelte';
   import type { SearchSort } from '../../core/query/compileQuery';
   import type { ListControls, ListState } from '../archive/archiveViewModel';
+  import MarkedText from '../reader/MarkedText.svelte';
+  import { highlightSegments } from '../reader/textSegments';
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
   import { dateSortAfterClick } from './listSort';
   import type { EmptyListDescription } from './emptyList';
@@ -19,6 +21,8 @@
     list: ListState;
     controls: ListControls;
     selectedId: number | null;
+    /** The search words marked in senders and subjects. */
+    highlightTerms: readonly string[];
     /** The sort in effect, so `relevance` only while the query has ranked text. */
     sort: SearchSort;
     ranked: boolean;
@@ -37,6 +41,7 @@
     list,
     controls,
     selectedId,
+    highlightTerms,
     sort,
     ranked,
     onSort,
@@ -334,6 +339,8 @@
           {@const row = rowAt(index)}
           {@const offset = rowOffset(index, scrollTop, geometry)}
           {#if row}
+            {@const sender = senderLabel(row)}
+            {@const subject = subjectLabel(row.subject)}
             <div
               class="row"
               role="option"
@@ -366,18 +373,22 @@
                 class="sender"
                 data-testid="row-sender"
                 dir="auto"
-                title={senderLabel(row)}
+                title={sender}
               >
-                {senderLabel(row)}
+                <MarkedText
+                  segments={highlightSegments(sender, highlightTerms)}
+                />
               </span>
               <span class="subject-cell">
                 <span
                   class="subject"
                   data-testid="row-subject"
                   dir="auto"
-                  title={subjectLabel(row.subject)}
+                  title={subject}
                 >
-                  {subjectLabel(row.subject)}
+                  <MarkedText
+                    segments={highlightSegments(subject, highlightTerms)}
+                  />
                 </span>
                 {#if row.hasAttachment}
                   <svg
@@ -560,6 +571,11 @@
   .row[data-deleted='true'] :is(.sender, .subject, .date) {
     color: var(--muted);
     text-decoration: line-through;
+  }
+
+  /* The muted color has too little contrast on the dark mark background. */
+  .row[data-deleted='true'] :global(mark) {
+    color: var(--fg);
   }
 
   .empty {

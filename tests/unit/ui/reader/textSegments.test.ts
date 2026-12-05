@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  highlightSegments,
   textRuns,
   textSegments,
 } from '../../../../src/ui/reader/textSegments.ts';
@@ -57,6 +58,22 @@ describe('textRuns', () => {
           { text: ' d', marked: false },
         ],
       },
+    ]);
+  });
+});
+
+describe('highlightSegments', () => {
+  it('marks the terms as the reader does', () => {
+    expect(highlightSegments('Die Stromrechnung', ['strom'])).toEqual([
+      { text: 'Die ', marked: false },
+      { text: 'Strom', marked: true },
+      { text: 'rechnung', marked: false },
+    ]);
+  });
+
+  it('marks nothing without terms', () => {
+    expect(highlightSegments('Die Stromrechnung', [])).toEqual([
+      { text: 'Die Stromrechnung', marked: false },
     ]);
   });
 });

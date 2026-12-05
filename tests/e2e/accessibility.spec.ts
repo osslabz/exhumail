@@ -84,6 +84,21 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
+  const search = page.getByTestId('search-input');
+  const count = page.getByTestId('message-count');
+  await search.fill('showcase');
+  await expect(count).toHaveText('1 message');
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.getByTestId('message-list').focus();
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.getByTestId('show-deleted').check();
+  await search.fill('deleted draft');
+  await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.getByTestId('show-deleted').uncheck();
+  await search.fill('');
+  await expect(count).toHaveText('1204 messages');
+
   const details = await openIndexDetails(page);
   expect(await violationsOfApp(page)).toEqual([]);
   await details.getByRole('button', { name: 'Close' }).click();

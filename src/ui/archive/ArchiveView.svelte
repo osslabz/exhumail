@@ -173,6 +173,7 @@
   const archive = reactiveState(model);
   const query = $derived(archive.current.query);
   const highlightTerms = $derived(archive.current.highlightTerms);
+  const rowHighlightTerms = $derived(archive.current.rowHighlightTerms);
   const folderPath = $derived(archive.current.folderPath);
   const includeDeleted = $derived(archive.current.includeDeleted);
   const sort = $derived(archive.current.sort);
@@ -495,6 +496,7 @@
       list={listState}
       controls={model}
       {selectedId}
+      highlightTerms={rowHighlightTerms}
       {sort}
       {ranked}
       onSort={(choice: SearchSort) => model.setSort(choice)}

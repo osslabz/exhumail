@@ -177,6 +177,25 @@ test('searches as the user types', async ({ page, appUrl }) => {
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
 });
 
+test('marks search hits in senders and subjects', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const count = page.getByTestId('message-count');
+
+  await search(page, 'showcase Ada');
+  await expect(count).not.toHaveText('1204 messages');
+  const showcase = rowBySubject(page, 'HTML showcase');
+  const subject = showcase.getByTestId('row-subject');
+  await expect(subject.locator('mark')).toHaveText('showcase');
+  await expect(showcase.getByTestId('row-sender').locator('mark')).toHaveText(
+    'Ada',
+  );
+  await expect(subject).toHaveAttribute('title', 'HTML showcase');
+
+  await search(page, '');
+  await expect(count).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-list').locator('mark')).toHaveCount(0);
+});
+
 test('shows query warnings', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

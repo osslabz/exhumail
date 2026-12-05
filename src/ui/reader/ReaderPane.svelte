@@ -16,6 +16,7 @@
     type RecipientLine,
     type RecipientRole,
   } from './headerText';
+  import MarkedText from './MarkedText.svelte';
   import MessageFrame from './MessageFrame.svelte';
   import { messageDocument } from './messageDocument';
   import type {
@@ -25,7 +26,7 @@
   } from './readerModel';
   import { sanitizeMessageHtml } from './sanitizeMessageHtml';
   import { findTextLinks } from './plainTextLinks';
-  import { textRuns, type TextSegment } from './textSegments';
+  import { textRuns } from './textSegments';
 
   interface Props {
     reader: ReaderState;
@@ -243,10 +244,6 @@
   {/if}
 {/snippet}
 
-<!-- Rendered inside the <pre>, so whitespace between its nodes would show in the text. -->
-<!-- prettier-ignore -->
-{#snippet segments(list: readonly TextSegment[])}{#each list as segment, index (index)}{#if segment.marked}<mark>{segment.text}</mark>{:else}{segment.text}{/if}{/each}{/snippet}
-
 <div class="reader">
   <!-- Always present, so a banner that appears with a message is announced. -->
   <div
@@ -432,12 +429,13 @@
         {:else}
           <pre
             data-testid="message-text"
-            class="text">{#each textBody as run, index (index)}{#if run.href === undefined}{@render segments(
-                  run.segments,
-                )}{:else}<a
+            class="text">{#each textBody as run, index (index)}{#if run.href === undefined}<MarkedText
+                  segments={run.segments}
+                />{:else}<a
                   href={run.href}
                   target="_blank"
-                  rel="noopener noreferrer">{@render segments(run.segments)}</a
+                  rel="noopener noreferrer"
+                  ><MarkedText segments={run.segments} /></a
                 >{/if}{/each}</pre>
         {/if}
       {:else}
@@ -593,7 +591,7 @@
   }
 
   /* The browser's link color has too little contrast on the dark mark background. */
-  .text a mark {
+  .text a :global(mark) {
     color: var(--fg);
   }
 

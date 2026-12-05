@@ -25,6 +25,7 @@ import {
   type StoredMailbox,
 } from './indexStore';
 import type {
+  ArchiveProgress,
   IndexProgress,
   IndexRunSummary,
   MailboxFile,
@@ -121,16 +122,61 @@ function isUnchanged(source: MailboxFile, stored: StoredMailbox): boolean {
   );
 }
 
+type ReadCounts = Pick<ArchiveProgress, 'messages' | 'bytesRead'>;
+
+const NOTHING_READ: ReadCounts = { messages: 0, bytesRead: 0 };
+
+/** What the index holds of a mailbox: all of an unchanged one, what a cancelled run stored of an unfinished one. */
+function heldCounts(
+  mailbox: MailboxFile,
+  stored: StoredMailbox | undefined,
+): ReadCounts {
+  if (stored === undefined) return NOTHING_READ;
+  const size = Math.max(mailbox.size, 0);
+  if (isUnchanged(mailbox, stored)) {
+    return { messages: stored.locations, bytesRead: size };
+  }
+  if (stored.indexedComplete) return NOTHING_READ;
+  return {
+    messages: stored.locations,
+    bytesRead: Math.min(stored.coveredBytes, size),
+  };
+}
+
+function archiveAtStart(
+  mailboxes: readonly MailboxFile[],
+  stored: ReadonlyMap<string, StoredMailbox>,
+  unchangedCount: number,
+): ArchiveProgress {
+  const archive: ArchiveProgress = {
+    messages: 0,
+    bytesRead: 0,
+    bytesTotal: 0,
+    mailboxesDone: unchangedCount,
+    mailboxesTotal: mailboxes.length,
+  };
+  for (const mailbox of mailboxes) {
+    const held = heldCounts(mailbox, stored.get(mailbox.path));
+    archive.messages += held.messages;
+    archive.bytesRead += held.bytesRead;
+    archive.bytesTotal += Math.max(mailbox.size, 0);
+  }
+  return archive;
+}
+
 class ProgressTracker {
   private finishedBytes = 0;
   private mailboxesDone = 0;
   private messages = 0;
   private errors = 0;
   private current: NonNullable<IndexProgress['mailbox']> | null = null;
+  private currentHeld = NOTHING_READ;
+  private finishedGain: ReadCounts = { ...NOTHING_READ };
 
   constructor(
     private readonly bytesTotal: number,
     private readonly mailboxesTotal: number,
+    private readonly archiveStart: ArchiveProgress,
     private readonly onProgress?: (progress: IndexProgress) => void,
   ) {}
 
@@ -141,7 +187,9 @@ class ProgressTracker {
   startMailbox(
     { path, folderPath }: Pick<MailboxFile, 'path' | 'folderPath'>,
     size: number,
+    held: ReadCounts,
   ): void {
+    this.currentHeld = held;
     this.current = {
       path,
       folderPath,
@@ -167,7 +215,33 @@ class ProgressTracker {
     if (result.done) this.mailboxesDone += 1;
     this.emit();
     this.finishedBytes += result.bytesRead;
+    const gain = this.currentGain();
+    this.finishedGain.messages += gain.messages;
+    this.finishedGain.bytesRead += gain.bytesRead;
     this.current = null;
+  }
+
+  // A mailbox read again counts no lower than what it held, so the counts never drop on Resume.
+  private currentGain(): ReadCounts {
+    if (this.current === null) return NOTHING_READ;
+    return {
+      messages: Math.max(this.current.messages - this.currentHeld.messages, 0),
+      bytesRead: Math.max(
+        this.current.bytesRead - this.currentHeld.bytesRead,
+        0,
+      ),
+    };
+  }
+
+  private archiveProgress(): ArchiveProgress {
+    const { messages, bytesRead, mailboxesDone } = this.archiveStart;
+    const gain = this.currentGain();
+    return {
+      ...this.archiveStart,
+      messages: messages + this.finishedGain.messages + gain.messages,
+      bytesRead: bytesRead + this.finishedGain.bytesRead + gain.bytesRead,
+      mailboxesDone: mailboxesDone + this.mailboxesDone,
+    };
   }
 
   private record(bytesRead: number, messages: number, errors: number): void {
@@ -190,6 +264,7 @@ class ProgressTracker {
         mailboxesDone: this.mailboxesDone,
         mailboxesTotal: this.mailboxesTotal,
       },
+      archive: this.archiveProgress(),
     });
   }
 }
@@ -252,7 +327,11 @@ class MailboxIndexing {
   async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
-    tracker.startMailbox(this.mailbox, Math.max(this.mailbox.size, 0));
+    tracker.startMailbox(
+      this.mailbox,
+      Math.max(this.mailbox.size, 0),
+      heldCounts(this.mailbox, this.existing),
+    );
     await this.open(deps.formats[this.mailbox.format].reader);
     tracker.finishMailbox({
       bytesRead:
@@ -403,6 +482,7 @@ export async function indexArchive(
       // An unverified source has size -1 and reads nothing.
       toRead.reduce((sum, { size }) => sum + Math.max(size, 0), 0),
       toRead.length,
+      archiveAtStart(ordered, stored, ordered.length - toRead.length),
       options.onProgress,
     );
     for (const source of toRead) {

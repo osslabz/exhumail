@@ -4,12 +4,12 @@ import { countLabel } from '../text/countLabel';
 import { endSentence } from '../text/endSentence';
 import { formatBytes } from './formatBytes';
 
-export function describeProgress({ mailbox, total }: IndexProgress): string {
+export function describeProgress({ mailbox, archive }: IndexProgress): string {
   const folder = mailbox?.folderPath.normalize('NFC') ?? '';
   const subject = folder === '' ? 'Indexing' : `Indexing ${folder}`;
-  const mailboxes = countLabel(total.mailboxesTotal, 'mailbox', 'mailboxes');
-  const messages = countLabel(total.messages, 'message', 'messages');
-  return `${subject}: ${total.mailboxesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
+  const mailboxes = countLabel(archive.mailboxesTotal, 'mailbox', 'mailboxes');
+  const messages = countLabel(archive.messages, 'message', 'messages');
+  return `${subject}: ${archive.mailboxesDone} of ${mailboxes}, ${messages}, ${formatBytes(archive.bytesRead)} of ${formatBytes(archive.bytesTotal)}`;
 }
 
 export function describeOpenFailure(reason: string): string {

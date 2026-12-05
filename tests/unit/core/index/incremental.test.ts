@@ -6,7 +6,10 @@ import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { readIndexReport } from '../../../../src/core/index/indexReport';
 import type { TreeWalk } from '../../../../src/core/archive/scanCoverage';
-import type { MailboxFile } from '../../../../src/core/index/types';
+import type {
+  IndexProgress,
+  MailboxFile,
+} from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
@@ -65,6 +68,16 @@ describe('incremental indexing', () => {
     ]) as number | undefined;
   const outcomes = (summary: Awaited<ReturnType<typeof indexArchive>>) =>
     summary.mailboxes.map(({ path, outcome }) => ({ path, outcome }));
+  const names = (...list: string[]) => list.map((name) => simple(name));
+  const abortAfterTwo = () => {
+    const controller = new AbortController();
+    return {
+      signal: controller.signal,
+      onProgress: ({ total }: { total: { messages: number } }) => {
+        if (total.messages === 2) controller.abort();
+      },
+    };
+  };
 
   it('skips an unchanged source', async () => {
     let parses = 0;
@@ -301,6 +314,154 @@ describe('incremental indexing', () => {
         mailboxesTotal: 1,
       });
     }
+  });
+
+  describe('archive progress', () => {
+    const cancelAfterTwo = async (source: MailboxFile) => {
+      await indexArchive([source], testDeps(db), {
+        batchSize: 2,
+        ...abortAfterTwo(),
+      });
+    };
+
+    it('continues a mailbox that a cancelled run left unfinished', async () => {
+      const six = mbox(...names(...'abcdef'));
+      await cancelAfterTwo(memoryMailboxFile('a.mbox', six));
+      const events: IndexProgress[] = [];
+
+      await indexArchive([memoryMailboxFile('a.mbox', six)], testDeps(db), {
+        batchSize: 2,
+        onProgress: (progress) => events.push(progress),
+      });
+
+      expect(events[0]?.archive.messages).toBe(2);
+      expect(events[0]?.archive.bytesRead).toBeGreaterThan(0);
+      expect(events.at(-1)?.archive).toMatchObject({
+        messages: 6,
+        bytesRead: six.length,
+        mailboxesDone: 1,
+        mailboxesTotal: 1,
+      });
+    });
+
+    it('never lowers the archive counts while an unfinished mailbox is read again', async () => {
+      const six = mbox(...names(...'abcdef'));
+      await cancelAfterTwo(memoryMailboxFile('b.mbox', six));
+      const events: IndexProgress[] = [];
+
+      await indexArchive(
+        [
+          memoryMailboxFile('a.mbox', mbox(simple('x'))),
+          memoryMailboxFile('b.mbox', six),
+        ],
+        testDeps(db),
+        { batchSize: 1, onProgress: (progress) => events.push(progress) },
+      );
+
+      expect(events.map(({ mailbox }) => mailbox?.path)).toContain('b.mbox');
+      const steps = events
+        .slice(1)
+        .map((event, i) => [elementAt(events, i), event] as const);
+      for (const [before, after] of steps) {
+        expect(after.archive.messages).toBeGreaterThanOrEqual(
+          before.archive.messages,
+        );
+        expect(after.archive.bytesRead).toBeGreaterThanOrEqual(
+          before.archive.bytesRead,
+        );
+      }
+    });
+
+    it('counts what an unfinished mailbox holds before the run reaches it', async () => {
+      const six = mbox(...names(...'abcdef'));
+      await cancelAfterTwo(memoryMailboxFile('b.mbox', six));
+      const events: IndexProgress[] = [];
+
+      await indexArchive(
+        [
+          memoryMailboxFile('a.mbox', mbox(simple('x'))),
+          memoryMailboxFile('b.mbox', six),
+        ],
+        testDeps(db),
+        { onProgress: (progress) => events.push(progress) },
+      );
+
+      expect(events[0]?.mailbox?.path).toBe('a.mbox');
+      expect(events[0]?.archive).toMatchObject({
+        messages: 2,
+        mailboxesDone: 0,
+        mailboxesTotal: 2,
+      });
+      expect(events[0]?.archive.bytesRead).toBeGreaterThan(0);
+    });
+
+    it('never counts more bytes than an unfinished mailbox holds', async () => {
+      await cancelAfterTwo(
+        memoryMailboxFile('a.mbox', mbox(...names(...'abcdef'))),
+      );
+      const shorter = utf8('0123456789');
+      const events: IndexProgress[] = [];
+
+      await indexArchive(
+        [memoryMailboxFile('a.mbox', shorter, { lastModified: 2 })],
+        testDeps(db),
+        { onProgress: (progress) => events.push(progress) },
+      );
+
+      expect(events[0]?.archive).toMatchObject({
+        bytesRead: shorter.length,
+        bytesTotal: shorter.length,
+      });
+    });
+
+    it('counts an unchanged mailbox as done with its messages', async () => {
+      const unchanged = mbox(simple('a'));
+      const changing = mbox(simple('b'));
+      await indexArchive(
+        [
+          memoryMailboxFile('a.mbox', unchanged),
+          memoryMailboxFile('b.mbox', changing),
+        ],
+        testDeps(db),
+      );
+      const events: IndexProgress[] = [];
+
+      await indexArchive(
+        [
+          memoryMailboxFile('a.mbox', unchanged),
+          memoryMailboxFile('b.mbox', changing, { lastModified: 2 }),
+        ],
+        testDeps(db),
+        { onProgress: (progress) => events.push(progress) },
+      );
+
+      expect(events.length).toBeGreaterThan(0);
+      for (const { archive } of events) {
+        expect(archive).toMatchObject({
+          mailboxesTotal: 2,
+          bytesTotal: unchanged.length + changing.length,
+        });
+      }
+      expect(events[0]?.archive).toMatchObject({
+        mailboxesDone: 1,
+        messages: 1,
+        bytesRead: unchanged.length,
+      });
+    });
+
+    it('counts a changed mailbox from zero', async () => {
+      const file = mbox(...names('a', 'b'));
+      await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db));
+      const events: IndexProgress[] = [];
+
+      await indexArchive(
+        [memoryMailboxFile('a.mbox', file, { lastModified: 2 })],
+        testDeps(db),
+        { onProgress: (progress) => events.push(progress) },
+      );
+
+      expect(events[0]?.archive.messages).toBe(0);
+    });
   });
 
   describe('a message shared by two sources', () => {
@@ -584,7 +745,6 @@ describe('incremental indexing', () => {
       });
       return { counter, deps };
     };
-    const names = (...list: string[]) => list.map((name) => simple(name));
     const countsOf = (database: Database) =>
       ['message', 'message_location', 'fts_docsize', 'fts_tri_docsize'].map(
         (table) => database.selectValue(`SELECT count(*) FROM ${table}`),
@@ -714,16 +874,6 @@ describe('incremental indexing', () => {
     });
 
     describe('that is cancelled', () => {
-      const abortAfterTwo = () => {
-        const controller = new AbortController();
-        return {
-          signal: controller.signal,
-          onProgress: ({ total }: { total: { messages: number } }) => {
-            if (total.messages === 2) controller.abort();
-          },
-        };
-      };
-
       it('keeps the unreached old messages when cancelled mid-source', async () => {
         const six = mbox(...names(...'abcdef'));
         await indexArchive([memoryMailboxFile('a.mbox', six)], testDeps(db));

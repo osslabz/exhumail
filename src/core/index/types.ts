@@ -14,9 +14,20 @@ export interface ProgressCounts {
   errors: number;
 }
 
+/** Counts over every mailbox of the archive, starting from what the index already holds. */
+export interface ArchiveProgress {
+  messages: number;
+  bytesRead: number;
+  bytesTotal: number;
+  mailboxesDone: number;
+  mailboxesTotal: number;
+}
+
 export interface IndexProgress {
   mailbox: (ProgressCounts & { path: string; folderPath: string }) | null;
+  /** This run only. */
   total: ProgressCounts & { mailboxesDone: number; mailboxesTotal: number };
+  archive: ArchiveProgress;
 }
 
 export type MailboxOutcome =

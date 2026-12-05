@@ -22,12 +22,19 @@ const progress = (
 ): IndexProgress => ({
   mailbox,
   total: {
+    mailboxesDone: 0,
+    mailboxesTotal: 1,
+    messages: 7,
+    bytesRead: 100,
+    bytesTotal: 200,
+    errors: 0,
+  },
+  archive: {
     mailboxesDone: 1,
     mailboxesTotal,
     messages,
     bytesRead: 1_500_000,
     bytesTotal: 3_000_000,
-    errors: 0,
   },
 });
 

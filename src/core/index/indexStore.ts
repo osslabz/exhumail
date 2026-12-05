@@ -37,6 +37,10 @@ export interface StoredMailbox {
   size: number;
   mtime: number;
   indexedComplete: boolean;
+  /** Location rows of the source. */
+  locations: number;
+  /** Where its last stored message ends; only an unfinished source needs it, so a complete one reports 0. */
+  coveredBytes: number;
 }
 
 type Binding = (string | number | null)[];
@@ -163,7 +167,12 @@ export class IndexStore {
   listSources(): StoredMailbox[] {
     return this.db
       .selectObjects(
-        `SELECT id, path, format, folder_path, size, mtime, indexed_complete FROM source ORDER BY path`,
+        `SELECT id, path, format, folder_path, size, mtime, indexed_complete,
+           (SELECT count(*) FROM message_location l WHERE l.source_id = source.id) AS locations,
+           CASE WHEN indexed_complete = 0 THEN
+             (SELECT coalesce(max(l.byte_offset + l.byte_len), 0) FROM message_location l WHERE l.source_id = source.id)
+           ELSE 0 END AS covered_bytes
+         FROM source ORDER BY path`,
       )
       .map((row) => ({
         id: row.id as number,
@@ -173,6 +182,8 @@ export class IndexStore {
         size: row.size as number,
         mtime: row.mtime as number,
         indexedComplete: row.indexed_complete === 1,
+        locations: row.locations as number,
+        coveredBytes: row.covered_bytes as number,
       }));
   }
 

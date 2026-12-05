@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
+import { capture } from '../../src/core/indexedAccess.ts';
 import {
   FIXTURE_DIRS,
   folderCount,
@@ -25,6 +26,8 @@ import {
 const LARGE_ARCHIVE_MESSAGES = 5000;
 const INDEX_TIMEOUT_MS = 120_000;
 const RELOADS_WHILE_INDEXING = 5;
+
+type ProgressTexts = Window & { __progressTexts?: string[] };
 
 let tempDir: string;
 
@@ -187,17 +190,43 @@ test.describe('cancel and resume', () => {
     await expect(row.getByTestId('index-source-state')).toHaveText(
       'incomplete',
     );
-    expect(await messagesOf(row)).toBeLessThan(LARGE_ARCHIVE_MESSAGES);
+    const indexed = await messagesOf(row);
+    expect(indexed).toBeLessThan(LARGE_ARCHIVE_MESSAGES);
     await page.keyboard.press('Escape');
 
+    await page.evaluate(() => {
+      const seen = window as ProgressTexts;
+      seen.__progressTexts = [];
+      new MutationObserver(() => {
+        const text = document.querySelector(
+          '[data-testid="index-progress"]',
+        )?.textContent;
+        if (text) seen.__progressTexts?.push(text);
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+    });
     await page.getByTestId('resume-index').click();
-    await expect(progress).toContainText(
-      /^Indexing Inbox: \d+ of 1 mailbox, [1-9]\d* messages?,/,
-    );
     await expect(page.getByTestId('index-status')).toHaveText(
       'Index complete.',
       { timeout: INDEX_TIMEOUT_MS },
     );
+
+    const texts = await page.evaluate(
+      () => (window as ProgressTexts).__progressTexts ?? [],
+    );
+    // Before the first count arrives the line reads "Indexing…", which has no count to check.
+    const counted = texts.flatMap((text) => {
+      const match = /, (\d+) messages?,/.exec(text);
+      return match ? [{ text, messages: Number(capture(match, 1)) }] : [];
+    });
+    expect(counted).not.toEqual([]);
+    expect(counted[0]?.text).toMatch(/^Indexing Inbox: 0 of 1 mailbox, /);
+    for (const { text, messages } of counted) {
+      expect(messages, text).toBeGreaterThanOrEqual(indexed);
+    }
 
     dialog = await openIndexDetails(page);
     row = sourceRow(dialog, 'Inbox');

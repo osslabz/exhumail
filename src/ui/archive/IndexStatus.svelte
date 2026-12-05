@@ -37,9 +37,9 @@
     <span class="progress-text" data-testid="index-progress" aria-live="off">
       {progress ? describeProgress(progress) : 'Indexing…'}
       <progress
-        max={progress?.total.bytesTotal}
-        value={progress && progress.total.bytesTotal > 0
-          ? progress.total.bytesRead
+        max={progress?.archive.bytesTotal}
+        value={progress && progress.archive.bytesTotal > 0
+          ? progress.archive.bytesRead
           : undefined}
       ></progress>
     </span>

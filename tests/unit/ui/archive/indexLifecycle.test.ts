@@ -351,6 +351,13 @@ describe('IndexLifecycle.run', () => {
         bytesTotal: 2,
         errors: 0,
       },
+      archive: {
+        mailboxesDone: 0,
+        mailboxesTotal: 1,
+        messages: 7,
+        bytesRead: 1,
+        bytesTotal: 2,
+      },
     };
     const { lifecycle, views } = lifecycleFor(
       fakeWorker({

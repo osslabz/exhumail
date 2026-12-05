@@ -97,6 +97,13 @@ const PROGRESS: IndexProgress = {
     bytesTotal: 2,
     errors: 0,
   },
+  archive: {
+    mailboxesDone: 0,
+    mailboxesTotal: 1,
+    messages: 7,
+    bytesRead: 1,
+    bytesTotal: 2,
+  },
 };
 
 /** Worker the test settles by hand; a search answers its page out of `total`, the index opens with `openOutcome`. */

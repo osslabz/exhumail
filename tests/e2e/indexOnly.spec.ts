@@ -212,6 +212,28 @@ test.describe('with a persistent index', () => {
     }
   });
 
+  test('offers the folder at the top of an archive opened from its index', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+
+    const banner = page.getByTestId('index-only');
+    await expect(banner).toContainText(
+      'Messages are listed from the index. Open the folder again to read them.',
+    );
+    await expect(
+      banner.getByRole('button', { name: 'Open folder again' }),
+    ).toBeVisible();
+    await page
+      .getByTestId('open-folder-again-input')
+      .setInputFiles(FIXTURE_DIRS.readerCases);
+    await waitForIndex(page);
+    await expect(page.getByTestId('index-only')).toHaveCount(0);
+    await expect(page.getByTestId('scan-summary')).toBeVisible();
+  });
+
   test('says so when the index is gone and indexes the folder again', async ({
     page,
     appUrl,

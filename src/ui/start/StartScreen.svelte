@@ -8,6 +8,7 @@
     entriesFromDrop,
     readDroppedFolder,
   } from '../folderAccess/droppedFolder';
+  import { supportsDirectoryPicker } from '../folderAccess/directoryPicker';
   import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
   import StartLayout from './StartLayout.svelte';
@@ -148,6 +149,12 @@
         ? 'The index stays, so reopening is instant.'
         : 'The index is kept only while this page is open.'}
     </li>
+    {#if !supportsDirectoryPicker()}
+      <li>
+        This browser forgets the folder between visits, so you pick it again to
+        read your messages.
+      </li>
+    {/if}
   </ul>
 
   {#if notice}

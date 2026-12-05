@@ -5,9 +5,10 @@ import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
 
-test('welcomes the user with a logo, a tagline and three points', async ({
+test('welcomes the user with a logo, a tagline and the points this browser needs', async ({
   page,
   appUrl,
+  browserName,
 }) => {
   const readViolations = await collectCspViolations(page);
   await page.goto(appUrl);
@@ -24,7 +25,10 @@ test('welcomes the user with a logo, a tagline and three points', async ({
     'Read and search your old mail archives, right in your browser.',
   );
   const points = page.getByTestId('start-points');
-  await expect(points.getByRole('listitem')).toHaveCount(3);
+  // Browsers without a folder picker add a fourth point about picking the folder again.
+  await expect(points.getByRole('listitem')).toHaveCount(
+    browserName === 'chromium' ? 3 : 4,
+  );
   await expect(points).toContainText(
     'Thunderbird, Postbox and other mbox files, and The Bat! message bases.',
   );
@@ -47,6 +51,20 @@ test('says the index outlasts the page only where it does', async ({
       ? 'The index stays, so reopening is instant.'
       : 'The index is kept only while this page is open.',
   );
+});
+
+test('says up front when this browser asks for the folder on each visit', async ({
+  page,
+  appUrl,
+  browserName,
+}) => {
+  await page.goto(appUrl);
+  const point = page
+    .getByTestId('start-points')
+    .getByText(
+      'This browser forgets the folder between visits, so you pick it again to read your messages.',
+    );
+  await expect(point).toHaveCount(browserName === 'chromium' ? 0 : 1);
 });
 
 test('the drop card holds the Open folder button', async ({ page, appUrl }) => {

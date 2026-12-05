@@ -13,6 +13,7 @@
   import { describeScan } from './describeScan';
   import {
     describeFolderUnavailable,
+    INDEX_ONLY,
     listsFromIndex,
     type FolderUnavailable,
   } from './folderUnavailable';
@@ -185,6 +186,7 @@
   const readerState = reactiveState(model.reader);
   const rootName = $derived(archive.current.rootName);
   const indexOnly = $derived(archive.current.indexOnly);
+  const indexOpen = $derived(archive.current.indexOpen);
   const reindexNeedsFolder = $derived(archive.current.reindexNeedsFolder);
   const tree = $derived(archive.current.tree);
   const searchFolders = $derived(archive.current.searchFolders);
@@ -423,6 +425,15 @@
     {:else if indexUnfinished}
       <p class="banner" data-testid="index-incomplete">
         Indexing was not finished. Open the folder again to finish indexing.
+        <FolderPicker
+          testId="open-folder-again"
+          label="Open folder again"
+          onPick={onPickFolder}
+        />
+      </p>
+    {:else if indexOnly && indexOpen}
+      <p class="banner" data-testid="index-only" role="status">
+        {INDEX_ONLY}
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"

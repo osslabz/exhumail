@@ -104,6 +104,8 @@ export interface ArchiveViewState {
   readonly warnings: QueryWarning[];
   readonly rootName: string;
   readonly indexOnly: boolean;
+  /** True once the index opened; until then nothing is listed from it. */
+  readonly indexOpen: boolean;
   /** Files from the file input are snapshots, so indexing a changed mailbox needs the folder picked again. */
   readonly reindexNeedsFolder: boolean;
   readonly tree: FolderNode;
@@ -145,7 +147,6 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private readonly store: StateStore<ArchiveViewState>;
   private sortChoice: SearchSort = 'relevance';
   private listing = false;
-  private indexOpened = false;
   private memoryConfirmed = false;
   private readyToIndex = false;
   private delayNextFilter = false;
@@ -221,6 +222,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       selectedId: null,
       rootName,
       indexOnly: scan === undefined,
+      indexOpen: false,
       reindexNeedsFolder: options.sourceKind === 'files',
       index: { state: { kind: 'idle' } },
       ...this.reportParts(undefined, rootName),
@@ -244,7 +246,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     if (this.disposed) return;
     const opened = await this.lifecycle.open();
     if (!opened || this.disposed) return;
-    this.indexOpened = true;
+    this.publish({ indexOpen: true });
     this.startListing();
     this.indexWhenReady();
   }
@@ -394,7 +396,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   // A run starts each time the index is open, the folder present and no memory warning shown.
   private indexWhenReady(): void {
     const ready =
-      this.indexOpened &&
+      this.state.indexOpen &&
       this.options.scan !== undefined &&
       !this.state.showMemoryWarning;
     const starts = ready && !this.readyToIndex;

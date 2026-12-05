@@ -8,7 +8,11 @@ import {
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { rememberWithoutIndex } from './rememberedRecords';
+import {
+  openReaderCases,
+  rememberWithoutIndex,
+  reopenFromIndex,
+} from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
 
@@ -171,6 +175,22 @@ test('the archive view has no axe violations in dark mode', async ({
 
   await expectNoViolationsInEveryState(page);
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the archive opened from its index has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    origin,
+  }) => {
+    test.skip(origin !== 'http');
+    await page.emulateMedia({ colorScheme });
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await expect(page.getByTestId('index-only')).toBeVisible();
+
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the narrow layout has no axe violations in ${colorScheme} mode`, async ({

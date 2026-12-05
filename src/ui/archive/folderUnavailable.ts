@@ -4,7 +4,7 @@ import type { IndexState } from './indexState';
 export type FolderUnavailable =
   { kind: 'no-permission' } | { kind: 'unreadable'; reason: string };
 
-const INDEX_ONLY =
+export const INDEX_ONLY =
   'Messages are listed from the index. Open the folder again to read them.';
 const NO_INDEX = 'Open the folder again to read the messages.';
 

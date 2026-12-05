@@ -836,6 +836,27 @@ describe('ArchiveViewModel', () => {
     expect(model.state.index.state).toEqual({ kind: 'locked' });
   });
 
+  it('says the index is open only once it opened', async () => {
+    const opened = modelWith();
+    expect(opened.model.state.indexOpen).toBe(false);
+    const opening = opened.model.open();
+    expect(opened.model.state.indexOpen).toBe(false);
+    await opening;
+    expect(opened.model.state.indexOpen).toBe(true);
+
+    const locked = modelWith({
+      openOutcome: { kind: 'locked', reason: 'open elsewhere' },
+    });
+    await locked.model.open();
+    expect(locked.model.state.indexOpen).toBe(false);
+
+    const disposed = modelWith();
+    const closing = disposed.model.open();
+    disposed.model.dispose();
+    await closing;
+    expect(disposed.model.state.indexOpen).toBe(false);
+  });
+
   it('asks to keep persistent storage when a run starts', async () => {
     const persistent = fakeStorage();
     const { model, worker } = modelWith({

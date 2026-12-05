@@ -41,3 +41,32 @@ test('probe records capabilities across a reload', async ({
     JSON.stringify(phase2, null, 2),
   );
 });
+
+test('runs on its own storage pool beside an open app tab', async ({
+  context,
+  browserName,
+  origin,
+  baseURL,
+}) => {
+  test.setTimeout(2 * PROBE_TIMEOUT_MS);
+  test.skip(
+    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
+    'only Chromium and Firefox over http give the app an OPFS pool (docs/browser-support.md)',
+  );
+  const app = await context.newPage();
+  await app.goto('/');
+  await expect(app.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+
+  const report = await runPhase(
+    await context.newPage(),
+    `${baseURL}/probe.html?phase=1`,
+  );
+
+  expect(
+    report.checks.find(({ id }) => id === 'sqlite.opfsSahpool'),
+  ).toMatchObject({
+    status: 'supported',
+    detail: 'storage=opfs-sahpool',
+  });
+  await expect(app.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+});

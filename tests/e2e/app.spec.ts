@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { collectCspViolations } from './cspViolations';
-import { POOL_LOCK_NAME } from '../../src/worker/storagePool';
+import { poolLockName, STORAGE_POOL_NAME } from '../../src/worker/storagePool';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';
 
@@ -60,7 +60,7 @@ test('a second tab stops with a message while the first holds the pool and start
         pageB.evaluate(async (name) => {
           const { held = [] } = await navigator.locks.query();
           return held.some((lock) => lock.name === name);
-        }, POOL_LOCK_NAME),
+        }, poolLockName(STORAGE_POOL_NAME)),
       { timeout: LOCK_WAIT_TIMEOUT_MS },
     )
     .toBe(false);

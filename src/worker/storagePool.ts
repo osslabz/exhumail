@@ -30,7 +30,9 @@ export function classifyPoolFailure(error: unknown): StorageStatus {
   };
 }
 
-export const POOL_LOCK_NAME = `${STORAGE_POOL_NAME}-lock`;
+export function poolLockName(poolName: string): string {
+  return `${poolName}-lock`;
+}
 
 // A reloading page can start before the browser has stopped the old page's worker.
 export const POOL_LOCK_WAIT_MS = 3000;
@@ -42,6 +44,7 @@ type PoolLock =
 
 /** Held for as long as the pool is installed; the browser drops it with the worker. */
 function holdPoolLock(
+  poolName: string,
   locks: LockManager | undefined,
   waitMs: number,
 ): Promise<PoolLock> {
@@ -49,7 +52,7 @@ function holdPoolLock(
   return new Promise((settle) => {
     locks
       .request(
-        POOL_LOCK_NAME,
+        poolLockName(poolName),
         { signal: AbortSignal.timeout(waitMs) },
         () =>
           new Promise<void>((release) => {
@@ -67,10 +70,11 @@ function holdPoolLock(
 
 export async function installStoragePool(
   sqlite3: Sqlite3Static,
+  poolName: string,
   locks: LockManager | undefined = globalThis.navigator?.locks,
   lockWaitMs = POOL_LOCK_WAIT_MS,
 ): Promise<{ status: StorageStatus; pool?: SAHPoolUtil }> {
-  const lock = await holdPoolLock(locks, lockWaitMs);
+  const lock = await holdPoolLock(poolName, locks, lockWaitMs);
   if (lock.kind === 'timed-out') {
     return {
       status: {
@@ -81,7 +85,7 @@ export async function installStoragePool(
   }
   try {
     const pool = await sqlite3.installOpfsSAHPoolVfs({
-      name: STORAGE_POOL_NAME,
+      name: poolName,
       // A failed init would otherwise wipe the pool: https://sqlite.org/forum/forumpost/5664cd4baee50236
       preserveOnInitFailure: true,
     });

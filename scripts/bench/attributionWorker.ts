@@ -11,7 +11,10 @@ import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
 import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
 import { openIndexDatabase } from '../../src/worker/indexDatabase.ts';
-import { installStoragePool } from '../../src/worker/storagePool.ts';
+import {
+  installStoragePool,
+  STORAGE_POOL_NAME,
+} from '../../src/worker/storagePool.ts';
 import { prepareBenchSchema } from './benchSchema.ts';
 import type {
   ChromiumAttribution,
@@ -145,7 +148,7 @@ async function reindexAppendedBox(
  */
 async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
   const sqlite3 = await initSqliteModule();
-  const installed = await installStoragePool(sqlite3);
+  const installed = await installStoragePool(sqlite3, STORAGE_POOL_NAME);
   if (installed.status.mode !== 'opfs-sahpool') {
     throw new Error(`Storage is ${installed.status.mode}, not opfs-sahpool`);
   }

@@ -1,6 +1,9 @@
 import type { SAHPoolUtil, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { describe, expect, it, vi } from 'vitest';
-import { installStoragePool } from '../../../src/worker/storagePool.ts';
+import {
+  installStoragePool,
+  STORAGE_POOL_NAME,
+} from '../../../src/worker/storagePool.ts';
 
 const pool = { name: 'pool' } as unknown as SAHPoolUtil;
 
@@ -41,6 +44,7 @@ describe('installStoragePool lock', () => {
 
     const result = await installStoragePool(
       sqliteWith(() => Promise.resolve(pool)).sqlite3,
+      STORAGE_POOL_NAME,
       locks,
     );
 
@@ -57,7 +61,7 @@ describe('installStoragePool lock', () => {
       return Promise.resolve(pool);
     });
 
-    await installStoragePool(sqlite3, locks);
+    await installStoragePool(sqlite3, STORAGE_POOL_NAME, locks);
 
     expect(order).toEqual(['lock', 'install']);
   });
@@ -69,6 +73,7 @@ describe('installStoragePool lock', () => {
 
     const result = await installStoragePool(
       sqlite3,
+      STORAGE_POOL_NAME,
       rejectingLocks(new DOMException('timed out', 'TimeoutError')),
       50,
     );
@@ -86,7 +91,7 @@ describe('installStoragePool lock', () => {
       Promise.reject(new Error('Missing required OPFS APIs.')),
     );
 
-    const result = await installStoragePool(sqlite3, locks);
+    const result = await installStoragePool(sqlite3, STORAGE_POOL_NAME, locks);
 
     expect(result.status.mode).toBe('memory');
     expect(state.released).toBe(1);
@@ -95,6 +100,7 @@ describe('installStoragePool lock', () => {
   it('installs without a lock where the browser has none', async () => {
     const result = await installStoragePool(
       sqliteWith(() => Promise.resolve(pool)).sqlite3,
+      STORAGE_POOL_NAME,
       undefined,
     );
 
@@ -104,6 +110,7 @@ describe('installStoragePool lock', () => {
   it('installs when the lock manager refuses the request', async () => {
     const result = await installStoragePool(
       sqliteWith(() => Promise.resolve(pool)).sqlite3,
+      STORAGE_POOL_NAME,
       rejectingLocks(new DOMException('opaque', 'SecurityError')),
     );
 
@@ -116,8 +123,22 @@ describe('installStoragePool lock', () => {
       Promise.reject(new DOMException('held', 'NoModificationAllowedError')),
     );
 
-    const result = await installStoragePool(sqlite3, locks);
+    const result = await installStoragePool(sqlite3, STORAGE_POOL_NAME, locks);
 
     expect(result.status.mode).toBe('locked');
+  });
+
+  it('names the pool and its lock after the pool it installs', async () => {
+    const { state, locks } = grantingLocks();
+    const { sqlite3, installOpfsSAHPoolVfs } = sqliteWith(() =>
+      Promise.resolve(pool),
+    );
+
+    await installStoragePool(sqlite3, 'exhumail-probe-sahpool', locks);
+
+    expect(state.names).toEqual(['exhumail-probe-sahpool-lock']);
+    expect(installOpfsSAHPoolVfs).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'exhumail-probe-sahpool' }),
+    );
   });
 });

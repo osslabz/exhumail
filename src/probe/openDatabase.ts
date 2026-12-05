@@ -3,6 +3,8 @@ import { installStoragePool, type StorageStatus } from '../worker/storagePool';
 
 export type StorageMode = Exclude<StorageStatus['mode'], 'locked'>;
 
+export const PROBE_STORAGE_POOL_NAME = 'exhumail-probe-sahpool';
+
 export interface OpenedDatabase {
   db: Database;
   storage: StorageMode;
@@ -13,7 +15,10 @@ export async function openDatabase(
   sqlite3: Sqlite3Static,
   fileName: string,
 ): Promise<OpenedDatabase> {
-  const { status, pool } = await installStoragePool(sqlite3);
+  const { status, pool } = await installStoragePool(
+    sqlite3,
+    PROBE_STORAGE_POOL_NAME,
+  );
   if (pool) {
     return { db: new pool.OpfsSAHPoolDb(fileName), storage: 'opfs-sahpool' };
   }

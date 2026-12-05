@@ -16,12 +16,12 @@ import {
   type ReadBlob,
 } from './source/fileReads';
 import { startOnce } from './startOnce';
-import { installStoragePool } from './storagePool';
+import { installStoragePool, STORAGE_POOL_NAME } from './storagePool';
 import { transferMessage } from './transferMessage';
 
 async function startStorage() {
   const sqlite3 = await initSqliteModule();
-  return { sqlite3, ...(await installStoragePool(sqlite3)) };
+  return { sqlite3, ...(await installStoragePool(sqlite3, STORAGE_POOL_NAME)) };
 }
 
 // The pool stays installed for the worker lifetime: the index database lives on it.

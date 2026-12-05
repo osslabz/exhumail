@@ -6,7 +6,7 @@ Exhumail needs a Web Worker, WebAssembly, and SQLite with FTS5. Persistent stora
 
 `npm run probe` builds both flavors and runs `tests/e2e/probe.spec.ts` in Playwright's Chromium, Firefox and WebKit, once per origin. The hosted build is served by `vite preview` on `http://localhost:8088`. The single-file build is opened from `dist-single/probe.html`.
 
-Each run loads `probe.html?phase=1`, which writes a marker to storage. It then loads `?phase=2` in the same page and records that report. The spec saves it as `test-results/probe/<engine>-<origin>.json`, and `npm run probe:render` rewrites the table below.
+Each run loads `probe.html?phase=1`, which writes a marker to storage. The probe keeps its data in a storage pool of its own, so it runs while Exhumail is open in another tab. It then loads `?phase=2` in the same page and records that report. The spec saves it as `test-results/probe/<engine>-<origin>.json`, and `npm run probe:render` rewrites the table below.
 
 Playwright WebKit on Linux is not Safari. Its OPFS failures below do not say anything about Safari.
 

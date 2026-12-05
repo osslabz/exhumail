@@ -3,7 +3,7 @@ import { elementAt } from './indexedAccess';
 /** What FTS5's unicode61 tokenizer keeps as token characters. */
 export const WORD_CHARACTER = /[\p{L}\p{N}\p{Co}]/u;
 /** FTS5's trigram tokenizer matches nothing shorter. */
-export const TRIGRAM_MIN_LENGTH = 3;
+const TRIGRAM_MIN_LENGTH = 3;
 /** FTS5 runs out of memory on a longer phrase when a stored text holds the run. */
 export const TRIGRAM_MAX_LENGTH = 1000;
 

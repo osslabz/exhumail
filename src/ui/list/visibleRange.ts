@@ -1,5 +1,5 @@
 export const ROW_HEIGHT = 28;
-export const OVERSCAN = 10;
+const OVERSCAN = 10;
 
 /** `end` is exclusive. */
 export interface RowRange {

@@ -1,7 +1,7 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { installStoragePool, type StorageMode } from '../worker/storagePool';
 
-export const PROBE_STORAGE_POOL_NAME = 'exhumail-probe-sahpool';
+const PROBE_STORAGE_POOL_NAME = 'exhumail-probe-sahpool';
 
 export interface OpenedDatabase {
   db: Database;

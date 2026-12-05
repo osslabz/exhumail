@@ -12,12 +12,12 @@ export const DEFAULT_LAYOUT: PaneLayout = {
   readerCollapsed: false,
 };
 
-export const FOLDERS_MIN = 160;
-export const FOLDERS_MAX = 480;
-export const LIST_MIN = 320;
-export const READER_MIN = 360;
-export const SPLITTER_WIDTH = 6;
-export const KEY_STEP = 16;
+const FOLDERS_MIN = 160;
+const FOLDERS_MAX = 480;
+const LIST_MIN = 320;
+const READER_MIN = 360;
+const SPLITTER_WIDTH = 6;
+const KEY_STEP = 16;
 export const LAYOUT_KEY = 'layout';
 export const LAYOUT_MIN_WIDTH =
   FOLDERS_MIN + LIST_MIN + READER_MIN + 2 * SPLITTER_WIDTH;

@@ -28,8 +28,8 @@ import type {
   MailboxReport,
 } from './types';
 
-export const DEFAULT_BATCH_SIZE = 500;
-export const BATCH_BYTE_LIMIT = 16 * 1024 * 1024;
+const DEFAULT_BATCH_SIZE = 500;
+const BATCH_BYTE_LIMIT = 16 * 1024 * 1024;
 
 export type ParseFunction = (bytes: Uint8Array) => Promise<ParsedMessage>;
 

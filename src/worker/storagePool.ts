@@ -37,7 +37,7 @@ export function poolLockName(poolName: string): string {
 }
 
 // A reloading page can start before the browser has stopped the old page's worker.
-export const POOL_LOCK_WAIT_MS = 3000;
+const POOL_LOCK_WAIT_MS = 3000;
 
 type PoolLock =
   | { kind: 'held'; release(): void }

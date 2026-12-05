@@ -1,7 +1,7 @@
 import type { FocusArea } from './shortcuts';
 
 /** Marks the element whose descendants form a focus area; its value is a FocusArea. */
-export const FOCUS_AREA_ATTRIBUTE = 'data-focus-area';
+const FOCUS_AREA_ATTRIBUTE = 'data-focus-area';
 
 const NON_TEXT_INPUT_TYPES = [
   'button',

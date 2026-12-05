@@ -29,7 +29,7 @@ export type ListFailure =
   { kind: 'too-complex' } | { kind: 'failed'; detail: string };
 
 // Matched by name: the error crossed the worker boundary as a plain Error.
-export function listFailureOf(error: unknown): ListFailure {
+function listFailureOf(error: unknown): ListFailure {
   return error instanceof Error && error.name === 'QueryTooComplexError'
     ? { kind: 'too-complex' }
     : { kind: 'failed', detail: describeError(error) };

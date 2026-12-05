@@ -16,8 +16,8 @@ export interface Placement {
   side: 'below' | 'above';
 }
 
-export const TOOLTIP_GAP_PX = 6;
-export const VIEWPORT_MARGIN_PX = 8;
+const TOOLTIP_GAP_PX = 6;
+const VIEWPORT_MARGIN_PX = 8;
 
 export function placeTooltip(
   anchor: Box,

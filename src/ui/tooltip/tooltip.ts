@@ -1,7 +1,7 @@
 import type { Action } from 'svelte/action';
 import { placeTooltip } from './placeTooltip';
 
-export const TOOLTIP_DELAY_MS = 400;
+const TOOLTIP_DELAY_MS = 400;
 
 let element: HTMLDivElement | undefined;
 let owner: HTMLElement | undefined;

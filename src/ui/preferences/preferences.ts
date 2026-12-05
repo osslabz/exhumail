@@ -1,4 +1,4 @@
-export const PREFERENCE_PREFIX = 'exhumail:';
+const PREFERENCE_PREFIX = 'exhumail:';
 
 export interface PreferenceStore {
   getItem(key: string): string | null;

@@ -1,8 +1,7 @@
 import type * as Comlink from 'comlink';
 import type { ScanResult } from '../core/archive/model';
 import { describeError } from '../core/errors';
-import type { AppWorkerApi, FolderSource } from '../worker/api';
-import type { StorageStatus } from '../worker/storagePool';
+import type { AppWorkerApi, FolderSource, StorageStatus } from '../worker/api';
 import type { FolderUnavailable } from './archive/folderUnavailable';
 import { listArchives, type ArchiveRecord } from './archives/archiveStore';
 import {

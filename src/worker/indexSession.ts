@@ -61,9 +61,10 @@ import type {
   OpenIndexOptions,
   RemoveIndexOutcome,
 } from './indexDatabase';
+import type { StorageMode } from './storagePool';
 
 export type OpenIndexOutcome =
-  | { kind: 'opened'; storage: 'opfs-sahpool' | 'memory'; messageCount: number }
+  | { kind: 'opened'; storage: StorageMode; messageCount: number }
   | { kind: 'locked'; reason: string }
   | { kind: 'missing' }
   | { kind: 'newer-schema'; found: number; supported: number };
@@ -104,7 +105,7 @@ export interface IndexSessionDeps {
 interface OpenIndex {
   archiveId: string;
   db: Database;
-  storage: 'opfs-sahpool' | 'memory';
+  storage: StorageMode;
   // Counting folders takes about 0.6 s at 0.5M messages, so it happens once per open and index run.
   folderCounts: Map<boolean, FolderCount[]>;
 }

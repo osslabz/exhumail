@@ -3,7 +3,11 @@
   import { onMount, untrack } from 'svelte';
   import logoUrl from '../../../public/icon.svg';
   import type { ScanResult } from '../../core/archive/model';
-  import type { AppWorkerApi, FolderSource } from '../../worker/api';
+  import type {
+    AppWorkerApi,
+    FolderSource,
+    StorageMode,
+  } from '../../worker/api';
   import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from './describeScan';
   import {
@@ -52,7 +56,7 @@
     sourceKind?: FolderSource['kind'];
     /** Why the archive's folder could not be read; the view then lists the index alone. */
     folderUnavailable?: FolderUnavailable;
-    storageMode: 'opfs-sahpool' | 'memory';
+    storageMode: StorageMode;
     /** Asks to close; `onLeave` runs once the close is taken. */
     onclose: (onLeave: () => void) => void;
     onpickfolder: (source: FolderSource) => void;

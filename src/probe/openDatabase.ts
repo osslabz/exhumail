@@ -1,7 +1,5 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
-import { installStoragePool, type StorageStatus } from '../worker/storagePool';
-
-export type StorageMode = Exclude<StorageStatus['mode'], 'locked'>;
+import { installStoragePool, type StorageMode } from '../worker/storagePool';
 
 export const PROBE_STORAGE_POOL_NAME = 'exhumail-probe-sahpool';
 

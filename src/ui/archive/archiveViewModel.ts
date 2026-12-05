@@ -8,7 +8,7 @@ import type { QueryWarning } from '../../core/query/ast';
 import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
-import type { AppWorkerApi, FolderSource } from '../../worker/api';
+import type { AppWorkerApi, FolderSource, StorageMode } from '../../worker/api';
 import type { ArchiveRecord } from '../archives/archiveStore';
 import { READER_SELECT_DELAY_MS } from '../keyboard/shortcuts';
 import {
@@ -62,7 +62,7 @@ export interface ArchiveViewOptions {
   record?: ArchiveRecord;
   /** How the open folder was picked; absent while the folder isn't open. */
   sourceKind?: FolderSource['kind'];
-  storageMode: 'opfs-sahpool' | 'memory';
+  storageMode: StorageMode;
   /** Asked once to keep the index when a run starts in persistent storage. */
   storage: PersistentStorage | undefined;
   /** Scrolls the message list to its first row; a new filter lists from the top. */

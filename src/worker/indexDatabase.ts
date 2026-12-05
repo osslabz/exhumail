@@ -1,11 +1,11 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { trackTransactions } from '../core/index/transaction';
-import type { installStoragePool } from './storagePool';
+import type { installStoragePool, StorageMode } from './storagePool';
 
 export type InstalledStorage = Awaited<ReturnType<typeof installStoragePool>>;
 
 export type OpenedIndexDatabase =
-  | { kind: 'opened'; db: Database; storage: 'opfs-sahpool' | 'memory' }
+  | { kind: 'opened'; db: Database; storage: StorageMode }
   | { kind: 'locked'; reason: string }
   | { kind: 'missing' };
 

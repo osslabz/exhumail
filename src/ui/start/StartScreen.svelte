@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import logoUrl from '../../../public/icon.svg';
   import { describeError } from '../../core/errors';
-  import type { FolderSource } from '../../worker/api';
+  import type { FolderSource, StorageMode } from '../../worker/api';
   import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from '../archive/describeScan';
   import {
@@ -23,7 +23,7 @@
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
     scanningName?: string;
-    storageMode: 'opfs-sahpool' | 'memory';
+    storageMode: StorageMode;
     onopen: (source: FolderSource) => void;
     onopenindexed: (record: ArchiveRecord) => void;
     onreopen: (

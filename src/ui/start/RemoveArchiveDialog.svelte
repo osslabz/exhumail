@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { StorageMode } from '../../worker/api';
   import ModalDialog from '../dialog/ModalDialog.svelte';
 
   interface Props {
     name: string;
-    storageMode: 'opfs-sahpool' | 'memory';
+    storageMode: StorageMode;
     open: boolean;
     onanswer: (accepted: boolean) => void;
   }

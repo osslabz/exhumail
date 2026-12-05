@@ -6,6 +6,8 @@ export type StorageStatus =
   | { mode: 'memory'; reason: string }
   | { mode: 'locked'; reason: string };
 
+export type StorageMode = Exclude<StorageStatus['mode'], 'locked'>;
+
 export const STORAGE_POOL_NAME = 'exhumail-sahpool';
 
 const LOCKED_ERROR_NAME = 'NoModificationAllowedError';

@@ -16,6 +16,8 @@ import type { OpenIndexOptions, RemoveIndexOutcome } from './indexDatabase';
 import type { FileReadMode, ReadBlob } from './source/fileReads';
 import type { StorageStatus } from './storagePool';
 
+export type { StorageMode, StorageStatus } from './storagePool';
+
 export interface PickedFile {
   path: string;
   /** `null` when the browser could not read the file. */

@@ -308,6 +308,22 @@ test.describe('with the directory picker', () => {
   });
 });
 
+async function bindTheBatToReaderCases(page: Page, appUrl: string) {
+  await stubDirectoryPicker(page);
+  await openReaderCases(page, appUrl);
+  await copyFixtureToOpfs(page, FIXTURE_DIRS.thebat);
+  await reopenFromIndex(page, appUrl);
+  await setPickerTarget(page, 'thebat-mail');
+  await rowBySubject(page, 'HTML showcase').click();
+
+  await page.getByTestId('reopen-folder').click();
+  await page
+    .getByTestId('folder-mismatch-dialog')
+    .getByRole('button', { name: 'Use this folder' })
+    .click();
+  await waitForIndex(page);
+}
+
 test.describe('with the directory picker and another folder', () => {
   test.skip(
     ({ browserName, origin }) =>
@@ -318,20 +334,24 @@ test.describe('with the directory picker and another folder', () => {
     page,
     appUrl,
   }) => {
-    await stubDirectoryPicker(page);
-    await openReaderCases(page, appUrl);
-    await copyFixtureToOpfs(page, FIXTURE_DIRS.thebat);
-    await reopenFromIndex(page, appUrl);
-    await setPickerTarget(page, 'thebat-mail');
-    await rowBySubject(page, 'HTML showcase').click();
+    await bindTheBatToReaderCases(page, appUrl);
 
-    await page.getByTestId('reopen-folder').click();
-    await page
-      .getByTestId('folder-mismatch-dialog')
-      .getByRole('button', { name: 'Use this folder' })
-      .click();
+    expect(await readRecords(page)).toEqual([
+      { id: 'reader-cases', rootName: 'reader-cases', hasHandle: true },
+    ]);
+  });
+
+  test('opens the bound folder under its archive after a reload', async ({
+    page,
+    appUrl,
+  }) => {
+    await bindTheBatToReaderCases(page, appUrl);
+
+    await page.goto(appUrl);
+
+    await expect(page.getByTestId('archive-name')).toHaveText('reader-cases');
     await waitForIndex(page);
-
+    expect(archiveParam(page)).toBe('reader-cases');
     expect(await readRecords(page)).toEqual([
       { id: 'reader-cases', rootName: 'reader-cases', hasHandle: true },
     ]);

@@ -37,6 +37,21 @@ const scanWith = (mailboxes: number): ScanResult => ({
 const storedHandle = (name: string) =>
   ({ kind: 'directory', name }) as unknown as FileSystemDirectoryHandle;
 
+const handleAnswering = (
+  name: string,
+  requestPermission: () => Promise<PermissionState>,
+) => {
+  const handle = {
+    kind: 'directory',
+    name,
+    requestPermission: vi.fn(requestPermission),
+  };
+  return {
+    handle: handle as unknown as FileSystemDirectoryHandle,
+    requestPermission: handle.requestPermission,
+  };
+};
+
 const fakeWorker = (overrides: Partial<SessionWorker> = {}) => ({
   initStorage: vi.fn<SessionWorker['initStorage']>(
     overrides.initStorage ?? (() => Promise.resolve({ mode: 'opfs-sahpool' })),
@@ -202,7 +217,7 @@ describe('AppSession', () => {
       expect(session.state.view).toEqual({ kind: 'start' });
     });
 
-    it('opens the archive the startup choice names, under an id taken from the folder name again (WP6 changes this)', async () => {
+    it('opens the archive the startup choice names under its id', async () => {
       await saveArchive({
         id: 'archive-a',
         rootName: 'Archive A',
@@ -217,11 +232,11 @@ describe('AppSession', () => {
       expect(worker.scanFolder).toHaveBeenCalledOnce();
       expect(worker.scanFolder.mock.calls[0]).toEqual([
         { kind: 'handle', handle: stored?.handle },
-        'renamed',
+        'archive-a',
       ]);
       expect(session.state.view).toMatchObject({
         kind: 'archive',
-        archiveId: 'renamed',
+        archiveId: 'archive-a',
       });
     });
 
@@ -454,23 +469,9 @@ describe('AppSession', () => {
       lastOpenedAt: 1,
     };
 
-    const handleAnswering = (
-      requestPermission: () => Promise<PermissionState>,
-    ) => {
-      const handle = {
-        kind: 'directory',
-        name: 'Renamed',
-        requestPermission: vi.fn(requestPermission),
-      };
-      return {
-        handle: handle as unknown as FileSystemDirectoryHandle,
-        requestPermission: handle.requestPermission,
-      };
-    };
-
     it('asks for permission before its first await', async () => {
       const { session } = await started();
-      const { handle, requestPermission } = handleAnswering(() =>
+      const { handle, requestPermission } = handleAnswering('Renamed', () =>
         Promise.resolve('granted'),
       );
 
@@ -482,19 +483,21 @@ describe('AppSession', () => {
       await reopening;
     });
 
-    it('opens a remembered folder once permission is granted, under an id taken from the folder name again (WP6 changes this)', async () => {
+    it('opens a remembered folder under its id once permission is granted', async () => {
       const { session, worker } = await started();
-      const { handle } = handleAnswering(() => Promise.resolve('granted'));
+      const { handle } = handleAnswering('Renamed', () =>
+        Promise.resolve('granted'),
+      );
 
       await session.reopenRemembered(remembered, handle);
 
       expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(
         { kind: 'handle', handle },
-        'renamed',
+        'archive-a',
       );
       expect(session.state.view).toMatchObject({
         kind: 'archive',
-        archiveId: 'renamed',
+        archiveId: 'archive-a',
       });
     });
 
@@ -506,14 +509,19 @@ describe('AppSession', () => {
 
       expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(
         { kind: 'handle', handle },
-        'renamed',
+        'archive-a',
       );
-      expect(session.state.view).toMatchObject({ kind: 'archive' });
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'archive-a',
+      });
     });
 
     it('shows a notice when permission is not granted', async () => {
       const { session, worker } = await started();
-      const { handle } = handleAnswering(() => Promise.resolve('denied'));
+      const { handle } = handleAnswering('Renamed', () =>
+        Promise.resolve('denied'),
+      );
 
       await session.reopenRemembered(remembered, handle);
 
@@ -527,7 +535,9 @@ describe('AppSession', () => {
     it('shows a failed permission request as unreadable (WP6 changes this)', async () => {
       const error = new DOMException('gone', 'NotFoundError');
       const { session, worker } = await started();
-      const { handle } = handleAnswering(() => Promise.reject(error));
+      const { handle } = handleAnswering('Renamed', () =>
+        Promise.reject(error),
+      );
 
       await session.reopenRemembered(remembered, handle);
 
@@ -540,6 +550,111 @@ describe('AppSession', () => {
         },
       });
       expect(worker.scanFolder).not.toHaveBeenCalled();
+    });
+
+    it('ignores a remembered reopen while scanning', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+      await session.reopenRemembered(remembered, storedHandle('Renamed'));
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toMatchObject({ archiveId: 'mail' });
+    });
+  });
+
+  describe('remembered archives keep their id', () => {
+    it('starts a remembered archive under its id after a same-named one was removed', async () => {
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        handle: storedHandle('mail'),
+        lastOpenedAt: 1,
+      });
+      const { session, worker, shownParams } = sessionWith();
+
+      await session.start();
+
+      expect(worker.scanFolder.mock.calls[0]?.[1]).toBe('mail-2');
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail-2',
+      });
+      expect(shownParams.at(-1)).toBe('mail-2');
+      expect((await listArchives()).map(({ id }) => id)).toEqual(['mail-2']);
+    });
+
+    it('reopens a remembered archive under its id after a same-named one was removed', async () => {
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        handle: storedHandle('mail'),
+        lastOpenedAt: 1,
+      });
+      const { session, worker } = sessionWith(fakeWorker(), 'unknown');
+      await session.start();
+      const [record] = session.state.remembered;
+      const { handle } = handleAnswering('mail', () =>
+        Promise.resolve('granted'),
+      );
+
+      await session.reopenRemembered(record, handle);
+
+      expect(worker.scanFolder.mock.calls[0]?.[1]).toBe('mail-2');
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail-2',
+      });
+      expect((await listArchives()).map(({ id }) => id)).toEqual(['mail-2']);
+    });
+
+    it('starts the archive the URL names under its id', async () => {
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        handle: storedHandle('mail'),
+        lastOpenedAt: 1,
+      });
+      await saveArchive({
+        id: 'work',
+        rootName: 'work',
+        handle: storedHandle('work'),
+        lastOpenedAt: 2,
+      });
+      const { session, worker } = sessionWith(fakeWorker(), 'mail-2');
+
+      await session.start();
+
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(worker.scanFolder.mock.calls[0]?.[1]).toBe('mail-2');
+      expect(session.state.view).toMatchObject({ archiveId: 'mail-2' });
+    });
+
+    it('starts a folder bound to an archive under that archive', async () => {
+      await saveArchive({
+        id: 'reader-cases',
+        rootName: 'reader-cases',
+        handle: storedHandle('thebat-mail'),
+        lastOpenedAt: 1,
+      });
+      const { session, worker } = sessionWith();
+
+      await session.start();
+
+      expect(worker.scanFolder.mock.calls[0]?.[1]).toBe('reader-cases');
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'reader-cases',
+        record: { id: 'reader-cases', rootName: 'reader-cases' },
+      });
+      expect((await listArchives()).map(({ id }) => id)).toEqual([
+        'reader-cases',
+      ]);
     });
   });
 
@@ -773,6 +888,21 @@ describe('AppSession', () => {
       expect(session.state.view).toEqual(stoppedWorking);
       scan.reject(stopped());
       await opening;
+
+      expect(session.state.view).toEqual(stoppedWorking);
+    });
+
+    it('leaves the scan of a remembered folder for the startup error', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker, failWorker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const reopening = session.reopenRemembered(recordA, storedHandle('a'));
+      await vi.waitFor(() => expect(worker.scanFolder).toHaveBeenCalled());
+      failWorker();
+      scan.resolve(scanWith(2));
+      await reopening;
 
       expect(session.state.view).toEqual(stoppedWorking);
     });

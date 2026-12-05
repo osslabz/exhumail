@@ -120,7 +120,7 @@ export class AppSession implements StateSource<AppState> {
       );
       if (!this.isCurrent(connection)) return;
       if (choice.kind === 'open') {
-        await this.open({ kind: 'handle', handle: choice.handle });
+        await this.openRemembered(choice.record, choice.handle);
       } else {
         this.store.update({ view: { kind: 'start', notice: choice.notice } });
       }
@@ -146,13 +146,7 @@ export class AppSession implements StateSource<AppState> {
   }
 
   async open(source: FolderSource): Promise<void> {
-    if (this.state.view.kind === 'scanning') return;
-    const { connection } = this;
-    this.store.update({
-      view: { kind: 'scanning', rootName: rootNameOf(source) },
-    });
-    const outcome = await openFolder(connection.api, source);
-    if (this.isCurrent(connection)) this.show(outcome, source.kind);
+    await this.openSource(source);
   }
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
@@ -207,7 +201,7 @@ export class AppSession implements StateSource<AppState> {
       return;
     }
     if (!this.isCurrent(connection)) return;
-    if (permission === 'granted') await this.open({ kind: 'handle', handle });
+    if (permission === 'granted') await this.openRemembered(record, handle);
     else this.showNotice({ kind: 'no-permission', rootName });
   }
 
@@ -287,6 +281,27 @@ export class AppSession implements StateSource<AppState> {
   /** A view change worked out with a connection that failed or was replaced is dropped. */
   private isCurrent(connection: WorkerConnection): boolean {
     return connection === this.connection && !this.connectionFailed;
+  }
+
+  private async openRemembered(
+    record: ArchiveRecord,
+    handle: FileSystemDirectoryHandle,
+  ): Promise<void> {
+    await this.openSource({ kind: 'handle', handle }, record.id);
+  }
+
+  /** `archiveId` opens the folder as that archive instead of the one its name leads to. */
+  private async openSource(
+    source: FolderSource,
+    archiveId?: string,
+  ): Promise<void> {
+    if (this.state.view.kind === 'scanning') return;
+    const { connection } = this;
+    this.store.update({
+      view: { kind: 'scanning', rootName: rootNameOf(source) },
+    });
+    const outcome = await openFolder(connection.api, source, archiveId);
+    if (this.isCurrent(connection)) this.show(outcome, source.kind);
   }
 
   private askToUseFolder(): Promise<boolean> {

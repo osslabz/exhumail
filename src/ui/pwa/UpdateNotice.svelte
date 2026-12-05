@@ -18,7 +18,7 @@
 <!-- The region exists before the notice does, so screen readers announce it when it fills. -->
 <div role="status">
   {#if update}
-    <p data-testid="update-available">
+    <p class="muted" data-testid="update-available">
       A new version of Exhumail is available.
       <button
         type="button"
@@ -38,7 +38,6 @@
     margin: 0;
     padding: 0.25rem 1rem;
     font-size: var(--text-xs);
-    color: var(--muted);
     border-bottom: 1px solid var(--border);
   }
 </style>

@@ -112,7 +112,7 @@
       </span>
       <span class="name" data-testid="folder-name">{node.name}</span>
       {#if count !== undefined}
-        <span class="count" data-testid="folder-count">{count}</span>
+        <span class="count muted" data-testid="folder-count">{count}</span>
       {/if}
     </div>
     {#if parent}
@@ -194,7 +194,6 @@
 
   .count {
     flex: none;
-    color: var(--muted);
     font-size: var(--text-xs);
   }
 </style>

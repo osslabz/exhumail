@@ -23,7 +23,7 @@
       </li>
     {/each}
   </ul>
-  <p class="note" data-testid="shortcut-frame-note">
+  <p class="muted" data-testid="shortcut-frame-note">
     Keys typed inside a message body stay there. Press Tab or click outside the
     message to use these keys again.
   </p>
@@ -52,9 +52,5 @@
     font-family: inherit;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
-  }
-
-  .note {
-    color: var(--muted);
   }
 </style>

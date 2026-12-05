@@ -174,23 +174,23 @@
           {subjectLabel(reader.outcome.message.subject)}
         </h2>
         <dl>
-          <dt>From</dt>
+          <dt class="muted">From</dt>
           <dd data-testid="header-from">
             {fromLabel(
               formatAddresses(reader.outcome.message.addresses, 'from'),
             )}
           </dd>
-          <dt>To</dt>
+          <dt class="muted">To</dt>
           <dd data-testid="header-to">
             {formatAddresses(reader.outcome.message.addresses, 'to')}
           </dd>
           {#if formatAddresses(reader.outcome.message.addresses, 'cc') !== ''}
-            <dt>Cc</dt>
+            <dt class="muted">Cc</dt>
             <dd data-testid="header-cc">
               {formatAddresses(reader.outcome.message.addresses, 'cc')}
             </dd>
           {/if}
-          <dt>Date</dt>
+          <dt class="muted">Date</dt>
           <dd>
             <time
               data-testid="header-date"
@@ -205,7 +205,7 @@
 
     {#if locations.length > 1}
       <section data-testid="message-locations" class="locations">
-        <h3>{copiesHeading(locations)}</h3>
+        <h3 class="muted">{copiesHeading(locations)}</h3>
         <ul>
           {#each locations as location (location.id)}
             {@const label = `${location.folderPath.normalize('NFC')}${location.deleted ? ' (deleted)' : ''}`}
@@ -296,7 +296,7 @@
           </p>
         {:else if reader.raw.kind === 'loaded'}
           {#if reader.raw.truncated}
-            <p data-testid="source-truncated" class="note">
+            <p data-testid="source-truncated" class="note muted">
               Showing the first {formatBytes(RAW_SOURCE_LIMIT)} of {formatBytes(
                 reader.raw.size,
               )}.
@@ -373,7 +373,6 @@
   }
 
   dt {
-    color: var(--muted);
     text-align: right;
   }
 
@@ -390,7 +389,6 @@
   h3 {
     margin: 0 0 0.25rem;
     font-size: var(--text-sm);
-    color: var(--muted);
   }
 
   .locations ul {
@@ -467,7 +465,6 @@
   .note {
     margin: 0;
     padding: 0.5rem 1rem;
-    color: var(--muted);
   }
 
   .notice {

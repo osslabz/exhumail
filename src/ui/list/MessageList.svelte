@@ -220,7 +220,7 @@
   >
     {announcement}
   </div>
-  <div class="columns">
+  <div class="columns muted">
     <span></span>
     <span>From</span>
     <span class="subject-heading">
@@ -399,10 +399,6 @@
     margin-left: auto;
   }
 
-  .muted {
-    color: var(--muted);
-  }
-
   .columns,
   .row {
     display: grid;
@@ -417,7 +413,6 @@
     overflow: hidden;
     scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
-    color: var(--muted);
     font-size: var(--text-sm);
   }
 

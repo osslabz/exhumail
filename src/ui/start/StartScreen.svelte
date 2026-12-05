@@ -145,7 +145,7 @@
       height="96"
     />
     <h1>Exhumail</h1>
-    <p class="tagline" data-testid="start-tagline">
+    <p class="tagline muted" data-testid="start-tagline">
       Read and search your old mail archives, right in your browser.
     </p>
   </header>
@@ -207,7 +207,7 @@
       onFailure={(reason: string) =>
         onNotice({ kind: 'unreadable', rootName: NO_FOLDER_NAME, reason })}
     />
-    <p class="drop-hint">or drop a folder here</p>
+    <p class="drop-hint muted">or drop a folder here</p>
   </div>
 
   {#if remembered.length > 0}
@@ -226,12 +226,12 @@
               Reopen {record.rootName.normalize('NFC')}
             </button>
             {#if indexOnly(record)}
-              <span class="hint">
+              <span class="hint muted">
                 Lists messages from the index. Open the folder again to read
                 them.
               </span>
             {:else if !record.handle}
-              <span class="hint">Choose the folder again.</span>
+              <span class="hint muted">Choose the folder again.</span>
             {/if}
             <button
               type="button"
@@ -251,7 +251,7 @@
     </section>
   {/if}
 
-  <footer data-testid="start-footer">
+  <footer class="muted" data-testid="start-footer">
     {#if OFFLINE_CAPABLE}
       <span>Works offline</span>
       <span aria-hidden="true">·</span>
@@ -298,7 +298,6 @@
   .tagline {
     margin: 0.5rem 0 0;
     font-size: var(--text-lg);
-    color: var(--muted);
   }
 
   .points {
@@ -338,7 +337,6 @@
 
   .drop-hint {
     margin: 0.75rem 0 0;
-    color: var(--muted);
   }
 
   section {
@@ -386,7 +384,6 @@
 
   .hint {
     grid-column: 1;
-    color: var(--muted);
     font-size: var(--text-sm);
   }
 
@@ -398,7 +395,6 @@
   footer {
     margin-top: 2rem;
     text-align: center;
-    color: var(--muted);
     font-size: var(--text-sm);
   }
 

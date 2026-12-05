@@ -37,11 +37,7 @@ function isDroppedField(
   return DROPPED_FIELD_NAMES.has(name) || name.startsWith(DROPPED_FIELD_PREFIX);
 }
 
-/**
- * The bytes whose hash identifies a mail across folders and profiles: the top
- * header block loses mbox and client bookkeeping fields, line endings become LF
- * and trailing whitespace goes.
- */
+/** Bytes that hash alike across folders and profiles: no bookkeeping headers, LF line ends, no trailing whitespace. */
 export function normalizedHashInput(
   bytes: Uint8Array,
 ): Uint8Array<ArrayBuffer> {

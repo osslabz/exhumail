@@ -9,14 +9,14 @@ export const TRIGRAM_MAX_LENGTH = 1000;
 
 export type TextSearch = 'words' | 'symbols' | 'none';
 
-/** How a term is searched: by words in every column, by trigram in subject and addresses, or not at all. Expects NFC without NUL. */
+/** By words in every column, by trigram in subject and addresses, or not at all. Expects NFC without NUL. */
 export function textSearchOf(value: string): TextSearch {
   if (WORD_CHARACTER.test(value)) return 'words';
   if (value.trim() === '') return 'none';
   return fitsTrigramPhrase(value) ? 'symbols' : 'none';
 }
 
-/** True when the value has TRIGRAM_MIN_LENGTH to TRIGRAM_MAX_LENGTH code points, so the trigram index can match it as one phrase. */
+/** True for TRIGRAM_MIN_LENGTH to TRIGRAM_MAX_LENGTH code points, which the trigram index matches as one phrase. */
 export function fitsTrigramPhrase(value: string): boolean {
   const length = [...value].length;
   return length >= TRIGRAM_MIN_LENGTH && length <= TRIGRAM_MAX_LENGTH;
@@ -31,12 +31,11 @@ export function isCjkLetter(character: string): boolean {
   return CJK_LETTER.test(character);
 }
 
-// JavaScript's toLowerCase and SQLite's trigram tokenizer use different case tables; these ranges fold alike in both.
-// Checked against the case tables of the runtime that runs the tests; a browser with newer Unicode data may fold a newer capital differently.
+// SQLite's trigram tokenizer has its own case tables; checked against the test runtime, newer Unicode may differ.
 const TRIGRAM_FOLDS_LIKE_FOLD_CASE =
   /[\u0020-\u012F\u0131-\u019A\u019C-\u024F\u0370-\u037E\u0380-\u03F2\u03F4-\u04FF\u1E00-\u1EFF]/u;
 
-/** True when the trigram index finds every text whose `foldCase` contains the value's: it fits a trigram phrase and each code point folds alike in both. Expects NFC without NUL. */
+/** True when the trigram index finds every text whose `foldCase` contains the value's. Expects NFC without NUL. */
 export function trigramFindsSubstring(value: string): boolean {
   return (
     fitsTrigramPhrase(value) &&
@@ -47,7 +46,7 @@ export function trigramFindsSubstring(value: string): boolean {
   );
 }
 
-/** Each run of CJK letters becomes its overlapping bigrams, space-separated and with a space on each side, so unicode61 makes one token per pair; a lone CJK letter stays one token. */
+/** Spaced overlapping bigrams of each CJK run, so unicode61 makes one token per pair; a lone CJK letter stays one. */
 export function bigramCjkRuns(text: string): string {
   return text.replace(CJK_RUN, (run) => {
     const letters = [...run];

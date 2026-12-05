@@ -176,12 +176,7 @@ export class IndexStore {
       }));
   }
 
-  /**
-   * Returns the source id; the row stays `indexed_complete = 0` until `completeSource`.
-   * An existing source keeps its locations: they are the stale set, cleared by `writeBatch` as
-   * their messages are read again and by `completeSource` for the rest. Parse errors follow
-   * their location the same way; the issues the read itself records are cleared here.
-   */
+  /** Returns the source id; an existing source's locations and parse errors stay as the stale set until read again. */
   prepareSource(source: MailboxFile, existing?: StoredMailbox): number {
     this.db.exec(
       `DELETE FROM temp.stale_location; DELETE FROM temp.stale_parse_error`,
@@ -243,7 +238,7 @@ export class IndexStore {
     });
   }
 
-  /** One transaction. A message that is read again loses its stale locations here, so it never has to leave the index. */
+  /** One transaction. A message read again loses its stale locations here, so it never has to leave the index. */
   writeBatch(
     sourceId: number,
     entries: readonly BatchEntry[],
@@ -336,8 +331,7 @@ export class IndexStore {
     db.exec(`DELETE FROM temp.affected`);
   }
 
-  // A message that left this source but is still stored elsewhere keeps its issue where a fresh index records it:
-  // at its first offset in the first source by path.
+  // Matches a fresh index: the issue moves to the message's first offset in the first source by path.
   private rehomeStaleParseErrors(): void {
     this.db.exec(
       `INSERT INTO index_issue(source_id, kind, byte_offset, detail, location_id)

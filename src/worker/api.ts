@@ -72,12 +72,12 @@ export type RawMessageOutcome =
   | { kind: 'not-found' };
 
 export interface AppWorkerApi {
-  /** Called once at start with a sample Blob and `Comlink.proxy(readBlobOnMainThread)`; the worker keeps the proxy only when it cannot read the sample. */
+  /** Called once with a sample Blob and a proxied `readBlobOnMainThread`, kept only if the sample cannot be read. */
   setUpFileReads(sample: Blob, readBlob: ReadBlob): Promise<FileReadMode>;
   initStorage(): Promise<StorageStatus>;
   /** `archiveId` is the archive the folder belongs to; `startIndex` refuses the scan for any other open index. */
   scanFolder(source: FolderSource, archiveId: string): Promise<ScanResult>;
-  /** Gives the latest scan to `archiveId` once the UI has decided which archive the folder is; rejects without a fresh scan. */
+  /** Gives the latest scan to `archiveId` once the UI knows the folder's archive; rejects without a fresh scan. */
   assignScan(archiveId: string): Promise<void>;
   openIndex(
     archiveId: string,
@@ -89,7 +89,7 @@ export interface AppWorkerApi {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexOutcome>;
   cancelIndex(): Promise<void>;
-  /** `archiveId` names the index the caller expects; a call for another open index rejects with OtherArchiveOpenError. */
+  /** `archiveId` names the index the caller expects; another open index rejects with OtherArchiveOpenError. */
   search(archiveId: string, request: SearchRequest): Promise<SearchResponse>;
   listFolders(
     archiveId: string,

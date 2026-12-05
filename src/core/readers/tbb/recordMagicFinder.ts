@@ -13,7 +13,7 @@ export class RecordMagicFinder {
     return this.starts.length;
   }
 
-  /** Whether a record magic starts in [from, to). `window` holds the file from `windowOffset` to three bytes past `to`, or to its end; no later call has a lower `windowOffset`. */
+  /** Magic start in [from, to)? `window` spans `windowOffset` to `to` + 3 or EOF; `windowOffset` never decreases. */
   startsWithin(
     window: Uint8Array,
     windowOffset: number,

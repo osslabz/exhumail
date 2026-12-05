@@ -87,7 +87,7 @@ export function indexFileNames(
   return poolFileNames.includes(database) ? [...names, database] : names;
 }
 
-/** Unlinks the archive's index files. Memory storage holds none; a locked pool is left alone. Never call it with the database open. */
+/** Unlinks the archive's index files; skips memory storage and a locked pool. Never call it with the database open. */
 export function removeIndexDatabase(
   { status, pool }: InstalledStorage,
   archiveId: string,

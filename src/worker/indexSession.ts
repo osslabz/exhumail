@@ -213,7 +213,7 @@ export class IndexSession {
     return this.inLifecycleOrder(() => this.closeNow());
   }
 
-  /** In lifecycle order: closes the open index (cancelling a running one) and forgets the folder, then removes the database. */
+  /** In lifecycle order: closes the open index, cancelling a run, forgets the folder, then removes the database. */
   removeIndex(archiveId: string): Promise<RemoveIndexOutcome> {
     return this.inLifecycleOrder(async () => {
       await this.closeNow();

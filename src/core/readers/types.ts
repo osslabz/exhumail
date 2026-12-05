@@ -41,14 +41,14 @@ export interface MailboxReader {
 
 export interface MailboxFormatDescriptor {
   readonly reader: MailboxReader;
-  /** True when `head`, the first SNIFF_BYTES of a non-empty file (or all of a shorter one), starts a mailbox of this format. */
+  /** True when `head`, the first SNIFF_BYTES of a non-empty file or all of it, starts a mailbox of this format. */
   sniff(head: Uint8Array): boolean;
   /** The folder is named by the mailbox file itself (mbox) or by the directory that holds it (The Bat!). */
   readonly folderNamedBy: 'file' | 'directory';
   /** The message as its sender wrote it, ready for `parseMessage` and `contentHash`. */
   messageContent(bytes: Uint8Array): Uint8Array;
-  /** Suffix of the summary file a client keeps beside a mailbox (`.msf`); with one, a zero-length file is an empty mailbox. Matched exactly. */
+  /** Summary file suffix (`.msf`), matched exactly; a zero-length file with a summary beside it is an empty mailbox. */
   readonly summarySuffix?: string;
-  /** Suffix of an index file in a folder's directory (`.tbi`); a directory with one but no mailbox of this format is an index-only folder. Matched without case. */
+  /** Index file suffix (`.tbi`), matched without case; a directory with one but no mailbox is an index-only folder. */
   readonly folderIndexSuffix?: string;
 }

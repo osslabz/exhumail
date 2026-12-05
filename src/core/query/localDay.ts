@@ -1,5 +1,5 @@
 const SEARCH_RADIUS_SECONDS = 36 * 3600;
-// The longest fall back across midnight is 3 h and transitions are at least 167 h apart, so the probe never reaches an earlier one.
+// Transitions are at least 167 h apart, so a probe this far back never reaches an earlier one.
 const LONGEST_MIDNIGHT_FALL_BACK_SECONDS = 3 * 3600;
 
 const wallClockFormats = new Map<string, Intl.DateTimeFormat>();
@@ -42,7 +42,7 @@ export interface CalendarDay {
   day: number;
 }
 
-/** Epoch seconds of the first second whose calendar date in `timeZone` is the given day or later; a skipped day starts with the next. */
+/** Epoch seconds of the first second on or after the given day in `timeZone`; a skipped day starts with the next. */
 export function startOfLocalDay(
   { year, month, day }: CalendarDay,
   timeZone: string,

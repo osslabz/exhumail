@@ -1,4 +1,4 @@
-/** Runs `start` on the first call and hands its promise to every later call, unless it rejected: the next call then starts again. */
+/** Runs `start` once and hands its promise to every later call; after a rejection the next call starts again. */
 export function startOnce<T>(start: () => Promise<T>): () => Promise<T> {
   let started: Promise<T> | undefined;
   return () =>

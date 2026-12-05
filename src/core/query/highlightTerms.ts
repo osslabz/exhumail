@@ -8,7 +8,7 @@ export interface TextRange {
   end: number;
 }
 
-/** A term, or its first word run if it has one, shorter than this matches only at a word start, like the trigram index's short-term path; a term with word runs that begins with separators always needs one. */
+/** Shorter terms, or first word runs, match only at a word start, like the trigram index's short-term path. */
 const MIN_ANYWHERE_LENGTH = 3;
 
 /** Positive free-text and subject terms the search can answer, for marking matches in a message. */
@@ -149,7 +149,7 @@ interface TermMatcher {
   endsAtWordEnd: boolean;
 }
 
-/** Like an FTS phrase, a term's runs of word characters match with any separators between them; a term without any matches as written. */
+/** Like an FTS phrase, a term's word runs match with any separators between; a term without runs matches as written. */
 function termMatcher(foldedTerm: string): TermMatcher {
   const runs = foldedTerm.match(WORD_RUN);
   if (!runs) {

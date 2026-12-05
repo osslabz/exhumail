@@ -6,7 +6,7 @@ export interface TreeWalk {
   isUnreadable(path: string): boolean;
 }
 
-/** The paths a walk could not check: the files it could not read and everything below the directories it could not list. */
+/** The paths a walk could not check: files it could not read and everything below directories it could not list. */
 export function treeWalkOf(
   unreadablePaths: readonly string[],
   unlistedPaths: readonly string[],

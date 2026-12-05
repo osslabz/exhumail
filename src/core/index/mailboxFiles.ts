@@ -12,12 +12,7 @@ export interface CollectedMailboxFiles {
   walk: TreeWalk;
 }
 
-/**
- * Walks the tree once and pairs each detected mailbox with its entry. A mailbox that has
- * left the tree gets a source whose blob fails, so the indexer keeps its data instead of
- * treating it as removed from the archive. The walk tells the indexer which stored sources
- * the scan or this walk could not check.
- */
+/** Pairs each mailbox with its entry; one gone from the tree gets a failing blob, so the indexer keeps its data. */
 export async function collectMailboxFiles(
   tree: SourceTree,
   mailboxes: readonly DetectedMailbox[],

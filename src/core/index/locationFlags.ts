@@ -9,7 +9,7 @@ export const LOCATION_FLAG = {
   forwarded: 32,
 } as const satisfies Record<keyof MessageFlags, number>;
 
-/** SQL that is true for a location placing its message in a folder: a live copy, or any copy of a message without one. */
+/** SQL true for a location placing its message in a folder: a live copy, or any copy of a message without one. */
 export function memberLocationCondition(
   location: string,
   message: string,

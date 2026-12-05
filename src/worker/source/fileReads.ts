@@ -74,7 +74,6 @@ function refuseBlobBody(name: 'Response' | 'Request'): void {
   );
 }
 
-/** Makes `Blob.prototype.arrayBuffer` and `bytes` the only Blob reads in the worker and sends them to `readBlob`; every other API that consumes a Blob throws. */
 // WebKit rejects every Blob read in an opaque-origin worker: https://bugs.webkit.org/show_bug.cgi?id=258443
 export function relayBlobReads(readBlob: ReadBlob): void {
   Blob.prototype.arrayBuffer = function (this: Blob) {

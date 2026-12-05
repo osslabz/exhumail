@@ -38,7 +38,7 @@ export function scanFingerprint(
   return largestFirst(sizesOf(mailboxes));
 }
 
-/** True when no remembered mailbox is gone or smaller and one was seen; an unreadable one counts as seen, one in an unlisted directory is skipped. */
+/** True if a remembered mailbox was seen, none is gone or smaller; unreadable counts as seen, unlisted is skipped. */
 export function matchesFingerprint(
   fingerprint: ScanFingerprint,
   scan: ComparedScan,

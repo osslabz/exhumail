@@ -99,7 +99,7 @@ const TRIGRAM_ADDRESS_COLUMNS: Record<AddressField, string> = {
 };
 const ADDRESS_MATCH = `role = ?
       AND (name_folded LIKE ? ESCAPE '\\' OR email_folded LIKE ? ESCAPE '\\')`;
-// One fifth of the highest message id, at least 1: the narrowed plan seeks address once per candidate and loses to the scan near a quarter of the messages.
+// The narrowed plan seeks address once per candidate and loses to the scan near a quarter of the messages.
 const NARROWING_BOUND = 'max(1, ifnull((SELECT max(id) FROM message), 0) / 5)';
 
 function selectIds(fragment: string): string {
@@ -181,19 +181,23 @@ function addressLeaf(field: AddressField, value: string): Fragment {
       params: matchParams,
     };
   }
-  // Every address of the role is in this trigram column, so for a value trigramFindsSubstring accepts its matches include every LIKE match.
+  // Every address of the role is in this trigram column, so its matches include every LIKE match.
+  const candidate = `candidate AS MATERIALIZED (
+        SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ? LIMIT ${NARROWING_BOUND})`;
   // Below the bound the LIMIT has cut nothing, so candidate holds every trigram match.
-  // SQLite checks a WHERE term that holds a subquery inside the loop; as the outer loop of a CROSS JOIN, choice skips the whole branch.
+  const choice = `choice AS MATERIALIZED (SELECT count(*) < ${NARROWING_BOUND} AS narrowed FROM candidate)`;
+  // As the outer loop of a CROSS JOIN, choice skips a whole branch; SQLite checks a WHERE subquery inside the loop.
+  const narrowedBranch = `SELECT message_id AS id FROM choice CROSS JOIN address
+        WHERE choice.narrowed AND message_id IN candidate AND ${ADDRESS_MATCH}`;
   // NOT INDEXED keeps SQLite from building an automatic index on role behind choice.
+  const scanBranch = `SELECT message_id AS id FROM choice CROSS JOIN address NOT INDEXED
+        WHERE NOT choice.narrowed AND ${ADDRESS_MATCH}`;
   return {
-    sql: `WITH candidate AS MATERIALIZED (
-        SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ? LIMIT ${NARROWING_BOUND}),
-      choice AS MATERIALIZED (SELECT count(*) < ${NARROWING_BOUND} AS narrowed FROM candidate)
-      SELECT message_id AS id FROM choice CROSS JOIN address
-        WHERE choice.narrowed AND message_id IN candidate AND ${ADDRESS_MATCH}
+    sql: `WITH ${candidate},
+      ${choice}
+      ${narrowedBranch}
       UNION ALL
-      SELECT message_id AS id FROM choice CROSS JOIN address NOT INDEXED
-        WHERE NOT choice.narrowed AND ${ADDRESS_MATCH}`,
+      ${scanBranch}`,
     params: [
       columnPhrase(TRIGRAM_ADDRESS_COLUMNS[field], value),
       ...matchParams,

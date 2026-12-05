@@ -247,6 +247,8 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     }
     void this.lifecycle.run().then((ran) => {
       if (!ran || this.disposed) return;
+      // This reload replaces a list refresh still queued by the run's progress.
+      this.refreshWhileIndexing.cancel();
       this.reader.reload();
       void this.reloadFolderCounts();
       void this.refreshList();

@@ -686,9 +686,9 @@ test('marks the list busy while a search and a folder click load', async ({
   await search(page, 'Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await expect(pane).toHaveAttribute('aria-busy', 'false');
-  expect(await busyLog(page)).toMatch(/true,false$/);
+  expect(await busyLog(page)).toBe('false,true,false');
 
   await folderRow(page, 'Bulk').click();
   await expect(pane).toHaveAttribute('aria-busy', 'false');
-  expect(await busyLog(page)).toMatch(/true,false,true,false$/);
+  expect(await busyLog(page)).toBe('false,true,false,true,false');
 });

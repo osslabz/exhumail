@@ -998,6 +998,43 @@ describe('ArchiveViewModel', () => {
     expect(worker.searches).toHaveLength(searches + 2);
   });
 
+  it('refreshes the list once when a run ends while a progress refresh waits', async () => {
+    const { worker } = await listedModel({ scan: scanWith() });
+    worker.runs[0]?.onProgress(PROGRESS);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS);
+    worker.runs[0]?.onProgress(PROGRESS);
+    const searches = worker.searches.length;
+
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+    expect(worker.searches).toHaveLength(searches + 1);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    await vi.advanceTimersByTimeAsync(LIST_REFRESH_MS);
+
+    expect(worker.searches).toHaveLength(searches + 1);
+  });
+
+  it('refreshes the list at once on the first progress of the next run', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    worker.runs[0]?.onProgress(PROGRESS);
+    worker.searches.at(-1)?.resolve();
+    await settle();
+    worker.runs[0]?.resolve(FINISHED);
+    await settle();
+    worker.searches.at(-1)?.resolve();
+    worker.folderCalls.at(-1)?.resolve([]);
+    await settle();
+    model.startIndexing();
+    const searches = worker.searches.length;
+
+    worker.runs[1]?.onProgress(PROGRESS);
+
+    expect(worker.searches).toHaveLength(searches + 1);
+  });
+
   it('keeps the report while only progress changes', async () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     const { index, searchFolders, emptyList } = model.state;

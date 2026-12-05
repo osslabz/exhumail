@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { registerSW } from 'virtual:pwa-register';
   import type { FolderSource } from '../worker/api';
   import FolderMismatchDialog from './folderAccess/FolderMismatchDialog.svelte';
   import ArchiveView from './archive/ArchiveView.svelte';
@@ -11,7 +12,7 @@
   import StartScreen from './start/StartScreen.svelte';
   import type { StartNotice } from './start/startNotice';
   import UpdateNotice from './pwa/UpdateNotice.svelte';
-  import type { PendingUpdate } from './pwa/updates';
+  import { watchForUpdates, type PendingUpdate } from './pwa/updates';
   import { createWorkerClient } from './workerClient';
 
   const session = new AppSession(createWorkerClient, {
@@ -31,11 +32,10 @@
   const worker = $derived(app.current.worker);
   let pendingUpdate = $state<PendingUpdate>();
 
-  export function showUpdate(update: PendingUpdate) {
-    pendingUpdate = update;
-  }
-
-  onMount(() => void session.start());
+  onMount(() => {
+    watchForUpdates(registerSW, (update) => (pendingUpdate = update));
+    void session.start();
+  });
 </script>
 
 <!-- A changed fragment names another archive, and startup is what opens it. -->

@@ -38,9 +38,10 @@ async function runProbeWorker(phase: 1 | 2): Promise<ProbeWorkerResult> {
   let worker: Worker | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    worker = createProbeWorker();
+    const probeWorker = createProbeWorker();
+    worker = probeWorker;
     const failed = new Promise<ProbeWorkerResult>((resolve) => {
-      worker!.addEventListener('error', (event) =>
+      probeWorker.addEventListener('error', (event) =>
         resolve(
           failedWorkerChecks(
             `probe worker failed: ${event.message || 'worker failed to start'}`,
@@ -57,7 +58,7 @@ async function runProbeWorker(phase: 1 | 2): Promise<ProbeWorkerResult> {
         WORKER_TIMEOUT_MS,
       );
     });
-    const api = Comlink.wrap<ProbeWorkerApi>(worker);
+    const api = Comlink.wrap<ProbeWorkerApi>(probeWorker);
     return await Promise.race([api.runWorkerChecks(phase), failed]);
   } catch (error) {
     return failedWorkerChecks(
@@ -87,7 +88,9 @@ function renderReport(report: ProbeReport): void {
   const json = document.createElement('pre');
   json.dataset.testid = 'probe-json';
   json.textContent = JSON.stringify(report, null, 2);
-  document.getElementById('probe')!.replaceChildren(table, json);
+  const container = document.getElementById('probe');
+  if (!container) throw new Error('The probe page has no #probe element.');
+  container.replaceChildren(table, json);
 }
 
 async function main(): Promise<void> {

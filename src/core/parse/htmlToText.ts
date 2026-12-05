@@ -237,9 +237,10 @@ export function htmlToText(html: string): string {
       addText(' ');
     } else if (BLOCK_TAGS.has(name)) {
       if (!atLineStart) addLineBreak();
-    } else if (!isClosing && CLOSING_TAG_FINDERS.has(name)) {
+    } else if (!isClosing) {
+      const finder = CLOSING_TAG_FINDERS.get(name);
+      if (!finder) continue;
       if (name === 'head' && headIsUnclosed) continue;
-      const finder = CLOSING_TAG_FINDERS.get(name)!;
       finder.lastIndex = position;
       const closing = finder.exec(html);
       const closingEnd = closing ? html.indexOf('>', closing.index) : -1;

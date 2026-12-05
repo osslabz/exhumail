@@ -71,8 +71,15 @@ export function timeStoreMethod(
   name: 'writeBatch',
   watch: Stopwatch,
 ): () => void {
-  const original = Object.getOwnPropertyDescriptor(IndexStore.prototype, name)!
-    .value as (this: IndexStore, ...args: unknown[]) => unknown;
+  const descriptor = Object.getOwnPropertyDescriptor(
+    IndexStore.prototype,
+    name,
+  );
+  if (!descriptor) throw new Error(`IndexStore has no method ${name}.`);
+  const original = descriptor.value as (
+    this: IndexStore,
+    ...args: unknown[]
+  ) => unknown;
   Object.defineProperty(IndexStore.prototype, name, {
     configurable: true,
     writable: true,

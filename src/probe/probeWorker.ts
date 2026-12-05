@@ -69,15 +69,19 @@ async function runWorkerChecks(phase: 1 | 2): Promise<ProbeWorkerResult> {
   let sqlite3: Sqlite3Static | undefined;
   let opened: Promise<OpenedDatabase> | undefined;
 
-  const openOnce = (): Promise<OpenedDatabase> => {
+  const initializedSqlite = (): Sqlite3Static => {
     if (!sqlite3) throw new Error('sqlite.init did not succeed');
-    opened ??= openDatabase(sqlite3, DATABASE_FILE);
+    return sqlite3;
+  };
+  const openOnce = (): Promise<OpenedDatabase> => {
+    const initialized = initializedSqlite();
+    opened ??= openDatabase(initialized, DATABASE_FILE);
     return opened;
   };
   let ftsResult: FtsSelfTestResult | undefined;
   const fts = async (): Promise<FtsSelfTestResult> => {
     const { db } = await openOnce();
-    ftsResult ??= runFtsSelfTest(db, sqlite3!.version.libVersion);
+    ftsResult ??= runFtsSelfTest(db, initializedSqlite().version.libVersion);
     return ftsResult;
   };
 

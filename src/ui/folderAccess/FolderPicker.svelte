@@ -53,9 +53,9 @@
 
   async function pickDirectoryHandle(): Promise<void> {
     try {
-      const handle = await pickDirectory(
-        window.showDirectoryPicker!.bind(window),
-      );
+      const showPicker = window.showDirectoryPicker?.bind(window);
+      if (!showPicker) throw new Error('This browser has no folder picker.');
+      const handle = await pickDirectory(showPicker);
       if (handle) onPick({ kind: 'handle', handle });
     } catch (error) {
       const reason = describeError(error);

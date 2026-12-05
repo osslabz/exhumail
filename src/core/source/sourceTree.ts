@@ -61,13 +61,17 @@ export function listSourceTree(
         ...files.map((file) => file.path),
         ...unreadableDirectories,
       ]);
+      const namesIn = (directory: string) => {
+        const listed = names.get(directory);
+        if (!listed) {
+          throw new Error(`The names in directory "${directory}" are missing.`);
+        }
+        return listed;
+      };
       const isBelowSkippedDirectory = (path: string) => {
         const directories = path.split('/').slice(0, -1);
         return directories.some((name, depth) =>
-          skipDirectory?.(
-            name,
-            names.get(directories.slice(0, depth).join('/'))!,
-          ),
+          skipDirectory?.(name, namesIn(directories.slice(0, depth).join('/'))),
         );
       };
       for (const { path, file } of files) {

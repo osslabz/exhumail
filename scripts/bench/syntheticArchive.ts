@@ -275,7 +275,9 @@ class MessageFactory {
 
   private status(): string {
     const roll = this.gen.unit();
-    return STATUS_CUMULATIVE.find(([limit]) => roll < limit)![1];
+    const entry = STATUS_CUMULATIVE.find(([limit]) => roll < limit);
+    if (!entry) throw new Error(`No status covers the roll ${roll}.`);
+    return entry[1];
   }
 
   private bodyLines(): string[] {

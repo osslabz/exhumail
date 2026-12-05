@@ -537,7 +537,12 @@
       {/snippet}
     </StatusBar>
     {#if report || reportError}
-      <IndexDetailsDialog bind:open={detailsOpen} {report} {reportError} />
+      <IndexDetailsDialog
+        bind:open={detailsOpen}
+        {report}
+        {reportError}
+        counts={folderCounts}
+      />
     {/if}
   {/snippet}
 </ArchiveLayout>

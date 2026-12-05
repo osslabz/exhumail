@@ -7,6 +7,7 @@ import {
   FIXTURE_DIRS,
   folderItem,
   folderRow,
+  openIndexDetails,
   openViaInput,
   waitForIndex,
 } from './archiveFixtures';
@@ -418,6 +419,36 @@ test('wraps a long folder name in the indexing status', async ({
   );
   expect(new Set(widths)).toEqual(new Set([390]));
 });
+
+for (const { width, height } of [
+  { width: 390, height: 844 },
+  { width: 720, height: 450 },
+]) {
+  test(`fits index details in a ${width} by ${height} px window`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeMailboxArchive(
+        mkdtempSync(join(tempDir, 'details-')),
+        UNBROKEN_FOLDER_NAME,
+        3,
+      ),
+    );
+    await waitForIndex(page);
+
+    const dialog = await openIndexDetails(page);
+    await expect(dialog.getByTestId('index-folder-messages')).toHaveText('3');
+    expect(await pageWidth(page)).toBe(width);
+    await expectNoSidewaysScroll(dialog);
+    await expectNoSidewaysScroll(
+      dialog.getByRole('region', { name: 'Indexed folders' }),
+    );
+  });
+}
 
 test("keeps the wide layout's pane sizes", async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 1600, height: 900 });

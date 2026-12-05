@@ -43,11 +43,34 @@ test.afterAll(() => {
 
 skipFileOriginOutsideChromium();
 
-const sourceRow = (dialog: Locator, path: string) =>
-  dialog.locator(`[data-testid="index-source"][data-path="${path}"]`);
+const folderRowIn = (dialog: Locator, folderPath: string) =>
+  dialog.locator(
+    `[data-testid="index-folder"][data-folder-path="${folderPath}"]`,
+  );
 
 const messagesOf = async (row: Locator) =>
-  Number(await row.getByTestId('index-source-messages').textContent());
+  Number(await row.getByTestId('index-folder-messages').textContent());
+
+/** Waits until the tree's count of the folder equals the list's count, then returns it. */
+async function treeCountMatchingList(
+  page: Page,
+  folder: string,
+): Promise<string> {
+  // Neither may exist yet, and allTextContents reads without waiting for one.
+  const textOf = async (locator: Locator) =>
+    (await locator.allTextContents()).join('').trim();
+  const tree = folderCount(page, folder);
+  const listed = page.getByTestId('message-count');
+  let count = '';
+  // The list and the counts reload after a run ends, so only their agreement marks the final count.
+  await expect
+    .poll(async () => {
+      count = await textOf(tree);
+      return `${count} ${await textOf(listed)}`;
+    })
+    .toMatch(/^(\d+) \1 messages?$/);
+  return count;
+}
 
 test('indexes the opened folder and reports completion', async ({
   page,
@@ -69,18 +92,18 @@ test('indexes the opened folder and reports completion', async ({
 
   const dialog = await openIndexDetails(page);
   await expect(dialog.getByTestId('index-problems')).toHaveCount(0);
-  const expectedSources = [
+  const expectedFolders = [
     ['Mail/Local Folders/Bulk', '1200'],
-    ['Mail/Local Folders/Inbox', '4'],
-    ['Mail/Local Folders/Inbox.sbd/Archiv', '2'],
+    ['Mail/Local Folders/Inbox', '3'],
+    ['Mail/Local Folders/Inbox/Archiv', '2'],
   ] as const;
-  for (const [path, messages] of expectedSources) {
-    const row = sourceRow(dialog, path);
-    await expect(row.getByTestId('index-source-messages')).toHaveText(messages);
-    await expect(row.getByTestId('index-source-state')).toHaveText('complete');
+  for (const [folderPath, messages] of expectedFolders) {
+    const row = folderRowIn(dialog, folderPath);
+    await expect(row.getByTestId('index-folder-messages')).toHaveText(messages);
+    await expect(row.getByTestId('index-folder-state')).toHaveText('complete');
   }
-  await expect(dialog.getByTestId('index-source')).toHaveCount(
-    expectedSources.length,
+  await expect(dialog.getByTestId('index-folder')).toHaveCount(
+    expectedFolders.length,
   );
   expect(await readViolations()).toEqual([]);
 });
@@ -122,6 +145,32 @@ test('opens index details as a modal dialog', async ({ page, appUrl }) => {
   await openIndexDetails(page);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveJSProperty('open', false);
+});
+
+test('shows the folder tree counts in index details', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(
+    page,
+    writeManyFolderArchive(mkdtempSync(join(tempDir, 'counts-')), 3),
+  );
+  await waitForIndex(page);
+  const messagesIn = (dialog: Locator) =>
+    dialog
+      .locator('[data-testid="index-folder"][data-folder-path="Folder 01"]')
+      .getByTestId('index-folder-messages');
+
+  await expect(folderCount(page, 'Folder 01')).toHaveText('2');
+  let dialog = await openIndexDetails(page);
+  await expect(messagesIn(dialog)).toHaveText('2');
+  await page.keyboard.press('Escape');
+
+  await page.getByTestId('show-deleted').check();
+  await expect(folderCount(page, 'Folder 01')).toHaveText('3');
+  dialog = await openIndexDetails(page);
+  await expect(messagesIn(dialog)).toHaveText('3');
 });
 
 test('opens index details at the top with many folders', async ({
@@ -172,10 +221,11 @@ test.describe('cancel and resume', () => {
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing cancelled.',
     );
+    const indexed = await treeCountMatchingList(page, 'Inbox');
     const dialog = await openIndexDetails(page);
-    const indexed = await messagesOf(sourceRow(dialog, 'Inbox'));
-    await page.keyboard.press('Escape');
-    await expect(folderCount(page, 'Inbox')).toHaveText(String(indexed));
+    await expect(
+      folderRowIn(dialog, 'Inbox').getByTestId('index-folder-messages'),
+    ).toHaveText(indexed);
   });
 
   test('names the mailbox it indexes', async ({ page, appUrl }) => {
@@ -209,9 +259,10 @@ test.describe('cancel and resume', () => {
       'Indexing cancelled.',
     );
 
+    await treeCountMatchingList(page, 'Inbox');
     let dialog = await openIndexDetails(page);
-    let row = sourceRow(dialog, 'Inbox');
-    await expect(row.getByTestId('index-source-state')).toHaveText(
+    let row = folderRowIn(dialog, 'Inbox');
+    await expect(row.getByTestId('index-folder-state')).toHaveText(
       'incomplete',
     );
     const indexed = await messagesOf(row);
@@ -253,9 +304,9 @@ test.describe('cancel and resume', () => {
     }
 
     dialog = await openIndexDetails(page);
-    row = sourceRow(dialog, 'Inbox');
-    await expect(row.getByTestId('index-source-state')).toHaveText('complete');
-    await expect(row.getByTestId('index-source-messages')).toHaveText(
+    row = folderRowIn(dialog, 'Inbox');
+    await expect(row.getByTestId('index-folder-state')).toHaveText('complete');
+    await expect(row.getByTestId('index-folder-messages')).toHaveText(
       String(LARGE_ARCHIVE_MESSAGES),
     );
   });

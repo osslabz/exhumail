@@ -29,18 +29,19 @@ test.afterAll(() => {
   tree.cleanUp();
 });
 
-async function indexedMailboxes(page: Page): Promise<string[]> {
+// Every base sits in a folder of its own, so there is one folder row per mailbox.
+async function indexedFolders(page: Page): Promise<string[]> {
   await waitForIndex(page);
   const details = await openIndexDetails(page);
-  await expect(details.getByTestId('index-source-state')).toHaveText(
+  await expect(details.getByTestId('index-folder-state')).toHaveText(
     Array<string>(THEBAT_MAILBOX_COUNT).fill('complete'),
   );
-  const paths = await details
-    .getByTestId('index-source')
+  const folderPaths = await details
+    .getByTestId('index-folder')
     .evaluateAll((rows) =>
-      rows.map((row) => (row as HTMLElement).dataset.path ?? ''),
+      rows.map((row) => (row as HTMLElement).dataset.folderPath ?? ''),
     );
-  return paths.sort();
+  return folderPaths.sort();
 }
 
 test('indexes every base of a deep tree opened through the input', async ({
@@ -51,7 +52,7 @@ test('indexes every base of a deep tree opened through the input', async ({
   await page.goto(appUrl);
   await openViaInput(page, tree.root);
 
-  expect(await indexedMailboxes(page)).toHaveLength(THEBAT_MAILBOX_COUNT);
+  expect(await indexedFolders(page)).toHaveLength(THEBAT_MAILBOX_COUNT);
   expect(await violations()).toEqual([]);
 });
 
@@ -62,7 +63,7 @@ test.describe('through the directory picker', () => {
       browserName !== 'chromium' || origin !== 'http',
   );
 
-  test('finds the same mailboxes as the input', async ({
+  test('finds the same folders as the input', async ({
     page,
     appUrl,
     browser,
@@ -70,7 +71,7 @@ test.describe('through the directory picker', () => {
     const viaInput = await browser.newPage();
     await viaInput.goto(appUrl);
     await openViaInput(viaInput, tree.root);
-    const expected = await indexedMailboxes(viaInput);
+    const expected = await indexedFolders(viaInput);
     await viaInput.close();
 
     const violations = await collectCspViolations(page);
@@ -80,7 +81,7 @@ test.describe('through the directory picker', () => {
     await setPickerTarget(page, THEBAT_ROOT_NAME);
     await page.getByTestId('open-folder').click();
 
-    const viaPicker = await indexedMailboxes(page);
+    const viaPicker = await indexedFolders(page);
     expect(viaPicker).toHaveLength(THEBAT_MAILBOX_COUNT);
     expect(viaPicker).toEqual(expected);
     expect(await violations()).toEqual([]);

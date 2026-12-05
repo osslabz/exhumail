@@ -1,17 +1,20 @@
 <script lang="ts">
   import type { IndexReport } from '../../core/index/indexReport';
   import ModalDialog from '../dialog/ModalDialog.svelte';
+  import { indexedFolderRows } from './indexDetails';
   import { describeIssue, summarizeIssues } from './indexText';
 
   interface Props {
     report?: IndexReport;
     reportError?: string;
+    counts: ReadonlyMap<string, number> | undefined;
     open: boolean;
   }
 
-  let { report, reportError, open = $bindable() }: Props = $props();
+  let { report, reportError, counts, open = $bindable() }: Props = $props();
 
   const problems = $derived(report ? summarizeIssues(report) : []);
+  const rows = $derived(report ? indexedFolderRows(report, counts) : []);
 </script>
 
 <ModalDialog
@@ -53,17 +56,15 @@
           </tr>
         </thead>
         <tbody>
-          {#each report.mailboxes as source (source.path)}
-            <tr data-testid="index-source" data-path={source.path}>
-              <td data-testid="index-source-folder">
-                {source.folderPath.normalize('NFC')}
+          {#each rows as row (row.folderPath)}
+            <tr data-testid="index-folder" data-folder-path={row.folderPath}>
+              <td class="folder-name" data-testid="index-folder-name">
+                {row.folderPath.normalize('NFC')}
               </td>
-              <td data-testid="index-source-messages">{source.messages}</td>
-              <td data-testid="index-source-problems">
-                {source.issues.reduce((sum, { count }) => sum + count, 0)}
-              </td>
-              <td data-testid="index-source-state">
-                {source.complete ? 'complete' : 'incomplete'}
+              <td data-testid="index-folder-messages">{row.messages ?? ''}</td>
+              <td data-testid="index-folder-problems">{row.problems}</td>
+              <td data-testid="index-folder-state">
+                {row.complete ? 'complete' : 'incomplete'}
               </td>
             </tr>
           {/each}
@@ -87,15 +88,31 @@
     outline-offset: 0;
   }
 
+  /* The four headings alone must fit a 390 px wide window. */
   table {
     border-collapse: collapse;
+    font-size: var(--text-sm);
   }
 
   th,
   td {
-    padding: 0.25rem 0.75rem;
+    padding: 0.25rem 0.5rem;
     text-align: left;
     border-bottom: 1px solid var(--border);
+  }
+
+  th:first-child,
+  td:first-child {
+    padding-left: 0;
+  }
+
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+
+  .folder-name {
+    overflow-wrap: anywhere;
   }
 
   thead th {

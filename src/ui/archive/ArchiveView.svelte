@@ -22,7 +22,10 @@
   import FolderTree from './FolderTree.svelte';
   import type { SearchSort } from '../../core/query/compileQuery';
   import MessageList from '../list/MessageList.svelte';
-  import { ArchiveViewModel } from './archiveViewModel';
+  import {
+    ArchiveViewModel,
+    type SelectFolderOptions,
+  } from './archiveViewModel';
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
   import { commandFor, type Command } from '../keyboard/shortcuts';
   import { currentFocusArea } from '../keyboard/focusArea';
@@ -165,12 +168,8 @@
     commands[command]();
   }
 
-  function selectFolder(path: string, viaKeyboard: boolean) {
-    model.selectFolder(path, viaKeyboard);
-  }
-
   function searchAllFolders() {
-    selectFolder('', false);
+    model.selectFolder('');
     searchBar?.focus();
   }
 </script>
@@ -193,11 +192,11 @@
         {query}
         onQuery={(text: string) => model.setQuery(text)}
         {scopeName}
-        onClearScope={() => selectFolder('', false)}
+        onClearScope={() => model.selectFolder('')}
         {warnings}
         folders={searchFolders}
         folderPath={folderPath === '' ? null : folderPath}
-        onFolder={(path: string | null) => selectFolder(path ?? '', false)}
+        onFolder={(path: string | null) => model.selectFolder(path ?? '')}
         onFocusList={() => messageList?.focus()}
         {resultCount}
       />
@@ -309,7 +308,8 @@
       {archiveId}
       selectedPath={folderPath}
       counts={folderCounts}
-      onSelect={selectFolder}
+      onSelect={(path: string, options?: SelectFolderOptions) =>
+        model.selectFolder(path, options)}
     />
   {/snippet}
   {#snippet list()}
@@ -335,7 +335,7 @@
       {reindexNeedsFolder}
       onReindex={() => model.startIndexing()}
       onPickFolder={onpickfolder}
-      onSelectFolder={(path: string) => selectFolder(path, false)}
+      onSelectFolder={(path: string) => model.selectFolder(path)}
     />
   {/snippet}
   {#snippet statusBar()}

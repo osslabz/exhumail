@@ -69,6 +69,11 @@ export interface ArchiveViewOptions {
   scrollListToTop(): void;
 }
 
+export interface SelectFolderOptions {
+  /** A folder chosen by keyboard lists after FOLDER_KEY_DELAY_MS, so arrowing through folders queues no search per folder. */
+  viaKeyboard?: boolean;
+}
+
 export interface ListState {
   /** The filter of the rows on screen; it keeps its identity across refreshes. */
   readonly filter: ListFilter | undefined;
@@ -278,10 +283,9 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     });
   }
 
-  /** A folder chosen by keyboard lists after FOLDER_KEY_DELAY_MS, so arrowing through folders queues no search per folder. */
-  selectFolder(path: string, viaKeyboard: boolean): void {
+  selectFolder(path: string, options: SelectFolderOptions = {}): void {
     if (path === this.state.folderPath) return;
-    this.delayNextFilter = viaKeyboard;
+    this.delayNextFilter = options.viaKeyboard ?? false;
     this.changeFilter({ folderPath: path });
   }
 

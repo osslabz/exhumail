@@ -7,6 +7,7 @@
     readPreference,
     writePreference,
   } from '../preferences/preferences';
+  import type { SelectFolderOptions } from './archiveViewModel';
   import { collapsedKey, parseCollapsed } from './collapsedFolders';
   import { treeKey, visibleNodes } from './treeNavigation';
 
@@ -17,7 +18,7 @@
     selectedPath: string;
     /** Messages per raw folder path; a folder without a row has no count. */
     counts?: ReadonlyMap<string, number>;
-    onSelect: (path: string, viaKeyboard: boolean) => void;
+    onSelect: (path: string, options?: SelectFolderOptions) => void;
   }
 
   const { root, archiveId, selectedPath, counts, onSelect }: Props = $props();
@@ -65,7 +66,7 @@
     if (event.target.closest('[data-folder-toggle]')) {
       setCollapsed(item.dataset.path, !collapsed.has(item.dataset.path));
     } else if (event.target.closest('[data-folder-row]')) {
-      onSelect(item.dataset.path, false);
+      onSelect(item.dataset.path);
       focusItem(item.dataset.path);
     }
   }
@@ -79,7 +80,7 @@
     if (action.kind === 'none') return;
     event.preventDefault();
     if (action.kind === 'focus') {
-      onSelect(action.path, true);
+      onSelect(action.path, { viaKeyboard: true });
       focusItem(action.path);
     } else {
       setCollapsed(action.path, action.kind === 'collapse');

@@ -293,7 +293,7 @@ describe('ArchiveViewModel', () => {
   it('lists nothing before the index is open', async () => {
     const { model, worker } = modelWith();
     model.setQuery('alpha');
-    model.selectFolder('Inbox', false);
+    model.selectFolder('Inbox');
     model.setIncludeDeleted(true);
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS);
     expect(worker.searches).toHaveLength(0);
@@ -336,7 +336,7 @@ describe('ArchiveViewModel', () => {
   it('waits 100 ms before listing a folder chosen by keyboard', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;
-    model.selectFolder('Inbox', true);
+    model.selectFolder('Inbox', { viaKeyboard: true });
     expect(model.state.folderPath).toBe('Inbox');
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS - 1);
     expect(worker.searches).toHaveLength(searches);
@@ -350,8 +350,8 @@ describe('ArchiveViewModel', () => {
   it('lists a clicked folder at once and drops the pending keyboard one', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;
-    model.selectFolder('A', true);
-    model.selectFolder('B', false);
+    model.selectFolder('A', { viaKeyboard: true });
+    model.selectFolder('B');
     expect(worker.searches).toHaveLength(searches + 1);
     expect(worker.searches.at(-1)?.request).toMatchObject({ folderPath: 'B' });
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS);
@@ -360,7 +360,7 @@ describe('ArchiveViewModel', () => {
 
   it('applies a query typed during the folder delay at once, with that folder', async () => {
     const { model, worker } = await listedModel();
-    model.selectFolder('Inbox', true);
+    model.selectFolder('Inbox', { viaKeyboard: true });
     model.setQuery('x');
     expect(worker.searches.at(-1)?.request).toMatchObject({
       query: 'x',
@@ -374,7 +374,7 @@ describe('ArchiveViewModel', () => {
   it('ignores choosing the folder already chosen', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;
-    model.selectFolder('', true);
+    model.selectFolder('', { viaKeyboard: true });
     expect(worker.searches).toHaveLength(searches);
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS);
     expect(worker.searches).toHaveLength(searches);
@@ -384,7 +384,7 @@ describe('ArchiveViewModel', () => {
 
   it('keeps the delay of a keyboard folder chosen before the index opened', async () => {
     const { model, worker, openIndex } = modelWith();
-    model.selectFolder('A', true);
+    model.selectFolder('A', { viaKeyboard: true });
     await openIndex();
     expect(worker.searches).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS);
@@ -612,7 +612,7 @@ describe('ArchiveViewModel', () => {
   it('changes nothing after dispose', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
-    model.selectFolder('Inbox', true);
+    model.selectFolder('Inbox', { viaKeyboard: true });
     const listener = vi.fn();
     model.subscribe(listener);
     const searches = worker.searches.length;
@@ -682,7 +682,7 @@ describe('ArchiveViewModel', () => {
     void model.moveSelection('page-down', 10);
     model.followSelectedRow();
     model.setQuery('x');
-    model.selectFolder('Inbox', false);
+    model.selectFolder('Inbox');
     model.setIncludeDeleted(false);
     model.setSort('oldest');
     model.showRows({ start: 600, end: 630 });
@@ -1092,16 +1092,16 @@ describe('ArchiveViewModel', () => {
   it('names the scope after the folder in the tree, and none for a folder it lacks (WP9 changes the second half)', () => {
     const { model } = modelWith({ scan: scanWith() });
     expect(model.state.scopeName).toBeNull();
-    model.selectFolder('Inbox', false);
+    model.selectFolder('Inbox');
     expect(model.state.scopeName).toBe('Inbox');
-    model.selectFolder('Nowhere', false);
+    model.selectFolder('Nowhere');
     expect(model.state.scopeName).toBeNull();
   });
 
   it('describes the empty list for the filter on screen', async () => {
     const { model, worker } = modelWith({ scan: scanWith() });
     model.setQuery('x');
-    model.selectFolder('Inbox', false);
+    model.selectFolder('Inbox');
     await model.open();
     worker.searches.at(-1)?.resolve({ rows: [], total: 0 });
     await settle();

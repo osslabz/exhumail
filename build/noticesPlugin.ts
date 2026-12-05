@@ -2,7 +2,7 @@ import { readFileSync, rmSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Plugin } from 'vite';
 import { bundledComponents, readNotice } from './bundledComponents.ts';
-import type { BuildFlavor } from './cspPolicies.ts';
+import type { BuildFlavor } from '../src/buildFlavor.ts';
 
 // Vite writes the licenses of the main bundle only, so the components that ship elsewhere, such as in the workers, are added here.
 function missingLicenses(flavor: BuildFlavor, written: string): string {

@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
-import { CSP_POLICIES, type BuildFlavor } from './cspPolicies.ts';
+import type { BuildFlavor } from '../src/buildFlavor.ts';
+import { CSP_POLICIES } from './cspPolicies.ts';
 
 export function cspPlugin(flavor: BuildFlavor): Plugin {
   const meta = `<meta http-equiv="Content-Security-Policy" content="${CSP_POLICIES[flavor]}" />`;

@@ -1,6 +1,6 @@
 import * as Comlink from 'comlink';
 import { createProbeWorker } from '#create-probe-worker';
-import type { BuildFlavor } from '../../build/cspPolicies';
+import type { BuildFlavor } from '../buildFlavor';
 import { runMainThreadChecks } from './mainThreadChecks';
 import type { ProbeWorkerApi, ProbeWorkerResult } from './probeWorker';
 import { WORKER_CHECK_IDS, type CheckResult, type ProbeReport } from './report';

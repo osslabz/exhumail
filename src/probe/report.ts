@@ -1,4 +1,4 @@
-import type { BuildFlavor } from '../../build/cspPolicies';
+import type { BuildFlavor } from '../buildFlavor';
 
 export type CheckStatus = 'supported' | 'unsupported' | 'error';
 

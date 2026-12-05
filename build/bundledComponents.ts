@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BuildFlavor } from './cspPolicies.ts';
+import type { BuildFlavor } from '../src/buildFlavor.ts';
 
 export interface BundledComponent {
   name: string;

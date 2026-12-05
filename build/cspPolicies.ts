@@ -1,4 +1,4 @@
-export type BuildFlavor = 'hosted' | 'single';
+import type { BuildFlavor } from '../src/buildFlavor.ts';
 
 // srcdoc message frames inherit this policy; each frame's own CSP meta narrows it per message.
 export const CSP_POLICIES: Record<BuildFlavor, string> = {

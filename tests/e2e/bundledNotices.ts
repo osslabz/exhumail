@@ -2,7 +2,7 @@ import {
   bundledComponents,
   componentNotice,
 } from '../../build/bundledComponents.ts';
-import type { BuildFlavor } from '../../build/cspPolicies.ts';
+import type { BuildFlavor } from '../../src/buildFlavor.ts';
 
 export function licensedComponentNames(flavor: BuildFlavor): string[] {
   return bundledComponents(flavor)

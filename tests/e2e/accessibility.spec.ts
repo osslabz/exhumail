@@ -119,6 +119,27 @@ test('the remove dialog has no axe violations', async ({ page, appUrl }) => {
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the same-named remembered archives have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await rememberWithoutIndex(page, 'mail', Date.UTC(2026, 10, 3, 12), 'Mail');
+    await rememberWithoutIndex(
+      page,
+      'mail-2',
+      Date.UTC(2026, 11, 4, 12),
+      'Mail',
+    );
+    await page.goto(appUrl);
+    await expect(
+      page.getByRole('button', { name: /^Reopen Mail\. Last opened / }),
+    ).toHaveCount(2);
+
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
   test(`the starting and second-tab pages have no axe violations in ${colorScheme} mode`, async ({
     context,
     origin,

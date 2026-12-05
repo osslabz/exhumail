@@ -13,6 +13,7 @@
   import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
   import StartLayout from './StartLayout.svelte';
   import { focusAfterRemoval } from './removalFocus';
+  import { lastOpenedLines } from './sameNamedArchives';
   import {
     describeStartNotice,
     type NoArchiveResult,
@@ -66,6 +67,8 @@
       onNotice({ kind: 'unreadable', rootName, reason: describeError(error) });
     }
   }
+
+  const lastOpenedById = $derived(lastOpenedLines(remembered));
 
   // Only a persistent index outlives the session that built it.
   const indexOnly = (record: ArchiveRecord) =>
@@ -254,16 +257,23 @@
       <h2>Remembered archives</h2>
       <ul class="archives" data-testid="remembered-archives" bind:this={list}>
         {#each remembered as record (record.id)}
+          {@const name = record.rootName.normalize('NFC')}
+          {@const lastOpened = lastOpenedById.get(record.id)}
           <li data-testid="remembered-archive">
             <button
               type="button"
               class="link-button reopen"
               data-reopen={record.id}
+              aria-label={lastOpened && `Reopen ${name}. ${lastOpened}`}
               disabled={scanningName !== undefined}
               onclick={() => reopen(record)}
             >
-              Reopen {record.rootName.normalize('NFC')}
+              Reopen {name}
             </button>
+            {#if lastOpened}
+              <!-- The row's button names carry the day, so readers skip this copy. -->
+              <span class="hint muted" aria-hidden="true">{lastOpened}</span>
+            {/if}
             {#if indexOnly(record)}
               <span class="hint muted">
                 Lists messages from the index. Open the folder again to read
@@ -277,11 +287,12 @@
               class="remove"
               data-testid="remove-archive"
               data-remove={record.id}
+              aria-label={lastOpened && `Remove ${name}. ${lastOpened}`}
               disabled={scanningName !== undefined}
               onclick={() => (asking = record)}
             >
               Remove<span class="visually-hidden">
-                {record.rootName.normalize('NFC')}
+                {name}
               </span>
             </button>
           </li>
@@ -423,7 +434,7 @@
 
   .remove {
     grid-column: 2;
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
 
   footer {

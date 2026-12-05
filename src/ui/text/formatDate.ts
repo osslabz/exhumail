@@ -16,6 +16,17 @@ export const LONG_DATE_FORMAT: Intl.DateTimeFormatOptions = {
   minute: '2-digit',
 };
 
+const DAY_FORMAT: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+};
+const DAY_AND_TIME_FORMAT: Intl.DateTimeFormatOptions = {
+  ...DAY_FORMAT,
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
 type Seconds = number | null | undefined;
 
 const formatters = new WeakMap<
@@ -69,6 +80,26 @@ export function formatListDate(
 export function formatLongDate(seconds: Seconds, locale?: string): string {
   const date = toDate(seconds);
   return date ? formatterFor(locale, LONG_DATE_FORMAT).format(date) : '';
+}
+
+/** The local day of `date`, such as "4 Dec 2026" in British English; empty for an invalid date. */
+export function formatDay(date: Date, locale?: string): string {
+  return formatValid(date, DAY_FORMAT, locale);
+}
+
+/** The local day and time of `date`, such as "4 Dec 2026, 14:05" in British English; empty for an invalid date. */
+export function formatDayAndTime(date: Date, locale?: string): string {
+  return formatValid(date, DAY_AND_TIME_FORMAT, locale);
+}
+
+function formatValid(
+  date: Date,
+  options: Intl.DateTimeFormatOptions,
+  locale: string | undefined,
+): string {
+  return Number.isNaN(date.getTime())
+    ? ''
+    : formatterFor(locale, options).format(date);
 }
 
 /** The zone the list shows dates in, so date filters cut days where the list does. */

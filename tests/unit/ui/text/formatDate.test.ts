@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  formatDay,
+  formatDayAndTime,
   formatListDate,
   formatLongDate,
   isoDate,
@@ -59,6 +61,23 @@ describe('formatLongDate', () => {
   });
 });
 
+describe('formatDay', () => {
+  it('formats the day with its short month and year', () => {
+    expect(formatDay(new Date(2026, 11, 4, 23, 59), 'en-GB')).toBe(
+      '4 Dec 2026',
+    );
+    expect(formatDay(new Date(2026, 11, 4, 0, 1), 'en-US')).toBe('Dec 4, 2026');
+  });
+});
+
+describe('formatDayAndTime', () => {
+  it('adds hours and minutes to the day', () => {
+    expect(formatDayAndTime(new Date(2026, 11, 4, 9, 5), 'en-GB')).toBe(
+      '4 Dec 2026, 09:05',
+    );
+  });
+});
+
 describe('dates outside the valid range', () => {
   const tooFar = 8.64e12 + 1;
 
@@ -69,6 +88,9 @@ describe('dates outside the valid range', () => {
     expect(isoDate(-tooFar)).toBe('');
     expect(formatLongDate(Number.NaN, 'de-DE')).toBe('');
     expect(isoDate(Number.POSITIVE_INFINITY)).toBe('');
+    expect(formatDay(new Date(tooFar * 1000), 'de-DE')).toBe('');
+    expect(formatDay(new Date(Number.NaN), 'de-DE')).toBe('');
+    expect(formatDayAndTime(new Date(Number.NaN), 'de-DE')).toBe('');
   });
 });
 

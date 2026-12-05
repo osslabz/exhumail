@@ -28,6 +28,8 @@ import {
   gotoArchive,
   MISMATCH_QUESTION,
   readRecords,
+  rememberWithoutIndex,
+  setLastOpened,
 } from './rememberedRecords';
 
 const test = base.extend<{ parentDir: string }>({
@@ -198,6 +200,72 @@ test.describe('remembered by name', () => {
       expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       expect(archiveParam(page)).toBe('mail');
       expect(await readRecords(page)).toHaveLength(1);
+    });
+
+    test.describe('on the start screen', () => {
+      test.use({ locale: 'en-GB', timezoneId: 'UTC' });
+
+      test('tells same-named archives apart by when each was last opened', async ({
+        page,
+        appUrl,
+        parentDir,
+      }) => {
+        const { first, second } = writeSameNamedFolders(parentDir);
+        await page.goto(appUrl);
+        await openAndClose(page, first);
+        await openViaInput(page, second);
+        await page
+          .getByTestId('folder-mismatch-dialog')
+          .getByRole('button', { name: 'Keep both' })
+          .click();
+        await expect(page.getByTestId('folder-tree')).toBeVisible();
+        await page.getByTestId('close-archive').click();
+        await rememberWithoutIndex(page, 'alpha');
+        await rememberWithoutIndex(
+          page,
+          'mail-3',
+          Date.UTC(2026, 11, 4, 9, 5),
+          'Mail',
+        );
+        await setLastOpened(page, 'mail', Date.UTC(2026, 10, 3, 12));
+        await setLastOpened(page, 'mail-2', Date.UTC(2026, 11, 4, 14, 30));
+        await expect(setLastOpened(page, 'unknown', 0)).rejects.toThrow(
+          'Could not change unknown: not remembered',
+        );
+        await page.goto(appUrl);
+
+        const rows = page.getByTestId('remembered-archive');
+        await expect(rows).toHaveCount(4);
+        for (const lastOpened of [
+          'Last opened 3 Nov 2026',
+          'Last opened 4 Dec 2026, 14:30',
+          'Last opened 4 Dec 2026, 09:05',
+        ]) {
+          const row = rows.filter({
+            has: page.getByRole('button', {
+              name: `Reopen Mail. ${lastOpened}`,
+              exact: true,
+            }),
+          });
+          await expect(
+            row.getByText(lastOpened, { exact: true }),
+          ).toBeVisible();
+          await expect(
+            row.getByRole('button', {
+              name: `Remove Mail. ${lastOpened}`,
+              exact: true,
+            }),
+          ).toBeVisible();
+        }
+        const unique = rows.filter({
+          has: page.getByRole('button', { name: 'Reopen alpha', exact: true }),
+        });
+        await expect(unique).toHaveCount(1);
+        await expect(unique).not.toContainText('Last opened');
+        await expect(
+          unique.getByRole('button', { name: 'Remove alpha', exact: true }),
+        ).toBeVisible();
+      });
     });
   });
 });

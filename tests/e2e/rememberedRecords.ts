@@ -83,9 +83,10 @@ export const rememberWithoutIndex = (
   page: Page,
   id: string,
   lastOpenedAt = Date.now(),
+  rootName = id,
 ): Promise<void> =>
   page.evaluate(
-    ({ archiveId, openedAt }) =>
+    ({ archiveId, openedAt, name }) =>
       new Promise<void>((resolve, reject) => {
         const opening = indexedDB.open('exhumail', 1);
         opening.onupgradeneeded = () => {
@@ -97,7 +98,7 @@ export const rememberWithoutIndex = (
           const transaction = db.transaction('archives', 'readwrite');
           transaction.objectStore('archives').put({
             id: archiveId,
-            rootName: archiveId,
+            rootName: name,
             lastOpenedAt: openedAt,
           });
           transaction.oncomplete = () => {
@@ -106,6 +107,45 @@ export const rememberWithoutIndex = (
           };
           transaction.onerror = () =>
             reject(new Error(String(transaction.error)));
+        };
+      }),
+    { archiveId: id, openedAt: lastOpenedAt, name: rootName },
+  );
+
+/** Changes when a remembered archive was last opened. */
+export const setLastOpened = (
+  page: Page,
+  id: string,
+  lastOpenedAt: number,
+): Promise<void> =>
+  page.evaluate(
+    ({ archiveId, openedAt }) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('exhumail');
+        opening.onerror = () => reject(new Error(String(opening.error)));
+        opening.onsuccess = () => {
+          const db = opening.result;
+          const transaction = db.transaction('archives', 'readwrite');
+          const store = transaction.objectStore('archives');
+          const reading = store.get(archiveId);
+          reading.onsuccess = () => {
+            const record = reading.result as
+              Record<string, unknown> | undefined;
+            if (record) store.put({ ...record, lastOpenedAt: openedAt });
+            else transaction.abort();
+          };
+          transaction.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          transaction.onabort = () => {
+            db.close();
+            reject(
+              new Error(
+                `Could not change ${archiveId}: ${String(transaction.error ?? 'not remembered')}`,
+              ),
+            );
+          };
         };
       }),
     { archiveId: id, openedAt: lastOpenedAt },

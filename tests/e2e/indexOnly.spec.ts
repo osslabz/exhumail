@@ -40,6 +40,9 @@ const PARTIAL_ARCHIVE_MESSAGES = 3000;
 const INDEX_ONLY_COPY =
   'Lists messages from the index. Open the folder again to read them.';
 
+const READER_POINTS_TO_BANNER =
+  'Open the folder again from the bar above to read this message.';
+
 const rowBySubject = (page: Page, subject: string) =>
   page.getByTestId('message-row').filter({
     has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
@@ -78,7 +81,7 @@ test.describe('with a persistent index', () => {
 
     await rowBySubject(page, 'HTML showcase').click();
     await expect(page.getByTestId('reader-needs-folder')).toContainText(
-      'Open the folder again to read messages.',
+      READER_POINTS_TO_BANNER,
     );
     await expect(page.getByTestId('reader-needs-folder')).toHaveAttribute(
       'data-message-id',
@@ -88,7 +91,7 @@ test.describe('with a persistent index', () => {
     );
 
     await page
-      .getByTestId('reopen-folder-input')
+      .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
     await expect(page.getByTestId('scan-summary')).toBeVisible();
@@ -119,7 +122,7 @@ test.describe('with a persistent index', () => {
       (await row.getByTestId('row-date').getAttribute('datetime')) ?? '',
     );
     await expect(page.getByTestId('reader-needs-folder')).toContainText(
-      'Open the folder again to read messages.',
+      READER_POINTS_TO_BANNER,
     );
   });
 
@@ -172,6 +175,27 @@ test.describe('with a persistent index', () => {
     ).toBe(0);
   });
 
+  test('offers one folder picker while a message is open', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'HTML showcase').click();
+
+    await expect(page.getByTestId('reader-needs-folder')).toContainText(
+      READER_POINTS_TO_BANNER,
+    );
+    await expect(
+      page.getByRole('button', { name: 'Open folder again' }),
+    ).toHaveCount(1);
+    await expect(
+      page
+        .getByTestId('index-only')
+        .getByRole('button', { name: 'Open folder again' }),
+    ).toBeVisible();
+  });
+
   test('binds a folder with the same name without asking', async ({
     page,
     appUrl,
@@ -181,7 +205,7 @@ test.describe('with a persistent index', () => {
     await rowBySubject(page, 'HTML showcase').click();
 
     await page
-      .getByTestId('reopen-folder-input')
+      .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
 
@@ -203,7 +227,7 @@ test.describe('with a persistent index', () => {
     await rowBySubject(page, 'HTML showcase').click();
 
     await page
-      .getByTestId('reopen-folder-input')
+      .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.thebat);
     const dialog = page.getByTestId('folder-mismatch-dialog');
     await expect(dialog).toHaveJSProperty('open', true);
@@ -229,7 +253,7 @@ test.describe('with a persistent index', () => {
     await rowBySubject(page, 'HTML showcase').click();
 
     await page
-      .getByTestId('reopen-folder-input')
+      .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.thebat);
     await page
       .getByTestId('folder-mismatch-dialog')
@@ -260,7 +284,7 @@ test.describe('with a persistent index', () => {
       await page.getByRole('button', { name: 'Reopen Mail' }).click();
       await rowBySubject(page, 'Keeper').click();
 
-      await page.getByTestId('reopen-folder-input').setInputFiles(second);
+      await page.getByTestId('open-folder-again-input').setInputFiles(second);
       await expect(dialog).toHaveJSProperty('open', true);
       await expect(dialog).toContainText(OTHER_MAILBOXES_QUESTION);
       await dialog.getByRole('button', { name: 'Cancel' }).click();
@@ -275,7 +299,7 @@ test.describe('with a persistent index', () => {
       ]);
 
       await rowBySubject(page, 'Keeper').click();
-      await page.getByTestId('reopen-folder-input').setInputFiles(first);
+      await page.getByTestId('open-folder-again-input').setInputFiles(first);
       await waitForIndex(page);
       await expect(dialog).toHaveJSProperty('open', false);
       expect(await readFolderOutline(page)).toEqual(outline);
@@ -342,10 +366,14 @@ test.describe('with a persistent index', () => {
     });
     await reopenFromIndex(page, appUrl);
     await rowBySubject(page, 'HTML showcase').click();
-    await page.getByTestId('reopen-folder').click();
-    await expect(page.getByTestId('reopen-folder-error')).toContainText(
-      'denied',
-    );
+    await page.getByTestId('open-folder-again').click();
+    const error = page.getByTestId('open-folder-again-error');
+    await expect(error).toContainText('denied');
+    expect(
+      await error.evaluate(
+        (element) => element.parentElement?.closest('p') === null,
+      ),
+    ).toBe(true);
 
     await page.evaluate(() => {
       (
@@ -353,9 +381,9 @@ test.describe('with a persistent index', () => {
       ).showDirectoryPicker = () =>
         Promise.reject(new DOMException('cancelled', 'AbortError'));
     });
-    await page.getByTestId('reopen-folder').click();
+    await page.getByTestId('open-folder-again').click();
 
-    await expect(page.getByTestId('reopen-folder-error')).toHaveCount(0);
+    await expect(page.getByTestId('open-folder-again-error')).toHaveCount(0);
   });
 });
 
@@ -433,7 +461,7 @@ test.describe('with the directory picker', () => {
     await setPickerTarget(page, 'reader-cases');
 
     await rowBySubject(page, 'HTML showcase').click();
-    await page.getByTestId('reopen-folder').click();
+    await page.getByTestId('open-folder-again').click();
 
     await waitForIndex(page);
     await rowBySubject(page, 'HTML showcase').click();
@@ -451,7 +479,7 @@ async function bindTheBatToReaderCases(page: Page, appUrl: string) {
   await setPickerTarget(page, 'thebat-mail');
   await rowBySubject(page, 'HTML showcase').click();
 
-  await page.getByTestId('reopen-folder').click();
+  await page.getByTestId('open-folder-again').click();
   await page
     .getByTestId('folder-mismatch-dialog')
     .getByRole('button', { name: 'Use this folder' })

@@ -202,6 +202,25 @@
   const showMemoryWarning = $derived(archive.current.showMemoryWarning);
   const emptyList = $derived(archive.current.emptyList);
 
+  type FolderBanner =
+    | { kind: 'index-missing' }
+    | { kind: 'folder-unavailable'; problem: FolderUnavailable }
+    | { kind: 'index-incomplete' }
+    | { kind: 'index-only' };
+
+  /** The one banner that offers the folder pick, if any; the reader then offers no picker of its own. */
+  const folderBanner = $derived.by((): FolderBanner | undefined => {
+    if (indexOnly && indexState.kind === 'missing') {
+      return { kind: 'index-missing' };
+    }
+    if (folderUnavailable) {
+      return { kind: 'folder-unavailable', problem: folderUnavailable };
+    }
+    if (indexUnfinished) return { kind: 'index-incomplete' };
+    if (indexOnly && indexOpen) return { kind: 'index-only' };
+    return undefined;
+  });
+
   let detailsOpen = $state(false);
   let shortcutsOpen = $state(false);
 
@@ -405,47 +424,47 @@
     </div>
   {/snippet}
   {#snippet banner()}
-    {#if indexOnly && indexState.kind === 'missing'}
-      <p class="banner" data-testid="index-missing">
+    {#if folderBanner?.kind === 'index-missing'}
+      <div class="banner" data-testid="index-missing">
         The index for this archive is gone. Open the folder to index it again.
         <FolderPicker
           testId="open-folder-again"
           label="Open folder"
           onPick={onPickFolder}
         />
-      </p>
-    {:else if folderUnavailable}
-      <p class="banner" data-testid="folder-unavailable" role="status">
-        {describeFolderUnavailable(rootName, folderUnavailable, indexShown)}
+      </div>
+    {:else if folderBanner?.kind === 'folder-unavailable'}
+      <div class="banner" data-testid="folder-unavailable" role="status">
+        {describeFolderUnavailable(rootName, folderBanner.problem, indexShown)}
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
           onPick={onPickFolder}
         />
-      </p>
-    {:else if indexUnfinished}
-      <p class="banner" data-testid="index-incomplete">
+      </div>
+    {:else if folderBanner?.kind === 'index-incomplete'}
+      <div class="banner" data-testid="index-incomplete">
         Indexing was not finished. Open the folder again to finish indexing.
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
           onPick={onPickFolder}
         />
-      </p>
-    {:else if indexOnly && indexOpen}
-      <p class="banner" data-testid="index-only" role="status">
+      </div>
+    {:else if folderBanner?.kind === 'index-only'}
+      <div class="banner" data-testid="index-only" role="status">
         {INDEX_ONLY}
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
           onPick={onPickFolder}
         />
-      </p>
+      </div>
     {/if}
     {#if indexOnly && reportError}
-      <p class="banner" data-testid="index-report-error" role="alert">
+      <div class="banner" data-testid="index-report-error" role="alert">
         The folders could not be listed: {reportError}
-      </p>
+      </div>
     {/if}
     {#if showMemoryWarning && scan}
       <p class="memory-warning" data-testid="memory-warning" role="alert">
@@ -493,6 +512,7 @@
       controls={model.reader}
       {query}
       {reindexNeedsFolder}
+      bannerOffersFolder={folderBanner !== undefined}
       onReindex={() => model.startIndexing()}
       {onPickFolder}
       onSelectFolder={(path: string) => model.selectFolder(path)}

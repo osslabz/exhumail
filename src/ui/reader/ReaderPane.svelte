@@ -29,6 +29,8 @@
     query: string;
     /** Indexing a changed mailbox needs the folder picked again. */
     reindexNeedsFolder: boolean;
+    /** A banner above offers the folder pick, so the reader points there instead of offering a second picker. */
+    bannerOffersFolder: boolean;
     onReindex: () => void;
     onPickFolder: (source: FolderSource) => void;
     onSelectFolder: (folderPath: string) => void;
@@ -40,6 +42,7 @@
     controls,
     query,
     reindexNeedsFolder,
+    bannerOffersFolder,
     onReindex,
     onPickFolder,
     onSelectFolder,
@@ -132,12 +135,16 @@
       data-message-id={reader.messageId}
       class="notice"
     >
-      <p>Open the folder again to read messages.</p>
-      <FolderPicker
-        testId="reopen-folder"
-        label="Open folder again"
-        onPick={onPickFolder}
-      />
+      {#if bannerOffersFolder}
+        <p>Open the folder again from the bar above to read this message.</p>
+      {:else}
+        <p>Open the folder again to read messages.</p>
+        <FolderPicker
+          testId="reopen-folder"
+          label="Open folder again"
+          onPick={onPickFolder}
+        />
+      {/if}
     </div>
   {:else}
     <div

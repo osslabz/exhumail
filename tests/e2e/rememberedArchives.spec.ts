@@ -480,9 +480,14 @@ test.describe('remembered with a directory handle', () => {
     await page.getByTestId('message-row').first().click();
     const needsFolder = page.getByTestId('reader-needs-folder');
     await expect(needsFolder).toContainText(
-      'Open the folder again to read messages.',
+      'Open the folder again from the bar above to read this message.',
     );
-    await expect(needsFolder.getByTestId('reopen-folder')).toBeVisible();
+    await expect(
+      banner.getByRole('button', { name: 'Open folder again' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Open folder again' }),
+    ).toHaveCount(1);
   });
 
   test('binds a moved folder to its archive and keeps it after a reload', async ({

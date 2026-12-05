@@ -105,7 +105,7 @@ test.describe('with a persistent index', () => {
     await reopenFromIndex(page, appUrl);
     await rowBySubject(page, 'HTML showcase').click();
     await page
-      .getByTestId('reopen-folder-input')
+      .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.noArchive);
     await page.getByTestId('folder-mismatch-accept').click();
     await expect(page.getByTestId('no-archive')).toBeVisible();

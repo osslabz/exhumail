@@ -27,6 +27,8 @@
     onIncludeDeleted: (value: boolean) => void;
     empty: EmptyListDescription;
     onSearchAllFolders: () => void;
+    /** Opens the selected message: called for a double-click on a row. */
+    onOpen: () => void;
   }
 
   const {
@@ -40,6 +42,7 @@
     onIncludeDeleted,
     empty,
     onSearchAllFolders,
+    onOpen,
   }: Props = $props();
 
   const MOVE_KEYS: Record<string, ListMove> = {
@@ -140,13 +143,21 @@
     scrollTop = viewport.scrollTop;
   }
 
+  function targetRow(event: MouseEvent) {
+    return event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-message-id]')
+      : null;
+  }
+
   function click(event: MouseEvent) {
-    const row =
-      event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-message-id]')
-        : null;
+    const row = targetRow(event);
     if (!row) return;
     controls.select(Number(row.dataset.messageId), Number(row.dataset.index));
+  }
+
+  // The clicks before it have already selected the row.
+  function doubleClick(event: MouseEvent) {
+    if (targetRow(event)) onOpen();
   }
 
   function keydown(event: KeyboardEvent) {
@@ -278,6 +289,7 @@
       bind:clientHeight={viewportHeight}
       onscroll={() => viewport && (scrollTop = viewport.scrollTop)}
       onclick={click}
+      ondblclick={doubleClick}
       onkeydown={keydown}
     >
       <div class="spacer" style:height="{geometry.contentHeight}px">
@@ -473,6 +485,7 @@
     height: var(--row-height);
     padding: 0 0.5rem;
     cursor: default;
+    user-select: none;
   }
 
   .row[aria-selected='true'] {

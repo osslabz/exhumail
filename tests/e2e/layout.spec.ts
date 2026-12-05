@@ -18,6 +18,17 @@ async function openReaderCases(page: Page, appUrl: string) {
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
 
+async function openIndexedReaderCases(page: Page, appUrl: string) {
+  await openReaderCases(page, appUrl);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+const rowBySubject = (page: Page, subject: string) =>
+  page.getByTestId('message-row').filter({
+    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
+  });
+
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error('element has no box');
@@ -392,17 +403,6 @@ test('shows the logo left of the app name', async ({ page, appUrl }) => {
 });
 
 test.describe('message list columns', () => {
-  const rowBySubject = (page: Page, subject: string) =>
-    page.getByTestId('message-row').filter({
-      has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-    });
-
-  async function openIndexedReaderCases(page: Page, appUrl: string) {
-    await openReaderCases(page, appUrl);
-    await waitForIndex(page);
-    await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-  }
-
   for (const [width, share] of [
     [1440, 0.4],
     [1024, 0.35],
@@ -453,5 +453,84 @@ test.describe('message list columns', () => {
     expect(
       Math.abs(header.x + header.width - (firstDate.x + firstDate.width)),
     ).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe('a collapsed reading pane', () => {
+  async function collapseReader(page: Page) {
+    await page.getByTestId('toggle-reader').click();
+    await expect(page.getByTestId('reader-pane')).toBeHidden();
+  }
+
+  test('opens for a message read with Enter', async ({ page, appUrl }) => {
+    await openIndexedReaderCases(page, appUrl);
+    const reader = page.getByTestId('reader-pane');
+    await collapseReader(page);
+
+    await rowBySubject(page, 'Plain text note').click();
+    await page.keyboard.press('Enter');
+
+    await expect(reader).toBeVisible();
+    await expect(reader).toBeFocused();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    await expect(page.getByTestId('toggle-reader')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect((await storedLayout(page)).readerCollapsed).toBe(false);
+
+    await page.reload();
+    await openViaInput(page, FIXTURE_DIRS.readerCases);
+    await expect(page.getByTestId('folders-pane')).toBeVisible();
+    await expect(reader).toBeVisible();
+  });
+
+  test('opens for a message double-clicked', async ({ page, appUrl }) => {
+    await openIndexedReaderCases(page, appUrl);
+    const reader = page.getByTestId('reader-pane');
+    await collapseReader(page);
+
+    await rowBySubject(page, 'Plain text note').dblclick();
+
+    await expect(reader).toBeVisible();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    await expect(page.getByTestId('message-list')).toBeFocused();
+    expect((await storedLayout(page)).readerCollapsed).toBe(false);
+  });
+
+  test('selects no row text on a double-click', async ({ page, appUrl }) => {
+    await openIndexedReaderCases(page, appUrl);
+    await collapseReader(page);
+    const subject = rowBySubject(page, 'Plain text note').getByTestId(
+      'row-subject',
+    );
+
+    const box = await boxOf(subject);
+    await subject.dblclick({ position: { x: 8, y: box.height / 2 } });
+
+    await expect(page.getByTestId('reader-pane')).toBeVisible();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(
+      '',
+    );
+  });
+
+  test('selects without opening on a single click', async ({
+    page,
+    appUrl,
+  }) => {
+    await openIndexedReaderCases(page, appUrl);
+    const reader = page.getByTestId('reader-pane');
+    await collapseReader(page);
+
+    const row = rowBySubject(page, 'Plain text note');
+    await row.click();
+
+    await expect(row).toHaveAttribute('aria-selected', 'true');
+    await expect(reader).toBeHidden();
+    expect((await storedLayout(page)).readerCollapsed).toBe(true);
   });
 });

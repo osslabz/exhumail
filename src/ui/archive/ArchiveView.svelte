@@ -1,6 +1,6 @@
 <script lang="ts">
   import type * as Comlink from 'comlink';
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import logoUrl from '../../../public/icon.svg';
   import type { ScanResult } from '../../core/archive/model';
   import type {
@@ -155,11 +155,25 @@
     return () => model.dispose();
   });
 
+  /** Makes the selected message visible: reveals a collapsed reading pane and stores that. */
+  async function openMessage() {
+    if (!layout.readerCollapsed) return;
+    changeLayout(toggleCollapsed(layout, 'reader'));
+    // Shows the pane before anyone focuses it.
+    await tick();
+  }
+
+  /** The open-message command: openMessage(), then focus on the reader. */
+  async function readSelectedMessage() {
+    await openMessage();
+    readerPane?.focus();
+  }
+
   const commands: Record<Command, () => void> = {
     'focus-search': () => searchBar?.focusAndSelect(),
     'next-message': () => void messageList?.move('next-message'),
     'previous-message': () => void messageList?.move('previous-message'),
-    'open-message': () => readerPane?.focus(),
+    'open-message': () => void readSelectedMessage(),
     'back-to-list': () => messageList?.focus(),
     'show-shortcuts': () => (shortcutsOpen = true),
   };
@@ -330,6 +344,7 @@
       onIncludeDeleted={(value: boolean) => model.setIncludeDeleted(value)}
       empty={emptyList}
       onSearchAllFolders={searchAllFolders}
+      onOpen={() => void openMessage()}
     />
   {/snippet}
   {#snippet reader()}

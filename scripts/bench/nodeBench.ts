@@ -16,7 +16,7 @@ import { searchMessages } from '../../src/core/query/searchMessages.ts';
 import { MAILBOX_FORMATS } from '../../src/core/readers/mailboxFormats.ts';
 import { mboxReader } from '../../src/core/readers/mbox/mboxReader.ts';
 import { isMboxSeparatorBytes } from '../../src/core/readers/mbox/separator.ts';
-import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
+import { initSqliteModule } from '../../src/worker/sqliteModule.ts';
 import {
   BENCH_QUERIES,
   percentile,

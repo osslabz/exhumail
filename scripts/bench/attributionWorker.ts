@@ -7,7 +7,7 @@ import { contentHash } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
 import { MAILBOX_FORMATS } from '../../src/core/readers/mailboxFormats.ts';
-import { initSqliteModule } from '../../src/core/search/sqliteModule.ts';
+import { initSqliteModule } from '../../src/worker/sqliteModule.ts';
 import { listSourceTree } from '../../src/core/source/sourceTree.ts';
 import type { PickedFolder } from '../../src/worker/api.ts';
 import { openIndexDatabase } from '../../src/worker/indexDatabase.ts';

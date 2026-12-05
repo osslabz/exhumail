@@ -16,7 +16,7 @@ import type { MessageOutcome } from '../../../src/worker/api';
 import type { IndexProgress } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { MAILBOX_FORMATS } from '../../../src/core/readers/mailboxFormats';
-import { initSqliteModule } from '../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../src/worker/sqliteModule';
 import {
   listSourceTree,
   type ListedFile,

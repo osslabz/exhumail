@@ -4,7 +4,7 @@ import {
   inTransaction,
   trackTransactions,
 } from '../../../../src/core/index/transaction';
-import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../../src/worker/sqliteModule';
 
 const silent = () => undefined;
 

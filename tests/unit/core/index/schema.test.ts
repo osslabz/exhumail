@@ -18,7 +18,7 @@ import {
   prepareSchema,
 } from '../../../../src/core/index/schema';
 import { trackTransactions } from '../../../../src/core/index/transaction';
-import { initSqliteModule } from '../../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../../src/worker/sqliteModule';
 import { storeMeta } from '../../helpers/indexTestDb';
 
 describe('prepareSchema', () => {

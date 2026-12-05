@@ -1,7 +1,7 @@
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import * as Comlink from 'comlink';
 import { runFtsSelfTest, type FtsSelfTestResult } from './ftsSelfTest';
-import { initSqliteModule } from '../core/search/sqliteModule';
+import { initSqliteModule } from '../worker/sqliteModule';
 import { openDatabase, type OpenedDatabase } from './openDatabase';
 import type { CheckResult } from './report';
 import { runCheck, UnsupportedError } from './runCheck';

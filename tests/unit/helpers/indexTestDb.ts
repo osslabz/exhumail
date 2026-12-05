@@ -1,7 +1,7 @@
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { prepareSchema } from '../../../src/core/index/schema';
 import { trackTransactions } from '../../../src/core/index/transaction';
-import { initSqliteModule } from '../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../src/worker/sqliteModule';
 
 const silent = () => undefined;
 

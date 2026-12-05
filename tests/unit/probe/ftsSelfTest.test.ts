@@ -10,7 +10,7 @@ import {
 } from 'vitest';
 import { ExhumailError } from '../../../src/core/errors';
 import { runFtsSelfTest } from '../../../src/probe/ftsSelfTest';
-import { initSqliteModule } from '../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../src/worker/sqliteModule';
 
 describe('runFtsSelfTest', () => {
   let sqlite3: Sqlite3Static;

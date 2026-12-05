@@ -1,6 +1,6 @@
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { initSqliteModule } from '../../../src/core/search/sqliteModule';
+import { initSqliteModule } from '../../../src/worker/sqliteModule';
 import {
   indexDatabaseFileName,
   indexFileNames,

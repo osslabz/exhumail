@@ -2,7 +2,7 @@ import * as Comlink from 'comlink';
 import { detectArchive } from '../core/archive/detectArchive';
 import { parseMessage } from '../core/parse/parseMessage';
 import { MAILBOX_FORMATS } from '../core/readers/mailboxFormats';
-import { initSqliteModule } from '../core/search/sqliteModule';
+import { initSqliteModule } from './sqliteModule';
 import { listSourceTree, type SourceTree } from '../core/source/sourceTree';
 import type { AppWorkerApi, FolderSource } from './api';
 import { openIndexDatabase, removeIndexDatabase } from './indexDatabase';

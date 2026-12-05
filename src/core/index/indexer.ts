@@ -154,11 +154,15 @@ class ProgressTracker {
     this.emit();
   }
 
-  finishMailbox(bytesRead: number, errors: number, done: boolean): void {
-    this.record(bytesRead, 0, errors);
-    if (done) this.mailboxesDone += 1;
+  finishMailbox(result: {
+    bytesRead: number;
+    errors: number;
+    done: boolean;
+  }): void {
+    this.record(result.bytesRead, 0, result.errors);
+    if (result.done) this.mailboxesDone += 1;
     this.emit();
-    this.finishedBytes += bytesRead;
+    this.finishedBytes += result.bytesRead;
     this.current = null;
   }
 
@@ -246,13 +250,14 @@ class MailboxIndexing {
     // An unverified source has size -1 and reads nothing.
     tracker.startMailbox(this.source.path, Math.max(this.source.size, 0));
     await this.open(deps.formats[this.source.format].reader);
-    tracker.finishMailbox(
-      this.report.outcome === 'indexed'
-        ? this.source.size
-        : this.committedBytes,
-      this.report.outcome === 'failed' ? 1 : 0,
-      this.report.outcome !== 'cancelled',
-    );
+    tracker.finishMailbox({
+      bytesRead:
+        this.report.outcome === 'indexed'
+          ? this.source.size
+          : this.committedBytes,
+      errors: this.report.outcome === 'failed' ? 1 : 0,
+      done: this.report.outcome !== 'cancelled',
+    });
     return this.report;
   }
 

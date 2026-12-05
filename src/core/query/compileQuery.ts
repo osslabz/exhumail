@@ -121,25 +121,31 @@ function columnPhrase(column: string | undefined, text: string): string {
   return column === undefined ? phrase : `${column} : ${phrase}`;
 }
 
-function ftsPhrase(atom: TextAtom, trigram: boolean): string {
-  const value = cleaned(atom.value);
+function atomColumn(atom: TextAtom): string | undefined {
+  return atom.field === 'subject' ? 'subject' : undefined;
+}
+
+function wordIndexPhrase(atom: TextAtom): string {
   // The word index stores CJK runs as bigrams; the trigram index keeps them whole.
-  const text = trigram ? value : bigramCjkRuns(value);
-  const column = atom.field === 'subject' ? 'subject' : undefined;
-  return `${columnPhrase(column, text)}${atom.prefix && !trigram ? '*' : ''}`;
+  const text = bigramCjkRuns(cleaned(atom.value));
+  return `${columnPhrase(atomColumn(atom), text)}${atom.prefix ? '*' : ''}`;
+}
+
+function trigramIndexPhrase(atom: TextAtom): string {
+  return columnPhrase(atomColumn(atom), cleaned(atom.value));
 }
 
 function trigramLeaf(atom: TextAtom): Fragment {
   return {
     sql: 'SELECT rowid AS id FROM fts_tri WHERE fts_tri MATCH ?',
-    params: [ftsPhrase(atom, true)],
+    params: [trigramIndexPhrase(atom)],
   };
 }
 
 function textLeaf(atom: TextAtom): Fragment {
   const fts: Fragment = {
     sql: 'SELECT rowid AS id FROM fts WHERE fts MATCH ?',
-    params: [ftsPhrase(atom, false)],
+    params: [wordIndexPhrase(atom)],
   };
   if (!fitsTrigramPhrase(cleaned(atom.value))) return fts;
   return joinFragments([fts, trigramLeaf(atom)], 'UNION');
@@ -353,9 +359,7 @@ export function compileQuery(
       : 'WITH r AS MATERIALIZED (SELECT rowid AS id, bm25(fts) AS score FROM fts WHERE fts MATCH ?)';
   const rankJoin = ranked.length === 0 ? '' : 'LEFT JOIN r ON r.id = m.id';
   const rankParams =
-    ranked.length === 0
-      ? []
-      : [ranked.map((atom) => ftsPhrase(atom, false)).join(' OR ')];
+    ranked.length === 0 ? [] : [ranked.map(wordIndexPhrase).join(' OR ')];
   const listingOrder =
     options.sort === 'relevance' ? NEWEST_FIRST : LISTING_ORDERS[options.sort];
   const order =

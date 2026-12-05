@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mboxFile, simpleMessage } from '../../scripts/fixtures/mbox';
 
 const PADDING_HEADER_LINES = 2_200;
@@ -34,13 +34,24 @@ const entryOf = (text: string) => ({
 
 /** One Inbox mailbox of distinct messages `Large message <n>`; returns the archive directory. */
 export function writeLargeArchive(parentDir: string, messages: number): string {
+  return writeLargeMailboxArchive(parentDir, 'Inbox', messages);
+}
+
+/** One mailbox at `mailboxPath` of distinct messages `Large message <n>`; returns the archive directory. */
+export function writeLargeMailboxArchive(
+  parentDir: string,
+  mailboxPath: string,
+  messages: number,
+): string {
   const archiveDir = createArchiveDir(parentDir, 'large-archive');
   const entries = Array.from({ length: messages }, (_, index) =>
     entryOf(
       message(`Large message ${index + 1}`, `<large-${index + 1}@example.org>`),
     ),
   );
-  writeFileSync(join(archiveDir, 'Inbox'), mboxFile(entries));
+  const mailboxFile = join(archiveDir, mailboxPath);
+  mkdirSync(dirname(mailboxFile), { recursive: true });
+  writeFileSync(mailboxFile, mboxFile(entries));
   return archiveDir;
 }
 
@@ -83,6 +94,10 @@ export function writeProblemArchive(parentDir: string): string {
   );
   return archiveDir;
 }
+
+/** Underscores and dots give the browser no place to break the line. */
+export const UNBROKEN_FOLDER_NAME =
+  'Archived_mail_from_the_old_server.before_the_move.kept_for_reference';
 
 export const LONG_FOLDER_NAME =
   'A folder with a name that is far too long for the search scope chip';

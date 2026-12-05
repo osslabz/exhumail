@@ -15,8 +15,12 @@ import {
   summarizeIssues,
 } from '../../../../src/ui/archive/indexText.ts';
 
-const progress = (mailboxesTotal: number, messages: number): IndexProgress => ({
-  mailbox: null,
+const progress = (
+  mailboxesTotal: number,
+  messages: number,
+  mailbox: IndexProgress['mailbox'] = null,
+): IndexProgress => ({
+  mailbox,
   total: {
     mailboxesDone: 1,
     mailboxesTotal,
@@ -25,6 +29,15 @@ const progress = (mailboxesTotal: number, messages: number): IndexProgress => ({
     bytesTotal: 3_000_000,
     errors: 0,
   },
+});
+
+const readingFolder = (folderPath: string): IndexProgress['mailbox'] => ({
+  path: 'Inbox',
+  folderPath,
+  bytesRead: 0,
+  bytesTotal: 0,
+  messages: 0,
+  errors: 0,
 });
 
 const mailbox = (
@@ -51,6 +64,30 @@ describe('describeProgress', () => {
   it('uses the singular for one mailbox and one message', () => {
     expect(describeProgress(progress(1, 1))).toBe(
       'Indexing: 1 of 1 mailbox, 1 message, 1.5 MB of 3.0 MB',
+    );
+  });
+
+  it('names the folder being indexed', () => {
+    expect(
+      describeProgress(
+        progress(3, 1200, readingFolder('Mail/Local Folders/Inbox')),
+      ),
+    ).toBe(
+      'Indexing Mail/Local Folders/Inbox: 1 of 3 mailboxes, 1200 messages, 1.5 MB of 3.0 MB',
+    );
+  });
+
+  it('shows the folder name in NFC', () => {
+    expect(
+      describeProgress(
+        progress(3, 1200, readingFolder('März'.normalize('NFD'))),
+      ),
+    ).toBe('Indexing März: 1 of 3 mailboxes, 1200 messages, 1.5 MB of 3.0 MB');
+  });
+
+  it('leaves the name out for a mailbox at the top of the archive', () => {
+    expect(describeProgress(progress(3, 1200, readingFolder('')))).toBe(
+      'Indexing: 1 of 3 mailboxes, 1200 messages, 1.5 MB of 3.0 MB',
     );
   });
 });

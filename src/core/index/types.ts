@@ -15,7 +15,7 @@ export interface ProgressCounts {
 }
 
 export interface IndexProgress {
-  mailbox: (ProgressCounts & { path: string }) | null;
+  mailbox: (ProgressCounts & { path: string; folderPath: string }) | null;
   total: ProgressCounts & { mailboxesDone: number; mailboxesTotal: number };
 }
 

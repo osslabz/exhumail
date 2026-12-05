@@ -514,6 +514,33 @@ describe('indexArchive', () => {
     expect(bytes).toEqual([...bytes].sort((a, b) => a - b));
   });
 
+  it('names the folder of each mailbox it reads', async () => {
+    const events: IndexProgress[] = [];
+
+    await indexArchive(
+      [
+        memoryMailboxFile('a.mbox', mbox(simple('a')), {
+          folderPath: 'Mail/A',
+        }),
+        memoryMailboxFile('b.mbox', mbox(simple('b')), {
+          folderPath: 'Mail/B',
+        }),
+      ],
+      testDeps(db),
+      { batchSize: 1, onProgress: (progress) => events.push(progress) },
+    );
+
+    const named = events.flatMap(({ mailbox }) =>
+      mailbox === null ? [] : [[mailbox.path, mailbox.folderPath]],
+    );
+    expect(new Set(named.map(([path]) => path))).toEqual(
+      new Set(['a.mbox', 'b.mbox']),
+    );
+    for (const [path, folderPath] of named) {
+      expect(folderPath).toBe(path === 'a.mbox' ? 'Mail/A' : 'Mail/B');
+    }
+  });
+
   it('stores zero-length messages as one message with several locations', async () => {
     const empty = {
       separator: SEPARATORS.dash,

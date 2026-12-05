@@ -138,9 +138,13 @@ class ProgressTracker {
     return this.finishedBytes + (this.current?.bytesRead ?? 0);
   }
 
-  startMailbox(path: string, size: number): void {
+  startMailbox(
+    { path, folderPath }: Pick<MailboxFile, 'path' | 'folderPath'>,
+    size: number,
+  ): void {
     this.current = {
       path,
+      folderPath,
       bytesRead: 0,
       bytesTotal: size,
       messages: 0,
@@ -248,7 +252,7 @@ class MailboxIndexing {
   async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
-    tracker.startMailbox(this.mailbox.path, Math.max(this.mailbox.size, 0));
+    tracker.startMailbox(this.mailbox, Math.max(this.mailbox.size, 0));
     await this.open(deps.formats[this.mailbox.format].reader);
     tracker.finishMailbox({
       bytesRead:

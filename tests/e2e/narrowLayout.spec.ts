@@ -11,7 +11,11 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeLongFolderNameArchive } from './generatedArchives';
+import {
+  UNBROKEN_FOLDER_NAME,
+  writeLargeMailboxArchive,
+  writeLongFolderNameArchive,
+} from './generatedArchives';
 
 let tempDir: string;
 
@@ -376,6 +380,43 @@ test('shortens long names instead of scrolling sideways', async ({
   await expectNoSidewaysScroll(folders);
   const name = await boxOf(page.getByTestId('archive-name'));
   expect(name.x + name.width).toBeLessThanOrEqual(390);
+});
+
+test('wraps a long folder name in the indexing status', async ({
+  page,
+  appUrl,
+}) => {
+  type WidthRecorder = Window & { __widthsWhileNamed?: number[] };
+  // The status shows the name only while indexing, so each change records the width at once.
+  await page.addInitScript((name) => {
+    const recorder = window as WidthRecorder;
+    recorder.__widthsWhileNamed = [];
+    new MutationObserver(() => {
+      const progress = document.querySelector('[data-testid="index-progress"]');
+      if (progress?.textContent?.includes(name)) {
+        recorder.__widthsWhileNamed?.push(document.documentElement.scrollWidth);
+      }
+    }).observe(document, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, UNBROKEN_FOLDER_NAME);
+  await page.goto(appUrl);
+  await openViaInput(
+    page,
+    writeLargeMailboxArchive(
+      mkdtempSync(join(tempDir, 'unbroken-')),
+      UNBROKEN_FOLDER_NAME,
+      1000,
+    ),
+  );
+  await waitForIndex(page);
+
+  const widths = await page.evaluate(
+    () => (window as WidthRecorder).__widthsWhileNamed,
+  );
+  expect(new Set(widths)).toEqual(new Set([390]));
 });
 
 test("keeps the wide layout's pane sizes", async ({ page, appUrl }) => {

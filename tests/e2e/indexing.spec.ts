@@ -16,7 +16,11 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './opfsFolder';
-import { writeLargeArchive, writeProblemArchive } from './generatedArchives';
+import {
+  writeLargeArchive,
+  writeLargeMailboxArchive,
+  writeProblemArchive,
+} from './generatedArchives';
 
 const LARGE_ARCHIVE_MESSAGES = 5000;
 const INDEX_TIMEOUT_MS = 120_000;
@@ -147,6 +151,22 @@ test.describe('cancel and resume', () => {
     await expect(folderCount(page, 'Inbox')).toHaveText(String(indexed));
   });
 
+  test('names the mailbox it indexes', async ({ page, appUrl }) => {
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeMailboxArchive(
+        mkdtempSync(join(tempDir, 'naming-')),
+        'Mail.sbd/Inbox',
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+
+    await expect(page.getByTestId('index-progress')).toContainText(
+      /^Indexing Mail\/Inbox: \d+ of 1 mailbox, /,
+    );
+  });
+
   test('cancels and resumes indexing', async ({ page, appUrl }) => {
     test.setTimeout(180_000);
     await page.goto(appUrl);
@@ -172,7 +192,7 @@ test.describe('cancel and resume', () => {
 
     await page.getByTestId('resume-index').click();
     await expect(progress).toContainText(
-      /^Indexing: \d+ of 1 mailbox, [1-9]\d* messages?,/,
+      /^Indexing Inbox: \d+ of 1 mailbox, [1-9]\d* messages?,/,
     );
     await expect(page.getByTestId('index-status')).toHaveText(
       'Index complete.',

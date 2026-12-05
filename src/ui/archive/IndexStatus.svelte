@@ -34,7 +34,7 @@
 <!-- Progress changes often, so only the final status and errors are announced. -->
 <span role="status">
   {#if state.kind === 'running'}
-    <span data-testid="index-progress" aria-live="off">
+    <span class="progress-text" data-testid="index-progress" aria-live="off">
       {progress ? describeProgress(progress) : 'Indexing…'}
       <progress
         max={progress?.total.bytesTotal}
@@ -106,3 +106,10 @@
     Index details
   </button>
 {/if}
+
+<style>
+  /* A folder name can run long without a place to break the line. */
+  .progress-text {
+    overflow-wrap: anywhere;
+  }
+</style>

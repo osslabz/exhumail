@@ -1,5 +1,5 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
-import { ExhumailError } from '../errors';
+import { ExhumailError } from '../core/errors';
 
 export interface FtsSelfTestResult {
   sqliteVersion: string;

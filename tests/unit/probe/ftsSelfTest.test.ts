@@ -9,7 +9,7 @@ import {
   vi,
 } from 'vitest';
 import { ExhumailError } from '../../../src/core/errors';
-import { runFtsSelfTest } from '../../../src/core/search/ftsSelfTest';
+import { runFtsSelfTest } from '../../../src/probe/ftsSelfTest';
 import { initSqliteModule } from '../../../src/core/search/sqliteModule';
 
 describe('runFtsSelfTest', () => {

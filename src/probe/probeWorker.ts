@@ -1,9 +1,6 @@
 import type { Sqlite3Static } from '@sqlite.org/sqlite-wasm';
 import * as Comlink from 'comlink';
-import {
-  runFtsSelfTest,
-  type FtsSelfTestResult,
-} from '../core/search/ftsSelfTest';
+import { runFtsSelfTest, type FtsSelfTestResult } from './ftsSelfTest';
 import { initSqliteModule } from '../core/search/sqliteModule';
 import { openDatabase, type OpenedDatabase } from './openDatabase';
 import type { CheckResult } from './report';

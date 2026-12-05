@@ -9,7 +9,7 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Click `Open folder`. The real `showDirectoryPicker` dialog opens and the folder opens after you pick it.
 - [ ] Cancel the dialog. The start screen stays as it was, with no notice and no remembered entry.
 - [ ] Restart the browser, then load the app. Permission is now `prompt`, so the start screen lists the archive. Click `Reopen <name>`. The browser asks for access, and the archive opens after you allow it.
-- [ ] Repeat, and deny the permission. The notice reads `Exhumail has no permission to read <name>.`
+- [ ] Repeat, and deny the permission. The archive opens from its index and says `Exhumail has no permission to read <name>.` Click `Open folder again`, allow, and the messages open.
 
 ## Firefox and Safari
 

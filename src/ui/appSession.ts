@@ -3,6 +3,7 @@ import type { ScanResult } from '../core/archive/model';
 import { describeError } from '../core/errors';
 import type { AppWorkerApi, FolderSource } from '../worker/api';
 import type { StorageStatus } from '../worker/storagePool';
+import type { FolderUnavailable } from './archive/folderUnavailable';
 import { listArchives, type ArchiveRecord } from './archives/archiveStore';
 import {
   openFolder,
@@ -44,6 +45,8 @@ export type AppView =
       record?: ArchiveRecord;
       /** How the open folder was picked; absent for an archive opened from its index. */
       sourceKind?: FolderSource['kind'];
+      /** Why the archive's folder could not be read; the view then lists the index alone. */
+      folderUnavailable?: FolderUnavailable;
     };
 
 export interface AppState {
@@ -125,6 +128,11 @@ export class AppSession implements StateSource<AppState> {
       if (!this.isCurrent(connection)) return;
       if (choice.kind === 'open') {
         await this.openRemembered(choice.record, choice.handle);
+      } else if (choice.kind === 'folder-unavailable') {
+        await this.fallBackToIndex(choice.record, {
+          kind: 'unreadable',
+          reason: choice.reason,
+        });
       } else {
         this.store.update({ view: { kind: 'start', notice: choice.notice } });
       }
@@ -151,10 +159,11 @@ export class AppSession implements StateSource<AppState> {
 
   async open(source: FolderSource): Promise<void> {
     const { connection } = this;
-    await this.openSource(source, {
+    const outcome = await this.openSource(source, {
       confirmSameName: (rootName) =>
         this.ask(connection, { kind: 'same-name', rootName }),
     });
+    if (outcome) this.show(outcome, source.kind);
   }
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
@@ -193,7 +202,8 @@ export class AppSession implements StateSource<AppState> {
     record: ArchiveRecord,
     handle: FileSystemDirectoryHandle,
   ): Promise<void> {
-    const { rootName } = record;
+    // The fallback to the index skips the scanning guard, so it is checked here.
+    if (this.state.view.kind === 'scanning') return;
     const { connection } = this;
     let permission: PermissionState;
     try {
@@ -201,31 +211,20 @@ export class AppSession implements StateSource<AppState> {
         (await handle.requestPermission?.({ mode: 'read' })) ?? 'granted';
     } catch (error) {
       if (!this.isCurrent(connection)) return;
-      this.showNotice({
+      await this.fallBackToIndex(record, {
         kind: 'unreadable',
-        rootName,
         reason: describeError(error),
       });
       return;
     }
     if (!this.isCurrent(connection)) return;
     if (permission === 'granted') await this.openRemembered(record, handle);
-    else this.showNotice({ kind: 'no-permission', rootName });
+    else await this.fallBackToIndex(record, { kind: 'no-permission' });
   }
 
   async openIndexed(record: ArchiveRecord): Promise<void> {
     if (this.state.view.kind === 'scanning') return;
-    const { connection } = this;
-    try {
-      await connection.api.closeArchive();
-    } catch (error) {
-      if (!this.isCurrent(connection)) return;
-      this.showNotice({ kind: 'close-failed', reason: describeError(error) });
-      return;
-    }
-    if (!this.isCurrent(connection)) return;
-    this.options.showArchiveParam(record.id);
-    this.showArchive({ archiveId: record.id, record });
+    await this.openIndexOnly(record);
   }
 
   async close(): Promise<void> {
@@ -295,20 +294,66 @@ export class AppSession implements StateSource<AppState> {
     record: ArchiveRecord,
     handle: FileSystemDirectoryHandle,
   ): Promise<void> {
-    await this.openSource({ kind: 'handle', handle }, { archiveId: record.id });
+    const outcome = await this.openSource(
+      { kind: 'handle', handle },
+      { archiveId: record.id },
+    );
+    if (outcome?.kind === 'unreadable') {
+      await this.fallBackToIndex(record, {
+        kind: 'unreadable',
+        reason: outcome.reason,
+      });
+    } else if (outcome) {
+      this.show(outcome, 'handle');
+    }
   }
 
+  /** Shows the scanning view and opens the folder; undefined when ignored while scanning or when the connection failed or was replaced. */
   private async openSource(
     source: FolderSource,
     options: OpenFolderOptions,
-  ): Promise<void> {
-    if (this.state.view.kind === 'scanning') return;
+  ): Promise<OpenOutcome | undefined> {
+    if (this.state.view.kind === 'scanning') return undefined;
     const { connection } = this;
     this.store.update({
       view: { kind: 'scanning', rootName: rootNameOf(source) },
     });
     const outcome = await openFolder(connection.api, source, options);
-    if (this.isCurrent(connection)) this.show(outcome, source.kind);
+    return this.isCurrent(connection) ? outcome : undefined;
+  }
+
+  /** Lists a remembered archive from its index, which only a persistent index allows; otherwise says why the folder could not be read. */
+  private async fallBackToIndex(
+    record: ArchiveRecord,
+    problem: FolderUnavailable,
+  ): Promise<void> {
+    if (this.state.storage?.mode === 'opfs-sahpool') {
+      await this.openIndexOnly(record, problem);
+      return;
+    }
+    const { rootName } = record;
+    this.showNotice(
+      problem.kind === 'no-permission'
+        ? { kind: 'no-permission', rootName }
+        : { kind: 'unreadable', rootName, reason: problem.reason },
+    );
+  }
+
+  private async openIndexOnly(
+    record: ArchiveRecord,
+    folderUnavailable?: FolderUnavailable,
+  ): Promise<void> {
+    const { connection } = this;
+    try {
+      await connection.api.closeArchive();
+    } catch (error) {
+      if (!this.isCurrent(connection)) return;
+      this.showNotice({ kind: 'close-failed', reason: describeError(error) });
+      return;
+    }
+    if (!this.isCurrent(connection)) return;
+    this.options.showArchiveParam(record.id);
+    this.showArchive({ archiveId: record.id, record, folderUnavailable });
   }
 
   /** Publishes the question and resolves with the answer; a connection that failed or was replaced asks nothing and gets a no. */

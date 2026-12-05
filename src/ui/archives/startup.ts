@@ -1,12 +1,12 @@
 import { describeError } from '../../core/errors.ts';
 import type { ArchiveRecord } from './archiveStore.ts';
 
-export type StartupNotice =
-  | { kind: 'unknown-archive'; archiveId: string }
-  | { kind: 'unreadable'; rootName: string; reason: string };
+export type StartupNotice = { kind: 'unknown-archive'; archiveId: string };
 
 export type StartupChoice =
   | { kind: 'open'; record: ArchiveRecord; handle: FileSystemDirectoryHandle }
+  /** The permission query failed: the folder is gone or its handle broken. */
+  | { kind: 'folder-unavailable'; record: ArchiveRecord; reason: string }
   | { kind: 'start'; notice?: StartupNotice };
 
 export async function chooseStartup(
@@ -33,12 +33,9 @@ export async function chooseStartup(
       : { kind: 'start' };
   } catch (error) {
     return {
-      kind: 'start',
-      notice: {
-        kind: 'unreadable',
-        rootName: record.rootName,
-        reason: describeError(error),
-      },
+      kind: 'folder-unavailable',
+      record,
+      reason: describeError(error),
     };
   }
 }

@@ -67,6 +67,11 @@ const fakeWorker = (overrides: Partial<SessionWorker> = {}) => ({
   ),
 });
 
+const inMemoryWorker = () =>
+  fakeWorker({
+    initStorage: () => Promise.resolve({ mode: 'memory', reason: 'x' }),
+  });
+
 /** Hands out `workers` in turn, one per connect, and fails the one at `index` on demand. */
 function fakeConnections(...workers: ReturnType<typeof fakeWorker>[]) {
   const connections: {
@@ -581,8 +586,8 @@ describe('AppSession', () => {
       });
     });
 
-    it('shows a notice when permission is not granted', async () => {
-      const { session, worker } = await started();
+    it('shows a notice when permission is not granted when the index does not persist', async () => {
+      const { session, worker } = await started(inMemoryWorker());
       const { handle } = handleAnswering('Renamed', () =>
         Promise.resolve('denied'),
       );
@@ -596,9 +601,9 @@ describe('AppSession', () => {
       expect(worker.scanFolder).not.toHaveBeenCalled();
     });
 
-    it('shows a failed permission request as unreadable (WP6 changes this)', async () => {
+    it('shows a failed permission request as unreadable when the index does not persist', async () => {
       const error = new DOMException('gone', 'NotFoundError');
-      const { session, worker } = await started();
+      const { session, worker } = await started(inMemoryWorker());
       const { handle } = handleAnswering('Renamed', () =>
         Promise.reject(error),
       );
@@ -628,6 +633,25 @@ describe('AppSession', () => {
       await opening;
 
       expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toMatchObject({ archiveId: 'mail' });
+    });
+
+    it('ignores a remembered reopen without permission while scanning', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+      const { handle, requestPermission } = handleAnswering('Renamed', () =>
+        Promise.resolve('denied'),
+      );
+
+      const opening = session.open(source);
+      await session.reopenRemembered(remembered, handle);
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(worker.closeArchive).not.toHaveBeenCalled();
       expect(session.state.view).toMatchObject({ archiveId: 'mail' });
     });
   });
@@ -719,6 +743,111 @@ describe('AppSession', () => {
       expect((await listArchives()).map(({ id }) => id)).toEqual([
         'reader-cases',
       ]);
+    });
+  });
+
+  describe('a remembered folder that cannot be read', () => {
+    const record: ArchiveRecord = {
+      id: 'mail',
+      rootName: 'mail',
+      handle: storedHandle('mail'),
+      lastOpenedAt: 1,
+    };
+    const gone = new DOMException('gone', 'NotFoundError');
+
+    it('opens a remembered archive from its index when its folder is gone', async () => {
+      await saveArchive(record);
+      const { session, worker, shownParams } = sessionWith(
+        fakeWorker({ scanFolder: () => Promise.reject(gone) }),
+      );
+
+      await session.start();
+
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail',
+        record: { id: 'mail' },
+        folderUnavailable: { kind: 'unreadable', reason: describeError(gone) },
+      });
+      expect(session.state.view).not.toHaveProperty('scan');
+      expect(session.state.view).not.toHaveProperty('sourceKind');
+      expect(worker.closeArchive).toHaveBeenCalledOnce();
+      expect(shownParams.at(-1)).toBe('mail');
+    });
+
+    it('opens from the index when permission is denied', async () => {
+      const { session, worker, shownParams } = sessionWith(
+        fakeWorker(),
+        'unknown',
+      );
+      await session.start();
+      const { handle } = handleAnswering('mail', () =>
+        Promise.resolve('denied'),
+      );
+
+      await session.reopenRemembered(record, handle);
+
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail',
+        record,
+        folderUnavailable: { kind: 'no-permission' },
+      });
+      expect(worker.scanFolder).not.toHaveBeenCalled();
+      expect(worker.closeArchive).toHaveBeenCalledOnce();
+      expect(shownParams.at(-1)).toBe('mail');
+    });
+
+    it('opens from the index when the permission request fails', async () => {
+      const { session, worker } = sessionWith(fakeWorker(), 'unknown');
+      await session.start();
+      const { handle } = handleAnswering('mail', () => Promise.reject(gone));
+
+      await session.reopenRemembered(record, handle);
+
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail',
+        folderUnavailable: { kind: 'unreadable', reason: describeError(gone) },
+      });
+      expect(worker.scanFolder).not.toHaveBeenCalled();
+    });
+
+    it('keeps the notice for a gone folder when the index does not persist', async () => {
+      await saveArchive(record);
+      const worker = inMemoryWorker();
+      worker.scanFolder.mockRejectedValue(gone);
+      const { session } = sessionWith(worker);
+
+      await session.start();
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: {
+          kind: 'unreadable',
+          rootName: 'mail',
+          reason: describeError(gone),
+        },
+      });
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+    });
+
+    it('shows a failed close of the index as a notice', async () => {
+      await saveArchive(record);
+      const error = new Error('busy');
+      const { session } = sessionWith(
+        fakeWorker({
+          scanFolder: () => Promise.reject(gone),
+          closeArchive: () => Promise.reject(error),
+        }),
+      );
+
+      await session.start();
+
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        notice: { kind: 'close-failed', reason: describeError(error) },
+      });
     });
   });
 
@@ -969,6 +1098,70 @@ describe('AppSession', () => {
       await reopening;
 
       expect(session.state.view).toEqual(stoppedWorking);
+    });
+
+    it('leaves an unreadable remembered folder for the startup error', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker, failWorker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const reopening = session.reopenRemembered(recordA, storedHandle('a'));
+      await vi.waitFor(() => expect(worker.scanFolder).toHaveBeenCalled());
+      failWorker();
+      scan.reject(new DOMException('gone', 'NotFoundError'));
+      await reopening;
+
+      expect(session.state.view).toEqual(stoppedWorking);
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+    });
+
+    it('leaves the index of an unreadable folder for the startup error', async () => {
+      const close = deferred<undefined>();
+      const { session, worker, failWorker, shownParams } = await started(
+        fakeWorker({
+          scanFolder: () =>
+            Promise.reject(new DOMException('gone', 'NotFoundError')),
+          closeArchive: () => close.promise,
+        }),
+      );
+
+      const reopening = session.reopenRemembered(recordA, storedHandle('a'));
+      await vi.waitFor(() => expect(worker.closeArchive).toHaveBeenCalled());
+      failWorker();
+      close.resolve(undefined);
+      await reopening;
+
+      expect(session.state.view).toEqual(stoppedWorking);
+      expect(shownParams).toEqual([null]);
+    });
+
+    it('leaves a denied permission for the startup error', async () => {
+      const permission = deferred<PermissionState>();
+      const { session, worker, failWorker } = await started();
+      const { handle } = handleAnswering('a', () => permission.promise);
+
+      const reopening = session.reopenRemembered(recordA, handle);
+      failWorker();
+      permission.resolve('denied');
+      await reopening;
+
+      expect(session.state.view).toEqual(stoppedWorking);
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+    });
+
+    it('leaves a failed permission request for the startup error', async () => {
+      const permission = deferred<PermissionState>();
+      const { session, worker, failWorker } = await started();
+      const { handle } = handleAnswering('a', () => permission.promise);
+
+      const reopening = session.reopenRemembered(recordA, handle);
+      failWorker();
+      permission.reject(new DOMException('gone', 'NotFoundError'));
+      await reopening;
+
+      expect(session.state.view).toEqual(stoppedWorking);
+      expect(worker.closeArchive).not.toHaveBeenCalled();
     });
 
     it('leaves the archive for the startup error', async () => {

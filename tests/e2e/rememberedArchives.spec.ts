@@ -7,6 +7,7 @@ import {
   FIXTURE_DIRS,
   openViaInput,
   readFolderOutline,
+  waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
@@ -17,9 +18,17 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './opfsFolder';
-import { archiveParam, gotoArchive, readRecords } from './rememberedRecords';
+import {
+  archiveParam,
+  gotoArchive,
+  MISMATCH_QUESTION,
+  readRecords,
+} from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
+
+const INDEX_ONLY_HINT =
+  'Messages are listed from the index. Open the folder again to read them.';
 
 async function openAndClose(page: Page, dir: string) {
   await openViaInput(page, dir);
@@ -304,9 +313,6 @@ test.describe('remembered with a directory handle', () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  // The handle survives in IndexedDB and still reports 'granted', so startup opens it.
-  // The worker's scan then rejects with NotFoundError, which openFolder returns as the
-  // 'unreadable' outcome. App turns that into the "Exhumail can't read <name>: ..." notice.
   test('Reopen asks for permission and opens the folder', async ({
     page,
     appUrl,
@@ -323,11 +329,12 @@ test.describe('remembered with a directory handle', () => {
     );
   });
 
-  test('Reopen shows a notice when permission is not granted', async ({
+  test('Reopen without permission opens from the index', async ({
     page,
     appUrl,
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await waitForIndex(page);
     await gotoArchive(page, appUrl, 'unknown');
     // Stands in for the user declining the browser's permission prompt.
     await page.evaluate(() => {
@@ -338,23 +345,70 @@ test.describe('remembered with a directory handle', () => {
       .getByRole('button', { name: 'Reopen thunderbird-profile' })
       .click();
 
-    await expect(page.getByTestId('start-notice')).toHaveText(
-      'Exhumail has no permission to read thunderbird-profile.',
+    await expect(page.getByTestId('folder-unavailable')).toContainText(
+      `Exhumail has no permission to read thunderbird-profile. ${INDEX_ONLY_HINT}`,
     );
-    await expect(page.getByTestId('folder-tree')).toHaveCount(0);
+    await expect(page.getByTestId('folder-tree')).toBeVisible();
+    expect(archiveParam(page)).toBe('thunderbird-profile');
   });
 
-  test('a remembered folder that is gone shows a notice', async ({
+  // The stored handle still reports 'granted', so startup scans it, and the scan fails with NotFoundError.
+  test('a remembered folder that is gone opens from its index', async ({
     page,
     appUrl,
   }) => {
+    const banner = page.getByTestId('folder-unavailable');
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await waitForIndex(page);
     await removeOpfsFolder(page, 'thunderbird-profile');
 
     await page.goto(appUrl);
-    await expect(page.getByTestId('start-notice')).toContainText(
+    await expect(banner).toContainText(
       "Exhumail can't read thunderbird-profile:",
     );
-    await expect(page.getByTestId('open-folder')).toBeEnabled();
+    await expect(banner).toContainText(INDEX_ONLY_HINT);
+    await expect(page.getByTestId('message-row').first()).toBeVisible();
+    expect(archiveParam(page)).toBe('thunderbird-profile');
+
+    await page.getByTestId('message-row').first().click();
+    const needsFolder = page.getByTestId('reader-needs-folder');
+    await expect(needsFolder).toContainText(
+      'Open the folder again to read messages.',
+    );
+    await expect(needsFolder.getByTestId('reopen-folder')).toBeVisible();
+  });
+
+  test('binds a moved folder to its archive and keeps it after a reload', async ({
+    page,
+    appUrl,
+  }) => {
+    const banner = page.getByTestId('folder-unavailable');
+    await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await waitForIndex(page);
+    await removeOpfsFolder(page, 'thunderbird-profile');
+    await copyFixtureToOpfs(page, FIXTURE_DIRS.thunderbird, 'moved-profile');
+    await page.goto(appUrl);
+    await expect(banner).toBeVisible();
+
+    await setPickerTarget(page, 'moved-profile');
+    await banner.getByTestId('open-folder-again').click();
+    const dialog = page.getByTestId('folder-mismatch-dialog');
+    await expect(dialog).toContainText(MISMATCH_QUESTION);
+    await dialog.getByRole('button', { name: 'Use this folder' }).click();
+    await waitForIndex(page);
+    expect(archiveParam(page)).toBe('thunderbird-profile');
+
+    await page.goto(appUrl);
+    await expect(page.getByTestId('archive-name')).toHaveText(
+      'thunderbird-profile',
+    );
+    await expect(banner).toHaveCount(0);
+    expect(await readRecords(page)).toEqual([
+      {
+        id: 'thunderbird-profile',
+        rootName: 'thunderbird-profile',
+        hasHandle: true,
+      },
+    ]);
   });
 });

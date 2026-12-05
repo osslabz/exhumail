@@ -6,6 +6,11 @@
   import type { AppWorkerApi, FolderSource } from '../../worker/api';
   import type { ArchiveRecord } from '../archives/archiveStore';
   import { describeScan } from './describeScan';
+  import {
+    describeFolderUnavailable,
+    listsFromIndex,
+    type FolderUnavailable,
+  } from './folderUnavailable';
   import IndexDetailsDialog from './IndexDetailsDialog.svelte';
   import IndexStatus from './IndexStatus.svelte';
   import StorageUsage from './StorageUsage.svelte';
@@ -45,6 +50,8 @@
     record?: ArchiveRecord;
     /** How the open folder was picked; absent while the folder isn't open. */
     sourceKind?: FolderSource['kind'];
+    /** Why the archive's folder could not be read; the view then lists the index alone. */
+    folderUnavailable?: FolderUnavailable;
     storageMode: 'opfs-sahpool' | 'memory';
     onclose: () => void;
     onpickfolder: (source: FolderSource) => void;
@@ -56,6 +63,7 @@
     scan,
     record,
     sourceKind,
+    folderUnavailable,
     storageMode,
     onclose,
     onpickfolder,
@@ -113,6 +121,7 @@
   const searchFolders = $derived(archive.current.searchFolders);
   const scopeName = $derived(archive.current.scopeName);
   const indexState = $derived(archive.current.index.state);
+  const indexShown = $derived(listsFromIndex(indexState));
   const progress = $derived(archive.current.index.progress);
   const report = $derived(archive.current.index.report);
   const reportError = $derived(archive.current.index.reportError);
@@ -252,6 +261,15 @@
         <FolderPicker
           testId="open-folder-again"
           label="Open folder"
+          onPick={onpickfolder}
+        />
+      </p>
+    {:else if folderUnavailable}
+      <p class="banner" data-testid="folder-unavailable" role="status">
+        {describeFolderUnavailable(rootName, folderUnavailable, indexShown)}
+        <FolderPicker
+          testId="open-folder-again"
+          label="Open folder again"
           onPick={onpickfolder}
         />
       </p>

@@ -16,6 +16,10 @@ export const keepsIndex = ({
   origin: string;
 }) => browserName !== 'webkit' && origin === 'http';
 
+/** The question asked before a folder that isn't the archive's own is bound to it. */
+export const MISMATCH_QUESTION =
+  "This folder isn't the one this archive was made from. Use it anyway?";
+
 /** The archive id the address names. */
 export const archiveParam = (page: Page): string | null =>
   new URLSearchParams(new URL(page.url()).hash.slice(1)).get('archive');

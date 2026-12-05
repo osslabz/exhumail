@@ -67,17 +67,15 @@ describe('chooseStartup', () => {
     });
   });
 
-  it('a failing permission query gives an unreadable notice', async () => {
+  it('a failing permission query makes the folder unavailable', async () => {
     const handle = handleWith(() =>
       Promise.reject(new DOMException('gone', 'NotFoundError')),
     );
-    expect(await chooseStartup([record('a', 1, handle)], null)).toEqual({
-      kind: 'start',
-      notice: {
-        kind: 'unreadable',
-        rootName: 'Folder a',
-        reason: 'NotFoundError: gone',
-      },
+    const gone = record('a', 1, handle);
+    expect(await chooseStartup([gone], null)).toEqual({
+      kind: 'folder-unavailable',
+      record: gone,
+      reason: 'NotFoundError: gone',
     });
   });
 

@@ -18,6 +18,7 @@ import {
 import {
   archiveParam,
   keepsIndex,
+  MISMATCH_QUESTION,
   openReaderCases,
   readRecords,
   rememberWithoutIndex,
@@ -42,9 +43,6 @@ const rowBySubject = (page: Page, subject: string) =>
   page.getByTestId('message-row').filter({
     has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
   });
-
-const MISMATCH_QUESTION =
-  "This folder isn't the one this archive was made from. Use it anyway?";
 
 test.describe('with a persistent index', () => {
   test.skip(({ browserName, origin }) => !keepsIndex({ browserName, origin }));

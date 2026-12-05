@@ -21,12 +21,12 @@ function readFixtureFiles(dir: string): FixtureFile[] {
     });
 }
 
-/** Writes the fixture into an OPFS directory named after it. */
+/** Writes the fixture into an OPFS directory named `name`, the fixture's own name by default. */
 export async function copyFixtureToOpfs(
   page: Page,
   fixtureDir: string,
+  name = fixtureDir.split(/[\\/]/).pop()!,
 ): Promise<void> {
-  const name = fixtureDir.split(/[\\/]/).pop()!;
   await page.evaluate(
     async ({ name, files }) => {
       const root = await navigator.storage.getDirectory();

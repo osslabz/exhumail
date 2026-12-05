@@ -82,6 +82,7 @@
             scan={view.scan}
             record={view.record}
             sourceKind={view.sourceKind}
+            folderUnavailable={view.folderUnavailable}
             storageMode={storage.mode}
             onclose={() => session.close()}
             onpickfolder={(source: FolderSource) =>

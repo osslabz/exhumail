@@ -8,6 +8,7 @@ export interface NoArchiveResult {
 
 export type StartNotice =
   | StartupNotice
+  | { kind: 'unreadable'; rootName: string; reason: string }
   | { kind: 'not-a-single-folder' }
   | { kind: 'no-permission'; rootName: string }
   | { kind: 'close-failed'; reason: string }

@@ -84,7 +84,7 @@
             sourceKind={view.sourceKind}
             folderUnavailable={view.folderUnavailable}
             storageMode={storage.mode}
-            onclose={() => session.close()}
+            onclose={(onLeave: () => void) => session.close(onLeave)}
             onpickfolder={(source: FolderSource) =>
               session.reopen(source, archiveId)}
           />

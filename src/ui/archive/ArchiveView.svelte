@@ -53,7 +53,8 @@
     /** Why the archive's folder could not be read; the view then lists the index alone. */
     folderUnavailable?: FolderUnavailable;
     storageMode: 'opfs-sahpool' | 'memory';
-    onclose: () => void;
+    /** Asks to close; `onLeave` runs once the close is taken. */
+    onclose: (onLeave: () => void) => void;
     onpickfolder: (source: FolderSource) => void;
   }
 
@@ -133,9 +134,9 @@
   let detailsOpen = $state(false);
   let shortcutsOpen = $state(false);
 
+  // Stopped before the worker closes the archive, so no late read reaches it; an ignored close keeps the view working.
   function close() {
-    model.dispose();
-    onclose();
+    onclose(() => model.dispose());
   }
 
   onMount(() => {

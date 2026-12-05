@@ -211,8 +211,12 @@ export class AppSession implements StateSource<AppState> {
     await this.openIndexOnly(record);
   }
 
-  async close(): Promise<void> {
-    await this.leaveOpenArchive(() => this.returnToStart({}));
+  /** `onLeave` runs once the close is taken, before the worker closes the archive. */
+  async close(onLeave: () => void = () => undefined): Promise<void> {
+    await this.leaveOpenArchive(() => {
+      onLeave();
+      return this.returnToStart({});
+    });
   }
 
   async remove(record: ArchiveRecord): Promise<void> {

@@ -1069,6 +1069,22 @@ describe('AppSession', () => {
       });
     });
 
+    it('stops the archive view before the worker closes the archive', async () => {
+      const closing = deferred<void>();
+      const { session, worker } = await openedArchive();
+      worker.closeArchive.mockImplementationOnce(() => closing.promise);
+      const onLeave = vi.fn(() => {
+        expect(worker.closeArchive).not.toHaveBeenCalled();
+      });
+
+      const close = session.close(onLeave);
+
+      expect(onLeave).toHaveBeenCalledOnce();
+      closing.resolve();
+      await close;
+      expect(session.state.view).toEqual({ kind: 'start' });
+    });
+
     it('ignores a reopen while closing', async () => {
       const closing = deferred<void>();
       const { session, worker } = await openedArchive();
@@ -1095,12 +1111,15 @@ describe('AppSession', () => {
       const { session, worker } = await openedArchive();
       worker.scanFolder.mockImplementationOnce(() => scan.promise);
 
+      const onLeave = vi.fn();
+
       const reopening = session.reopen(source, 'mail');
       await reopenReached(session);
-      await session.close();
+      await session.close(onLeave);
       scan.resolve(scanWith(2));
       await reopening;
 
+      expect(onLeave).not.toHaveBeenCalled();
       expect(worker.closeArchive).not.toHaveBeenCalled();
       expect(session.state.view).toMatchObject({
         kind: 'archive',

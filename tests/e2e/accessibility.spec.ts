@@ -97,6 +97,44 @@ test('the remove dialog has no axe violations', async ({ page, appUrl }) => {
   expect(await violations()).toEqual([]);
 });
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the starting and second-tab pages have no axe violations in ${colorScheme} mode`, async ({
+    context,
+    origin,
+  }) => {
+    test.skip(origin !== 'http');
+    const pageA = await context.newPage();
+    await pageA.goto('/');
+    await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+    const pageB = await context.newPage();
+    await pageB.emulateMedia({ colorScheme });
+    await pageB.goto('/');
+
+    await expect(pageB.getByTestId('starting')).toBeVisible();
+    expect(await violationsOfApp(pageB)).toEqual([]);
+
+    await expect(pageB.getByTestId('storage-locked')).toBeVisible({
+      timeout: 15_000,
+    });
+    expect(await violationsOfApp(pageB)).toEqual([]);
+  });
+
+  test(`the startup error page has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    origin,
+  }) => {
+    test.skip(origin !== 'http');
+    await page.emulateMedia({ colorScheme });
+    await page.route('**/sqlite3*.wasm', (route) => route.abort());
+    await page.goto('/');
+
+    await expect(page.getByTestId('startup-error')).toBeVisible({
+      timeout: 10_000,
+    });
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
 test('the archive view has no axe violations in light mode', async ({
   page,
   appUrl,

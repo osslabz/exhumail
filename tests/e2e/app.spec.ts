@@ -47,7 +47,7 @@ test('a second tab stops with a message while the first holds the pool and start
   const pageB = await context.newPage();
   await pageB.goto('/');
   await expect(pageB.getByTestId('storage-locked')).toHaveText(
-    'Exhumail is already open in another tab. Close it there, then try again.',
+    'Exhumail is already open in another tab.',
     { timeout: LOCK_WAIT_TIMEOUT_MS },
   );
   await expect(pageB.getByTestId('open-folder')).toHaveCount(0);
@@ -69,6 +69,43 @@ test('a second tab stops with a message while the first holds the pool and start
   await expect(pageB.getByTestId('storage-mode')).toHaveText('opfs-sahpool', {
     timeout: LOCK_WAIT_TIMEOUT_MS,
   });
+});
+
+test('a second tab starts once the first tab is closed and Try again is pressed', async ({
+  context,
+  browserName,
+  origin,
+}) => {
+  test.skip(
+    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
+  );
+  const pageA = await context.newPage();
+  await pageA.goto('/');
+  await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  const pageB = await context.newPage();
+  await pageB.goto('/');
+
+  const main = pageB.getByRole('main');
+  await expect(main.getByTestId('starting')).toHaveText('Starting…');
+  await expect(
+    pageB.getByRole('heading', { level: 1, name: 'Exhumail' }),
+  ).toBeVisible();
+  await expect(main.getByTestId('storage-locked')).toBeVisible({
+    timeout: LOCK_WAIT_TIMEOUT_MS,
+  });
+  await expect(main).toContainText('Close that tab, then try again.');
+  const alert = main.getByRole('alert');
+  await expect(alert).toContainText('Exhumail is already open in another tab.');
+  await expect(alert).toContainText('Close that tab, then try again.');
+
+  await pageA.close();
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(pageB.getByTestId('storage-mode')).toHaveText('opfs-sahpool', {
+    timeout: LOCK_WAIT_TIMEOUT_MS,
+  });
+  await expect(
+    pageB.getByRole('button', { name: 'Open folder' }),
+  ).toBeVisible();
 });
 
 test('shows a startup error when the SQLite WASM cannot load', async ({

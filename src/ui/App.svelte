@@ -12,6 +12,7 @@
   } from './rememberedArchives/archiveUrl';
   import { blockStrayDrop } from './folderAccess/strayDrop';
   import { reactiveState } from './reactiveState';
+  import StartLayout from './start/StartLayout.svelte';
   import StartScreen from './start/StartScreen.svelte';
   import type { StartNotice } from './start/startNotice';
   import UpdateNotice from './pwa/UpdateNotice.svelte';
@@ -51,6 +52,7 @@
 {#snippet retryButton(testId: string)}
   <button
     type="button"
+    class="primary"
     data-testid={testId}
     onclick={() => void session.retry()}
   >
@@ -60,20 +62,27 @@
 
 <div class="page">
   <UpdateNotice update={pendingUpdate} />
-  {#if view.kind === 'starting'}
-    <p>Starting</p>
-  {:else if view.kind === 'locked'}
-    <p data-testid="storage-locked" role="alert">
-      Exhumail is already open in another tab. Close it there, then try again.
-    </p>
-    {@render retryButton('retry-locked')}
-  {:else if view.kind === 'startup-error'}
-    <p data-testid="startup-error" role="alert">
-      {view.hadStarted
-        ? 'Exhumail stopped working'
-        : 'Exhumail could not start'}: {view.reason}
-    </p>
-    {@render retryButton('retry-start')}
+  {#if view.kind === 'starting' || view.kind === 'locked' || view.kind === 'startup-error'}
+    <StartLayout>
+      {#if view.kind === 'starting'}
+        <p data-testid="starting" role="status">Starting…</p>
+      {:else if view.kind === 'locked'}
+        <div role="alert">
+          <p data-testid="storage-locked">
+            Exhumail is already open in another tab.
+          </p>
+          <p>Close that tab, then try again.</p>
+        </div>
+        {@render retryButton('retry-locked')}
+      {:else}
+        <p data-testid="startup-error" role="alert">
+          {view.hadStarted
+            ? 'Exhumail stopped working'
+            : 'Exhumail could not start'}: {view.reason}
+        </p>
+        {@render retryButton('retry-start')}
+      {/if}
+    </StartLayout>
   {:else if storage}
     <div class="shell">
       {#if view.kind === 'archive' && storage}

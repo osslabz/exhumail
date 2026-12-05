@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import logoUrl from '../../../public/icon.svg';
   import { describeError } from '../../core/errors';
   import type { FolderSource, StorageMode } from '../../worker/api';
   import type { ArchiveRecord } from '../rememberedArchives/archiveStore';
@@ -11,6 +10,7 @@
   } from '../folderAccess/droppedFolder';
   import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import RemoveArchiveDialog from './RemoveArchiveDialog.svelte';
+  import StartLayout from './StartLayout.svelte';
   import { focusAfterRemoval } from './removalFocus';
   import {
     describeStartNotice,
@@ -134,22 +134,7 @@
   }
 </script>
 
-<main>
-  <header>
-    <img
-      class="logo"
-      data-testid="start-logo"
-      src={logoUrl}
-      alt=""
-      width="96"
-      height="96"
-    />
-    <h1>Exhumail</h1>
-    <p class="tagline muted" data-testid="start-tagline">
-      Read and search your old mail archives, right in your browser.
-    </p>
-  </header>
-
+<StartLayout>
   <ul class="points" data-testid="start-points">
     <li>
       Thunderbird, Postbox and other mbox files, and The Bat! message bases.
@@ -264,7 +249,7 @@
       Source on GitHub
     </a>
   </footer>
-</main>
+</StartLayout>
 
 <RemoveArchiveDialog
   name={asking?.rootName ?? ''}
@@ -274,32 +259,6 @@
 />
 
 <style>
-  main {
-    max-width: 42rem;
-    margin: 0 auto;
-    padding: 2rem 1rem;
-  }
-
-  header {
-    text-align: center;
-  }
-
-  .logo {
-    display: block;
-    margin: 0 auto 0.5rem;
-    max-width: 100%;
-    height: auto;
-  }
-
-  h1 {
-    margin: 0;
-  }
-
-  .tagline {
-    margin: 0.5rem 0 0;
-    font-size: var(--text-lg);
-  }
-
   .points {
     margin: 1.5rem 0;
     padding-left: 1.5rem;

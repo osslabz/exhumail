@@ -74,6 +74,7 @@ Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 | `npm run acceptance:render` | Local only. Rewrites the results table from `acceptance-results/`                              |
 | `npm run screenshots`       | Needs `npm run build`. Rewrites the images in `docs/images/` from `fixtures/reader-cases`      |
 | `npm run fixtures`          | Regenerates the synthetic archive trees under `fixtures/` (byte-identical on every run)        |
+| `npm run icons`             | Regenerates the PNG icons in `public/` from `public/icon.svg`                                  |
 
 `fixtures/` is generated and committed. The committed files must match the generator, and a unit test checks it. `thebat-cases` holds intact and corrupt The Bat! bases for the reader tests. `reader-cases` holds the messages the reader and list tests open.
 

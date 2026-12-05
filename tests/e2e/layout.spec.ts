@@ -422,6 +422,27 @@ test.describe('message list columns', () => {
     });
   }
 
+  test('gives the subject the free width beside the copies at 1024 px', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await openIndexedReaderCases(page, appUrl);
+    const row = rowBySubject(page, 'Shared message');
+    await expect(row).toBeVisible();
+    const box = await boxOf(row);
+    const sender = await boxOf(row.getByTestId('row-sender'));
+    const subject = await boxOf(row.getByTestId('row-subject'));
+    const subjectCell = await boxOf(row.getByTestId('row-subject-cell'));
+    const date = await boxOf(row.getByTestId('row-date'));
+
+    expect(subject.width).toBeGreaterThan(sender.width);
+    expect(subject.width).toBeGreaterThan(date.width);
+    expect(subjectCell.width).toBeGreaterThanOrEqual(box.width * 0.35);
+    await expect(row.getByTestId('row-locations-short')).toHaveText('×2');
+    await expect(row).toHaveAccessibleName(/ Shared message 2 copies \d/);
+  });
+
   test('shows the markers at the end of the subject column', async ({
     page,
     appUrl,

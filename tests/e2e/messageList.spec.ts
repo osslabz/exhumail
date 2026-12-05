@@ -99,7 +99,9 @@ test('lists the newest messages first', async ({ page, appUrl }) => {
     'datetime',
     '2020-03-13T07:00:00.000Z',
   );
-  await expect(row(page, 0).getByTestId('row-locations')).toHaveText('×2');
+  await expect(row(page, 0).getByTestId('row-locations')).toHaveText(
+    '2 copies',
+  );
   await expect(row(page, 1).getByTestId('row-date')).toHaveText('11.03.2020');
   await expect(row(page, 1).getByTestId('row-sender')).toHaveText(
     'Jürgen Müller',
@@ -375,7 +377,9 @@ test('lists The Bat! messages', async ({ page, appUrl }) => {
   await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
     'Synthetic message 0',
   );
-  await expect(row(page, 1).getByTestId('row-locations')).toHaveText('×3');
+  await expect(row(page, 1).getByTestId('row-locations')).toHaveText(
+    '3 copies',
+  );
 });
 
 test('sorts by date and by relevance', async ({ page, appUrl }) => {
@@ -543,8 +547,32 @@ test('counts copies, not folders, in the location marker', async ({
   await waitForIndex(page);
 
   const marker = row(page, 0).getByTestId('row-locations');
-  await expect(marker).toHaveText('×2');
-  await expect(marker).toHaveAttribute('title', '2 copies');
+  await expect(marker).toHaveText('2 copies');
+  await expect(marker).not.toHaveAttribute('title');
+});
+
+test('keeps the copies beside a long subject', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  const shared = rowBySubject(page, 'Shared message');
+  const copies = shared.getByTestId('row-locations');
+  await expect(shared.getByTestId('row-locations-short')).toBeHidden();
+  await expect(shared).toHaveAccessibleName(/ Shared message 2 copies \d/);
+  await expectInside(copies, shared);
+  const [copiesBox, subjectBox, rowBox] = await Promise.all([
+    copies.boundingBox(),
+    shared.getByTestId('row-subject').boundingBox(),
+    shared.boundingBox(),
+  ]);
+  const copiesEdges = defined(copiesBox, 'a box for the copies');
+  const subjectEdges = defined(subjectBox, 'a box for the subject');
+  const rowEdges = defined(rowBox, 'a box for the row');
+  expect(copiesEdges.x).toBeGreaterThanOrEqual(
+    subjectEdges.x + subjectEdges.width,
+  );
+  expect(copiesEdges.x + copiesEdges.width).toBeLessThanOrEqual(
+    rowEdges.x + rowEdges.width,
+  );
 });
 
 test('keeps the clear button of a long folder name visible', async ({

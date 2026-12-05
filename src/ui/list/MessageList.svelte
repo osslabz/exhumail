@@ -4,6 +4,7 @@
   import type { ListControls, ListState } from '../archive/archiveViewModel';
   import MarkedText from '../reader/MarkedText.svelte';
   import { highlightSegments } from '../reader/textSegments';
+  import { countLabel } from '../text/countLabel';
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
   import { dateSortAfterClick } from './listSort';
   import type { EmptyListDescription } from './emptyList';
@@ -379,7 +380,7 @@
                   segments={highlightSegments(sender, highlightTerms)}
                 />
               </span>
-              <span class="subject-cell">
+              <span class="subject-cell" data-testid="row-subject-cell">
                 <span
                   class="subject"
                   data-testid="row-subject"
@@ -405,9 +406,15 @@
                 {/if}
                 {#if row.locationCount > 1}
                   <span
-                    class="marker"
+                    class="copies copies-words muted visually-hidden"
                     data-testid="row-locations"
-                    title="{row.locationCount} copies"
+                  >
+                    {countLabel(row.locationCount, 'copy', 'copies')}
+                  </span>
+                  <span
+                    class="copies copies-short muted"
+                    aria-hidden="true"
+                    data-testid="row-locations-short"
                   >
                     ×{row.locationCount}
                   </span>
@@ -445,6 +452,7 @@
     flex-direction: column;
     height: 100%;
     min-height: 0;
+    container: message-list / inline-size;
   }
 
   .summary,
@@ -486,6 +494,26 @@
 
   .marker {
     flex: none;
+  }
+
+  .copies {
+    flex: none;
+    font-size: var(--text-xs);
+  }
+
+  /* In a narrow list the words would take the subject's room, so they show only to assistive technology there. */
+  @container message-list (min-width: 480px) {
+    .copies-words {
+      position: static;
+      width: auto;
+      height: auto;
+      overflow: visible;
+      clip-path: none;
+    }
+
+    .copies-short {
+      display: none;
+    }
   }
 
   .columns {

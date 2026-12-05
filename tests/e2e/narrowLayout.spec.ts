@@ -106,6 +106,18 @@ async function expectEveryScreenFits(page: Page, width: number) {
   await expectNoSidewaysScroll(folders);
 }
 
+test('keeps the subject wider than the copies', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  const shared = rowBySubject(page, 'Shared message');
+  expect((await boxOf(shared.getByTestId('row-locations'))).width).toBe(1);
+  const copies = shared.getByTestId('row-locations-short');
+  await expect(copies).toHaveText('×2');
+  const subject = await boxOf(shared.getByTestId('row-subject'));
+  expect(subject.width).toBeGreaterThan((await boxOf(copies)).width);
+  await expect(shared).toHaveAccessibleName(/ Shared message 2 copies \d/);
+});
+
 test('shows the message list alone, full width, under a top bar', async ({
   page,
   appUrl,

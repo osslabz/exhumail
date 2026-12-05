@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import { contentHash } from '../../../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../../../src/core/parse/parseMessage.ts';
@@ -17,7 +18,7 @@ const escapedBody = ['>From here', '>From there', 'plain'];
 async function readOnly(bytes: Uint8Array) {
   const { messages } = await readAll(bytes);
   expect(messages).toHaveLength(1);
-  return messages[0];
+  return elementAt(messages, 0);
 }
 
 describe('messageContent', () => {

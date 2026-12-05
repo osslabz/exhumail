@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../src/core/indexedAccess';
 import { contentHash } from '../../../src/core/parse/contentHash';
 import { messageContent } from '../../../src/core/parse/messageContent';
 import {
@@ -16,6 +17,7 @@ import {
   NON_SEPARATOR_FROM_LINES,
   largeMessageMbox,
 } from '../../../scripts/fixtures/mboxCases';
+import { defined } from '../helpers/defined';
 import { readAll } from '../helpers/readAll';
 import { sha256 } from '../helpers/sha256';
 
@@ -79,7 +81,7 @@ const expectations: Record<
   'from-escaping': {
     count: 1,
     check: ({ parsed }) => {
-      const bodyLines = lines(parsed[0].bodyText);
+      const bodyLines = lines(elementAt(parsed, 0).bodyText);
       for (const line of [
         'From here',
         '>From there',
@@ -93,7 +95,7 @@ const expectations: Record<
   'from-unescaped-body-lines': {
     count: 2,
     check: ({ parsed }) => {
-      const bodyLines = lines(parsed[0].bodyText);
+      const bodyLines = lines(elementAt(parsed, 0).bodyText);
       for (const line of NON_SEPARATOR_FROM_LINES) {
         expect(bodyLines).toContain(line.trim());
       }
@@ -116,7 +118,7 @@ const expectations: Record<
   'raw-8bit-headers': {
     count: 4,
     check: ({ parsed }) => {
-      expect(parsed[0].subject).toBe('Grüße € “Zitat”');
+      expect(elementAt(parsed, 0).subject).toBe('Grüße € “Zitat”');
     },
   },
   'mozilla-status': {
@@ -139,13 +141,13 @@ const expectations: Record<
     check: ({ raw, hashes }) => {
       expect(hashes[0]).toBe(hashes[1]);
       expect(hashes[2]).not.toBe(hashes[0]);
-      expect(raw[0].offset).not.toBe(raw[1].offset);
+      expect(elementAt(raw, 0).offset).not.toBe(elementAt(raw, 1).offset);
     },
   },
   'missing-message-id': {
     count: 1,
     check: ({ parsed }) => {
-      expect(parsed[0].messageId).toBeUndefined();
+      expect(elementAt(parsed, 0).messageId).toBeUndefined();
     },
   },
   'nul-in-body': { count: 1 },
@@ -153,7 +155,7 @@ const expectations: Record<
   'large-message': {
     count: 1,
     check: ({ parsed }) => {
-      expect(parsed[0].attachments.map(({ size }) => size)).toEqual([
+      expect(elementAt(parsed, 0).attachments.map(({ size }) => size)).toEqual([
         5_242_880,
       ]);
     },
@@ -170,7 +172,10 @@ describe('mbox catalog regression', () => {
 
   it.each(catalog)('reads, parses and hashes %s', async (name, bytes) => {
     const result = await run(bytes);
-    const { count, check } = expectations[name];
+    const { count, check } = defined(
+      expectations[name],
+      `an expectation for ${name}`,
+    );
 
     expect(result.raw).toHaveLength(count);
     expect(result.anomalies).toEqual([]);

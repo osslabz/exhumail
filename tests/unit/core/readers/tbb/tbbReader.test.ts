@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FormatError } from '../../../../../src/core/errors';
+import { elementAt } from '../../../../../src/core/indexedAccess';
 import { tbbReader } from '../../../../../src/core/readers/tbb/tbbReader';
 import { flagsFromTbbStatus } from '../../../../../src/core/readers/tbb/status';
 import {
@@ -27,6 +28,7 @@ import {
 } from '../../../../../scripts/fixtures/tbb';
 import { collect } from '../../../helpers/collect';
 import { countCopiedBytes } from '../../../helpers/copyCounter';
+import { defined } from '../../../helpers/defined';
 import { gapSource } from '../../../helpers/gapSource';
 import { readAllWith, toBlob } from '../../../helpers/readAll';
 import { countSearchedBytes } from '../../../helpers/searchCounter';
@@ -43,13 +45,15 @@ const R = (i: number): TbbRecordSpec => ({
 const readTbb = (bytes: Uint8Array, options?: ReadOptions) =>
   readAllWith(tbbReader, bytes, options);
 
-const o = (layout: TbbLayout, i: number) => layout.records[i].offset;
+const record = (layout: TbbLayout, i: number) => elementAt(layout.records, i);
+
+const o = (layout: TbbLayout, i: number) => record(layout, i).offset;
 
 const end = (layout: TbbLayout, i: number) =>
-  layout.records[i].messageOffset + layout.records[i].messageLength;
+  record(layout, i).messageOffset + record(layout, i).messageLength;
 
 function fakeMagicOffset({ bytes, records }: TbbLayout): number {
-  for (let at = records[1].messageOffset; at < bytes.length; at++) {
+  for (let at = elementAt(records, 1).messageOffset; at < bytes.length; at++) {
     if (TBB_RECORD_MAGIC.every((byte, i) => bytes[at + i] === byte)) return at;
   }
   throw new Error('no record magic inside the carrier');
@@ -57,8 +61,8 @@ function fakeMagicOffset({ bytes, records }: TbbLayout): number {
 
 function expectRecords(layout: TbbLayout, indices: readonly number[]) {
   return indices.map((i) => ({
-    offset: layout.records[i].messageOffset,
-    length: layout.records[i].messageLength,
+    offset: record(layout, i).messageOffset,
+    length: record(layout, i).messageLength,
   }));
 }
 
@@ -213,13 +217,13 @@ describe('tbbReader', () => {
     expect(messages.map((m) => m.flags)).toEqual(
       [0, 2, 18, 6, 66, 130, 3, 2].map(flagsFromTbbStatus),
     );
-    expect('receivedAt' in messages[7]).toBe(false);
+    expect('receivedAt' in elementAt(messages, 7)).toBe(false);
   });
 
   it('uses the header length field', async () => {
     const layout = TBB_BASES['record-header-0x40']();
     const { messages } = await readTbb(layout.bytes);
-    expect(messages[1].offset).toBe(o(layout, 1) + 0x40);
+    expect(elementAt(messages, 1).offset).toBe(o(layout, 1) + 0x40);
   });
 
   it('yields a zero-length message', async () => {
@@ -227,7 +231,7 @@ describe('tbbReader', () => {
     const { messages, anomalies } = await readTbb(layout.bytes);
     expect(messages.map((m) => m.length)).toEqual([
       0,
-      layout.records[1].messageLength,
+      record(layout, 1).messageLength,
     ]);
     expect(anomalies).toEqual([]);
   });
@@ -236,10 +240,10 @@ describe('tbbReader', () => {
     const layout = tbbBase([R(0), { message: new Uint8Array(0) }]);
     const { messages, anomalies } = await readTbb(layout.bytes);
     expect(messages.map((m) => m.length)).toEqual([
-      layout.records[0].messageLength,
+      record(layout, 0).messageLength,
       0,
     ]);
-    expect(messages[1].offset).toBe(layout.bytes.length);
+    expect(elementAt(messages, 1).offset).toBe(layout.bytes.length);
     expect(anomalies).toEqual([]);
   });
 
@@ -250,7 +254,7 @@ describe('tbbReader', () => {
       const bytes = patchU32(
         layout.bytes,
         o(layout, 1) + MESSAGE_LENGTH_OFFSET,
-        layout.records[1].messageLength + excess,
+        record(layout, 1).messageLength + excess,
       );
       const { messages, anomalies } = await readTbb(bytes);
       expect(place(messages)).toEqual(expectRecords(layout, [0, 2, 3]));
@@ -291,7 +295,7 @@ describe('tbbReader', () => {
     const bytes = patchU32(
       layout.bytes,
       o(layout, 1) + MESSAGE_LENGTH_OFFSET,
-      layout.records[1].messageLength + 1,
+      record(layout, 1).messageLength + 1,
     );
     const { messages, anomalies } = await readTbb(bytes);
     expect(place(messages)).toEqual(expectRecords(layout, [0, 2]));
@@ -348,7 +352,7 @@ describe('tbbReader', () => {
       }),
     );
     expect(messages.map(({ offset }) => offset)).toEqual([
-      layout.records[0].messageOffset,
+      record(layout, 0).messageOffset,
       head.length + gap + TBB_RECORD_HEADER_LENGTH,
     ]);
     expect(anomalies).toEqual([
@@ -363,7 +367,7 @@ describe('tbbReader', () => {
   it('reads a record past the peek limit that ends at a record magic', async () => {
     const layout = tbbBase([R(0), R(1)]);
     const gap = 16 * 1024 * 1024;
-    const length = layout.records[1].messageLength + gap;
+    const length = record(layout, 1).messageLength + gap;
     const head = patchU32(
       layout.bytes,
       o(layout, 1) + MESSAGE_LENGTH_OFFSET,
@@ -378,10 +382,10 @@ describe('tbbReader', () => {
     );
     expect(place(messages)).toEqual([
       ...expectRecords(layout, [0]),
-      { offset: layout.records[1].messageOffset, length },
+      { offset: record(layout, 1).messageOffset, length },
       {
         offset: head.length + gap + TBB_RECORD_HEADER_LENGTH,
-        length: tbbBase([R(2)]).records[0].messageLength,
+        length: elementAt(tbbBase([R(2)]).records, 0).messageLength,
       },
     ]);
     expect(anomalies).toEqual([]);
@@ -392,14 +396,14 @@ describe('tbbReader', () => {
     const bytes = patchU32(
       layout.bytes,
       o(layout, 1) + MESSAGE_LENGTH_OFFSET,
-      layout.records[1].messageLength - 10,
+      record(layout, 1).messageLength - 10,
     );
     const { messages, anomalies } = await readTbb(bytes);
     expect(place(messages)).toEqual([
       ...expectRecords(layout, [0]),
       {
-        offset: layout.records[1].messageOffset,
-        length: layout.records[1].messageLength - 10,
+        offset: record(layout, 1).messageOffset,
+        length: record(layout, 1).messageLength - 10,
       },
       ...expectRecords(layout, [2, 3]),
     ]);
@@ -654,7 +658,10 @@ describe('tbbReader', () => {
   });
 
   it('throws FormatError without the file magic', async () => {
-    const mbox = [...MBOX_CASES].find(([name]) => !name.endsWith('.msf'))![1];
+    const [, mbox] = defined(
+      [...MBOX_CASES].find(([name]) => !name.endsWith('.msf')),
+      'an mbox case',
+    );
     await expect(readTbb(mbox)).rejects.toBeInstanceOf(FormatError);
     await expect(
       readTbb(Uint8Array.of(0x20, 0x06, 0x79)),

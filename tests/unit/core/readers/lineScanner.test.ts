@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import { scanLines } from '../../../../src/core/readers/lineScanner.ts';
 import { DEFAULT_CHUNK_SIZE } from '../../../../src/core/readers/types.ts';
 import { collect } from '../../helpers/collect.ts';
@@ -64,8 +65,9 @@ describe('scanLines', () => {
       scanLines(new Blob([source]), { chunkSize: 1024 }),
     );
     expect(lines).toHaveLength(1);
-    expect(lines[0].offset).toBe(0);
-    expect(lines[0].bytes.byteLength).toBe(size + 1);
+    const line = elementAt(lines, 0);
+    expect(line.offset).toBe(0);
+    expect(line.bytes.byteLength).toBe(size + 1);
   });
 
   it('rejects with the abort reason when the signal is already aborted', async () => {

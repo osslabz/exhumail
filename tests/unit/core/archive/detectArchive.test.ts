@@ -14,6 +14,7 @@ import {
   type SourceTree,
 } from '../../../../src/core/source/sourceTree.ts';
 import { counts } from '../../helpers/counts.ts';
+import { defined } from '../../helpers/defined.ts';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree.ts';
 import { spySource } from '../../helpers/spySource.ts';
 
@@ -23,7 +24,9 @@ const TBB_MAGIC = [...TBB_FILE_MAGIC];
 
 const listed = (path: string, content: BlobPart = MBOX): ListedFile => ({
   path,
-  file: new File([content], path.split('/').pop()!, { lastModified: 1 }),
+  file: new File([content], defined(path.split('/').pop(), 'a file name'), {
+    lastModified: 1,
+  }),
 });
 
 const scan = async (...files: ListedFile[]) =>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capture, elementAt } from '../../../src/core/indexedAccess';
+import { defined } from '../helpers/defined';
 
 describe('elementAt', () => {
   it('returns the element at an index inside the bounds', () => {
@@ -18,17 +19,17 @@ describe('elementAt', () => {
 
 describe('capture', () => {
   it('returns a group that took part in the match', () => {
-    expect(capture(/(a)(b)?/.exec('ab')!, 2)).toBe('b');
+    expect(capture(defined(/(a)(b)?/.exec('ab'), 'a match'), 2)).toBe('b');
   });
 
   it('throws for a group that did not take part in the match', () => {
-    expect(() => capture(/(a)|(b)/.exec('a')!, 2)).toThrow(
+    expect(() => capture(defined(/(a)|(b)/.exec('a'), 'a match'), 2)).toThrow(
       'capture group 2 did not take part in the match',
     );
   });
 
   it('throws for a group the pattern does not have', () => {
-    expect(() => capture(/(a)/.exec('a')!, 3)).toThrow(
+    expect(() => capture(defined(/(a)/.exec('a'), 'a match'), 3)).toThrow(
       'capture group 3 did not take part in the match',
     );
   });

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../../src/core/indexedAccess';
 import { mboxReader } from '../../../../../src/core/readers/mbox/mboxReader';
 import { isMboxSeparatorBytes } from '../../../../../src/core/readers/mbox/separator';
 import { UNKNOWN_FLAGS } from '../../../../../src/core/readers/mbox/mozillaStatus';
@@ -17,6 +18,7 @@ import {
   utf8,
 } from '../../../../../scripts/fixtures/mboxCases';
 import { collect } from '../../../helpers/collect';
+import { defined } from '../../../helpers/defined';
 import { readAll, toBlob } from '../../../helpers/readAll';
 
 const text = (bytes: Uint8Array) =>
@@ -89,7 +91,9 @@ describe.each([1, 7, DEFAULT_CHUNK_SIZE])(
         { chunkSize },
       );
       expect(messages).toHaveLength(1);
-      expect(text(messages[0].bytes)).toBe('A: 1\n\nbody\nFrom \nmore body\n');
+      expect(text(elementAt(messages, 0).bytes)).toBe(
+        'A: 1\n\nbody\nFrom \nmore body\n',
+      );
       expect(anomalies).toEqual([]);
     });
 
@@ -105,7 +109,7 @@ describe.each([1, 7, DEFAULT_CHUNK_SIZE])(
       const { messages } = await readAll(utf8('From \nA: 1\n\nFrom \n'), {
         chunkSize,
       });
-      expect(text(messages[0].bytes)).toBe('A: 1\n\nFrom \n');
+      expect(text(elementAt(messages, 0).bytes)).toBe('A: 1\n\nFrom \n');
     });
 
     it('does not start a message at a bare From line before another separator', async () => {
@@ -179,7 +183,7 @@ describe('mboxReader', () => {
   it('ends the last message at EOF without a newline', async () => {
     const source = fixture('eof-without-newline');
     const { messages } = await readAll(source);
-    const last = messages.at(-1)!;
+    const last = defined(messages.at(-1), 'a last message');
     expect(last.offset + last.length).toBe(source.length);
     expect(text(last.bytes.subarray(-13))).toBe('a@example.org');
   });
@@ -194,7 +198,9 @@ describe('mboxReader', () => {
     const truncated = new Uint8Array([...source, ...utf8('From - Mon Aug')]);
     const { messages } = await readAll(truncated);
     expect(messages).toHaveLength(1);
-    expect(text(messages[0].bytes.subarray(-14))).toBe('From - Mon Aug');
+    expect(text(elementAt(messages, 0).bytes.subarray(-14))).toBe(
+      'From - Mon Aug',
+    );
   });
 
   it('yields an empty message between adjacent separators', async () => {
@@ -226,7 +232,7 @@ describe('mboxReader', () => {
 
   it('leaves >From lines escaped', async () => {
     const { messages } = await readAll(fixture('from-escaping'));
-    const body = text(messages[0].bytes);
+    const body = text(elementAt(messages, 0).bytes);
     expect(body).toContain('\n>From here\n');
     expect(body).toContain('\n>>From there\n');
   });
@@ -259,26 +265,30 @@ describe('mboxReader', () => {
       const { messages } = await readAll(
         utf8('From \nx-mozilla-status: 0001\n\nbody\n'),
       );
-      expect(messages[0].flags).toEqual(known({ read: true }));
+      expect(elementAt(messages, 0).flags).toEqual(known({ read: true }));
     });
 
     it('takes the first X-Mozilla-Status header', async () => {
       const { messages } = await readAll(
         utf8('From \nX-Mozilla-Status: 0001\nX-Mozilla-Status: 0009\n\n'),
       );
-      expect(messages[0].flags).toEqual(known({ read: true }));
+      expect(elementAt(messages, 0).flags).toEqual(known({ read: true }));
     });
 
     it('handles CRLF header lines', async () => {
       const { messages } = await readAll(
         utf8('From \r\nX-Mozilla-Status: 0003\r\n\r\nbody\r\n'),
       );
-      expect(messages[0].flags).toEqual(known({ read: true, answered: true }));
+      expect(elementAt(messages, 0).flags).toEqual(
+        known({ read: true, answered: true }),
+      );
     });
 
     it('reads flags from the top header block only', async () => {
       const multipart = await readAll(fixture('multipart'));
-      expect(multipart.messages.at(-1)!.flags).toEqual(UNKNOWN_FLAGS);
+      expect(
+        defined(multipart.messages.at(-1), 'a last message').flags,
+      ).toEqual(UNKNOWN_FLAGS);
 
       const body = plainMessage({
         subject: 'q',
@@ -288,7 +298,7 @@ describe('mboxReader', () => {
       const { messages } = await readAll(
         rawMboxFile([{ separator: 'From ', message: body }]),
       );
-      expect(messages[0].flags).toEqual(UNKNOWN_FLAGS);
+      expect(elementAt(messages, 0).flags).toEqual(UNKNOWN_FLAGS);
     });
 
     it('leaves a headers-only message without a blank line unknown', async () => {
@@ -301,7 +311,7 @@ describe('mboxReader', () => {
           },
         ]),
       );
-      expect(messages[0].flags).toEqual(UNKNOWN_FLAGS);
+      expect(elementAt(messages, 0).flags).toEqual(UNKNOWN_FLAGS);
     });
   });
 
@@ -313,7 +323,7 @@ describe('mboxReader', () => {
         const { messages, anomalies } = await readAll(source, { chunkSize });
         expect(anomalies).toEqual([]);
         expect(messages).toHaveLength(1);
-        const [{ offset, length, bytes }] = messages;
+        const { offset, length, bytes } = elementAt(messages, 0);
         expect(offset + length).toBe(source.length);
         expect(Buffer.compare(bytes, source.subarray(offset))).toBe(0);
       });

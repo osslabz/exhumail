@@ -322,7 +322,7 @@ describe('compileQuery', () => {
       ['😀', '😀'],
       ['subject:"!"', 'subject:!'],
       ['-"-"', '-"-"'],
-    ]) {
+    ] as const) {
       const compiled = compile(query);
       expect(compiled.sql).not.toContain('MATCH');
       expect(compiled.params).toEqual([10, 0]);

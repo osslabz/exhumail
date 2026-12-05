@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import {
   listSourceTree,
   readHead,
   type ListedFile,
 } from '../../../../src/core/source/sourceTree.ts';
 import { collect } from '../../helpers/collect.ts';
+import { defined } from '../../helpers/defined.ts';
 
 const listed = (path: string, content = 'x', lastModified = 1): ListedFile => ({
   path,
-  file: new File([content], path.split('/').pop()!, { lastModified }),
+  file: new File([content], defined(path.split('/').pop(), 'a file name'), {
+    lastModified,
+  }),
 });
 
 describe('listSourceTree', () => {
@@ -93,8 +97,9 @@ describe('listSourceTree', () => {
   });
 
   it("blob() returns the file's bytes", async () => {
-    const [entry] = await collect(
-      listSourceTree('root', [listed('a', 'abc')]).entries(),
+    const entry = elementAt(
+      await collect(listSourceTree('root', [listed('a', 'abc')]).entries()),
+      0,
     );
     const bytes = new Uint8Array(await (await entry.blob()).arrayBuffer());
     expect([...bytes]).toEqual([97, 98, 99]);

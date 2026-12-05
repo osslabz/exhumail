@@ -82,9 +82,13 @@
     readPreference(preferenceStore, LAYOUT_KEY, parseLayout) ?? DEFAULT_LAYOUT,
   );
 
-  function changeLayout(next: PaneLayout, persist = true) {
+  function previewLayout(next: PaneLayout) {
     layout = next;
-    if (persist) writePreference(preferenceStore, LAYOUT_KEY, next);
+  }
+
+  function changeLayout(next: PaneLayout) {
+    previewLayout(next);
+    writePreference(preferenceStore, LAYOUT_KEY, next);
   }
 
   let messageList = $state<{
@@ -179,6 +183,7 @@
 <ArchiveLayout
   {layout}
   onLayout={changeLayout}
+  onLayoutPreview={previewLayout}
   onFocusList={() => messageList?.focus()}
   bind:readerPane
 >

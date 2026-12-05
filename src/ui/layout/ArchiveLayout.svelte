@@ -14,7 +14,9 @@
 
   interface Props {
     layout: PaneLayout;
-    onLayout: (layout: PaneLayout, persist: boolean) => void;
+    onLayout: (layout: PaneLayout) => void;
+    /** Shows a drag's layout on every move; the release saves it through onLayout. */
+    onLayoutPreview: (layout: PaneLayout) => void;
     /** Called when the pane that held focus collapses. */
     onFocusList: () => void;
     readerPane?: HTMLElement;
@@ -29,6 +31,7 @@
   let {
     layout,
     onLayout,
+    onLayoutPreview,
     onFocusList,
     readerPane = $bindable(),
     topBar,
@@ -42,7 +45,7 @@
   let containerWidth = $state(window.innerWidth);
 
   const resizeTo = (splitter: SplitterId) => (width: number) =>
-    onLayout(resizePane(layout, splitter, width, containerWidth), false);
+    onLayoutPreview(resizePane(layout, splitter, width, containerWidth));
 
   let foldersPane: HTMLElement;
   let focusLost = false;
@@ -67,11 +70,11 @@
     });
   });
 
-  const settle = () => onLayout(layout, true);
+  const settle = () => onLayout(layout);
 
   const resizeByKey =
     (splitter: SplitterId) => (key: Parameters<typeof keyResize>[2]) =>
-      onLayout(keyResize(layout, splitter, key, containerWidth), true);
+      onLayout(keyResize(layout, splitter, key, containerWidth));
 </script>
 
 <div
@@ -106,7 +109,7 @@
         onResize={resizeTo('folders')}
         onResizeEnd={settle}
         onKey={resizeByKey('folders')}
-        onToggle={() => onLayout(toggleCollapsed(layout, 'folders'), true)}
+        onToggle={() => onLayout(toggleCollapsed(layout, 'folders'))}
       />
     </div>
     <section

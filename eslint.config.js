@@ -7,6 +7,12 @@ import tseslint from 'typescript-eslint';
 const TEST_ID_MESSAGE =
   'Test ids are for tests; give production code an attribute of its own.';
 
+function restrictImports(group, message) {
+  return {
+    'no-restricted-imports': ['error', { patterns: [{ group, message }] }],
+  };
+}
+
 export default defineConfig(
   {
     ignores: [
@@ -72,18 +78,45 @@ export default defineConfig(
   },
   {
     files: ['src/core/**'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        { patterns: ['**/ui/**', '**/worker/**', '**/probe/**'] },
-      ],
-    },
+    rules: restrictImports(
+      ['**/ui/**', '**/worker/**', '**/probe/**', '**/build/**'],
+      'Core runs on both threads and imports no other layer.',
+    ),
   },
   {
     files: ['src/worker/**'],
-    rules: {
-      'no-restricted-imports': ['error', { patterns: ['**/ui/**'] }],
-    },
+    rules: restrictImports(
+      ['**/ui/**', '**/probe/**', '**/build/**'],
+      'The worker imports core only.',
+    ),
+  },
+  {
+    files: ['src/ui/**'],
+    rules: restrictImports(
+      [
+        '**/worker/**',
+        '!**/worker/api',
+        '!**/worker/api.ts',
+        '**/probe/**',
+        '**/build/**',
+      ],
+      'The UI imports core and src/worker/api only.',
+    ),
+  },
+  {
+    // The factories construct the worker from its entry module.
+    files: ['src/ui/createAppWorker.*.ts'],
+    rules: restrictImports(
+      ['**/probe/**', '**/build/**'],
+      'The worker factories import core and worker modules only.',
+    ),
+  },
+  {
+    files: ['src/probe/**'],
+    rules: restrictImports(
+      ['**/ui/**', '**/build/**'],
+      'The probe imports core and worker modules only.',
+    ),
   },
   {
     files: ['**/*.svelte'],

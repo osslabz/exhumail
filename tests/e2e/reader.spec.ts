@@ -254,6 +254,35 @@ test('downloads an attachment without opening it', async ({
   expect(context.pages()).toHaveLength(1);
 });
 
+test('builds a download only when it is clicked', async ({ page, appUrl }) => {
+  await page.addInitScript(() => {
+    const counted = window as unknown as { __objectUrls: number };
+    const original = URL.createObjectURL.bind(URL);
+    counted.__objectUrls = 0;
+    URL.createObjectURL = (object) => {
+      counted.__objectUrls += 1;
+      return original(object);
+    };
+  });
+  const objectUrls = () =>
+    page.evaluate(
+      () => (window as unknown as { __objectUrls: number }).__objectUrls,
+    );
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+  const before = await objectUrls();
+
+  await openMessage(page, 'Plain text note');
+  await openMessage(page, 'HTML showcase');
+  expect(await objectUrls()).toBe(before);
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'report.pdf (9 B)' }).click();
+  await download;
+  expect(await objectUrls()).toBe(before + 1);
+});
+
 test('renders a text body escaped and highlights the search', async ({
   page,
   appUrl,

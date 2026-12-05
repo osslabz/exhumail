@@ -103,9 +103,9 @@ function readerWithFakes() {
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const linksOf = (model: ReaderModel) => [
-  ...model.state.attachments.map(({ url }) => url),
-  ...(model.state.eml ? [model.state.eml.url] : []),
+const buildLinks = (model: ReaderModel) => [
+  defined(model.attachmentLink(0), 'an attachment link').url,
+  defined(model.messageLink(), 'a message link').url,
 ];
 
 describe('ReaderModel', () => {
@@ -119,7 +119,7 @@ describe('ReaderModel', () => {
       raw: undefined,
       remoteImagesAllowed: false,
       attachments: [],
-      eml: null,
+      emlFilename: null,
     });
   });
 
@@ -342,18 +342,13 @@ describe('ReaderModel', () => {
     expect(sources).toHaveLength(0);
   });
 
-  it('links each listed attachment', async () => {
+  it('lists each attachment without building a link', async () => {
     const { model, messages, blobs } = readerWithFakes();
     model.show(7);
     elementAt(messages, 0).resolve(LOADED);
     await settle();
-    expect(model.state.attachments).toEqual([
-      { filename: 'a.pdf', size: 3, url: 'blob:1' },
-    ]);
-    const attachmentBlob = defined(blobs.get('blob:1'), 'a blob at blob:1');
-    expect(new Uint8Array(await attachmentBlob.arrayBuffer())).toEqual(
-      Uint8Array.of(1, 2, 3),
-    );
+    expect(model.state.attachments).toEqual([{ filename: 'a.pdf', size: 3 }]);
+    expect(blobs.size).toBe(0);
 
     model.show(8);
     elementAt(messages, 1).resolve({
@@ -369,26 +364,44 @@ describe('ReaderModel', () => {
       },
     });
     await settle();
-    expect(model.state.attachments.map(({ filename }) => filename)).toEqual([
-      'b.pdf',
-    ]);
+    expect(model.state.attachments).toEqual([{ filename: 'b.pdf', size: 3 }]);
+    expect(blobs.size).toBe(0);
   });
 
-  it('links the stored message as .eml when it loaded or failed to parse', async () => {
+  it('builds an attachment link on first use only', async () => {
     const { model, messages, blobs } = readerWithFakes();
     model.show(7);
     elementAt(messages, 0).resolve(LOADED);
     await settle();
-    const eml = model.state.eml;
-    expect(eml).toEqual({ filename: emlFilename('Hello'), url: 'blob:2' });
-    const blob = defined(
-      blobs.get(defined(eml, 'an eml link').url),
-      'the blob of the eml link',
+    const link = model.attachmentLink(0);
+    expect(link).toEqual({ filename: 'a.pdf', url: 'blob:1' });
+    const blob = defined(blobs.get('blob:1'), 'a blob at blob:1');
+    expect(blob.type).toBe('application/octet-stream');
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(
+      Uint8Array.of(1, 2, 3),
     );
+
+    expect(model.attachmentLink(0)).toBe(link);
+    expect(blobs.size).toBe(1);
+    expect(model.attachmentLink(5)).toBeUndefined();
+  });
+
+  it('names the stored message and builds its link on first use', async () => {
+    const { model, messages, blobs } = readerWithFakes();
+    model.show(7);
+    elementAt(messages, 0).resolve(LOADED);
+    await settle();
+    expect(model.state.emlFilename).toBe(emlFilename('Hello'));
+    expect(blobs.size).toBe(0);
+    const link = model.messageLink();
+    expect(link).toEqual({ filename: emlFilename('Hello'), url: 'blob:1' });
+    const blob = defined(blobs.get('blob:1'), 'a blob at blob:1');
     expect(blob.type).toBe('message/rfc822');
     expect(new Uint8Array(await blob.arrayBuffer())).toEqual(
       Uint8Array.of(1, 2, 3),
     );
+    expect(model.messageLink()).toBe(link);
+    expect(blobs.size).toBe(1);
 
     model.show(8);
     elementAt(messages, 1).resolve({
@@ -398,12 +411,14 @@ describe('ReaderModel', () => {
       locations: [],
     });
     await settle();
-    expect(model.state.eml?.filename).toBe(emlFilename(''));
+    expect(model.state.emlFilename).toBe(emlFilename(''));
+    expect(model.messageLink()?.filename).toBe(emlFilename(''));
 
     model.show(9);
     elementAt(messages, 2).resolve({ kind: 'stale', locations: [] });
     await settle();
-    expect(model.state.eml).toBeNull();
+    expect(model.state.emlFilename).toBeNull();
+    expect(model.messageLink()).toBeUndefined();
   });
 
   it('revokes the links of a message that is replaced', async () => {
@@ -411,19 +426,24 @@ describe('ReaderModel', () => {
     model.show(7);
     elementAt(messages, 0).resolve(LOADED);
     await settle();
-    const first = linksOf(model);
-    expect(first).toHaveLength(2);
+    const first = buildLinks(model);
+    expect([...live]).toEqual(first);
     model.show(8);
     expect(first.filter((url) => live.has(url))).toEqual([]);
 
     elementAt(messages, 1).resolve(LOADED);
     await settle();
-    const second = linksOf(model);
+    const second = buildLinks(model);
     model.reload();
+    expect([...live]).toEqual(second);
     elementAt(messages, 2).resolve(LOADED);
     await settle();
     expect(second.filter((url) => live.has(url))).toEqual([]);
-    expect([...live]).toEqual(linksOf(model));
+
+    const third = buildLinks(model);
+    expect([...live]).toEqual(third);
+    model.dispose();
+    expect(live.size).toBe(0);
   });
 
   it('revokes every link and ignores answers after dispose', async () => {
@@ -450,11 +470,14 @@ describe('ReaderModel', () => {
     elementAt(messages, 0).resolve(LOADED);
     model.toggleSource();
     await settle();
+    buildLinks(model);
     expect(live.size).toBe(2);
     model.dispose();
     elementAt(sources, 0).resolve(SOURCE);
     await settle();
     expect(live.size).toBe(0);
     expect(model.state.raw).toBeUndefined();
+    expect(model.attachmentLink(0)).toBeUndefined();
+    expect(model.messageLink()).toBeUndefined();
   });
 });

@@ -77,10 +77,7 @@ test('downloads the open message as eml', async ({
 
   const { download, bytes } = await downloadMessage(page);
 
-  await expect(page.getByTestId('download-eml')).toHaveAttribute(
-    'download',
-    'Plain text note.eml',
-  );
+  await expect(page.getByTestId('download-eml')).toHaveRole('button');
   // WebKit replaces spaces in the suggested name.
   expect(download.suggestedFilename()).toBe(
     browserName === 'webkit' ? 'Plain_text_note.eml' : 'Plain text note.eml',

@@ -5,7 +5,10 @@ import type {
   RawMessageOutcome,
 } from '../../worker/api';
 import { StateStore, type StateSource } from '../stateStore';
-import { attachmentDownloads } from './attachmentDownloads';
+import {
+  attachmentDownloads,
+  type AttachmentDownload,
+} from './attachmentDownloads';
 import { emlFilename } from './safeFilename';
 
 export type ReaderWorker = Pick<AppWorkerApi, 'getMessage' | 'getRawMessage'>;
@@ -20,9 +23,12 @@ export interface DownloadLink {
   url: string;
 }
 
-export interface AttachmentLink extends DownloadLink {
-  size: number;
+export interface AttachmentEntry {
+  readonly filename: string;
+  readonly size: number;
 }
+
+type Download = Pick<AttachmentDownload, 'filename' | 'content'>;
 
 export interface ReaderState {
   /** The message the reader shows; null for none. */
@@ -33,13 +39,14 @@ export interface ReaderState {
   /** Undefined until the source is asked for and while it loads. */
   readonly raw: RawMessageOutcome | undefined;
   readonly remoteImagesAllowed: boolean;
-  readonly attachments: readonly AttachmentLink[];
-  readonly eml: DownloadLink | null;
+  readonly attachments: readonly AttachmentEntry[];
+  /** The name the stored message downloads under; null while there are no stored bytes to offer. */
+  readonly emlFilename: string | null;
 }
 
 export type ReaderControls = Pick<
   ReaderModel,
-  'toggleSource' | 'allowRemoteImages'
+  'toggleSource' | 'allowRemoteImages' | 'attachmentLink' | 'messageLink'
 >;
 
 const BROWSER_URLS: ObjectUrls = {
@@ -54,13 +61,36 @@ const NO_MESSAGE: ReaderState = {
   raw: undefined,
   remoteImagesAllowed: false,
   attachments: [],
-  eml: null,
+  emlFilename: null,
 };
+
+/** The message's bytes as the archive stores them, offered also when they did not parse. */
+function storedMessage(
+  outcome: MessageOutcome | undefined,
+): Download | undefined {
+  if (outcome?.kind !== 'loaded' && outcome?.kind !== 'parse-failed') {
+    return undefined;
+  }
+  return {
+    filename: emlFilename(
+      outcome.kind === 'loaded' ? outcome.message.subject : '',
+    ),
+    // Transferred bytes always sit in an ArrayBuffer, which the worker's Uint8Array type does not say.
+    content: outcome.content as Uint8Array<ArrayBuffer>,
+  };
+}
 
 export class ReaderModel implements StateSource<ReaderState> {
   private readonly store = new StateStore<ReaderState>(NO_MESSAGE);
   private messageRequest = 0;
   private sourceRequest = 0;
+  private disposed = false;
+  /** The shown message's attachments with their bytes, in the order of `state.attachments`. */
+  private downloads: readonly AttachmentDownload[] = [];
+  private stored: Download | undefined;
+  // Built on click and kept until the message is replaced, so a large message is not held twice up front.
+  private readonly attachmentLinks = new Map<number, DownloadLink>();
+  private storedLink: DownloadLink | undefined;
 
   constructor(
     private readonly worker: ReaderWorker,
@@ -106,8 +136,28 @@ export class ReaderModel implements StateSource<ReaderState> {
     this.store.update({ remoteImagesAllowed: true });
   }
 
-  /** Revokes every link; answers that arrive later change nothing. */
+  /** Builds the attachment's object URL on first use; the same link until the message changes. */
+  attachmentLink(index: number): DownloadLink | undefined {
+    const download = this.downloads[index];
+    if (this.disposed || download === undefined) return undefined;
+    let link = this.attachmentLinks.get(index);
+    if (link === undefined) {
+      link = this.buildLink(download, 'application/octet-stream');
+      this.attachmentLinks.set(index, link);
+    }
+    return link;
+  }
+
+  /** The stored message as .eml, built on first use. */
+  messageLink(): DownloadLink | undefined {
+    if (this.disposed || this.stored === undefined) return undefined;
+    this.storedLink ??= this.buildLink(this.stored, 'message/rfc822');
+    return this.storedLink;
+  }
+
+  /** Revokes every link and builds none after; answers that arrive later change nothing. */
   dispose(): void {
+    this.disposed = true;
     this.messageRequest += 1;
     this.sourceRequest += 1;
     this.revokeLinks();
@@ -159,46 +209,29 @@ export class ReaderModel implements StateSource<ReaderState> {
     change: Partial<ReaderState> = {},
   ): void {
     this.revokeLinks();
+    this.downloads =
+      outcome?.kind === 'loaded' ? attachmentDownloads(outcome.message) : [];
+    this.stored = storedMessage(outcome);
     this.store.update({
       ...change,
       outcome,
-      attachments: this.attachmentLinks(outcome),
-      eml: this.emlLink(outcome),
-    });
-  }
-
-  private attachmentLinks(
-    outcome: MessageOutcome | undefined,
-  ): AttachmentLink[] {
-    if (outcome?.kind !== 'loaded') return [];
-    return attachmentDownloads(outcome.message).map(
-      ({ filename, size, blob }) => ({
+      attachments: this.downloads.map(({ filename, size }) => ({
         filename,
         size,
-        url: this.urls.create(blob),
-      }),
-    );
+      })),
+      emlFilename: this.stored?.filename ?? null,
+    });
   }
 
-  private emlLink(outcome: MessageOutcome | undefined): DownloadLink | null {
-    if (outcome?.kind !== 'loaded' && outcome?.kind !== 'parse-failed') {
-      return null;
-    }
-    // Transferred bytes always sit in an ArrayBuffer, which the worker's Uint8Array type does not say.
-    const blob = new Blob([outcome.content as Uint8Array<ArrayBuffer>], {
-      type: 'message/rfc822',
-    });
-    return {
-      filename: emlFilename(
-        outcome.kind === 'loaded' ? outcome.message.subject : '',
-      ),
-      url: this.urls.create(blob),
-    };
+  private buildLink(download: Download, type: string): DownloadLink {
+    const blob = new Blob([download.content], { type });
+    return { filename: download.filename, url: this.urls.create(blob) };
   }
 
   private revokeLinks(): void {
-    const { attachments, eml } = this.state;
-    attachments.forEach(({ url }) => this.urls.revoke(url));
-    if (eml) this.urls.revoke(eml.url);
+    this.attachmentLinks.forEach(({ url }) => this.urls.revoke(url));
+    this.attachmentLinks.clear();
+    if (this.storedLink) this.urls.revoke(this.storedLink.url);
+    this.storedLink = undefined;
   }
 }

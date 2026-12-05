@@ -12,7 +12,11 @@
   import { copiesHeading, formatAddresses } from './headerText';
   import MessageFrame from './MessageFrame.svelte';
   import { messageDocument } from './messageDocument';
-  import type { ReaderControls, ReaderState } from './readerModel';
+  import type {
+    DownloadLink,
+    ReaderControls,
+    ReaderState,
+  } from './readerModel';
   import { sanitizeMessageHtml } from './sanitizeMessageHtml';
   import { textSegments } from './textSegments';
 
@@ -95,6 +99,18 @@
     reader.outcome?.kind === 'loaded' ||
       reader.outcome?.kind === 'parse-failed',
   );
+
+  // The URL exists only from the click on; the link goes into the body because Svelte owns the reader's nodes.
+  function saveDownload(link: DownloadLink | undefined) {
+    if (link === undefined) return;
+    const anchor = document.createElement('a');
+    anchor.href = link.url;
+    anchor.download = link.filename;
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+  }
 </script>
 
 {#snippet failure(
@@ -268,28 +284,29 @@
       <div class="bar">
         {#if reader.attachments.length > 0}
           <ul data-testid="message-attachments" class="attachments">
-            {#each reader.attachments as link (link.url)}
+            {#each reader.attachments as attachment, index (index)}
               <li>
-                <a
+                <button
+                  type="button"
                   data-testid="attachment-link"
-                  href={link.url}
-                  download={link.filename}
+                  onclick={() => saveDownload(controls.attachmentLink(index))}
                 >
-                  {link.filename} ({formatBytes(link.size)})
-                </a>
+                  {attachment.filename} ({formatBytes(attachment.size)})
+                </button>
               </li>
             {/each}
           </ul>
         {/if}
         <div class="actions">
-          {#if reader.eml}
-            <a
+          {#if reader.emlFilename !== null}
+            <button
+              type="button"
+              class="link-button"
               data-testid="download-eml"
-              href={reader.eml.url}
-              download={reader.eml.filename}
+              onclick={() => saveDownload(controls.messageLink())}
             >
               Download message
-            </a>
+            </button>
           {/if}
           <button
             type="button"
@@ -451,13 +468,14 @@
     list-style: none;
   }
 
-  .attachments a {
-    display: inline-block;
+  .attachments button {
+    min-height: 0;
     padding: 0.125rem 0.5rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-chip);
+    background: none;
     color: var(--accent);
-    text-decoration: none;
+    font-size: inherit;
   }
 
   .actions {
@@ -467,8 +485,9 @@
     margin-left: auto;
   }
 
-  .actions a {
-    color: var(--accent);
+  .actions .link-button {
+    font-size: inherit;
+    text-decoration: underline;
   }
 
   .body {

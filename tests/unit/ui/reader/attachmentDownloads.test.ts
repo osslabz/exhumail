@@ -35,10 +35,7 @@ describe('attachmentDownloads', () => {
     expect(downloads).toHaveLength(1);
     const download = elementAt(downloads, 0);
     expect(download).toMatchObject({ filename: 'Résumé.pdf', size: 9 });
-    expect(download.blob.type).toBe('application/octet-stream');
-    expect(new Uint8Array(await download.blob.arrayBuffer())).toEqual(
-      utf8('%PDF-1.4\n'),
-    );
+    expect(download.content).toEqual(utf8('%PDF-1.4\n'));
   });
 
   it('names attachments without a filename', () => {

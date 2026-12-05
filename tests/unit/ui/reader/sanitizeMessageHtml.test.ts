@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import {
+  hideBaseElements,
   sanitizeMessageHtml,
   type SanitizeOptions,
 } from '../../../../src/ui/reader/sanitizeMessageHtml';
@@ -678,6 +679,29 @@ describe('sanitizeMessageHtml', () => {
       expect(markup).toContain('<base-foo>');
       expect(markup).toContain('<basefoo>');
     });
+
+    it.each([
+      [
+        'a textarea',
+        '<textarea name="t"><base href="x"></textarea>',
+        '<textarea name="t"><basefont href="x"></textarea>',
+      ],
+      [
+        'a title',
+        '<title lang="en"><base href="x"></title>',
+        '<title lang="en"><basefont href="x"></title>',
+      ],
+      [
+        'an attribute value',
+        '<p title="<base href=x>" class="c">y</p>',
+        '<p title="<basefont href=x>" class="c">y</p>',
+      ],
+    ])(
+      'renames a base start tag inside %s and nothing else',
+      (_, html, renamed) => {
+        expect(hideBaseElements(html)).toBe(renamed);
+      },
+    );
 
     it('keeps a style element after a base element in the head', () => {
       const result = sanitize(

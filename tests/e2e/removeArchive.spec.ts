@@ -96,7 +96,7 @@ test.describe('with a persistent index', () => {
     expect(await violations()).toEqual([]);
   });
 
-  test('removes an archive whose index is still open', async ({
+  test('removes an archive after a reopen found no mail', async ({
     page,
     appUrl,
   }) => {

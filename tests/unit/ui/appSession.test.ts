@@ -507,6 +507,37 @@ describe('AppSession', () => {
       expect(session.state.view).toEqual({ kind: 'start' });
     });
 
+    it('ignores a second reopen while the first reads the remembered archive', async () => {
+      const { session, worker } = await openedArchive();
+
+      await Promise.all([
+        session.reopen(source, 'mail'),
+        session.reopen(source, 'mail'),
+      ]);
+
+      expect(worker.scanFolder).toHaveBeenCalledTimes(2);
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        openCount: 2,
+      });
+    });
+
+    it('ignores a second reopen of another folder while the first reads the remembered archive', async () => {
+      const { session } = await openedArchive();
+      const view = session.state.view;
+
+      const first = session.reopen(other, 'mail');
+      const second = session.reopen(other, 'mail');
+      await vi.waitFor(() =>
+        expect(session.state.folderMismatch).toEqual({ kind: 'other-folder' }),
+      );
+      session.answerFolderMismatch(false);
+      await Promise.all([first, second]);
+
+      expect(session.state.folderMismatch).toBeUndefined();
+      expect(session.state.view).toBe(view);
+    });
+
     it('changes nothing on an answer nobody asked for', async () => {
       const { session } = await openedArchive();
       const state = session.state;
@@ -516,17 +547,56 @@ describe('AppSession', () => {
       expect(session.state).toBe(state);
     });
 
-    it('shows the start screen for a reopen that finds no archive and leaves the index open (WP6 changes this)', async () => {
-      const { session, worker } = await openedArchive();
-      worker.scanFolder.mockResolvedValue(scanWith(0));
+    describe('a reopen that finds no mail', () => {
+      it('closes the archive when a reopen finds no mailboxes', async () => {
+        const { session, worker, shownParams } = await openedArchive();
+        worker.scanFolder.mockResolvedValueOnce(scanWith(0));
+        const before = worker.closeArchive.mock.calls.length;
 
-      await session.reopen(source, 'mail');
+        await session.reopen(source, 'mail');
 
-      expect(session.state.view).toMatchObject({
-        kind: 'start',
-        noArchive: { rootName: 'mail' },
+        expect(worker.closeArchive.mock.calls.length).toBe(before + 1);
+        expect(session.state.view).toEqual({
+          kind: 'start',
+          noArchive: { rootName: 'mail', counts: scanWith(0).counts },
+        });
+        expect(shownParams.at(-1)).toBeNull();
       });
-      expect(worker.closeArchive).not.toHaveBeenCalled();
+
+      it('closes the archive when a reopen cannot read the folder', async () => {
+        const error = new DOMException('denied', 'NotAllowedError');
+        const { session, worker, shownParams } = await openedArchive();
+        worker.scanFolder.mockRejectedValueOnce(error);
+        const before = worker.closeArchive.mock.calls.length;
+
+        await session.reopen(source, 'mail');
+
+        expect(worker.closeArchive.mock.calls.length).toBe(before + 1);
+        expect(session.state.view).toEqual({
+          kind: 'start',
+          notice: {
+            kind: 'unreadable',
+            rootName: 'mail',
+            reason: describeError(error),
+          },
+        });
+        expect(shownParams.at(-1)).toBeNull();
+      });
+
+      it('says when the archive could not be closed after a reopen', async () => {
+        const error = new Error('busy');
+        const { session, worker } = await openedArchive();
+        worker.scanFolder.mockResolvedValueOnce(scanWith(0));
+        worker.closeArchive.mockRejectedValueOnce(error);
+
+        await session.reopen(source, 'mail');
+
+        expect(session.state.view).toEqual({
+          kind: 'start',
+          notice: { kind: 'close-failed', reason: describeError(error) },
+          noArchive: { rootName: 'mail', counts: scanWith(0).counts },
+        });
+      });
     });
   });
 
@@ -933,6 +1003,63 @@ describe('AppSession', () => {
         notice: { kind: 'close-failed', reason: describeError(error) },
       });
       expect(shownParams).toEqual([null, 'mail', null]);
+    });
+
+    it('ignores a close while an open scans', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await started(
+        fakeWorker({ scanFolder: () => scan.promise }),
+      );
+
+      const opening = session.open(source);
+      await session.close();
+      scan.resolve(scanWith(2));
+      await opening;
+
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail',
+      });
+    });
+
+    it('ignores a reopen while closing', async () => {
+      const closing = deferred<void>();
+      const { session, worker } = await openedArchive();
+      worker.closeArchive.mockImplementationOnce(() => closing.promise);
+
+      const close = session.close();
+      await session.reopen(source, 'mail');
+      closing.resolve();
+      await close;
+
+      expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual({ kind: 'start' });
+    });
+
+    it.each<[string, (session: AppSession) => Promise<void>]>([
+      ['reads the remembered archive', () => Promise.resolve()],
+      [
+        'scans',
+        (session) =>
+          vi.waitFor(() => expect(session.state.view.kind).toBe('scanning')),
+      ],
+    ])('ignores a close while a reopen %s', async (_, reopenReached) => {
+      const scan = deferred<ScanResult>();
+      const { session, worker } = await openedArchive();
+      worker.scanFolder.mockImplementationOnce(() => scan.promise);
+
+      const reopening = session.reopen(source, 'mail');
+      await reopenReached(session);
+      await session.close();
+      scan.resolve(scanWith(2));
+      await reopening;
+
+      expect(worker.closeArchive).not.toHaveBeenCalled();
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        openCount: 2,
+      });
     });
   });
 
@@ -1459,6 +1586,59 @@ describe('AppSession', () => {
 
       expect(session.state.view.kind).toBe('start');
     });
+
+    it.each<
+      [
+        string,
+        (
+          session: AppSession,
+          worker: ReturnType<typeof fakeWorker>,
+          stoppedCall: () => Promise<never>,
+        ) => Promise<void>,
+      ]
+    >([
+      [
+        'close',
+        (session, worker, stoppedCall) => {
+          worker.closeArchive.mockImplementationOnce(stoppedCall);
+          return session.close();
+        },
+      ],
+      [
+        'reopen',
+        (session, worker, stoppedCall) => {
+          worker.scanFolder.mockImplementationOnce(stoppedCall);
+          return session.reopen(source, 'mail');
+        },
+      ],
+    ])(
+      'closes and opens again after a retry from a failure during a %s',
+      async (_, leave) => {
+        const stop = deferred<never>();
+        let reached = false;
+        const first = fakeWorker();
+        const second = fakeWorker();
+        const { session, failWorker } = sessionOf([first, second]);
+        await session.start();
+        await session.open(source);
+
+        const leaving = leave(session, first, () => {
+          reached = true;
+          return stop.promise;
+        });
+        await vi.waitFor(() => expect(reached).toBe(true));
+        failWorker();
+        // The real connection rejects every pending call once the worker stopped.
+        stop.reject(new WorkerFailedError(WORKER_STOPPED));
+        await leaving;
+        await session.retry();
+        await session.open(source);
+        await session.close();
+
+        expect(second.closeArchive).toHaveBeenCalledOnce();
+        expect(session.state.view).toEqual({ kind: 'start' });
+      },
+    );
   });
 
   it('shows a notice on the start screen', async () => {

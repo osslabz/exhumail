@@ -84,6 +84,8 @@ export class AppSession implements StateSource<AppState> {
   private connectionFailed = false;
   private openCount = 0;
   private answerFolderMismatchWith: ((accepted: boolean) => void) | undefined;
+  // A close changes no view until the worker answers, so the views alone cannot tell it is under way.
+  private leavingOpenArchive = false;
 
   constructor(
     private readonly connect: ConnectWorker,
@@ -168,25 +170,7 @@ export class AppSession implements StateSource<AppState> {
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
   async reopen(source: FolderSource, archiveId: string): Promise<void> {
-    if (this.state.view.kind !== 'archive' || this.answerFolderMismatchWith) {
-      return;
-    }
-    const { connection } = this;
-    const outcome = await reopenFolder(
-      connection.api,
-      source,
-      archiveId,
-      () => this.ask(connection, { kind: 'other-folder' }),
-      () => {
-        if (!this.isCurrent(connection)) return;
-        this.store.update({
-          view: { kind: 'scanning', rootName: rootNameOf(source) },
-        });
-      },
-    );
-    if (outcome.kind !== 'declined' && this.isCurrent(connection)) {
-      this.show(outcome, source.kind);
-    }
+    await this.leaveOpenArchive(() => this.rebind(source, archiveId));
   }
 
   answerFolderMismatch(accepted: boolean): void {
@@ -228,18 +212,7 @@ export class AppSession implements StateSource<AppState> {
   }
 
   async close(): Promise<void> {
-    const { connection } = this;
-    let notice: StartNotice | undefined;
-    try {
-      await connection.api.closeArchive();
-    } catch (error) {
-      notice = { kind: 'close-failed', reason: describeError(error) };
-    }
-    if (!this.isCurrent(connection)) return;
-    this.options.showArchiveParam(null);
-    const remembered = await listArchivesOrEmpty();
-    if (!this.isCurrent(connection)) return;
-    this.store.update({ remembered, view: { kind: 'start', notice } });
+    await this.leaveOpenArchive(() => this.returnToStart({}));
   }
 
   async remove(record: ArchiveRecord): Promise<void> {
@@ -354,6 +327,69 @@ export class AppSession implements StateSource<AppState> {
     if (!this.isCurrent(connection)) return;
     this.options.showArchiveParam(record.id);
     this.showArchive({ archiveId: record.id, record, folderUnavailable });
+  }
+
+  /** Runs a close or a reopen from the archive view; ignored while another one is under way. */
+  private async leaveOpenArchive(change: () => Promise<void>): Promise<void> {
+    if (this.state.view.kind !== 'archive' || this.leavingOpenArchive) return;
+    this.leavingOpenArchive = true;
+    try {
+      await change();
+    } finally {
+      this.leavingOpenArchive = false;
+    }
+  }
+
+  private async rebind(source: FolderSource, archiveId: string): Promise<void> {
+    const { connection } = this;
+    const outcome = await reopenFolder(
+      connection.api,
+      source,
+      archiveId,
+      () => this.ask(connection, { kind: 'other-folder' }),
+      () => {
+        if (!this.isCurrent(connection)) return;
+        this.store.update({
+          view: { kind: 'scanning', rootName: rootNameOf(source) },
+        });
+      },
+    );
+    if (outcome.kind === 'declined' || !this.isCurrent(connection)) return;
+    switch (outcome.kind) {
+      case 'opened':
+        this.show(outcome, source.kind);
+        break;
+      case 'no-archive': {
+        const { rootName, counts } = outcome.scan;
+        await this.returnToStart({ noArchive: { rootName, counts } });
+        break;
+      }
+      case 'unreadable':
+        await this.returnToStart({ notice: { ...outcome } });
+        break;
+    }
+  }
+
+  /** Leaves the archive view for the start screen, closing the worker's archive first so the start screen never shows beside an open index. */
+  private async returnToStart(result: {
+    notice?: StartNotice;
+    noArchive?: NoArchiveResult;
+  }): Promise<void> {
+    const { connection } = this;
+    let { notice } = result;
+    try {
+      await connection.api.closeArchive();
+    } catch (error) {
+      notice = { kind: 'close-failed', reason: describeError(error) };
+    }
+    if (!this.isCurrent(connection)) return;
+    this.options.showArchiveParam(null);
+    const remembered = await listArchivesOrEmpty();
+    if (!this.isCurrent(connection)) return;
+    this.store.update({
+      remembered,
+      view: { kind: 'start', notice, noArchive: result.noArchive },
+    });
   }
 
   /** Publishes the question and resolves with the answer; a connection that failed or was replaced asks nothing and gets a no. */

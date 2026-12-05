@@ -6,7 +6,10 @@ import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
 import { REMOTE_ORIGIN } from '../../scripts/fixtures/remoteContent';
 import { elementAt } from '../../src/core/indexedAccess';
 import { LONG_DATE_FORMAT } from '../../src/ui/text/formatDate';
-import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
+import {
+  BLOCKED_IMAGE_ATTRIBUTE,
+  MESSAGE_FRAME_SANDBOX,
+} from '../../src/ui/reader/messageDocument';
 import {
   FIXTURE_DIRS,
   folderItem,
@@ -183,6 +186,10 @@ test('blocks remote images until the user loads them for this message', async ({
   await expect(body.locator('#styled')).toBeVisible();
   expect(remote.count('/pixel.png')).toBe(0);
   await expect(body.locator('#remote-image')).not.toHaveAttribute('src', /.*/);
+  await expect(body.locator('#remote-image')).toHaveAttribute(
+    BLOCKED_IMAGE_ATTRIBUTE,
+    '',
+  );
   await expect(page.getByTestId('remote-banner')).toContainText(
     'Remote images in this message are blocked.',
   );
@@ -201,6 +208,9 @@ test('blocks remote images until the user loads them for this message', async ({
         .evaluate((image: HTMLImageElement) => image.naturalWidth),
     )
     .toBe(1);
+  await expect(frame(page).locator('#remote-image')).not.toHaveAttribute(
+    BLOCKED_IMAGE_ATTRIBUTE,
+  );
   expect(remote.count('/pixel.png')).toBe(1);
   for (const path of ['/import.css', '/bg.png', '/link.css', '/frame.html']) {
     expect(remote.count(path)).toBe(0);
@@ -212,6 +222,10 @@ test('blocks remote images until the user loads them for this message', async ({
   await expect(frame(page).locator('#remote-image')).not.toHaveAttribute(
     'src',
     /.*/,
+  );
+  await expect(frame(page).locator('#remote-image')).toHaveAttribute(
+    BLOCKED_IMAGE_ATTRIBUTE,
+    '',
   );
   await expect(page.getByTestId('load-remote')).toBeVisible();
   expect(remote.count('/pixel.png')).toBe(1);
@@ -601,6 +615,80 @@ test.describe('generated archives', () => {
 
     await expect(frame(page).locator('#copy')).toHaveText("Don't lose this");
     await expect(frame(page).locator('basefont, base')).toHaveCount(0);
+    expect(await violations()).toEqual([]);
+  });
+
+  test('marks blocked images at the size the mail gives them', async ({
+    page,
+    appUrl,
+  }) => {
+    const remote = await routeRemoteContent(page);
+    const violations = await collectCspViolations(page);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, 'Blocked images');
+
+    const image = (id: string) => frame(page).locator(`#${id}`);
+    const boxOf = (id: string) =>
+      image(id).evaluate((element) => {
+        const { width, height } = element.getBoundingClientRect();
+        return {
+          width,
+          height,
+          em: parseFloat(getComputedStyle(element).fontSize),
+        };
+      });
+    const blocked = [
+      'banner',
+      'letter',
+      'hero',
+      'spacer',
+      'bare',
+      'tracker',
+      'sized',
+      'cell',
+    ];
+    for (const id of blocked) {
+      await expect(image(id)).toHaveAttribute(BLOCKED_IMAGE_ATTRIBUTE, '');
+      await expect(image(id)).not.toHaveAttribute('src', /.*/);
+    }
+    await expect(image('banner')).toHaveAttribute('alt', 'Banner');
+    for (const id of ['banner', 'letter', 'hero']) {
+      const box = await boxOf(id);
+      expect(box.width, id).toBe(600);
+      expect(box.height, id).toBeGreaterThan(0);
+      expect(box.height, id).toBeLessThan(3 * box.em);
+    }
+    for (const id of ['spacer', 'bare']) {
+      expect((await boxOf(id)).height, id).toBe(0);
+    }
+    expect(await boxOf('tracker')).toMatchObject({ width: 0, height: 0 });
+    for (const id of ['sized', 'cell']) {
+      expect(await boxOf(id), id).toMatchObject({ width: 120, height: 40 });
+    }
+    await expect(image('sized')).toHaveCSS(
+      'background-color',
+      'rgb(246, 248, 250)',
+    );
+    await expect(image('sized')).toHaveCSS(
+      'box-shadow',
+      /rgb\(209, 217, 224\).*inset|inset.*rgb\(209, 217, 224\)/,
+    );
+    await expect(image('cell')).toHaveCSS('display', 'block');
+    expect(remote.count('/banner.png')).toBe(0);
+
+    await page.getByTestId('load-remote').click();
+    for (const id of blocked) {
+      await expect
+        .poll(() =>
+          image(id).evaluate(
+            (element: HTMLImageElement) => element.naturalWidth,
+          ),
+        )
+        .toBeGreaterThan(0);
+      await expect(image(id)).not.toHaveAttribute(BLOCKED_IMAGE_ATTRIBUTE);
+    }
     expect(await violations()).toEqual([]);
   });
 

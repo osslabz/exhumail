@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import { BLOCKED_IMAGE_ATTRIBUTE } from '../../../../src/ui/reader/messageDocument';
 import {
   hideBaseElements,
   sanitizeMessageHtml,
@@ -295,6 +296,9 @@ describe('sanitizeMessageHtml', () => {
     );
     expect(body.querySelector('#known')?.getAttribute('src')).toBe(PIXEL_URI);
     expect(body.querySelector('#unknown')?.hasAttribute('src')).toBe(false);
+    expect(
+      body.querySelector('#unknown')?.hasAttribute(BLOCKED_IMAGE_ATTRIBUTE),
+    ).toBe(true);
   });
 
   it('resolves cid images in other image attributes', () => {
@@ -319,6 +323,9 @@ describe('sanitizeMessageHtml', () => {
   it('drops data URLs that are not images', () => {
     const body = bodyOf('<img id="html" src="data:text/html,<b>x</b>">');
     expect(body.querySelector('#html')?.hasAttribute('src')).toBe(false);
+    expect(
+      body.querySelector('#html')?.hasAttribute(BLOCKED_IMAGE_ATTRIBUTE),
+    ).toBe(true);
   });
 
   it('drops remote and relative image URLs by default', () => {
@@ -387,7 +394,7 @@ describe('sanitizeMessageHtml', () => {
         const result = sanitize(`<img srcset="${srcset}">`, {
           allowRemoteImages,
         });
-        expect(result.body).toBe('<img>');
+        expect(result.body).toBe(`<img ${BLOCKED_IMAGE_ATTRIBUTE}="">`);
         expect(result.heldBackUrls).toBe(1);
       }
     },
@@ -494,6 +501,77 @@ describe('sanitizeMessageHtml', () => {
       { allowRemoteImages: true },
     );
     expect(result.head + result.body).not.toContain('<img');
+  });
+
+  describe('blocked images', () => {
+    const isMarked = (image: Element | null) =>
+      image?.hasAttribute(BLOCKED_IMAGE_ATTRIBUTE);
+
+    it('marks a blocked image and gives it no source', () => {
+      const html = `<img id="a" src="${REMOTE}/x.png" alt="Logo" width="120" height="40">`;
+      const image = bodyOf(html).querySelector('#a');
+      expect(isMarked(image)).toBe(true);
+      expect(image?.hasAttribute('src')).toBe(false);
+      expect(image?.getAttribute('alt')).toBe('Logo');
+      expect(image?.getAttribute('width')).toBe('120');
+      expect(image?.getAttribute('height')).toBe('40');
+    });
+
+    it('marks no image once remote images are allowed', () => {
+      const image = bodyOf(`<img id="a" src="${REMOTE}/x.png">`, {
+        allowRemoteImages: true,
+      }).querySelector('#a');
+      expect(image?.getAttribute('src')).toBe(`${REMOTE}/x.png`);
+      expect(isMarked(image)).toBe(false);
+    });
+
+    it('marks an image whose source cannot load', () => {
+      for (const allowRemoteImages of [false, true]) {
+        const body = bodyOf(
+          '<img id="r" src="f.png"><img id="p" src="//remote.exhumail.test/a.png">',
+          { allowRemoteImages },
+        );
+        expect(isMarked(body.querySelector('#r'))).toBe(true);
+        expect(isMarked(body.querySelector('#p'))).toBe(true);
+      }
+    });
+
+    it('leaves an image with a kept source unmarked', () => {
+      const body = bodyOf(
+        `<img id="d" src="${DATA_IMAGE}">` +
+          `<img id="s" srcset="${DATA_IMAGE} 1x" src="${REMOTE}/x.png">`,
+      );
+      expect(body.querySelector('#d')?.getAttribute('src')).toBe(DATA_IMAGE);
+      expect(isMarked(body.querySelector('#d'))).toBe(false);
+      expect(body.querySelector('#s')?.getAttribute('srcset')).toBe(
+        `${DATA_IMAGE} 1x`,
+      );
+      expect(body.querySelector('#s')?.hasAttribute('src')).toBe(false);
+      expect(isMarked(body.querySelector('#s'))).toBe(false);
+    });
+
+    it('marks no image that had no source', () => {
+      const image = bodyOf('<img id="n" alt="x">').querySelector('#n');
+      expect(image?.hasAttribute('src')).toBe(false);
+      expect(isMarked(image)).toBe(false);
+    });
+
+    it('removes a marker the mail supplies', () => {
+      const body = bodyOf(
+        `<img id="d" src="${DATA_IMAGE}" ${BLOCKED_IMAGE_ATTRIBUTE}>` +
+          `<img id="n" ${BLOCKED_IMAGE_ATTRIBUTE}="">` +
+          `<p id="p" ${BLOCKED_IMAGE_ATTRIBUTE}>x</p>`,
+      );
+      for (const id of ['#d', '#n', '#p']) {
+        expect(isMarked(body.querySelector(id))).toBe(false);
+      }
+    });
+
+    it('counts a blocked image once', () => {
+      expect(sanitize(REMOTE_VECTORS + NON_REMOTE_VECTORS).heldBackUrls).toBe(
+        6,
+      );
+    });
   });
 
   describe('loadable images', () => {

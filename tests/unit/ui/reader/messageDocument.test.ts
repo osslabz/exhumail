@@ -1,8 +1,24 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  BLOCKED_IMAGE_ATTRIBUTE,
   messageDocument,
   messageFrameCsp,
 } from '../../../../src/ui/reader/messageDocument';
+
+const THEME = join(import.meta.dirname, '../../../../src/ui/theme.css');
+
+function lightToken(name: string): string {
+  const lightRoot = /:root\s*\{([^}]*)\}/.exec(readFileSync(THEME, 'utf8'));
+  const value = new RegExp(`${name}:\\s*([^;]+);`).exec(lightRoot?.[1] ?? '');
+  if (value?.[1] === undefined) {
+    throw new Error(`The light theme has no ${name}.`);
+  }
+  return value[1].trim();
+}
+
+const EMPTY_PARTS = { head: '', body: '', bodyStyle: '' };
 
 describe('messageFrameCsp', () => {
   it('builds the blocking frame policy', () => {
@@ -30,6 +46,8 @@ describe('messageDocument', () => {
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:">' +
         '<meta http-equiv="x-dns-prefetch-control" content="off">' +
         '<meta name="color-scheme" content="light">' +
+        '<style>:where(img[data-blocked]) { background-color: #f6f8fa; box-shadow: inset 0 0 0 1px #d1d9e0; }' +
+        ' :where(img[data-blocked][alt]:not([alt=""])) { display: inline-block; contain: size; contain-intrinsic-size: auto 8em auto 1.5em; }</style>' +
         '<style>p{}</style></head><body><p>x</p></body></html>',
     );
   });
@@ -46,6 +64,20 @@ describe('messageDocument', () => {
       ),
     ).toMatch(
       /<body style="font-family: &quot;a&amp;b&quot;; color: red;"><p>x<\/p><\/body><\/html>$/,
+    );
+  });
+
+  it('marks a blocked image with the light theme colors, since the frame is always light', () => {
+    const document = messageDocument(EMPTY_PARTS, { allowRemoteImages: false });
+    const style = /<style>([^<]*)<\/style>/.exec(document)?.[1];
+    expect(style).toContain(`:where(img[${BLOCKED_IMAGE_ATTRIBUTE}]) {`);
+    expect(style).toContain(`background-color: ${lightToken('--pane')};`);
+    expect(style).toContain(`inset 0 0 0 1px ${lightToken('--border')};`);
+  });
+
+  it('marks blocked images in both modes', () => {
+    expect(messageDocument(EMPTY_PARTS, { allowRemoteImages: true })).toContain(
+      `<style>:where(img[${BLOCKED_IMAGE_ATTRIBUTE}]) {`,
     );
   });
 });

@@ -5,7 +5,10 @@ import {
 } from '../../core/query/highlightTerms';
 import { allowedLinkHref } from './allowedLinkHref';
 import { resolveCidUrl } from './cidImages';
-import type { MessageDocumentParts } from './messageDocument';
+import {
+  BLOCKED_IMAGE_ATTRIBUTE,
+  type MessageDocumentParts,
+} from './messageDocument';
 import {
   backgroundImageDeclaration,
   holdBack,
@@ -129,6 +132,13 @@ function leavesDocument(value: string): boolean {
 
 function isHref(name: string): boolean {
   return name === 'href' || name === 'xlink:href';
+}
+
+function namesImageSource(node: Element): boolean {
+  return (
+    node.nodeName.toLowerCase() === 'img' &&
+    (node.hasAttribute('src') || node.hasAttribute('srcset'))
+  );
 }
 
 interface SrcsetCandidate {
@@ -355,11 +365,21 @@ export function sanitizeMessageHtml(
   });
   purify.addHook('uponSanitizeAttribute', (node, event) => {
     const tag = node.nodeName.toLowerCase();
-    if (tag === 'body') policy.bodyAttribute(event);
+    // Only the sanitizer marks an image as blocked, so the mail cannot style its own images that way.
+    if (event.attrName === BLOCKED_IMAGE_ATTRIBUTE) event.keepAttr = false;
+    else if (tag === 'body') policy.bodyAttribute(event);
     else if (!DISCARDED_ATTRIBUTE_TAGS.has(tag))
       policy.attribute(node, event, tag);
   });
+  // Noted before the attribute checks, which may drop every source an image had.
+  const imagesWithSource = new WeakSet<Element>();
+  purify.addHook('beforeSanitizeAttributes', (node) => {
+    if (namesImageSource(node)) imagesWithSource.add(node);
+  });
   purify.addHook('afterSanitizeAttributes', (node) => {
+    if (imagesWithSource.has(node) && !namesImageSource(node)) {
+      node.setAttribute(BLOCKED_IMAGE_ATTRIBUTE, '');
+    }
     if (
       LINK_TAGS.has(node.nodeName.toLowerCase()) &&
       (node.hasAttribute('href') || node.hasAttribute('xlink:href'))

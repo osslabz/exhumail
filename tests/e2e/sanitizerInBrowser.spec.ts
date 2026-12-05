@@ -3,7 +3,10 @@ import {
   PIXEL_PNG_BASE64,
   REMOTE_ORIGIN,
 } from '../../scripts/fixtures/remoteContent';
-import { messageDocument } from '../../src/ui/reader/messageDocument';
+import {
+  BLOCKED_IMAGE_ATTRIBUTE,
+  messageDocument,
+} from '../../src/ui/reader/messageDocument';
 import type { SanitizedHtml } from '../../src/ui/reader/sanitizeMessageHtml';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import { injectMessageFrame, routeRemoteContent } from './remoteContent';
@@ -131,6 +134,26 @@ test('leaves no link, meta or base element in the output', async ({ page }) => {
   for (const element of ['<link', '<meta', '<base']) {
     expect(parts.head + parts.body).not.toContain(element);
   }
+});
+
+test('marks a blocked image at its own size without a request', async ({
+  page,
+}) => {
+  const { frame } = await render(
+    page,
+    `<img id="b" src="${R}/vec-blocked.png" width="40" height="20" alt="Logo">`,
+    { allowRemoteImages: false },
+  );
+  const image = frame.locator('#b');
+  await expect(image).toHaveAttribute(BLOCKED_IMAGE_ATTRIBUTE, '');
+  await expect(image).toHaveCSS('background-color', 'rgb(246, 248, 250)');
+  expect(
+    await image.evaluate((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      return { width, height };
+    }),
+  ).toEqual({ width: 40, height: 20 });
+  expect([...requests]).toEqual([]);
 });
 
 const CSS_PAYLOADS: Record<string, string> = {

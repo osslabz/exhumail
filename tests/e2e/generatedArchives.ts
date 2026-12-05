@@ -126,7 +126,7 @@ const htmlMessage = (subject: string, messageId: string, html: string) =>
     '',
   ].join('\n');
 
-/** Inbox: a newsletter on a colored body, an HTML message with remote CSS only, and one with hostile base elements. */
+/** Inbox: a newsletter on a colored body, HTML with remote CSS only, one with hostile base elements, remote images. */
 export function writeNewsletterArchive(
   parentDir: string,
   remoteOrigin: string,
@@ -154,6 +154,22 @@ export function writeNewsletterArchive(
           'Base tricks',
           '<base-tricks@example.org>',
           `<html><head><base x"y></head><body><base href=x'y><p id="copy">Don't lose this</p></body></html>`,
+        ),
+      ),
+      entryOf(
+        htmlMessage(
+          'Blocked images',
+          '<blocked-images@example.org>',
+          '<html><head><style>table img { display: block; }</style></head><body>' +
+            `<p><img id="banner" src="${remoteOrigin}/banner.png" width="600" alt="Banner"></p>` +
+            `<p><img id="letter" src="${remoteOrigin}/letter.png" width="600" alt="A"></p>` +
+            `<p><img id="hero" src="${remoteOrigin}/hero.png" style="width:100%;max-width:600px;height:auto" alt="Hero image"></p>` +
+            `<p><img id="spacer" src="${remoteOrigin}/spacer.png" width="600" alt=""></p>` +
+            `<p><img id="bare" src="${remoteOrigin}/bare.png" width="600"></p>` +
+            `<p><img id="tracker" src="${remoteOrigin}/tracker.png" alt=""></p>` +
+            `<p><img id="sized" src="${remoteOrigin}/sized.png" width="120" height="40" alt="Logo"></p>` +
+            `<table><tr><td><img id="cell" src="${remoteOrigin}/cell.png" width="120" height="40" alt="Logo"></td></tr></table>` +
+            '</body></html>',
         ),
       ),
     ]),

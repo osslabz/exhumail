@@ -4,6 +4,7 @@ import {
   type SyntheticMailbox,
 } from '../../../../scripts/bench/syntheticArchive';
 import { SEPARATORS } from '../../../../scripts/fixtures/mboxCases';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { collect } from '../../helpers/collect';
@@ -47,8 +48,9 @@ describe('syntheticMailboxes', () => {
       folderPath: 'Mail/Local Folders/Inbox/Box-01',
       messages: 10,
     });
-    expect(mailboxes[19].path).toBe('Mail/Local Folders/Inbox.sbd/Box-20');
-    expect(mailboxes[19].folderPath).toBe('Mail/Local Folders/Inbox/Box-20');
+    const last = elementAt(mailboxes, 19);
+    expect(last.path).toBe('Mail/Local Folders/Inbox.sbd/Box-20');
+    expect(last.folderPath).toBe('Mail/Local Folders/Inbox/Box-20');
     const counts = await Promise.all(
       mailboxes.map(async (mailbox) => (await readRaw(mailbox)).length),
     );
@@ -67,9 +69,11 @@ describe('syntheticMailboxes', () => {
   });
 
   it('alternates line endings and uses the dash separator', () => {
-    const [first, second] = generate(200).map(({ bytes }) =>
+    const heads = generate(200).map(({ bytes }) =>
       decoder.decode(bytes.subarray(0, 100)),
     );
+    const first = elementAt(heads, 0);
+    const second = elementAt(heads, 1);
     expect(first.startsWith(`${SEPARATORS.dash}\r\n`)).toBe(true);
     expect(second.startsWith(`${SEPARATORS.dash}\n`)).toBe(true);
     expect(second.startsWith(`${SEPARATORS.dash}\r\n`)).toBe(false);
@@ -106,10 +110,12 @@ describe('syntheticMailboxes', () => {
     expect(withAttachment.length).toBeGreaterThan(0);
     for (const text of withAttachment) {
       expect(text).toMatch(/filename="\p{L}+-\d+\.pdf"/u);
-      const encoded = text
-        .slice(text.indexOf('Content-Transfer-Encoding: base64'))
-        .split(/\r?\n\r?\n/)[1]
-        .replaceAll(/\s/g, '');
+      const encoded = elementAt(
+        text
+          .slice(text.indexOf('Content-Transfer-Encoding: base64'))
+          .split(/\r?\n\r?\n/),
+        1,
+      ).replaceAll(/\s/g, '');
       const decodedSize = Buffer.from(encoded, 'base64').length;
       expect(decodedSize).toBeGreaterThanOrEqual(10_000);
       expect(decodedSize).toBeLessThanOrEqual(200_000);
@@ -128,7 +134,7 @@ describe('syntheticMailboxes', () => {
   });
 
   it('produces messages the parser reads back', async () => {
-    const raw = await readRaw(generate(200)[0]);
+    const raw = await readRaw(elementAt(generate(200), 0));
     const parsed = await Promise.all(
       raw.map((message) => parseMessage(message.bytes)),
     );

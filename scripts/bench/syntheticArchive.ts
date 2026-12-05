@@ -1,3 +1,4 @@
+import { elementAt } from '../../src/core/indexedAccess.ts';
 import {
   SEPARATORS,
   messageBytes,
@@ -172,7 +173,7 @@ class Prng {
   }
 
   pick<T>(items: readonly T[]): T {
-    return items[Math.floor(this.random() * items.length)];
+    return elementAt(items, Math.floor(this.random() * items.length));
   }
 
   chance(probability: number): boolean {
@@ -181,7 +182,7 @@ class Prng {
 
   /** Favours the head of the list, as word frequencies do. */
   pickSkewed<T>(items: readonly T[]): T {
-    return items[Math.floor(this.random() ** 2 * items.length)];
+    return elementAt(items, Math.floor(this.random() ** 2 * items.length));
   }
 
   bytes(length: number): Uint8Array {

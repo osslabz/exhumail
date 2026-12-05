@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { messageContent } from '../../../../src/core/parse/messageContent';
 import {
   parseMessage,
@@ -105,13 +106,13 @@ describe('committed The Bat! fixtures', () => {
   });
 
   it('decodes raw 8-bit headers as windows-1252', async () => {
-    const parsed = (await parseAll(validBase))[1];
+    const parsed = elementAt(await parseAll(validBase), 1);
     expect(parsed.subject).toBe('Grüße € “Zitat”');
     expect(parsed.from?.name).toBe('Jürgen Müller');
   });
 
   it('keeps >From lines of a tbb message as written', async () => {
-    const parsed = (await parseAll(validBase))[7];
+    const parsed = elementAt(await parseAll(validBase), 7);
     expect(parsed.bodyText.split(/\r?\n/)).toEqual(
       expect.arrayContaining([
         '>From here',
@@ -123,17 +124,17 @@ describe('committed The Bat! fixtures', () => {
   });
 
   it('lists the attachment of a tbb message', async () => {
-    const parsed = (await parseAll(validBase))[2];
+    const parsed = elementAt(await parseAll(validBase), 2);
     expect(parsed.hasAttachment).toBe(true);
   });
 
   it('keeps NUL bytes in the body', async () => {
-    const parsed = (await parseAll(caseBase('nul-in-message')))[0];
+    const parsed = elementAt(await parseAll(caseBase('nul-in-message')), 0);
     expect(parsed.bodyText).toContain('ab\u0000cd');
   });
 
   it('reads the 0x40-header record intact', async () => {
-    const parsed = (await parseAll(caseBase('record-header-0x40')))[1];
+    const parsed = elementAt(await parseAll(caseBase('record-header-0x40')), 1);
     expect(parsed.subject).toBe('Record 1');
   });
 });

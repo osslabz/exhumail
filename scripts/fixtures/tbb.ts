@@ -4,6 +4,7 @@ import {
   TBB_FILE_MAGIC,
   TBB_RECORD_MAGIC,
 } from '../../src/core/readers/tbb/magic.ts';
+import { elementAt } from '../../src/core/indexedAccess.ts';
 import {
   FIXTURE_MESSAGES,
   latin1,
@@ -229,19 +230,24 @@ export const TBB_BASES: Readonly<Record<TbbBaseName, () => TbbLayout>> = {
   empty: () => tbbBase([]),
   'bad-record-magic': () =>
     patched([R(0), R(1), R(2), R(3)], ({ bytes, records }) =>
-      patchU32(bytes, records[1].offset, 0),
+      patchU32(bytes, elementAt(records, 1).offset, 0),
     ),
   'length-overruns-file': () =>
     patched([R(0), R(1), R(2), R(3)], ({ bytes, records }) =>
-      patchU32(bytes, records[2].offset + MESSAGE_LENGTH_OFFSET, 0xfffffff0),
+      patchU32(
+        bytes,
+        elementAt(records, 2).offset + MESSAGE_LENGTH_OFFSET,
+        0xfffffff0,
+      ),
     ),
   'truncated-tail': () =>
     cut(
       [R(0), R(1), R(2)],
-      ({ records }) => records[2].offset + TBB_RECORD_HEADER_LENGTH + 10,
+      ({ records }) =>
+        elementAt(records, 2).offset + TBB_RECORD_HEADER_LENGTH + 10,
     ),
   'truncated-record-header': () =>
-    cut([R(0), R(1), R(2)], ({ records }) => records[2].offset + 20),
+    cut([R(0), R(1), R(2)], ({ records }) => elementAt(records, 2).offset + 20),
   'garbage-between-records': () =>
     tbbBase([
       R(0),
@@ -252,7 +258,11 @@ export const TBB_BASES: Readonly<Record<TbbBaseName, () => TbbLayout>> = {
     ]),
   'record-header-too-short': () =>
     patched([R(0), R(1), R(2)], ({ bytes, records }) =>
-      patchU16(bytes, records[1].offset + HEADER_LENGTH_OFFSET, 0x10),
+      patchU16(
+        bytes,
+        elementAt(records, 1).offset + HEADER_LENGTH_OFFSET,
+        0x10,
+      ),
     ),
   'bad-file-header-length': () =>
     patched([R(0), R(1), R(2)], ({ bytes }) =>
@@ -261,7 +271,7 @@ export const TBB_BASES: Readonly<Record<TbbBaseName, () => TbbLayout>> = {
   'fake-magic-after-bad-magic': () =>
     patched(
       [R(0), { message: CARRIER, receivedAt: 1000000301 }, R(2), R(3)],
-      ({ bytes, records }) => patchU32(bytes, records[1].offset, 0),
+      ({ bytes, records }) => patchU32(bytes, elementAt(records, 1).offset, 0),
     ),
 };
 

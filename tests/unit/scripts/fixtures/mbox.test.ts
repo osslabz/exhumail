@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sniffMailboxFormat } from '../../../../src/core/archive/sniff';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { isMboxSeparator } from '../../../../src/core/readers/mbox/separator';
 import {
   mboxFile,
@@ -28,7 +29,7 @@ function entry(overrides: Partial<MboxEntry> = {}): MboxEntry {
 }
 
 function firstLine(bytes: Uint8Array): string {
-  return decoder.decode(bytes).split(/\r?\n/)[0];
+  return elementAt(decoder.decode(bytes).split(/\r?\n/), 0);
 }
 
 describe('mboxFile', () => {

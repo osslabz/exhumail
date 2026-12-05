@@ -1,3 +1,4 @@
+import { elementAt } from '../../src/core/indexedAccess.ts';
 import type { SearchSort } from '../../src/core/query/compileQuery.ts';
 
 export const QUERY_REPEATS = 20;
@@ -61,7 +62,7 @@ export function percentile(samples: readonly number[], p: number): number {
   }
   const sorted = [...samples].sort((a, b) => a - b);
   const rank = Math.ceil((p / 100) * sorted.length);
-  return sorted[Math.min(Math.max(rank, 1), sorted.length) - 1];
+  return elementAt(sorted, Math.min(Math.max(rank, 1), sorted.length) - 1);
 }
 
 export interface QueryTiming {

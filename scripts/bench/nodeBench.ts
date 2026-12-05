@@ -306,6 +306,8 @@ export async function runNodeBench(
       plan: planOf(db, query),
     }));
     if (onAttribution !== undefined) {
+      const [firstSource] = sources;
+      if (!firstSource) throw new Error('The archive has no mailbox to time.');
       const attribution: NodeAttribution = {
         databaseBytes: databaseBytes(db),
         indexing: {
@@ -323,7 +325,7 @@ export async function runNodeBench(
         },
         parse: { withAttachments, withoutAttachments },
         readerOnly: await readerOnlyPass(sources, bytes),
-        separatorCheck: separatorCheckPass(archiveDir, sources[0]),
+        separatorCheck: separatorCheckPass(archiveDir, firstSource),
         plans,
       };
       onAttribution(attribution);

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { capture } from '../src/core/indexedAccess.ts';
 import type { ProbeReport } from '../src/probe/report.ts';
 import {
   listProbeFiles,
@@ -21,7 +22,11 @@ function readRun(path: string): ProbeRun {
     );
   }
   const report = JSON.parse(readFileSync(path, 'utf8')) as ProbeReport;
-  return { engine: match[1], origin: match[2] as ProbeRun['origin'], report };
+  return {
+    engine: capture(match, 1),
+    origin: capture(match, 2) as ProbeRun['origin'],
+    report,
+  };
 }
 
 const runs = [...listProbeFiles(PROBE_DIR), ...process.argv.slice(2)].map(

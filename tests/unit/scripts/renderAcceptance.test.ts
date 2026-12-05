@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../src/core/indexedAccess';
 import {
   renderAcceptance,
   type AcceptanceResult,
@@ -79,12 +80,14 @@ describe('renderAcceptance', () => {
   });
 
   it('renders the reopen and copy columns', () => {
-    const [header, , line] = renderAcceptance([
+    const lines = renderAcceptance([
       result({
         reopen: { indexSeconds: 2.5, mailboxesRead: 3 },
         dedup: { checked: 40, mismatched: 2 },
       }),
     ]).split('\n');
+    const header = elementAt(lines, 0);
+    const line = elementAt(lines, 2);
 
     const cells = (text: string) => text.split(' | ');
     const column = (name: string) =>

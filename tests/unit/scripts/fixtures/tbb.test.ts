@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sniffMailboxFormat } from '../../../../src/core/archive/sniff';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { TBB_FILE_MAGIC } from '../../../../src/core/readers/tbb/magic';
 import { FIXTURE_SETS } from '../../../../scripts/fixtures/archiveTrees';
 import {
@@ -20,6 +21,7 @@ import {
   type TbbItem,
   type TbbLayout,
 } from '../../../../scripts/fixtures/tbb';
+import { defined } from '../../helpers/defined';
 
 const messages = [
   { receivedAt: 1254396225, flags: 1, message: 'Subject: a\r\n\r\nfirst\r\n' },
@@ -55,7 +57,9 @@ describe('tbbFile', () => {
     expect(data.getUint16(at + 4, true)).toBe(0x30);
     expect(data.getUint32(at + 12, true)).toBe(1254396225);
     expect(data.getUint32(at + 20, true)).toBe(1);
-    expect(data.getUint32(at + 36, true)).toBe(messages[0].message.length);
+    expect(data.getUint32(at + 36, true)).toBe(
+      elementAt(messages, 0).message.length,
+    );
   });
 
   it('records chain to the exact end of the file', () => {
@@ -142,13 +146,15 @@ describe('tbbBase', () => {
     ]);
     expect(records).toHaveLength(2);
     for (const [i, message] of [messageA, messageB].entries()) {
-      const { messageOffset, messageLength } = records[i];
+      const { messageOffset, messageLength } = elementAt(records, i);
       expect(messageLength).toBe(message.length);
       expect(
         bytes.subarray(messageOffset, messageOffset + messageLength),
       ).toEqual(message);
     }
-    expect(records[1].messageOffset).toBe(records[1].offset + 0x40);
+    expect(elementAt(records, 1).messageOffset).toBe(
+      elementAt(records, 1).offset + 0x40,
+    );
   });
 
   it('writes receivedAt, flags and defaults', () => {
@@ -157,33 +163,35 @@ describe('tbbBase', () => {
       { message: Uint8Array.of(66) },
     ]);
     const data = view(bytes);
-    expect(data.getUint32(records[0].offset + 12, true)).toBe(7);
-    expect(data.getUint32(records[0].offset + 20, true)).toBe(66);
-    expect(data.getUint32(records[1].offset + 12, true)).toBe(0);
-    expect(data.getUint32(records[1].offset + 20, true)).toBe(0);
-    expect(data.getUint16(records[1].offset + 4, true)).toBe(
+    expect(data.getUint32(elementAt(records, 0).offset + 12, true)).toBe(7);
+    expect(data.getUint32(elementAt(records, 0).offset + 20, true)).toBe(66);
+    expect(data.getUint32(elementAt(records, 1).offset + 12, true)).toBe(0);
+    expect(data.getUint32(elementAt(records, 1).offset + 20, true)).toBe(0);
+    expect(data.getUint16(elementAt(records, 1).offset + 4, true)).toBe(
       TBB_RECORD_HEADER_LENGTH,
     );
   });
 
   it('writes a 0x40 header padded with zeros', () => {
     const { bytes, records } = TBB_BASES['record-header-0x40']();
-    const at = records[1].offset;
+    const at = elementAt(records, 1).offset;
     expect(view(bytes).getUint16(at + 4, true)).toBe(0x40);
     expect(bytes.subarray(at + 40, at + 64).every((b) => b === 0)).toBe(true);
-    expect(records[1].messageOffset).toBe(at + 0x40);
+    expect(elementAt(records, 1).messageOffset).toBe(at + 0x40);
   });
 
   it('garbage items contain no record magic', () => {
     const { bytes, records } = TBB_BASES['garbage-between-records']();
-    const first = records[0].messageOffset + records[0].messageLength;
-    const garbage = bytes.subarray(first, records[1].offset);
+    const first =
+      elementAt(records, 0).messageOffset + elementAt(records, 0).messageLength;
+    const garbage = bytes.subarray(first, elementAt(records, 1).offset);
     expect(Array.from(garbage)).toEqual(
       Array.from({ length: 37 }, (_, i) => (i * 7 + 3) & 0xff),
     );
     expect(containsRecordMagic(garbage)).toBe(false);
-    const second = records[1].messageOffset + records[1].messageLength;
-    const junk = bytes.subarray(second, records[2].offset);
+    const second =
+      elementAt(records, 1).messageOffset + elementAt(records, 1).messageLength;
+    const junk = bytes.subarray(second, elementAt(records, 2).offset);
     expect(junk).toHaveLength(7);
     expect(containsRecordMagic(junk)).toBe(false);
   });
@@ -226,47 +234,47 @@ describe('corrupt bases', () => {
   const expected: Record<(typeof CORRUPT_BASES)[number], () => Uint8Array> = {
     'bad-record-magic': () => {
       const { bytes, records } = tbbBase(items.slice(0, 4));
-      return patchU32(bytes, records[1].offset, 0);
+      return patchU32(bytes, elementAt(records, 1).offset, 0);
     },
     'length-overruns-file': () => {
       const { bytes, records } = tbbBase(items.slice(0, 4));
-      return patchU32(bytes, records[2].offset + 36, 0xfffffff0);
+      return patchU32(bytes, elementAt(records, 2).offset + 36, 0xfffffff0);
     },
     'truncated-tail': () => {
       const { bytes, records } = tbbBase(items.slice(0, 3));
-      return bytes.subarray(0, records[2].offset + 0x30 + 10);
+      return bytes.subarray(0, elementAt(records, 2).offset + 0x30 + 10);
     },
     'truncated-record-header': () => {
       const { bytes, records } = tbbBase(items.slice(0, 3));
-      return bytes.subarray(0, records[2].offset + 20);
+      return bytes.subarray(0, elementAt(records, 2).offset + 20);
     },
     'garbage-between-records': () =>
       tbbBase([
-        items[0],
+        elementAt(items, 0),
         {
           garbage: Uint8Array.from(
             { length: 37 },
             (_, i) => (i * 7 + 3) & 0xff,
           ),
         },
-        items[1],
+        elementAt(items, 1),
         { garbage: Uint8Array.of(0x21, 0x09, 0x70, 0x6a, 0x75, 0x6e, 0x6b) },
-        items[2],
+        elementAt(items, 2),
       ]).bytes,
     'record-header-too-short': () => {
       const { bytes, records } = tbbBase(items.slice(0, 3));
-      return patchU16(bytes, records[1].offset + 4, 0x10);
+      return patchU16(bytes, elementAt(records, 1).offset + 4, 0x10);
     },
     'bad-file-header-length': () =>
       patchU16(tbbBase(items.slice(0, 3)).bytes, 4, 0x0c00),
     'fake-magic-after-bad-magic': () => {
       const { bytes, records } = tbbBase([
-        items[0],
+        elementAt(items, 0),
         { message: carrier, receivedAt: 1_000_000_301 },
-        items[2],
-        items[3],
+        elementAt(items, 2),
+        elementAt(items, 3),
       ]);
-      return patchU32(bytes, records[1].offset, 0);
+      return patchU32(bytes, elementAt(records, 1).offset, 0);
     },
   };
 
@@ -276,7 +284,7 @@ describe('corrupt bases', () => {
 
   it('fake-magic-after-bad-magic hides a record magic inside the swallowed message', () => {
     const { bytes, records } = TBB_BASES['fake-magic-after-bad-magic']();
-    const { messageOffset, messageLength } = records[1];
+    const { messageOffset, messageLength } = elementAt(records, 1);
     expect(
       containsRecordMagic(
         bytes.subarray(messageOffset, messageOffset + messageLength),
@@ -321,7 +329,10 @@ describe('TBB_BASES', () => {
 });
 
 describe('thebat-cases fixture set', () => {
-  const tree = FIXTURE_SETS['thebat-cases'];
+  const tree = defined(
+    FIXTURE_SETS['thebat-cases'],
+    'the thebat-cases fixture set',
+  );
 
   it('lays out the files', () => {
     expect([...tree.keys()]).toEqual([
@@ -337,7 +348,7 @@ describe('thebat-cases fixture set', () => {
 
   it('the valid set carries its .tbi count', () => {
     const tbi = tree.get('valid/MESSAGES.v20180429-5e6f7a8b.tbi');
-    expect(view(tbi!).getUint32(12, true)).toBe(8);
+    expect(view(defined(tbi, 'the .tbi file')).getUint32(12, true)).toBe(8);
   });
 
   it('holds the base bytes', () => {

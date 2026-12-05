@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import type {
   CheckId,
   CheckResult,
@@ -12,6 +13,7 @@ import {
   renderSupportTable,
   type ProbeRun,
 } from '../../../../scripts/browserSupport/renderBrowserSupport';
+import { defined } from '../../helpers/defined';
 
 const CHECK_IDS: CheckId[] = [
   'worker.module',
@@ -71,9 +73,9 @@ describe('renderSupportTable', () => {
     expect(rows[0]).toContain('SQLite version');
     expect(rows[0]).toContain('3.54.1');
     expect(rows[1]).toContain('CSP violations');
-    expect(rows.slice(2).map((row) => row.split('|')[1].trim())).toEqual(
-      CHECK_IDS.map((id) => `\`${id}\``),
-    );
+    expect(
+      rows.slice(2).map((row) => elementAt(row.split('|'), 1).trim()),
+    ).toEqual(CHECK_IDS.map((id) => `\`${id}\``));
   });
 
   it('orders columns by engine then origin', () => {
@@ -82,7 +84,10 @@ describe('renderSupportTable', () => {
       run('chromium', 'http'),
       run('chromium', 'file'),
     ]);
-    const header = table.split('\n').find((line) => line.startsWith('|'))!;
+    const header = defined(
+      table.split('\n').find((line) => line.startsWith('|')),
+      'a table header',
+    );
     expect(header.split('|').map((cell) => cell.trim())).toEqual([
       '',
       'Check',
@@ -104,8 +109,14 @@ describe('renderSupportTable', () => {
       }),
     ]);
     const rows = bodyRows(table);
-    const opfs = rows.find((row) => row.includes('opfs.mainThread'))!;
-    const init = rows.find((row) => row.includes('sqlite.init'))!;
+    const opfs = defined(
+      rows.find((row) => row.includes('opfs.mainThread')),
+      'an opfs.mainThread row',
+    );
+    const init = defined(
+      rows.find((row) => row.includes('sqlite.init')),
+      'a sqlite.init row',
+    );
     expect(opfs).toMatch(/\| no \[1\] \|$/);
     expect(init).toMatch(/\| error \[2\] \|$/);
     expect(table).toContain(

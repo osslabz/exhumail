@@ -1,3 +1,4 @@
+import { elementAt } from '../../src/core/indexedAccess.ts';
 import { concat, MORK_HEADER, type Eol } from './mbox.ts';
 import type { FixtureTree } from './writeFixtureTree.ts';
 
@@ -393,6 +394,9 @@ export const FIXTURE_MESSAGES: Readonly<
     ),
   inlineImageOnly: (eol = 'crlf') => {
     const [contentType, , ...body] = relatedPart('inner');
+    if (contentType === undefined) {
+      throw new Error('A related part starts with its Content-Type line.');
+    }
     return plainMessage({
       subject: 'inline image only',
       eol,
@@ -522,7 +526,10 @@ function entries(
     );
   }
   return messages.map((message, index) => ({
-    separator: typeof separators === 'string' ? separators : separators[index],
+    separator:
+      typeof separators === 'string'
+        ? separators
+        : elementAt(separators, index),
     message,
     eol,
   }));

@@ -12,7 +12,7 @@ function sniffed(
   set: string,
   path: string,
 ): ReturnType<typeof sniffMailboxFormat> {
-  const bytes = FIXTURE_SETS[set].get(path);
+  const bytes = FIXTURE_SETS[set]?.get(path);
   if (!bytes) throw new Error(`${set}/${path} is not in the fixture set`);
   return sniffMailboxFormat(bytes.subarray(0, SNIFF_BYTES));
 }

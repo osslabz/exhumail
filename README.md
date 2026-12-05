@@ -89,7 +89,7 @@ What Exhumail does with a picked folder:
 
 - Mailboxes are found by content: the first 1 KB of every non-empty file decides whether it is mbox or The Bat! `.tbb`, whatever the file is called. An empty file is not read. It counts as an empty mbox only when its summary file, the same name with `.msf` added, sits beside it. Directories such as `cache2`, `extensions` and `storage` are not entered when they sit beside a `prefs.js`, the root of a Thunderbird or Postbox profile. Every other directory is.
 - A folder that holds only `.tbi` index files has no mailboxes. It is skipped and counted in the scan summary.
-- An archive is identified by the name of its root folder, for example `?archive=mail`. A different folder with the same name gets a suffix (`mail-2`).
+- An archive is identified by the name of its root folder, for example `#archive=mail` in the address. A different folder with the same name gets a suffix (`mail-2`).
 - Archives are remembered in IndexedDB. If IndexedDB fails, the folder still opens and nothing is remembered.
 - If the app is already open in another tab, it shows "Exhumail is already open in another tab." The storage pool allows one tab at a time.
 - When the index has to live in memory and the mailboxes add up to more than 1 GB, the app warns before going on.

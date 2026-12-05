@@ -13,11 +13,9 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './opfsFolder';
+import { archiveParam, gotoArchive } from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
-
-const archiveParam = (page: Page) =>
-  new URL(page.url()).searchParams.get('archive');
 
 async function openAndClose(page: Page, dir: string) {
   await openViaInput(page, dir);
@@ -169,7 +167,35 @@ test.describe('remembered with a directory handle', () => {
     expect(await readViolations()).toEqual([]);
   });
 
-  test('?archive= selects among remembered archives', async ({
+  test('the address selects among remembered archives', async ({
+    page,
+    appUrl,
+  }) => {
+    await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await page.getByTestId('close-archive').click();
+    await pickFromOpfs(page, FIXTURE_DIRS.thebat);
+    const requested: string[] = [];
+    page.on('request', (request) => requested.push(request.url()));
+
+    await gotoArchive(page, appUrl, 'thunderbird-profile');
+    await expect(page.getByTestId('archive-name')).toHaveText(
+      'thunderbird-profile',
+    );
+    expect(await readFolderOutline(page)).toEqual(
+      EXPECTED_OUTLINES.thunderbird,
+    );
+    await gotoArchive(page, appUrl, 'thebat-mail');
+    await expect(page.getByTestId('archive-name')).toHaveText('thebat-mail');
+    expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thebat);
+    await gotoArchive(page, appUrl, 'unknown');
+    await expect(page.getByTestId('start-notice')).toHaveText(
+      'No remembered archive "unknown".',
+    );
+
+    expect(requested.filter((url) => url.includes('archive='))).toEqual([]);
+  });
+
+  test('ignores an archive id in the query and removes it', async ({
     page,
     appUrl,
   }) => {
@@ -177,18 +203,11 @@ test.describe('remembered with a directory handle', () => {
     await page.getByTestId('close-archive').click();
     await pickFromOpfs(page, FIXTURE_DIRS.thebat);
 
-    await page.goto(`${appUrl}?archive=thebat-mail`);
-    expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thebat);
-
     await page.goto(`${appUrl}?archive=thunderbird-profile`);
-    expect(await readFolderOutline(page)).toEqual(
-      EXPECTED_OUTLINES.thunderbird,
-    );
 
-    await page.goto(`${appUrl}?archive=unknown`);
-    await expect(page.getByTestId('start-notice')).toHaveText(
-      'No remembered archive "unknown".',
-    );
+    expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thebat);
+    expect(new URL(page.url()).searchParams.has('archive')).toBe(false);
+    expect(archiveParam(page)).toBe('thebat-mail');
   });
 
   test('cancelling the folder picker leaves the start screen unchanged', async ({
@@ -217,7 +236,7 @@ test.describe('remembered with a directory handle', () => {
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
 
-    await page.goto(`${appUrl}?archive=unknown`);
+    await gotoArchive(page, appUrl, 'unknown');
     await page
       .getByRole('button', { name: 'Reopen thunderbird-profile' })
       .click();
@@ -232,7 +251,7 @@ test.describe('remembered with a directory handle', () => {
     appUrl,
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
-    await page.goto(`${appUrl}?archive=unknown`);
+    await gotoArchive(page, appUrl, 'unknown');
     // Stands in for the user declining the browser's permission prompt.
     await page.evaluate(() => {
       FileSystemHandle.prototype.requestPermission = () =>

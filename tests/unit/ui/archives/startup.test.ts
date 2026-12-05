@@ -48,7 +48,7 @@ describe('chooseStartup', () => {
     });
   });
 
-  it('?archive= picks that archive over the most recent one', async () => {
+  it('the archive param picks that archive over the most recent one', async () => {
     const handle = handleWith(granted);
     const older = record('older', 1, handle);
     const choice = await chooseStartup(
@@ -58,7 +58,7 @@ describe('chooseStartup', () => {
     expect(choice).toEqual({ kind: 'open', record: older, handle });
   });
 
-  it('?archive= with an unknown id gives an unknown-archive notice', async () => {
+  it('an unknown archive param gives an unknown-archive notice', async () => {
     expect(
       await chooseStartup([record('a', 1, handleWith(granted))], 'nope'),
     ).toEqual({

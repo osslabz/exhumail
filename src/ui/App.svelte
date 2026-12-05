@@ -37,6 +37,9 @@
   onMount(() => void session.start());
 </script>
 
+<!-- history.replaceState fires no hashchange, so the app's own address writes never come back here. -->
+<svelte:window onhashchange={() => void session.openArchiveParam()} />
+
 {#snippet retryButton(testId: string)}
   <button
     type="button"

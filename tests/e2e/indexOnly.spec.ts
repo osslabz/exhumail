@@ -16,6 +16,7 @@ import {
   stubDirectoryPicker,
 } from './opfsFolder';
 import {
+  archiveParam,
   keepsIndex,
   openReaderCases,
   readRecords,
@@ -36,9 +37,6 @@ const PARTIAL_ARCHIVE_MESSAGES = 3000;
 
 const INDEX_ONLY_COPY =
   'Lists messages from the index. Open the folder again to read them.';
-
-const archiveParam = (page: Page) =>
-  new URL(page.url()).searchParams.get('archive');
 
 const rowBySubject = (page: Page, subject: string) =>
   page.getByTestId('message-row').filter({

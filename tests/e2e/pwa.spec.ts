@@ -100,13 +100,13 @@ test('reopens an archive url offline', async ({ page, context, appUrl }) => {
   const violations = await collectCspViolations(page);
   await becomeControlled(page, appUrl);
   await openReaderCases(page);
-  await expect(page).toHaveURL(/\?archive=/);
+  await expect(page).toHaveURL(/#archive=/);
 
   await context.setOffline(true);
   await page.reload();
 
   await expectStarts(page);
-  await expect(page).toHaveURL(/\?archive=/);
+  await expect(page).toHaveURL(/#archive=/);
   expect(await violations()).toEqual([]);
 });
 

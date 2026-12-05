@@ -124,7 +124,7 @@ The hosted build registers a service worker that precaches the app files. `tests
 | Check | Chromium | Firefox | WebKit |
 | --- | --- | --- | --- |
 | Starts offline after the first visit, opens an archive | ran | ran | ran |
-| Reopens a `?archive=` URL offline | ran | ran | ran |
+| Reopens a `#archive=` URL offline | ran | ran | ran |
 | Caches app files only | ran | ran | ran |
 | Works offline under `/exhumail/` | ran | skipped | skipped |
 | Installable | ran | skipped | skipped |

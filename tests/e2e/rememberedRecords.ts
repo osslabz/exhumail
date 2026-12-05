@@ -16,6 +16,19 @@ export const keepsIndex = ({
   origin: string;
 }) => browserName !== 'webkit' && origin === 'http';
 
+/** The archive id the address names. */
+export const archiveParam = (page: Page): string | null =>
+  new URLSearchParams(new URL(page.url()).hash.slice(1)).get('archive');
+
+/** Navigates to an archive's address. From a page of the app this changes only the fragment, so the page does not reload. */
+export async function gotoArchive(
+  page: Page,
+  appUrl: string,
+  archiveId: string,
+): Promise<void> {
+  await page.goto(`${appUrl}#archive=${archiveId}`);
+}
+
 export interface StoredRecord {
   id: string;
   rootName: string;

@@ -13,7 +13,7 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 
 ## Firefox and Safari
 
-- [ ] Open a folder, restart the browser, load the app. The archive is listed with `Choose the folder again.` Click `Reopen <name>`, pick the same folder, and the archive opens with the same `?archive=` id.
+- [ ] Open a folder, restart the browser, load the app. The archive is listed with `Choose the folder again.` Click `Reopen <name>`, pick the same folder, and the archive opens with the same `#archive=` id.
 
 ## Every browser
 

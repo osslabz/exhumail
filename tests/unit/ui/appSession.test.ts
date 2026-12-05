@@ -724,6 +724,52 @@ describe('AppSession', () => {
       expect(worker.closeArchive).not.toHaveBeenCalled();
       expect(session.state.view).toMatchObject({ archiveId: 'mail' });
     });
+
+    describe('leaves a scan that started while permission was asked', () => {
+      async function permissionAnsweredDuringScan(
+        answer: (
+          permission: ReturnType<typeof deferred<PermissionState>>,
+        ) => void,
+      ) {
+        const scan = deferred<ScanResult>();
+        const permission = deferred<PermissionState>();
+        const { session, worker } = await started(
+          fakeWorker({ scanFolder: () => scan.promise }),
+        );
+        const { handle } = handleAnswering('Renamed', () => permission.promise);
+
+        const reopening = session.reopenRemembered(remembered, handle);
+        const opening = session.open(source);
+        answer(permission);
+        await reopening;
+
+        expect(worker.closeArchive).not.toHaveBeenCalled();
+        expect(session.state.view).toEqual({
+          kind: 'scanning',
+          rootName: 'mail',
+        });
+
+        scan.resolve(scanWith(2));
+        await opening;
+
+        expect(session.state.view).toMatchObject({
+          kind: 'archive',
+          archiveId: 'mail',
+        });
+      }
+
+      it('when permission is denied', async () => {
+        await permissionAnsweredDuringScan((permission) =>
+          permission.resolve('denied'),
+        );
+      });
+
+      it('when the permission request fails', async () => {
+        await permissionAnsweredDuringScan((permission) =>
+          permission.reject(new DOMException('gone', 'NotFoundError')),
+        );
+      });
+    });
   });
 
   describe('remembered archives keep their id', () => {

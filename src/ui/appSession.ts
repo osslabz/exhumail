@@ -186,22 +186,22 @@ export class AppSession implements StateSource<AppState> {
     record: ArchiveRecord,
     handle: FileSystemDirectoryHandle,
   ): Promise<void> {
-    // The fallback to the index skips the scanning guard, so it is checked here.
-    if (this.state.view.kind === 'scanning') return;
+    // The fallback to the index skips the scanning guard, so it is checked here and again after the prompt.
+    if (this.isScanning()) return;
     const { connection } = this;
     let permission: PermissionState;
     try {
       permission =
         (await handle.requestPermission?.({ mode: 'read' })) ?? 'granted';
     } catch (error) {
-      if (!this.isCurrent(connection)) return;
+      if (!this.isCurrent(connection) || this.isScanning()) return;
       await this.fallBackToIndex(record, {
         kind: 'unreadable',
         reason: describeError(error),
       });
       return;
     }
-    if (!this.isCurrent(connection)) return;
+    if (!this.isCurrent(connection) || this.isScanning()) return;
     if (permission === 'granted') await this.openRemembered(record, handle);
     else await this.fallBackToIndex(record, { kind: 'no-permission' });
   }
@@ -261,6 +261,11 @@ export class AppSession implements StateSource<AppState> {
   /** A view change worked out with a connection that failed or was replaced is dropped. */
   private isCurrent(connection: WorkerConnection): boolean {
     return connection === this.connection && !this.connectionFailed;
+  }
+
+  // A method, so a check after an await is not narrowed away by the same check before it.
+  private isScanning(): boolean {
+    return this.state.view.kind === 'scanning';
   }
 
   private async openRemembered(

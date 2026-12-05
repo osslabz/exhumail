@@ -225,3 +225,18 @@ export function neutraliseDeclarations(css: string): NeutralCss | undefined {
     return undefined;
   }
 }
+
+/**
+ * The `background-image` declaration for an image URL, as the browser's CSS parser serialises
+ * it; empty when the value does not parse as one `background-image` or no parser is available.
+ */
+export function backgroundImageDeclaration(url: string): string {
+  try {
+    const style = inertStyle('');
+    const quoted = url.replace(/["\\]/g, encodeURIComponent);
+    style.backgroundImage = `url("${quoted}")`;
+    return style.cssText;
+  } catch {
+    return '';
+  }
+}

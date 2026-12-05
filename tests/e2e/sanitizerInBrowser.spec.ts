@@ -175,6 +175,8 @@ const CSS_PAYLOADS: Record<string, string> = {
   'escaped scheme': `<p style="width:50px;height:20px;background-image:var(--n, url(https\\:\\/\\/remote.exhumail.test/vec-cnt-esc.png))">x</p>`,
   'markup in a string': `<style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-styleout.png\\3e "}</style><p>x</p>`,
   'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
+  'body background closes its string': `<body background="data:image/png,&quot;), url(&quot;${R}/vec-body-quote.png"><p>x</p></body>`,
+  'body background breaks out of its url': `<body background="data:image/png,&#12;);background-image:url(${R}/vec-body-background.png);--x:("><p>x</p></body>`,
 };
 
 for (const [name, html] of Object.entries(CSS_PAYLOADS)) {

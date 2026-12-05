@@ -6,6 +6,7 @@ import {
 import { resolveCidUrl } from './cidImages';
 import type { MessageDocumentParts } from './messageDocument';
 import {
+  backgroundImageDeclaration,
   holdBack,
   mayFetch,
   neutraliseDeclarations,
@@ -238,8 +239,8 @@ class ImagePolicy {
       ? url
       : resolveCidUrl(url, this.options.cidImages);
     if (image !== undefined) {
-      const quoted = image.replace(/["\\]/g, encodeURIComponent);
-      this.bodyDeclarations.unshift(`background-image: url("${quoted}");`);
+      const declaration = backgroundImageDeclaration(image);
+      if (declaration !== '') this.bodyDeclarations.unshift(declaration);
     } else if (REMOTE_IMAGE_URL.test(url) || PROTOCOL_RELATIVE_URL.test(url)) {
       this.held.add(url);
     }

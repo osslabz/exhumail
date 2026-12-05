@@ -482,6 +482,41 @@ describe('sanitizeMessageHtml', () => {
       ).toContain(PIXEL_URI);
     });
 
+    it('adds no declaration from a body background that breaks out of its url', () => {
+      const html = `<body background="data:image/png,&#12;);background-image:url(${REMOTE}/bg.png);--x:("><p>Hi</p></body>`;
+      for (const allowRemoteImages of [false, true]) {
+        const result = sanitize(html, { allowRemoteImages });
+        expect(result.body).toBe('<p>Hi</p>');
+        expect(result.heldBackUrls).toBe(0);
+      }
+    });
+
+    it('keeps a quote in the body background inside its url', () => {
+      const wrapper = wrapperOf(
+        `<body background="data:image/png,&quot;), url(&quot;${REMOTE}/bg.png"><p>Hi</p></body>`,
+      );
+      expect(wrapper.style.backgroundImage).toMatch(/^url\("data:[^"]*"\)$/);
+    });
+
+    it('lets the body style override its background attribute', () => {
+      const wrapper = wrapperOf(
+        `<body background="${DATA_IMAGE}" style="background-image: none"><p>Hi</p></body>`,
+      );
+      expect(wrapper.style.backgroundImage).toBe('none');
+    });
+
+    it('drops the body background when the browser cannot parse CSS', () => {
+      vi.spyOn(
+        window.document.implementation,
+        'createHTMLDocument',
+      ).mockImplementation(() => {
+        throw new Error('no inert document');
+      });
+      expect(
+        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).body,
+      ).toBe('<p>Hi</p>');
+    });
+
     it('drops and counts a remote background of the body, even after the opt-in', () => {
       const html = `<body background="${REMOTE}/bg.png"><p>Hi</p></body>`;
       const blocked = sanitize(html);

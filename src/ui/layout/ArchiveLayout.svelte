@@ -10,6 +10,7 @@
     type PaneLayout,
     type SplitterId,
   } from './paneLayout';
+  import { paneHidden, type ArchivePane } from './narrowPane';
   import Splitter from './Splitter.svelte';
 
   interface Props {
@@ -17,8 +18,10 @@
     onLayout: (layout: PaneLayout) => void;
     /** Shows a drag's layout on every move; the release saves it through onLayout. */
     onLayoutPreview: (layout: PaneLayout) => void;
-    /** Called when the pane that held focus collapses. */
-    onFocusList: () => void;
+    /** Called when the pane that held focus is hidden. */
+    onFocusLost: () => void;
+    /** In the narrow layout, the one pane on screen; absent in the wide layout. */
+    shownPane?: ArchivePane;
     readerPane?: HTMLElement;
     topBar: Snippet;
     banner?: Snippet;
@@ -32,7 +35,8 @@
     layout,
     onLayout,
     onLayoutPreview,
-    onFocusList,
+    onFocusLost,
+    shownPane,
     readerPane = $bindable(),
     topBar,
     banner,
@@ -47,14 +51,18 @@
   const resizeTo = (splitter: SplitterId) => (width: number) =>
     onLayoutPreview(resizePane(layout, splitter, width, containerWidth));
 
+  const narrow = $derived(shownPane !== undefined);
+
   let foldersPane: HTMLElement;
+  let listPane: HTMLElement;
   let focusLost = false;
 
-  // Before the DOM updates, so the collapsing pane still holds the focus.
+  // Before the DOM updates, so the pane being hidden still holds the focus.
   $effect.pre(() => {
     const hidden = [
-      layout.foldersCollapsed ? foldersPane : undefined,
-      layout.readerCollapsed ? readerPane : undefined,
+      paneHidden('folders', layout, shownPane) ? foldersPane : undefined,
+      paneHidden('list', layout, shownPane) ? listPane : undefined,
+      paneHidden('reader', layout, shownPane) ? readerPane : undefined,
     ];
     untrack(() => {
       focusLost = hidden.some((pane) => pane?.contains(document.activeElement));
@@ -63,10 +71,11 @@
 
   $effect(() => {
     void layout;
+    void shownPane;
     untrack(() => {
       if (!focusLost) return;
       focusLost = false;
-      onFocusList();
+      onFocusLost();
     });
   });
 
@@ -79,8 +88,11 @@
 
 <div
   class="layout"
-  style:grid-template-columns={gridColumns(layout, containerWidth)}
-  style:min-width="{LAYOUT_MIN_WIDTH}px"
+  class:narrow
+  style:grid-template-columns={narrow
+    ? undefined
+    : gridColumns(layout, containerWidth)}
+  style:min-width={narrow ? undefined : `${LAYOUT_MIN_WIDTH}px`}
   bind:clientWidth={containerWidth}
 >
   <header>
@@ -95,12 +107,12 @@
     data-testid="folders-pane"
     aria-label="Folders"
     bind:this={foldersPane}
-    hidden={layout.foldersCollapsed}
+    hidden={paneHidden('folders', layout, shownPane)}
   >
     {@render folders()}
   </nav>
   <main>
-    <div class="splitter-slot after-folders">
+    <div class="splitter-slot after-folders" hidden={narrow}>
       <Splitter
         id="folders"
         bounds={splitterBounds(layout, 'folders', containerWidth)}
@@ -117,10 +129,15 @@
       class="pane list"
       data-testid="list-pane"
       aria-label="Messages"
+      bind:this={listPane}
+      hidden={paneHidden('list', layout, shownPane)}
     >
       {@render list()}
     </section>
-    <div class="splitter-slot after-list" hidden={layout.readerCollapsed}>
+    <div
+      class="splitter-slot after-list"
+      hidden={narrow || layout.readerCollapsed}
+    >
       <Splitter
         id="list"
         bounds={splitterBounds(layout, 'list', containerWidth)}
@@ -140,7 +157,7 @@
       aria-label="Message"
       tabindex="0"
       bind:this={readerPane}
-      hidden={layout.readerCollapsed}
+      hidden={paneHidden('reader', layout, shownPane)}
     >
       {@render reader()}
     </section>
@@ -210,5 +227,13 @@
   .pane {
     overflow: auto;
     background: var(--pane);
+  }
+
+  .narrow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .narrow .pane {
+    grid-column: 1;
   }
 </style>

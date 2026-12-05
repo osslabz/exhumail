@@ -276,40 +276,34 @@ test('keeps every pane on screen in a narrower window', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await page.setViewportSize({ width: 900, height: 900 });
+  await page.setViewportSize({ width: 1000, height: 900 });
   await expect(page.getByTestId('folders-pane')).toHaveJSProperty(
     'offsetWidth',
-    208,
+    240,
   );
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
+  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(388);
   const reader = await boxOf(page.getByTestId('reader-pane'));
   expect(reader.width).toBe(360);
-  expect(reader.x + reader.width).toBe(900);
+  expect(reader.x + reader.width).toBe(1000);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    900,
+    1000,
   );
 });
 
-test('scrolls sideways instead of squeezing panes below their minimums', async ({
-  page,
-  appUrl,
-}) => {
+test('shows one pane at a time below 1000 px', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  await page.setViewportSize({ width: 700, height: 900 });
-  await expect(page.getByTestId('folders-pane')).toHaveJSProperty(
-    'offsetWidth',
-    160,
-  );
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
-  const reader = await boxOf(page.getByTestId('reader-pane'));
-  expect(reader.width).toBe(360);
-  expect(reader.x + reader.width).toBe(852);
+  await page.setViewportSize({ width: 999, height: 900 });
+  await expect(page.getByTestId('folders-pane')).toBeHidden();
+  await expect(page.getByTestId('reader-pane')).toBeHidden();
+  const list = await boxOf(page.getByTestId('list-pane'));
+  expect(list.x).toBe(0);
+  expect(list.width).toBe(999);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    852,
+    999,
   );
   const status = await boxOf(page.getByTestId('status-bar'));
-  expect(status.x + status.width).toBe(852);
+  expect(status.x + status.width).toBe(999);
 });
 
 test('saves a dragged width when the pointer is released', async ({

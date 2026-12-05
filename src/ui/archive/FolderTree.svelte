@@ -19,9 +19,12 @@
     /** Messages per raw folder path; a folder without a row has no count. */
     counts?: ReadonlyMap<string, number>;
     onSelect: (path: string, options?: SelectFolderOptions) => void;
+    /** Shows the messages of a folder chosen with a click. */
+    onOpen: (path: string) => void;
   }
 
-  const { root, archiveId, selectedPath, counts, onSelect }: Props = $props();
+  const { root, archiveId, selectedPath, counts, onSelect, onOpen }: Props =
+    $props();
 
   const store = browserPreferenceStore();
   const collapsed = new SvelteSet(
@@ -59,6 +62,11 @@
     [...items].find((item) => item.dataset.path === path)?.focus();
   }
 
+  /** Focuses the tree's tab stop, the selected folder. */
+  export function focus() {
+    focusItem(tabStop);
+  }
+
   function click(event: MouseEvent) {
     if (!(event.target instanceof Element)) return;
     const item = itemOf(event.target);
@@ -68,6 +76,7 @@
     } else if (event.target.closest('[data-folder-row]')) {
       onSelect(item.dataset.path);
       focusItem(item.dataset.path);
+      onOpen(item.dataset.path);
     }
   }
 

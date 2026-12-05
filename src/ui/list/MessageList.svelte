@@ -27,8 +27,10 @@
     onIncludeDeleted: (value: boolean) => void;
     empty: EmptyListDescription;
     onSearchAllFolders: () => void;
-    /** Opens the selected message: called for a double-click on a row. */
+    /** Opens the selected message: called for a double-click on a row, or a click with openOnClick. */
     onOpen: () => void;
+    /** A click on a row also opens it, as in the narrow layout. */
+    openOnClick: boolean;
   }
 
   const {
@@ -43,6 +45,7 @@
     empty,
     onSearchAllFolders,
     onOpen,
+    openOnClick,
   }: Props = $props();
 
   const MOVE_KEYS: Record<string, ListMove> = {
@@ -113,6 +116,23 @@
     untrack(keepSelectionInPlace);
   });
 
+  // A hidden viewport reads scrollTop 0 while the browser keeps its offset, so the offset is read back once shown.
+  let shownBefore = false;
+  $effect(() => {
+    const shown = viewportHeight > 0;
+    if (shown && !shownBefore) untrack(restoreScroll);
+    shownBefore = shown;
+  });
+
+  function restoreScroll() {
+    if (viewport) scrollTop = viewport.scrollTop;
+  }
+
+  // A scroll event can arrive after the list hid, before the height reports 0, so the element is asked directly.
+  function followScroll() {
+    if (viewport && viewport.clientHeight > 0) scrollTop = viewport.scrollTop;
+  }
+
   export function resetScroll() {
     if (viewport) viewport.scrollTop = 0;
     scrollTop = 0;
@@ -153,6 +173,7 @@
     const row = targetRow(event);
     if (!row) return;
     controls.select(Number(row.dataset.messageId), Number(row.dataset.index));
+    if (openOnClick) onOpen();
   }
 
   // The clicks before it have already selected the row.
@@ -287,7 +308,7 @@
       style:--row-height="{ROW_HEIGHT}px"
       bind:this={viewport}
       bind:clientHeight={viewportHeight}
-      onscroll={() => viewport && (scrollTop = viewport.scrollTop)}
+      onscroll={followScroll}
       onclick={click}
       ondblclick={doubleClick}
       onkeydown={keydown}
@@ -404,6 +425,10 @@
     gap: 0.75rem;
     align-items: center;
     padding: 0.25rem 0.5rem;
+  }
+
+  .summary {
+    flex-wrap: wrap;
   }
 
   .show-deleted {

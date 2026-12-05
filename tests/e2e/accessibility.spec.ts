@@ -117,6 +117,26 @@ test('the archive view has no axe violations in dark mode', async ({
   await expectNoViolationsInEveryState(page);
 });
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the narrow layout has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openHtmlShowcase(page, appUrl);
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Messages', exact: true }).click();
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByRole('button', { name: 'Folders', exact: true }).click();
+    await expect(page.getByTestId('folders-pane')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
 test('exposes tree, listbox and splitters with their roles', async ({
   page,
   appUrl,

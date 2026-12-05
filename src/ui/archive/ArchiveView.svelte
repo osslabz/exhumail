@@ -1,6 +1,7 @@
 <script lang="ts">
   import type * as Comlink from 'comlink';
   import { onMount, tick, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import logoUrl from '../../../public/icon.svg';
   import type { ScanResult } from '../../core/archive/model';
   import type {
@@ -41,6 +42,11 @@
     toggleCollapsed,
     type PaneLayout,
   } from '../layout/paneLayout';
+  import {
+    backControl,
+    NARROW_LAYOUT_QUERY,
+    type ArchivePane,
+  } from '../layout/narrowPane';
   import StatusBar from '../layout/StatusBar.svelte';
   import {
     browserPreferenceStore,
@@ -98,6 +104,34 @@
   }>();
   let searchBar = $state<{ focus(): void; focusAndSelect(): void }>();
   let readerPane = $state<HTMLElement>();
+  let folderTree = $state<{ focus(): void }>();
+
+  const narrowLayout = new MediaQuery(NARROW_LAYOUT_QUERY);
+  /** The one pane on screen in the narrow layout, undefined in the wide one; entering narrow shows the list. */
+  let narrowPane = $derived<ArchivePane | undefined>(
+    narrowLayout.current ? 'list' : undefined,
+  );
+  const back = $derived(
+    narrowPane === undefined ? undefined : backControl(narrowPane),
+  );
+
+  async function showPane(pane: ArchivePane) {
+    narrowPane = pane;
+    // Shows the pane before anyone focuses it.
+    await tick();
+    focusPane(pane);
+  }
+
+  function focusPane(pane: ArchivePane) {
+    if (pane === 'folders') folderTree?.focus();
+    else if (pane === 'list') messageList?.focus();
+    else readerPane?.focus();
+  }
+
+  function focusShownPane() {
+    if (narrowPane === undefined) messageList?.focus();
+    else focusPane(narrowPane);
+  }
 
   // The view is made for one archive, so the initial props are the ones to use.
   const model = untrack(
@@ -155,12 +189,35 @@
     return () => model.dispose();
   });
 
-  /** Makes the selected message visible: reveals a collapsed reading pane and stores that. */
+  /** Shows the selected message: the reader screen when narrow, else a collapsed reading pane revealed and stored. */
   async function openMessage() {
+    if (narrowPane !== undefined) {
+      if (selectedId !== null) await showPane('reader');
+      return;
+    }
     if (!layout.readerCollapsed) return;
     changeLayout(toggleCollapsed(layout, 'reader'));
     // Shows the pane before anyone focuses it.
     await tick();
+  }
+
+  /** Whether the last click opened the reader screen of the narrow layout. */
+  let clickOpenedReader = false;
+
+  function openFromList() {
+    clickOpenedReader = narrowPane !== undefined;
+    void openMessage();
+  }
+
+  // The second click of a double-click that opened the reader would land on its links and buttons.
+  function ignoreDoubleClickEnd(event: MouseEvent) {
+    const followsOpen = clickOpenedReader;
+    clickOpenedReader = false;
+    const inReader =
+      event.target instanceof Node && readerPane?.contains(event.target);
+    if (!followsOpen || event.detail < 2 || !inReader) return;
+    event.preventDefault();
+    event.stopPropagation();
   }
 
   /** The open-message command: openMessage(), then focus on the reader. */
@@ -186,67 +243,93 @@
     commands[command]();
   }
 
+  function enterFolder(path: string) {
+    if (narrowPane === undefined) return;
+    model.selectFolder(path);
+    void showPane('list');
+  }
+
   function searchAllFolders() {
     model.selectFolder('');
     searchBar?.focus();
   }
 </script>
 
-<svelte:document onkeydown={keydown} />
+<svelte:document onkeydown={keydown} onclickcapture={ignoreDoubleClickEnd} />
 
 <ArchiveLayout
   {layout}
   onLayout={changeLayout}
   onLayoutPreview={previewLayout}
-  onFocusList={() => messageList?.focus()}
+  onFocusLost={focusShownPane}
+  shownPane={narrowPane}
   bind:readerPane
 >
   {#snippet topBar()}
-    <div class="top-bar">
+    <div class="top-bar" class:narrow={narrowPane !== undefined}>
+      {#if back}
+        <button
+          type="button"
+          class="quiet"
+          onclick={() => void showPane(back.target)}
+        >
+          <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M10 3 5 8l5 5" />
+          </svg>
+          {back.label}
+        </button>
+      {/if}
       <img class="app-logo" data-testid="app-logo" src={logoUrl} alt="" />
       <span class="app-name" data-testid="app-name">Exhumail</span>
       <h1 data-testid="archive-name">{rootName.normalize('NFC')}</h1>
-      <SearchBar
-        bind:this={searchBar}
-        {query}
-        onQuery={(text: string) => model.setQuery(text)}
-        {scopeName}
-        onClearScope={() => model.selectFolder('')}
-        {warnings}
-        folders={searchFolders}
-        folderPath={folderPath === '' ? null : folderPath}
-        onFolder={(path: string | null) => model.selectFolder(path ?? '')}
-        onFocusList={() => messageList?.focus()}
-        {resultCount}
-      />
-      <button
-        type="button"
-        class="icon"
-        data-testid="toggle-folders"
-        aria-label="Folder pane"
-        use:tooltip
-        aria-pressed={!layout.foldersCollapsed}
-        onclick={() => changeLayout(toggleCollapsed(layout, 'folders'))}
+      <div
+        class="search-slot"
+        hidden={narrowPane !== undefined && narrowPane !== 'list'}
       >
-        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
-          <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-          <path d="M6 2.5v11" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        class="icon"
-        data-testid="toggle-reader"
-        aria-label="Reading pane"
-        use:tooltip
-        aria-pressed={!layout.readerCollapsed}
-        onclick={() => changeLayout(toggleCollapsed(layout, 'reader'))}
-      >
-        <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
-          <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-          <path d="M10 2.5v11" />
-        </svg>
-      </button>
+        <SearchBar
+          bind:this={searchBar}
+          {query}
+          onQuery={(text: string) => model.setQuery(text)}
+          {scopeName}
+          onClearScope={() => model.selectFolder('')}
+          {warnings}
+          folders={searchFolders}
+          folderPath={folderPath === '' ? null : folderPath}
+          onFolder={(path: string | null) => model.selectFolder(path ?? '')}
+          onFocusList={() => messageList?.focus()}
+          {resultCount}
+        />
+      </div>
+      {#if narrowPane === undefined}
+        <button
+          type="button"
+          class="icon"
+          data-testid="toggle-folders"
+          aria-label="Folder pane"
+          use:tooltip
+          aria-pressed={!layout.foldersCollapsed}
+          onclick={() => changeLayout(toggleCollapsed(layout, 'folders'))}
+        >
+          <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <path d="M6 2.5v11" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon"
+          data-testid="toggle-reader"
+          aria-label="Reading pane"
+          use:tooltip
+          aria-pressed={!layout.readerCollapsed}
+          onclick={() => changeLayout(toggleCollapsed(layout, 'reader'))}
+        >
+          <svg class="line-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
+            <path d="M10 2.5v11" />
+          </svg>
+        </button>
+      {/if}
       <button
         type="button"
         class="icon"
@@ -323,12 +406,14 @@
   {/snippet}
   {#snippet folders()}
     <FolderTree
+      bind:this={folderTree}
       root={tree}
       {archiveId}
       selectedPath={folderPath}
       counts={folderCounts}
       onSelect={(path: string, options?: SelectFolderOptions) =>
         model.selectFolder(path, options)}
+      onOpen={enterFolder}
     />
   {/snippet}
   {#snippet list()}
@@ -344,7 +429,8 @@
       onIncludeDeleted={(value: boolean) => model.setIncludeDeleted(value)}
       empty={emptyList}
       onSearchAllFolders={searchAllFolders}
-      onOpen={() => void openMessage()}
+      onOpen={openFromList}
+      openOnClick={narrowPane !== undefined}
     />
   {/snippet}
   {#snippet reader()}
@@ -404,6 +490,37 @@
   h1 {
     margin: 0;
     font-size: var(--text-md);
+  }
+
+  .search-slot {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .search-slot[hidden] {
+    display: none;
+  }
+
+  .narrow {
+    flex-wrap: wrap;
+  }
+
+  .narrow .search-slot {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .narrow :is(.app-logo, .app-name) {
+    display: none;
+  }
+
+  .narrow h1 {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .banner,

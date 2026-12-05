@@ -235,7 +235,7 @@
 
   .row {
     display: grid;
-    grid-template-columns: 8rem 1fr;
+    grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
     gap: 0.5rem;
     align-items: center;
     margin: 0;
@@ -262,6 +262,7 @@
 
   .dates {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     align-items: center;
   }

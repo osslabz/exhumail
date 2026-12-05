@@ -25,7 +25,10 @@ test('chromium over http uses opfs-sahpool', async ({
 }) => {
   test.skip(browserName !== 'chromium' || origin !== 'http');
   await page.goto('/');
-  await expect(page.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
 });
 
 // The second tab waits for the first one's storage lock before it gives up.
@@ -41,7 +44,10 @@ test('a second tab stops with a message while the first holds the pool and start
   );
   const pageA = await context.newPage();
   await pageA.goto('/');
-  await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
   const entriesBefore = await countPoolEntries(pageA);
 
   const pageB = await context.newPage();
@@ -66,9 +72,13 @@ test('a second tab stops with a message while the first holds the pool and start
     .toBe(false);
   await pageB.getByTestId('retry-locked').click();
 
-  await expect(pageB.getByTestId('storage-mode')).toHaveText('opfs-sahpool', {
-    timeout: LOCK_WAIT_TIMEOUT_MS,
-  });
+  await expect(pageB.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+    {
+      timeout: LOCK_WAIT_TIMEOUT_MS,
+    },
+  );
 });
 
 test('a second tab starts once the first tab is closed and Try again is pressed', async ({
@@ -81,7 +91,10 @@ test('a second tab starts once the first tab is closed and Try again is pressed'
   );
   const pageA = await context.newPage();
   await pageA.goto('/');
-  await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
   const pageB = await context.newPage();
   await pageB.goto('/');
 
@@ -100,9 +113,13 @@ test('a second tab starts once the first tab is closed and Try again is pressed'
 
   await pageA.close();
   await main.getByRole('button', { name: 'Try again' }).click();
-  await expect(pageB.getByTestId('storage-mode')).toHaveText('opfs-sahpool', {
-    timeout: LOCK_WAIT_TIMEOUT_MS,
-  });
+  await expect(pageB.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+    {
+      timeout: LOCK_WAIT_TIMEOUT_MS,
+    },
+  );
   await expect(
     pageB.getByRole('button', { name: 'Open folder' }),
   ).toBeVisible();
@@ -204,7 +221,7 @@ test('single-file build loads and reports a storage mode', async ({
   const error = page.getByTestId('startup-error');
   await expect(storage.or(error)).toBeVisible({ timeout: 15_000 });
   const outcome = (await storage.isVisible())
-    ? { storage: await storage.textContent() }
+    ? { storage: await storage.getAttribute('data-mode') }
     : { error: await error.textContent() };
   await testInfo.attach('file-origin-outcome', {
     body: JSON.stringify(outcome, null, 2),

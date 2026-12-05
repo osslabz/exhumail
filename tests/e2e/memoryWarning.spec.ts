@@ -51,7 +51,7 @@ test('warns before indexing a large archive in memory mode', async ({
   await openViaInput(page, largeArchiveDir);
   await expect(page.getByTestId('archive-name')).toBeVisible();
 
-  const mode = await page.getByTestId('storage-mode').textContent();
+  const mode = await page.getByTestId('storage-mode').getAttribute('data-mode');
   test
     .info()
     .annotations.push({ type: 'storage-mode', description: mode ?? '' });

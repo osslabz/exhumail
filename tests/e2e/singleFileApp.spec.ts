@@ -162,7 +162,9 @@ test('removes a remembered archive from disk', async ({ page, appUrl }) => {
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);
   await page.getByTestId('close-archive').click();
-  const storageMode = await page.getByTestId('storage-mode').innerText();
+  const storageMode = await page
+    .getByTestId('storage-mode')
+    .getAttribute('data-mode');
 
   await page.getByRole('button', { name: 'Remove reader-cases' }).click();
   await page.getByTestId('remove-archive-confirm').click();

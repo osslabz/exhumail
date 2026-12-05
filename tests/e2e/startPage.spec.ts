@@ -1,4 +1,5 @@
 import { AxeBuilder } from '@axe-core/playwright';
+import { describeStorageMode } from '../../src/ui/storage/storageModeText.ts';
 import { collectCspViolations } from './cspViolations';
 import { dropFileOn, reportsDropEffect } from './fileDrop';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
@@ -45,12 +46,21 @@ test('says the index outlasts the page only where it does', async ({
   await page.goto(appUrl);
   const mode = page.getByTestId('storage-mode');
   await expect(mode).not.toBeEmpty();
-  const persistent = (await mode.textContent()) === 'opfs-sahpool';
+  const persistent = (await mode.getAttribute('data-mode')) === 'opfs-sahpool';
   await expect(page.getByTestId('start-points')).toContainText(
     persistent
       ? 'The index stays, so reopening is instant.'
       : 'The index is kept only while this page is open.',
   );
+});
+
+test('names the storage mode in words', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  const mode = await page.getByTestId('storage-mode').getAttribute('data-mode');
+  await expect(page.getByTestId('storage-mode')).toHaveText(
+    describeStorageMode(mode as 'opfs-sahpool' | 'memory'),
+  );
+  await expect(page.getByTestId('storage-mode')).not.toContainText('opfs');
 });
 
 test('says up front when this browser asks for the folder on each visit', async ({

@@ -15,6 +15,7 @@
   import StartLayout from './start/StartLayout.svelte';
   import StartScreen from './start/StartScreen.svelte';
   import type { StartNotice } from './start/startNotice';
+  import { describeStorageMode } from './storage/storageModeText';
   import UpdateNotice from './pwa/UpdateNotice.svelte';
   import { watchForUpdates, type PendingUpdate } from './pwa/updates';
   import { createWorkerClient } from './workerClient';
@@ -118,7 +119,9 @@
           onRemove={(record: ArchiveRecord) => session.remove(record)}
         />
         <footer>
-          Storage: <span data-testid="storage-mode">{storage.mode}</span>
+          <span data-testid="storage-mode" data-mode={storage.mode}>
+            {describeStorageMode(storage.mode)}
+          </span>
         </footer>
       {/if}
       <FolderMismatchDialog

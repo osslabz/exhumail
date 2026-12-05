@@ -164,7 +164,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.skip(origin !== 'http');
     const pageA = await context.newPage();
     await pageA.goto('/');
-    await expect(pageA.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+    await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
+      'data-mode',
+      'opfs-sahpool',
+    );
     const pageB = await context.newPage();
     await pageB.emulateMedia({ colorScheme });
     await pageB.goto('/');

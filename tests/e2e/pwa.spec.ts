@@ -228,7 +228,8 @@ test.describe('in Chromium', () => {
             }),
           )
           .toEqual({ controlled: true, waiting: null });
-        await expect(page.getByTestId('storage-mode')).toHaveText(
+        await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+          'data-mode',
           'opfs-sahpool',
         );
         await expect(page.getByTestId('storage-locked')).toHaveCount(0);
@@ -290,7 +291,8 @@ test.describe('in Chromium', () => {
 
         await expect.poll(() => wasReloaded(indexing)).toBe(true);
         await expect(indexing.getByTestId('update-available')).toHaveCount(0);
-        await expect(indexing.getByTestId('storage-mode')).toHaveText(
+        await expect(indexing.getByTestId('storage-mode')).toHaveAttribute(
+          'data-mode',
           'opfs-sahpool',
         );
       } finally {

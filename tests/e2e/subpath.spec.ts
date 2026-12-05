@@ -13,7 +13,10 @@ test('hosted build works when served from the /exhumail/ subpath', async ({
 }) => {
   const readViolations = await collectCspViolations(page);
   await page.goto(SUBPATH_URL);
-  await expect(page.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
   expect(await readViolations()).toEqual([]);
 });
 

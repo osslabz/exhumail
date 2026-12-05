@@ -61,7 +61,9 @@ test('removes an archive and says so', async ({ page, appUrl }) => {
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await page.getByTestId('close-archive').click();
-  const storageMode = await page.getByTestId('storage-mode').innerText();
+  const storageMode = await page
+    .getByTestId('storage-mode')
+    .getAttribute('data-mode');
 
   await removeButton(page, 'reader-cases').click();
 

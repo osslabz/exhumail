@@ -1,8 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { StorageMode } from '../../worker/api';
+  import { describeStorageMode } from '../storage/storageModeText';
 
   interface Props {
-    storageMode: string;
+    storageMode: StorageMode;
     scanSummary?: string;
     index: Snippet;
     storageUsage: Snippet;
@@ -15,7 +17,9 @@
   <div class="index">{@render index()}</div>
   <div class="facts">
     {@render storageUsage()}
-    <span data-testid="storage-mode">{storageMode}</span>
+    <span data-testid="storage-mode" data-mode={storageMode}>
+      {describeStorageMode(storageMode)}
+    </span>
     {#if scanSummary !== undefined}
       <span data-testid="scan-summary">{scanSummary}</span>
     {/if}

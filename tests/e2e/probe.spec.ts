@@ -56,7 +56,10 @@ test('runs on its own storage pool beside an open app tab', async ({
   );
   const app = await context.newPage();
   await app.goto('/');
-  await expect(app.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(app.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
 
   const report = await runPhase(
     await context.newPage(),
@@ -69,5 +72,8 @@ test('runs on its own storage pool beside an open app tab', async ({
     status: 'supported',
     detail: 'storage=opfs-sahpool',
   });
-  await expect(app.getByTestId('storage-mode')).toHaveText('opfs-sahpool');
+  await expect(app.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    'opfs-sahpool',
+  );
 });

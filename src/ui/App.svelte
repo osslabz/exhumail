@@ -38,9 +38,9 @@
   onMount(() => void session.start());
 </script>
 
-<!-- history.replaceState fires no hashchange, so the app's own address writes never come back here. -->
+<!-- A changed fragment names another archive, and startup is what opens it. -->
 <svelte:window
-  onhashchange={() => void session.openArchiveParam()}
+  onhashchange={() => location.reload()}
   ondragover={blockStrayDrop}
   ondrop={blockStrayDrop}
 />

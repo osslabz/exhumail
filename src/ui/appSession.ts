@@ -114,7 +114,18 @@ export class AppSession implements StateSource<AppState> {
         return;
       }
       this.store.update({ storage: status });
-      await this.openStartupChoice(connection, this.options.readArchiveParam());
+      const remembered = await listArchivesOrEmpty();
+      this.store.update({ remembered });
+      const choice = await chooseStartup(
+        remembered,
+        this.options.readArchiveParam(),
+      );
+      if (!this.isCurrent(connection)) return;
+      if (choice.kind === 'open') {
+        await this.openRemembered(choice.record, choice.handle);
+      } else {
+        this.store.update({ view: { kind: 'start', notice: choice.notice } });
+      }
     } catch (error) {
       if (!this.isCurrent(connection)) return;
       this.store.update({ view: this.errorView(describeError(error)) });
@@ -211,19 +222,6 @@ export class AppSession implements StateSource<AppState> {
     this.showArchive({ archiveId: record.id, record });
   }
 
-  /** Opens the archive a changed address names, as startup would. Outside the start and archive views, and while a folder question is asked, it does nothing. */
-  async openArchiveParam(): Promise<void> {
-    const archiveId = this.options.readArchiveParam();
-    const { view } = this.state;
-    if (archiveId === null || this.answerFolderMismatchWith) return;
-    if (view.kind === 'archive') {
-      if (view.archiveId === archiveId) return;
-      await this.leaveArchiveFor(archiveId);
-    } else if (view.kind === 'start') {
-      await this.openStartupChoice(this.connection, archiveId);
-    }
-  }
-
   async close(): Promise<void> {
     const { connection } = this;
     let notice: StartNotice | undefined;
@@ -285,36 +283,6 @@ export class AppSession implements StateSource<AppState> {
   /** A view change worked out with a connection that failed or was replaced is dropped. */
   private isCurrent(connection: WorkerConnection): boolean {
     return connection === this.connection && !this.connectionFailed;
-  }
-
-  /** Lists what is remembered and opens the archive `archiveParam` names, or the most recent one for null. */
-  private async openStartupChoice(
-    connection: WorkerConnection,
-    archiveParam: string | null,
-  ): Promise<void> {
-    const remembered = await listArchivesOrEmpty();
-    this.store.update({ remembered });
-    const choice = await chooseStartup(remembered, archiveParam);
-    if (!this.isCurrent(connection)) return;
-    if (choice.kind === 'open') {
-      await this.openRemembered(choice.record, choice.handle);
-    } else {
-      this.store.update({ view: { kind: 'start', notice: choice.notice } });
-    }
-  }
-
-  // The archive view goes first, so an index run that the close cancels reports to nobody.
-  private async leaveArchiveFor(archiveId: string): Promise<void> {
-    const { connection } = this;
-    this.store.update({ view: { kind: 'start' } });
-    try {
-      await connection.api.closeArchive();
-    } catch (error) {
-      if (!this.isCurrent(connection)) return;
-      this.showNotice({ kind: 'close-failed', reason: describeError(error) });
-      return;
-    }
-    await this.openStartupChoice(connection, archiveId);
   }
 
   private async openRemembered(

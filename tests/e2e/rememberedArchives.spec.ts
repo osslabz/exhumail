@@ -178,20 +178,17 @@ test.describe('remembered with a directory handle', () => {
     page.on('request', (request) => requested.push(request.url()));
 
     await gotoArchive(page, appUrl, 'thunderbird-profile');
-    await expect(page.getByTestId('archive-name')).toHaveText(
-      'thunderbird-profile',
-    );
     expect(await readFolderOutline(page)).toEqual(
       EXPECTED_OUTLINES.thunderbird,
     );
     await gotoArchive(page, appUrl, 'thebat-mail');
-    await expect(page.getByTestId('archive-name')).toHaveText('thebat-mail');
     expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thebat);
     await gotoArchive(page, appUrl, 'unknown');
     await expect(page.getByTestId('start-notice')).toHaveText(
       'No remembered archive "unknown".',
     );
 
+    expect(requested).toContain(appUrl);
     expect(requested.filter((url) => url.includes('archive='))).toEqual([]);
   });
 

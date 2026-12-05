@@ -97,19 +97,14 @@ function sessionOf(
   archiveParam: string | null = null,
 ) {
   const shownParams: (string | null)[] = [];
-  let addressParam = archiveParam;
   const { connect, connections, failWorker } = fakeConnections(...workers);
   const session = new AppSession(connect, {
-    readArchiveParam: () => addressParam,
+    readArchiveParam: () => archiveParam,
     showArchiveParam: (archiveId) => {
       shownParams.push(archiveId);
     },
   });
-  /** Stands in for the user editing the address. */
-  const changeAddress = (archiveId: string | null) => {
-    addressParam = archiveId;
-  };
-  return { session, shownParams, connections, failWorker, changeAddress };
+  return { session, shownParams, connections, failWorker };
 }
 
 function sessionWith(
@@ -759,149 +754,6 @@ describe('AppSession', () => {
     });
   });
 
-  describe('openArchiveParam', () => {
-    const recordWork: ArchiveRecord = {
-      id: 'work',
-      rootName: 'work',
-      handle: storedHandle('work'),
-      lastOpenedAt: 1,
-    };
-
-    it('opens the remembered archive a changed address names', async () => {
-      const { session, worker, changeAddress } = await started();
-      await saveArchive(recordWork);
-      changeAddress('work');
-
-      await session.openArchiveParam();
-
-      expect(worker.closeArchive).not.toHaveBeenCalled();
-      expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(
-        { kind: 'handle', handle: storedHandle('work') },
-        'work',
-      );
-      expect(session.state.view).toMatchObject({
-        kind: 'archive',
-        archiveId: 'work',
-      });
-      expect(session.state.remembered.map(({ id }) => id)).toEqual(['work']);
-    });
-
-    it('leaves and closes the open archive, stopping its index run, before opening another', async () => {
-      const { session, worker, changeAddress } = await openedArchive();
-      await saveArchive(recordWork);
-      const viewsAtClose: string[] = [];
-      worker.closeArchive.mockImplementation(() => {
-        viewsAtClose.push(session.state.view.kind);
-        return Promise.resolve();
-      });
-      changeAddress('work');
-
-      await session.openArchiveParam();
-
-      expect(viewsAtClose).toEqual(['start']);
-      expect(worker.closeArchive.mock.invocationCallOrder[0]).toBeLessThan(
-        worker.scanFolder.mock.invocationCallOrder[1] ?? 0,
-      );
-      expect(session.state.view).toMatchObject({
-        kind: 'archive',
-        archiveId: 'work',
-      });
-    });
-
-    it('changes nothing when the address names the archive already open', async () => {
-      const { session, worker, changeAddress } = await openedArchive();
-      const state = session.state;
-      changeAddress('mail');
-
-      await session.openArchiveParam();
-
-      expect(session.state).toBe(state);
-      expect(worker.closeArchive).not.toHaveBeenCalled();
-    });
-
-    it('closes the open archive for an id nobody remembers and says so', async () => {
-      const { session, worker, changeAddress } = await openedArchive();
-      changeAddress('unknown');
-
-      await session.openArchiveParam();
-
-      expect(worker.closeArchive).toHaveBeenCalledOnce();
-      expect(session.state.view).toEqual({
-        kind: 'start',
-        notice: { kind: 'unknown-archive', archiveId: 'unknown' },
-      });
-    });
-
-    it('keeps the open archive when the address names none', async () => {
-      const { session, worker, changeAddress } = await openedArchive();
-      const state = session.state;
-      changeAddress(null);
-
-      await session.openArchiveParam();
-
-      expect(session.state).toBe(state);
-      expect(worker.closeArchive).not.toHaveBeenCalled();
-    });
-
-    it('ignores a changed address while scanning', async () => {
-      const scan = deferred<ScanResult>();
-      const { session, worker, changeAddress } = await started(
-        fakeWorker({ scanFolder: () => scan.promise }),
-      );
-      await saveArchive(recordWork);
-
-      const opening = session.open(source);
-      changeAddress('work');
-      await session.openArchiveParam();
-      scan.resolve(scanWith(2));
-      await opening;
-
-      expect(worker.scanFolder).toHaveBeenCalledExactlyOnceWith(source, 'mail');
-      expect(worker.closeArchive).not.toHaveBeenCalled();
-      expect(session.state.view).toMatchObject({ archiveId: 'mail' });
-    });
-
-    it('ignores a changed address while a folder question is asked', async () => {
-      const { session, worker, changeAddress } = await openedArchive();
-      await saveArchive(recordWork);
-      const view = session.state.view;
-      const reopening = session.reopen(
-        { ...source, rootName: 'other' },
-        'mail',
-      );
-      await vi.waitFor(() =>
-        expect(session.state.askingFolderMismatch).toBe(true),
-      );
-
-      changeAddress('work');
-      await session.openArchiveParam();
-
-      expect(session.state.askingFolderMismatch).toBe(true);
-      expect(session.state.view).toBe(view);
-      expect(worker.closeArchive).not.toHaveBeenCalled();
-      session.answerFolderMismatch(false);
-      await reopening;
-      expect(worker.scanFolder).toHaveBeenCalledOnce();
-    });
-
-    it('shows a failed close as a notice', async () => {
-      const error = new Error('busy');
-      const { session, worker, changeAddress } = await openedArchive(
-        fakeWorker({ closeArchive: () => Promise.reject(error) }),
-      );
-      await saveArchive(recordWork);
-      changeAddress('work');
-
-      await session.openArchiveParam();
-
-      expect(session.state.view).toEqual({
-        kind: 'start',
-        notice: { kind: 'close-failed', reason: describeError(error) },
-      });
-      expect(worker.scanFolder).toHaveBeenCalledOnce();
-    });
-  });
-
   describe('remove', () => {
     beforeEach(() => saveArchive(recordA));
 
@@ -1159,27 +1011,6 @@ describe('AppSession', () => {
 
         expect(session.state.view).toEqual(stoppedWorking);
         expect(shownParams).toEqual([null]);
-      },
-    );
-
-    it.each<[string, (closing: ReturnType<typeof deferred<void>>) => void]>([
-      ['closes', (closing) => closing.resolve()],
-      ['fails', (closing) => closing.reject(stopped())],
-    ])(
-      'drops a changed address whose close %s after the worker failed',
-      async (_, answer) => {
-        const closing = deferred<void>();
-        const { session, worker, changeAddress, failWorker } =
-          await openedArchive();
-        worker.closeArchive.mockImplementationOnce(() => closing.promise);
-        changeAddress('unknown');
-
-        const opening = session.openArchiveParam();
-        failWorker();
-        answer(closing);
-        await opening;
-
-        expect(session.state.view).toEqual(stoppedWorking);
       },
     );
 

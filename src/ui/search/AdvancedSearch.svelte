@@ -17,7 +17,8 @@
     folders: FolderOption[];
     folderPath: string | null;
     onFolder: (path: string | null) => void;
-    onClose: (focusList: boolean) => void;
+    onClose: () => void;
+    onSearch: () => void;
     open: boolean;
     /** The list's result count, or null while it is not known. */
     resultCount: string | null;
@@ -30,6 +31,7 @@
     folderPath,
     onFolder,
     onClose,
+    onSearch,
     open,
     resultCount,
   }: Props = $props();
@@ -64,13 +66,13 @@
   function keydown(event: KeyboardEvent) {
     if (event.key === 'Escape') {
       event.preventDefault();
-      onClose(false);
+      onClose();
     } else if (
       event.key === 'Enter' &&
       event.target instanceof HTMLInputElement
     ) {
       event.preventDefault();
-      if (!tooManyTerms) onClose(true);
+      if (!tooManyTerms) onSearch();
     }
   }
 </script>
@@ -202,7 +204,7 @@
       class="primary"
       data-testid="adv-search"
       disabled={tooManyTerms}
-      onclick={() => onClose(true)}
+      onclick={onSearch}
     >
       Search
     </button>

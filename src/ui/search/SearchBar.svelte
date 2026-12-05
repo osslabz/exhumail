@@ -87,15 +87,16 @@
     panel?.focusFirstField();
   }
 
-  function closeOptions(focusList: boolean) {
+  function closeOptions() {
     optionsOpen = false;
-    if (focusList) {
-      emitLater.cancel();
-      emit(text);
-      onFocusList();
-    } else {
-      input.focus();
-    }
+    input.focus();
+  }
+
+  function searchFromOptions() {
+    optionsOpen = false;
+    emitLater.cancel();
+    emit(text);
+    onFocusList();
   }
 
   function keydown(event: KeyboardEvent) {
@@ -104,7 +105,7 @@
     if (event.key === 'Escape') {
       // Chromium would also clear a search field.
       event.preventDefault();
-      if (optionsOpen) closeOptions(false);
+      if (optionsOpen) closeOptions();
       else onFocusList();
     } else if (
       event.key === 'ArrowDown' &&
@@ -176,7 +177,7 @@
         use:tooltip
         aria-expanded={optionsOpen}
         aria-controls="advanced-search"
-        onclick={() => (optionsOpen ? closeOptions(false) : openOptions())}
+        onclick={() => (optionsOpen ? closeOptions() : openOptions())}
         onkeydown={keydown}
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -202,6 +203,7 @@
     {folderPath}
     {onFolder}
     onClose={closeOptions}
+    onSearch={searchFromOptions}
     open={optionsOpen}
     {resultCount}
   />

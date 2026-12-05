@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
-import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
+import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import { NFD_ROOT_NAME, writeNfdNamedArchive } from './generatedArchives';
@@ -389,4 +389,69 @@ test('shows the logo left of the app name', async ({ page, appUrl }) => {
   expect(logoBox.height).toBeGreaterThan(8);
   expect(logoBox.height).toBeLessThanOrEqual(nameBox.height + 8);
   expect(await readViolations()).toEqual([]);
+});
+
+test.describe('message list columns', () => {
+  const rowBySubject = (page: Page, subject: string) =>
+    page.getByTestId('message-row').filter({
+      has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
+    });
+
+  async function openIndexedReaderCases(page: Page, appUrl: string) {
+    await openReaderCases(page, appUrl);
+    await waitForIndex(page);
+    await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  }
+
+  for (const [width, share] of [
+    [1440, 0.4],
+    [1024, 0.35],
+  ] as const) {
+    test(`gives the subject the free width at ${width} px`, async ({
+      page,
+      appUrl,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await openIndexedReaderCases(page, appUrl);
+      const row = rowBySubject(page, 'Plain text note');
+      await expect(row).toBeVisible();
+      const box = await boxOf(row);
+      const sender = await boxOf(row.getByTestId('row-sender'));
+      const subject = await boxOf(row.getByTestId('row-subject'));
+      const date = await boxOf(row.getByTestId('row-date'));
+
+      expect(subject.width).toBeGreaterThan(sender.width);
+      expect(subject.width).toBeGreaterThan(date.width);
+      expect(subject.width).toBeGreaterThanOrEqual(box.width * share);
+      // A row without markers keeps no room free for them.
+      expect(date.x - (subject.x + subject.width)).toBeLessThanOrEqual(8);
+    });
+  }
+
+  test('shows the markers at the end of the subject column', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openIndexedReaderCases(page, appUrl);
+    for (const [subjectText, marker] of [
+      ['HTML showcase', 'row-attachment'],
+      ['Shared message', 'row-locations'],
+    ] as const) {
+      const row = rowBySubject(page, subjectText);
+      const subject = await boxOf(row.getByTestId('row-subject'));
+      const mark = await boxOf(row.getByTestId(marker));
+      const date = await boxOf(row.getByTestId('row-date'));
+      expect(mark.x).toBeGreaterThanOrEqual(subject.x + subject.width);
+      expect(mark.x + mark.width).toBeLessThanOrEqual(date.x);
+      expect(date.x - (mark.x + mark.width)).toBeLessThanOrEqual(8);
+    }
+    const header = await boxOf(page.getByTestId('sort-date'));
+    const firstDate = await boxOf(
+      rowBySubject(page, 'Plain text note').getByTestId('row-date'),
+    );
+    expect(
+      Math.abs(header.x + header.width - (firstDate.x + firstDate.width)),
+    ).toBeLessThanOrEqual(1);
+  });
 });

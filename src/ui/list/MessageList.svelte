@@ -237,8 +237,6 @@
         </button>
       {/if}
     </span>
-    <span></span>
-    <span></span>
     <button
       type="button"
       class="quiet compact date-heading"
@@ -322,17 +320,17 @@
               >
                 {senderLabel(row)}
               </span>
-              <span
-                class="subject"
-                data-testid="row-subject"
-                title={subjectLabel(row.subject)}
-              >
-                {subjectLabel(row.subject)}
-              </span>
-              <span class="attachment">
+              <span class="subject-cell">
+                <span
+                  class="subject"
+                  data-testid="row-subject"
+                  title={subjectLabel(row.subject)}
+                >
+                  {subjectLabel(row.subject)}
+                </span>
                 {#if row.hasAttachment}
                   <svg
-                    class="line-icon"
+                    class="line-icon marker"
                     viewBox="0 0 16 16"
                     role="img"
                     aria-label="Has attachments"
@@ -343,10 +341,9 @@
                     />
                   </svg>
                 {/if}
-              </span>
-              <span class="locations">
                 {#if row.locationCount > 1}
                   <span
+                    class="marker"
                     data-testid="row-locations"
                     title="{row.locationCount} copies"
                   >
@@ -404,9 +401,25 @@
   .columns,
   .row {
     display: grid;
-    grid-template-columns: 20px 28% minmax(0, 1fr) 20px 4ch 11ch;
+    grid-template-columns: 20px clamp(6rem, 25%, 12rem) minmax(0, 1fr) 11ch;
     column-gap: 0.25rem;
     align-items: center;
+  }
+
+  .subject-cell {
+    display: flex;
+    gap: 0.25rem;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .subject {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .marker {
+    flex: none;
   }
 
   .columns {

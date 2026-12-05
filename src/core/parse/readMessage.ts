@@ -27,7 +27,7 @@ function contentBytes(content: Attachment['content']): Uint8Array<ArrayBuffer> {
     : new Uint8Array(content);
 }
 
-/** Takes the bytes `messageContent` returns. Bodies are neither capped nor sanitised. */
+/** Takes the bytes `messageContent` returns. Bodies are neither capped nor sanitized. */
 export async function readMessage(bytes: Uint8Array): Promise<MessageView> {
   const email = await parseEmail(bytes);
   const view: MessageView = {

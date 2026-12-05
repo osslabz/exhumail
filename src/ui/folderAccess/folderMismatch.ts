@@ -19,7 +19,7 @@ export function describeFolderMismatch(
     case 'other-folder':
       return {
         question:
-          "This folder isn't the one this archive was made from. Use it anyway?",
+          'This folder is not the one this archive was made from. Use it anyway?',
         decline: 'Cancel',
         accept: 'Use this folder',
       };

@@ -70,7 +70,7 @@ test('labels every field', async ({ page, appUrl }) => {
     ['adv-to', 'To'],
     ['adv-subject', 'Subject'],
     ['adv-words', 'Has the words'],
-    ['adv-exclude', "Doesn't have"],
+    ['adv-exclude', 'Does not have'],
     ['adv-date-from', 'Date from'],
     ['adv-date-to', 'Date to'],
     ['adv-folder', 'Search in'],

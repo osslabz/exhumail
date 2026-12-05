@@ -112,7 +112,7 @@
     <input type="text" data-testid="adv-words" bind:value={form.words} />
   </label>
   <label class="row">
-    <span>Doesn't have</span>
+    <span>Does not have</span>
     <input type="text" data-testid="adv-exclude" bind:value={form.exclude} />
   </label>
   {#if tooManyTerms}

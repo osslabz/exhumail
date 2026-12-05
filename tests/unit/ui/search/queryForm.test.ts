@@ -92,7 +92,7 @@ describe('queryForm', () => {
     expect(formFromQuery(formToQuery(first))).toEqual(first);
   });
 
-  it("negates every term of Doesn't have", () => {
+  it('negates every term of Does not have', () => {
     expect(formToQuery(form({ exclude: 'a OR b' }))).toBe('-a -b');
   });
 
@@ -143,7 +143,7 @@ describe('queryForm', () => {
     expect(formFromQuery(formToQuery(source))).toEqual(source);
   });
 
-  it("puts a prefix term of Doesn't have back without the minus", () => {
+  it('puts a prefix term of Does not have back without the minus', () => {
     expect(formFromQuery('-draft* -"a b"')).toEqual(
       form({ exclude: 'draft* "a b"' }),
     );

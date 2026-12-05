@@ -31,7 +31,7 @@ export interface IndexProgress {
 }
 
 export type MailboxOutcome =
-  'indexed' | 'unchanged' | 'removed' | 'failed' | 'cancelled';
+  'indexed' | 'unchanged' | 'removed' | 'failed' | 'canceled';
 
 export interface MailboxReport {
   path: string;
@@ -46,7 +46,7 @@ export interface MailboxReport {
 }
 
 export interface IndexRunSummary {
-  status: 'completed' | 'cancelled';
+  status: 'completed' | 'canceled';
   mailboxes: MailboxReport[];
   messagesRead: number;
   messagesAdded: number;

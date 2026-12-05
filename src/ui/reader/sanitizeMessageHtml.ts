@@ -279,7 +279,7 @@ class ImagePolicy {
     }
   }
 
-  /** The sheet text without comment markers, neutralised; undefined when it cannot be kept. */
+  /** The sheet text without comment markers, neutralized; undefined when it cannot be kept. */
   styleSheet(text: string): string | undefined {
     return this.counted(
       neutralizeStyleSheet(text.replace(HTML_COMMENT_MARKERS, '')),
@@ -336,7 +336,7 @@ function markTerms(body: HTMLElement, terms: readonly string[]): void {
   }
 }
 
-/** Sanitises untrusted message HTML for the sandboxed frame. Needs a DOM (`window`). */
+/** Sanitizes untrusted message HTML for the sandboxed frame. Needs a DOM (`window`). */
 export function sanitizeMessageHtml(
   html: string,
   options: SanitizeOptions,
@@ -344,7 +344,7 @@ export function sanitizeMessageHtml(
   if (html === '') return emptyResult();
   const purify = DOMPurify(window);
   if (!purify.isSupported) {
-    throw new Error('This browser cannot sanitise message HTML.');
+    throw new Error('This browser cannot sanitize message HTML.');
   }
   const policy = new ImagePolicy(options);
   purify.addHook('uponSanitizeElement', (node, event) => {

@@ -18,7 +18,7 @@ export const keepsIndex = ({
 
 /** The question asked before a folder that isn't the archive's own is bound to it. */
 export const MISMATCH_QUESTION =
-  "This folder isn't the one this archive was made from. Use it anyway?";
+  'This folder is not the one this archive was made from. Use it anyway?';
 
 /** The question asked after the scan when a folder with the archive's name holds other mailboxes. */
 export const OTHER_MAILBOXES_QUESTION =

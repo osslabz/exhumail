@@ -20,7 +20,7 @@ const displayName = (rootName: string) => rootName.normalize('NFC');
 export function describeStartNotice(notice: StartNotice): string {
   switch (notice.kind) {
     case 'unreadable':
-      return `Exhumail can't read ${displayName(notice.rootName)}: ${notice.reason}`;
+      return `Exhumail cannot read ${displayName(notice.rootName)}: ${notice.reason}`;
     case 'unknown-archive':
       return `No remembered archive "${notice.archiveId}".`;
     case 'not-a-single-folder':

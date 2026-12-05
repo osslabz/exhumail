@@ -67,7 +67,7 @@ export class IndexLifecycle {
         case 'finished':
           await this.finishWith({
             kind:
-              outcome.summary.status === 'cancelled' ? 'cancelled' : 'complete',
+              outcome.summary.status === 'canceled' ? 'canceled' : 'complete',
           });
           return true;
         case 'write-failed':

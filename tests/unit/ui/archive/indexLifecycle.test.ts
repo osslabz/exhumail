@@ -40,9 +40,9 @@ const FINISHED: IndexOutcome = {
   },
 };
 
-const CANCELLED: IndexOutcome = {
+const CANCELED: IndexOutcome = {
   kind: 'finished',
-  summary: { ...FINISHED.summary, status: 'cancelled' },
+  summary: { ...FINISHED.summary, status: 'canceled' },
 };
 
 function fakeWorker(
@@ -183,15 +183,15 @@ describe('IndexLifecycle.run', () => {
     }
   });
 
-  it('reports a cancelled run', async () => {
+  it('reports a canceled run', async () => {
     const { lifecycle, last } = lifecycleFor(
-      fakeWorker({ startIndex: () => Promise.resolve(CANCELLED) }),
+      fakeWorker({ startIndex: () => Promise.resolve(CANCELED) }),
     );
     await lifecycle.open();
 
     await lifecycle.run();
 
-    expect(last()?.state).toEqual({ kind: 'cancelled' });
+    expect(last()?.state).toEqual({ kind: 'canceled' });
   });
 
   it('keeps write-failed when the report cannot be loaded afterwards', async () => {
@@ -317,7 +317,7 @@ describe('IndexLifecycle.run', () => {
 
   it.each<[string, () => Promise<IndexOutcome>, boolean]>([
     ['a finished run', () => Promise.resolve(FINISHED), true],
-    ['a cancelled run', () => Promise.resolve(CANCELLED), true],
+    ['a canceled run', () => Promise.resolve(CANCELED), true],
     [
       'a failed write',
       () => Promise.resolve({ kind: 'write-failed', reason: 'SQLITE_FULL' }),
@@ -420,7 +420,7 @@ describe('IndexLifecycle.run', () => {
       fakeWorker({
         startIndex: () =>
           new Promise((resolve) => {
-            finish = () => resolve(CANCELLED);
+            finish = () => resolve(CANCELED);
           }),
         getIndexReport: () =>
           ++reportCalls === 1

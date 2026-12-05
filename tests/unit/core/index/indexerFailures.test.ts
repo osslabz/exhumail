@@ -175,8 +175,8 @@ describe('indexArchive failures', () => {
       },
     });
 
-    expect(summary.status).toBe('cancelled');
-    expect(summary.mailboxes).toMatchObject([{ outcome: 'cancelled' }]);
+    expect(summary.status).toBe('canceled');
+    expect(summary.mailboxes).toMatchObject([{ outcome: 'canceled' }]);
     expect(count('message')).toBe(2);
     expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
     expect(count('source')).toBe(1);
@@ -201,7 +201,7 @@ describe('indexArchive failures', () => {
       { signal: controller.signal },
     );
 
-    expect(summary.status).toBe('cancelled');
+    expect(summary.status).toBe('canceled');
     expect(summary.mailboxes).toEqual([]);
     expect(count('source')).toBe(0);
     expect(count('message')).toBe(0);

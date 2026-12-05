@@ -5,7 +5,7 @@ describe('describeFolderMismatch', () => {
   it('asks whether to use another folder for the open archive', () => {
     expect(describeFolderMismatch({ kind: 'other-folder' })).toEqual({
       question:
-        "This folder isn't the one this archive was made from. Use it anyway?",
+        'This folder is not the one this archive was made from. Use it anyway?',
       decline: 'Cancel',
       accept: 'Use this folder',
     });

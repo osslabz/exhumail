@@ -1,4 +1,4 @@
-export interface Cancellable<A extends unknown[]> {
+export interface Cancelable<A extends unknown[]> {
   (...args: A): void;
   cancel(): void;
 }
@@ -6,7 +6,7 @@ export interface Cancellable<A extends unknown[]> {
 export function debounce<A extends unknown[]>(
   fn: (...args: A) => void,
   delayMs: number,
-): Cancellable<A> {
+): Cancelable<A> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const debounced = (...args: A) => {
     clearTimeout(timer);
@@ -25,7 +25,7 @@ export function debounce<A extends unknown[]>(
 export function throttle<A extends unknown[]>(
   fn: (...args: A) => void,
   intervalMs: number,
-): Cancellable<A> {
+): Cancelable<A> {
   let cooldown: ReturnType<typeof setTimeout> | undefined;
   let trailing: { args: A } | undefined;
 

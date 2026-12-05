@@ -68,7 +68,7 @@ test('warns before indexing a large archive in memory mode', async ({
 
   await page.getByTestId('cancel-index').click();
   await expect(page.getByTestId('index-status')).toHaveText(
-    'Indexing cancelled.',
+    'Indexing canceled.',
   );
 });
 

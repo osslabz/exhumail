@@ -9,7 +9,7 @@ describe('describeStartNotice', () => {
         rootName: 'mail',
         reason: 'NotFoundError: gone',
       }),
-    ).toBe("Exhumail can't read mail: NotFoundError: gone");
+    ).toBe('Exhumail cannot read mail: NotFoundError: gone');
   });
 
   it('names an archive id that is not remembered', () => {

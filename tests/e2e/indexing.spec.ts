@@ -219,7 +219,7 @@ test.describe('cancel and resume', () => {
 
     await page.getByTestId('cancel-index').click();
     await expect(page.getByTestId('index-status')).toHaveText(
-      'Indexing cancelled.',
+      'Indexing canceled.',
     );
     const indexed = await treeCountMatchingList(page, 'Inbox');
     const dialog = await openIndexDetails(page);
@@ -256,7 +256,7 @@ test.describe('cancel and resume', () => {
     await expect(progress).toContainText(/, [1-9]\d* messages?,/);
     await page.getByTestId('cancel-index').click();
     await expect(page.getByTestId('index-status')).toHaveText(
-      'Indexing cancelled.',
+      'Indexing canceled.',
     );
 
     await treeCountMatchingList(page, 'Inbox');

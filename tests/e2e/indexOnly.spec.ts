@@ -379,7 +379,7 @@ test.describe('with a persistent index', () => {
       (
         window as unknown as { showDirectoryPicker: unknown }
       ).showDirectoryPicker = () =>
-        Promise.reject(new DOMException('cancelled', 'AbortError'));
+        Promise.reject(new DOMException('canceled', 'AbortError'));
     });
     await page.getByTestId('open-folder-again').click();
 
@@ -387,7 +387,7 @@ test.describe('with a persistent index', () => {
   });
 });
 
-test.describe('after cancelled indexing', () => {
+test.describe('after canceled indexing', () => {
   test.skip(
     ({ browserName, origin }) =>
       browserName !== 'chromium' || origin !== 'http',
@@ -409,7 +409,7 @@ test.describe('after cancelled indexing', () => {
       );
       await page.getByTestId('cancel-index').click();
       await expect(page.getByTestId('index-status')).toHaveText(
-        'Indexing cancelled.',
+        'Indexing canceled.',
       );
 
       await page.goto(appUrl);

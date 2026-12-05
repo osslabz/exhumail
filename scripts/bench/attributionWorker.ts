@@ -37,7 +37,7 @@ function assertIndexed(
   summary: Awaited<ReturnType<typeof indexArchive>>,
 ): void {
   const failed = summary.mailboxes.filter(
-    ({ outcome }) => outcome === 'failed' || outcome === 'cancelled',
+    ({ outcome }) => outcome === 'failed' || outcome === 'canceled',
   );
   if (failed.length > 0) {
     throw new Error(

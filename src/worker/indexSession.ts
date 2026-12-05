@@ -124,7 +124,7 @@ interface RunningIndex {
   settled: Promise<void>;
 }
 
-// The sqlite-wasm error classes are only reachable through an initialised module, which the session never holds.
+// The sqlite-wasm error classes are only reachable through an initialized module, which the session never holds.
 function isWriteFailure(error: unknown): boolean {
   if (error instanceof Error && error.name === 'WasmAllocError') return true;
   const code = sqlitePrimaryCode(error);
@@ -190,7 +190,7 @@ export class IndexSession {
   private index: OpenIndex | undefined;
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
-  // Memoised, so reads after a scan collect the mailboxes once.
+  // Memoized, so reads after a scan collect the mailboxes once.
   private mailboxes: Promise<Map<string, MailboxFile>> | undefined;
   private running: RunningIndex | undefined;
   // Later pages of a query read from this list; every change to the index or the open archive drops it.
@@ -213,7 +213,7 @@ export class IndexSession {
     return this.inLifecycleOrder(() => this.closeNow());
   }
 
-  /** In lifecycle order: closes the open index, cancelling a run, forgets the folder, then removes the database. */
+  /** In lifecycle order: closes the open index, canceling a run, forgets the folder, then removes the database. */
   removeIndex(archiveId: string): Promise<RemoveIndexOutcome> {
     return this.inLifecycleOrder(async () => {
       await this.closeNow();

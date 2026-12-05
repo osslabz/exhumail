@@ -45,8 +45,8 @@
     </span>
   {:else if state.kind === 'complete'}
     <span data-testid="index-status">Index complete.</span>
-  {:else if state.kind === 'cancelled'}
-    <span data-testid="index-status">Indexing cancelled.</span>
+  {:else if state.kind === 'canceled'}
+    <span data-testid="index-status">Indexing canceled.</span>
   {:else if state.kind === 'locked'}
     <span data-testid="index-error">
       Close Exhumail in the other tab, then reload this page.
@@ -72,7 +72,7 @@
   >
     Cancel
   </button>
-{:else if state.kind === 'cancelled' || state.kind === 'write-failed'}
+{:else if state.kind === 'canceled' || state.kind === 'write-failed'}
   <button
     type="button"
     class="compact"

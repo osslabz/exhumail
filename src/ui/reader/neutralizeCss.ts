@@ -4,7 +4,7 @@ export interface NeutralCss {
   heldBack: string[];
 }
 
-// Functions that can make the browser fetch something. The CSSOM serialises every URL as `url("…")`.
+// Functions that can make the browser fetch something. The CSSOM serializes every URL as `url("…")`.
 const FETCHING_FUNCTION =
   /(?:url|src|image|image-set|cross-fade|element|paint|attr)\s*\(/i;
 const URL_OPENER = 'url(';
@@ -98,7 +98,7 @@ function withoutDataUrls(value: string): string | undefined {
   return rest;
 }
 
-/** Whether a declaration, as the CSSOM serialises it, could fetch a non-`data:` resource. */
+/** Whether a declaration, as the CSSOM serializes it, could fetch a non-`data:` resource. */
 export function referencesFetch(property: string, value: string): boolean {
   if (property.startsWith(CUSTOM_PROPERTY_PREFIX)) {
     return OPAQUE_CUSTOM_VALUE.test(value);

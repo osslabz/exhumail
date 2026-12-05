@@ -14,7 +14,7 @@ describe('describeFolderUnavailable', () => {
         true,
       ),
     ).toBe(
-      "Exhumail can't read mail: NotFoundError: gone. Messages are listed from the index. Open the folder again to read them.",
+      'Exhumail cannot read mail: NotFoundError: gone. Messages are listed from the index. Open the folder again to read them.',
     );
   });
 
@@ -23,7 +23,7 @@ describe('describeFolderUnavailable', () => {
       expect(
         describeFolderUnavailable('mail', { kind: 'unreadable', reason }, true),
       ).toBe(
-        `Exhumail can't read mail: ${reason} Messages are listed from the index. Open the folder again to read them.`,
+        `Exhumail cannot read mail: ${reason} Messages are listed from the index. Open the folder again to read them.`,
       );
     }
   });
@@ -52,7 +52,7 @@ describe('describeFolderUnavailable', () => {
         false,
       ),
     ).toBe(
-      "Exhumail can't read mail: NotFoundError: gone. Open the folder again to read the messages.",
+      'Exhumail cannot read mail: NotFoundError: gone. Open the folder again to read the messages.',
     );
     expect(
       describeFolderUnavailable('mail', { kind: 'no-permission' }, false),

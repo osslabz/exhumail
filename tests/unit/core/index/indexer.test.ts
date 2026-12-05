@@ -665,8 +665,8 @@ describe('indexArchive', () => {
       },
     );
 
-    expect(summary.status).toBe('cancelled');
-    expect(elementAt(summary.mailboxes, 0).outcome).toBe('cancelled');
+    expect(summary.status).toBe('canceled');
+    expect(elementAt(summary.mailboxes, 0).outcome).toBe('canceled');
     expect(count('message')).toBe(2);
   });
 
@@ -690,9 +690,9 @@ describe('indexArchive', () => {
       { signal: controller.signal, onProgress: (e) => events.push(e) },
     );
 
-    expect(summary.status).toBe('cancelled');
+    expect(summary.status).toBe('canceled');
     expect(summary.mailboxes[0]).toMatchObject({
-      outcome: 'cancelled',
+      outcome: 'canceled',
       messages: 2,
     });
     expect(count('message')).toBe(2);

@@ -585,7 +585,7 @@ describe('AppSession', () => {
         expect(
           askedBeforeScan && describeFolderMismatch(askedBeforeScan).question,
         ).toBe(
-          "This folder isn't the one this archive was made from. Use it anyway?",
+          'This folder is not the one this archive was made from. Use it anyway?',
         );
       });
 

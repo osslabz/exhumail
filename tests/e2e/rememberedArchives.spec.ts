@@ -403,7 +403,7 @@ test.describe('remembered with a directory handle', () => {
     expect(archiveParam(page)).toBe('thebat-mail');
   });
 
-  test('cancelling the folder picker leaves the start screen unchanged', async ({
+  test('canceling the folder picker leaves the start screen unchanged', async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -471,7 +471,7 @@ test.describe('remembered with a directory handle', () => {
 
     await page.goto(appUrl);
     await expect(banner).toContainText(
-      "Exhumail can't read thunderbird-profile:",
+      'Exhumail cannot read thunderbird-profile:',
     );
     await expect(banner).toContainText(INDEX_ONLY_HINT);
     await expect(page.getByTestId('message-row').first()).toBeVisible();

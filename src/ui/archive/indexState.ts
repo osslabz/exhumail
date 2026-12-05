@@ -6,7 +6,7 @@ export type IndexState =
   | { kind: 'running' }
   | { kind: 'needs-memory-confirmation' }
   | { kind: 'complete' }
-  | { kind: 'cancelled' }
+  | { kind: 'canceled' }
   | { kind: 'locked' }
   | { kind: 'missing' }
   | { kind: 'newer-schema' }

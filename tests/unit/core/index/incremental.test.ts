@@ -324,7 +324,7 @@ describe('incremental indexing', () => {
       });
     };
 
-    it('continues a mailbox that a cancelled run left unfinished', async () => {
+    it('continues a mailbox that a canceled run left unfinished', async () => {
       const six = mbox(...names(...'abcdef'));
       await cancelAfterTwo(memoryMailboxFile('a.mbox', six));
       const events: IndexProgress[] = [];
@@ -873,8 +873,8 @@ describe('incremental indexing', () => {
       expect(count('message_location')).toBe(4);
     });
 
-    describe('that is cancelled', () => {
-      it('keeps the unreached old messages when cancelled mid-source', async () => {
+    describe('that is canceled', () => {
+      it('keeps the unreached old messages when canceled mid-source', async () => {
         const six = mbox(...names(...'abcdef'));
         await indexArchive([memoryMailboxFile('a.mbox', six)], testDeps(db));
 
@@ -884,14 +884,14 @@ describe('incremental indexing', () => {
           { batchSize: 2, ...abortAfterTwo() },
         );
 
-        expect(summary.status).toBe('cancelled');
+        expect(summary.status).toBe('canceled');
         expect(count('message')).toBe(6);
         expect(count('message_location')).toBe(6);
         expect(doubleLocated()).toBe(0);
         expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
       });
 
-      it('completes a cancelled re-index like a fresh index', async () => {
+      it('completes a canceled re-index like a fresh index', async () => {
         const changed = memoryMailboxFile(
           'a.mbox',
           mbox(...names(...'abcdefg')),
@@ -920,7 +920,7 @@ describe('incremental indexing', () => {
         expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(1);
       });
 
-      it('removes a vanished source after a cancelled run', async () => {
+      it('removes a vanished source after a canceled run', async () => {
         const first = memoryMailboxFile('s1.mbox', mbox(simple('one')));
         await indexArchive(
           [first, memoryMailboxFile('s2.mbox', mbox(simple('two')))],
@@ -933,10 +933,10 @@ describe('incremental indexing', () => {
           { batchSize: 1, ...abortAfterTwo() },
         );
 
-        expect(summary.status).toBe('cancelled');
+        expect(summary.status).toBe('canceled');
         expect(outcomes(summary)).toEqual([
           { path: 's1.mbox', outcome: 'unchanged' },
-          { path: 's3.mbox', outcome: 'cancelled' },
+          { path: 's3.mbox', outcome: 'canceled' },
           { path: 's2.mbox', outcome: 'removed' },
         ]);
         expect(
@@ -945,7 +945,7 @@ describe('incremental indexing', () => {
         expect(messageId('two')).toBeUndefined();
       });
 
-      it('resumes a cancelled first index without parsing what it stored', async () => {
+      it('resumes a canceled first index without parsing what it stored', async () => {
         const { counter, deps } = countingDeps();
         const source = memoryMailboxFile('a.mbox', mbox(...names(...'abcd')));
         await indexArchive([source], deps, {
@@ -1085,7 +1085,7 @@ describe('incremental indexing', () => {
         },
       );
 
-      it('keeps the issue of an unreached message when cancelled', async () => {
+      it('keeps the issue of an unreached message when canceled', async () => {
         const file = mbox(...names('a', 'b', 'bad', 'd'));
         await indexArchive(
           [memoryMailboxFile('a.mbox', file)],
@@ -1108,7 +1108,7 @@ describe('incremental indexing', () => {
         expect(misplacedIssues(db)).toBe(0);
       });
 
-      it('keeps the issue when a cancelled re-index stored it at an old offset', async () => {
+      it('keeps the issue when a canceled re-index stored it at an old offset', async () => {
         await indexArchive(
           [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
           failingDeps(db),

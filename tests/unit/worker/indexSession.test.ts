@@ -580,7 +580,7 @@ describe('IndexSession', () => {
 
     expect(outcome).toMatchObject({
       kind: 'finished',
-      summary: { status: 'cancelled' },
+      summary: { status: 'canceled' },
     });
     expect(settled).toEqual(['startIndex', 'cancelIndex']);
   });
@@ -794,7 +794,7 @@ describe('IndexSession', () => {
 
     expect(outcome).toMatchObject({
       kind: 'finished',
-      summary: { status: 'cancelled' },
+      summary: { status: 'canceled' },
     });
     expect(session.search('b', search).total).toBe(0);
   });
@@ -1567,7 +1567,7 @@ describe('IndexSession', () => {
 
       expect(outcome).toMatchObject({
         kind: 'finished',
-        summary: { status: 'cancelled' },
+        summary: { status: 'canceled' },
       });
       expect(() => session.search('archive', search)).toThrow(
         'No index is open',
@@ -1593,7 +1593,7 @@ describe('IndexSession', () => {
       );
       await removal;
 
-      expect(markers).toEqual(['run cancelled', 'removed']);
+      expect(markers).toEqual(['run canceled', 'removed']);
     });
 
     it('reports not-found for an unknown id', async () => {

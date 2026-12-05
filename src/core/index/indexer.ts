@@ -126,7 +126,7 @@ type ReadCounts = Pick<ArchiveProgress, 'messages' | 'bytesRead'>;
 
 const NOTHING_READ: ReadCounts = { messages: 0, bytesRead: 0 };
 
-/** What the index holds of a mailbox: all of an unchanged one, what a cancelled run stored of an unfinished one. */
+/** What the index holds of a mailbox: all of an unchanged one, what a canceled run stored of an unfinished one. */
 function heldCounts(
   mailbox: MailboxFile,
   stored: StoredMailbox | undefined,
@@ -339,7 +339,7 @@ class MailboxIndexing {
           ? this.mailbox.size
           : this.committedBytes,
       errors: this.report.outcome === 'failed' ? 1 : 0,
-      done: this.report.outcome !== 'cancelled',
+      done: this.report.outcome !== 'canceled',
     });
     return this.report;
   }
@@ -392,7 +392,7 @@ class MailboxIndexing {
       if (error instanceof ReadFailure) {
         this.fail(error.message);
       } else if (signal?.aborted && error === signal.reason) {
-        this.report.outcome = 'cancelled';
+        this.report.outcome = 'canceled';
         this.flush();
       } else {
         throw error;
@@ -487,7 +487,7 @@ export async function indexArchive(
     );
     for (const source of toRead) {
       if (options.signal?.aborted) {
-        status = 'cancelled';
+        status = 'canceled';
         break;
       }
       const report = await new MailboxIndexing(
@@ -501,8 +501,8 @@ export async function indexArchive(
         },
       ).run();
       reports.push(report);
-      if (report.outcome === 'cancelled') {
-        status = 'cancelled';
+      if (report.outcome === 'canceled') {
+        status = 'canceled';
         break;
       }
     }

@@ -31,7 +31,7 @@ export function describeFolderUnavailable(
   const next = indexShown ? INDEX_ONLY : NO_INDEX;
   switch (problem.kind) {
     case 'unreadable':
-      return `${endSentence(`Exhumail can't read ${name}: ${problem.reason}`)} ${next}`;
+      return `${endSentence(`Exhumail cannot read ${name}: ${problem.reason}`)} ${next}`;
     case 'no-permission':
       return `Exhumail has no permission to read ${name}. ${next}`;
   }

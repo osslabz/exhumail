@@ -13,7 +13,7 @@ npm run acceptance:render
 
 `EXHUMAIL_ACCEPTANCE_LABEL` matches `[a-z0-9-]+`. Use a neutral label, not the folder name. Without `EXHUMAIL_ARCHIVE` the `acceptance` project does not exist, so `npx playwright test` never picks it up.
 
-The spec runs in hosted Chromium. It writes `acceptance-results/<label>.json` (git-ignored). `acceptance:render` rewrites the table between the markers in `docs/superpowers/acceptance.md`, which Git also ignores, and creates the file if it is missing. A failed run still writes the JSON, so the numbers are there when an assertion fails. `<label>.mismatches.json` lists the paths that disagree with the oracle. It is for local debugging only.
+The spec runs in hosted Chromium. It writes `acceptance-results/<label>.json` (git-ignored). `acceptance:render` rewrites the table between the markers in `acceptance-results/acceptance.md`, which Git also ignores, and creates the file if it is missing. A failed run still writes the JSON, so the numbers are there when an assertion fails. `<label>.mismatches.json` lists the paths that disagree with the oracle. It is for local debugging only.
 
 Only counts, timings and error classes are recorded. Subjects, addresses, bodies and file or folder names never go into a result, a log line or a report. Traces, screenshots and videos are off. `npm run acceptance` deletes `test-results/` itself after every run, pass or fail, because Playwright's `error-context.md` can hold message text and the browser profile, which holds the indexed mail, lives there. The run prints the profile path when it starts. After a killed run, delete `test-results/` by hand or start the next run, which clears it.
 

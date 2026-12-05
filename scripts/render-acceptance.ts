@@ -1,4 +1,10 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import {
   ACCEPTANCE_END,
@@ -9,7 +15,7 @@ import {
 import { replaceBetweenMarkers } from './markdown/replaceBetweenMarkers.ts';
 
 const RESULTS_DIR = 'acceptance-results';
-const DOC_PATH = 'docs/superpowers/acceptance.md';
+const DOC_PATH = join(RESULTS_DIR, 'acceptance.md');
 const MARKERS = { start: ACCEPTANCE_START, end: ACCEPTANCE_END };
 
 const files = existsSync(RESULTS_DIR)
@@ -24,6 +30,7 @@ const results = files.map(
     ) as AcceptanceResult,
 );
 
+mkdirSync(RESULTS_DIR, { recursive: true });
 const doc = existsSync(DOC_PATH)
   ? readFileSync(DOC_PATH, 'utf8')
   : `# Acceptance results\n\n${ACCEPTANCE_START}\n${ACCEPTANCE_END}\n`;

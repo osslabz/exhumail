@@ -8,9 +8,7 @@ package-lock.json
 data/
 docs/browser-support.md
 local-samples/
-docs/plans/
-docs/superpowers/
-.claude/
-.agents/
-.superpowers/
+docs/*/
+/.*/
+!/.github/
 /fixtures/

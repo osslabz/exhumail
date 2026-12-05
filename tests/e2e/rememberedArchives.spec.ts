@@ -10,7 +10,11 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test as base,
+} from './fixtures';
 import { twoMessageMailbox, writeSameNamedFolders } from './generatedArchives';
 import {
   copyFixtureToOpfs,
@@ -24,6 +28,15 @@ import {
   MISMATCH_QUESTION,
   readRecords,
 } from './rememberedRecords';
+
+const test = base.extend<{ parentDir: string }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
+  parentDir: async ({}, use) => {
+    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
+    await use(parentDir);
+    rmSync(parentDir, { recursive: true, force: true });
+  },
+});
 
 skipFileOriginOutsideChromium();
 
@@ -92,19 +105,10 @@ test.describe('remembered by name', () => {
   test.describe('same-named folders', () => {
     const FIRST_OUTLINE = ['Mail', '  Inbox'];
     const SECOND_OUTLINE = ['Mail', '  Archive'];
-    let parentDir: string;
-
-    test.beforeEach(() => {
-      parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
-    });
-
-    test.afterEach(() => {
-      rmSync(parentDir, { recursive: true, force: true });
-    });
-
     test('asks about a same-named folder with other mailboxes and keeps both', async ({
       page,
       appUrl,
+      parentDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
       const { first, second } = writeSameNamedFolders(parentDir);
@@ -142,6 +146,7 @@ test.describe('remembered by name', () => {
     test('keeps both when the same-name question is dismissed', async ({
       page,
       appUrl,
+      parentDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
       const { first, second } = writeSameNamedFolders(parentDir);
@@ -162,6 +167,7 @@ test.describe('remembered by name', () => {
     test('opens a remembered folder that gained mail without asking', async ({
       page,
       appUrl,
+      parentDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
       const { first } = writeSameNamedFolders(parentDir);
@@ -179,6 +185,7 @@ test.describe('remembered by name', () => {
     test('updates the remembered archive from a changed folder once accepted', async ({
       page,
       appUrl,
+      parentDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
       const { first, second } = writeSameNamedFolders(parentDir);

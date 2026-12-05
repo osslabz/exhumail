@@ -7,7 +7,32 @@ interface FixtureFile {
   base64: string;
 }
 
-type PickerWindow = Window & { __pickerTarget?: string | null };
+export interface FolderAccessCall {
+  call:
+    | 'showDirectoryPicker'
+    | 'queryPermission'
+    | 'requestPermission'
+    | 'createWritable'
+    | 'removeEntry'
+    | 'remove'
+    | 'move'
+    | 'getFileHandle'
+    | 'getDirectoryHandle';
+  mode?: string;
+}
+
+export interface OpfsEntryState {
+  path: string;
+  kind: 'file' | 'directory';
+  size?: number;
+  lastModified?: number;
+  sha256?: string;
+}
+
+type PickerWindow = Window & {
+  __pickerTarget?: string | null;
+  __recordFolderAccess?: (call: FolderAccessCall) => void;
+};
 
 function readFixtureFiles(dir: string): FixtureFile[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
@@ -65,7 +90,13 @@ export async function removeOpfsFolder(
 /** Replaces only the native dialog, which Playwright can't drive. Call before `goto`. */
 export async function stubDirectoryPicker(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    (window as PickerWindow).showDirectoryPicker = async () => {
+    (window as PickerWindow).showDirectoryPicker = async (options?: {
+      mode?: string;
+    }) => {
+      (window as PickerWindow).__recordFolderAccess?.({
+        call: 'showDirectoryPicker',
+        mode: options?.mode,
+      });
       const target = (window as PickerWindow).__pickerTarget;
       if (target == null) {
         throw new DOMException('The user aborted a request.', 'AbortError');
@@ -74,6 +105,64 @@ export async function stubDirectoryPicker(page: Page): Promise<void> {
       return root.getDirectoryHandle(target);
     };
   });
+}
+
+/**
+ * Records the page's permission queries and writing calls on file system handles, calling through to each.
+ * Takes effect from the next navigation and returns the live list.
+ */
+export async function recordFolderAccess(
+  page: Page,
+): Promise<FolderAccessCall[]> {
+  const calls: FolderAccessCall[] = [];
+  await page.exposeFunction(
+    '__recordFolderAccess',
+    (call: FolderAccessCall) => {
+      calls.push(call);
+    },
+  );
+  await page.addInitScript(() => {
+    type Options = { mode?: string; create?: boolean } | undefined;
+    type Details = Omit<FolderAccessCall, 'call'>;
+    function observe(
+      prototype: object,
+      name: FolderAccessCall['call'],
+      detailsOf: (args: unknown[]) => Details | undefined = () => ({}),
+    ): void {
+      const methods = prototype as Record<string, unknown>;
+      const original = methods[name];
+      if (typeof original !== 'function') return;
+      methods[name] = function (this: unknown, ...args: unknown[]) {
+        const details = detailsOf(args);
+        if (details) {
+          (window as PickerWindow).__recordFolderAccess?.({
+            call: name,
+            ...details,
+          });
+        }
+        return original.apply(this, args) as unknown;
+      };
+    }
+    const withMode = (args: unknown[]) => ({
+      mode: (args[0] as Options)?.mode,
+    });
+    const whenCreating = (args: unknown[]) =>
+      (args[1] as Options)?.create ? {} : undefined;
+
+    observe(FileSystemHandle.prototype, 'queryPermission', withMode);
+    observe(FileSystemHandle.prototype, 'requestPermission', withMode);
+    observe(FileSystemHandle.prototype, 'remove');
+    observe(FileSystemHandle.prototype, 'move');
+    observe(FileSystemFileHandle.prototype, 'createWritable');
+    observe(FileSystemDirectoryHandle.prototype, 'removeEntry');
+    observe(FileSystemDirectoryHandle.prototype, 'getFileHandle', whenCreating);
+    observe(
+      FileSystemDirectoryHandle.prototype,
+      'getDirectoryHandle',
+      whenCreating,
+    );
+  });
+  return calls;
 }
 
 export async function setPickerTarget(
@@ -113,4 +202,44 @@ export async function writeOpfsFile(
       base64: Buffer.from(bytes).toString('base64'),
     },
   );
+}
+
+/** Every entry below the OPFS directory `name`, sorted by path. */
+export async function readOpfsFolder(
+  page: Page,
+  name: string,
+): Promise<OpfsEntryState[]> {
+  return page.evaluate(async (folderName) => {
+    const entries: OpfsEntryState[] = [];
+    async function walk(
+      directory: FileSystemDirectoryHandle,
+      prefix: string,
+    ): Promise<void> {
+      for await (const [entryName, handle] of directory.entries()) {
+        const path = prefix + entryName;
+        if (handle.kind === 'directory') {
+          entries.push({ path, kind: 'directory' });
+          await walk(handle, `${path}/`);
+          continue;
+        }
+        const file = await handle.getFile();
+        const digest = await crypto.subtle.digest(
+          'SHA-256',
+          await file.arrayBuffer(),
+        );
+        entries.push({
+          path,
+          kind: 'file',
+          size: file.size,
+          lastModified: file.lastModified,
+          sha256: Array.from(new Uint8Array(digest), (byte) =>
+            byte.toString(16).padStart(2, '0'),
+          ).join(''),
+        });
+      }
+    }
+    const root = await navigator.storage.getDirectory();
+    await walk(await root.getDirectoryHandle(folderName), '');
+    return entries.sort((a, b) => (a.path < b.path ? -1 : 1));
+  }, name);
 }

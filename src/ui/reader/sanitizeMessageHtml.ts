@@ -34,22 +34,18 @@ const HTML_NAMESPACE = 'http://www.w3.org/1999/xhtml';
 // The whole value, nothing stripped from it: a same-document reference and an optional paint fallback.
 const FRAGMENT_REFERENCE =
   /^\s*url\(\s*(?:"#[^"\\]*"|'#[^'\\]*'|#[^\s"'()\\]*)\s*\)(?:\s+(?:[a-z]+|#[0-9a-f]{3,8}))?\s*$/i;
-// Density, width and height descriptors only: a parenthesis lets the browser read past a comma
-// inside a URL, so it would split the candidates differently from `parseSrcset`.
+// Descriptors only: with a parenthesis the browser reads past a comma in a URL and splits unlike `parseSrcset`.
 const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
-// 16px is the default body margin (8px per side), which is outside the wrapper; the source style may still override this.
+// 16px is the default body margin, 8px per side, outside the wrapper; the source style may still override this.
 const WRAPPER_FILL = 'min-height: calc(100vh - 16px); box-sizing: border-box;';
 const HEX_COLOR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOR_NAME = /^[a-z]{3,20}$/i;
+// Matches in raw text and attribute values too, which a later parse could turn into elements; only the name changes.
 const BASE_START_TAG = /<base(?=[\t\n\f\r />])/gi;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
-/**
- * Chromium reports every parsed `<base>` against the app's `base-uri 'none'`, so the tag gets the name
- * of an inert head element that the sanitizer drops. Only the name changes: attributes stay the parser's job.
- * The rename also applies in raw-text contexts and attribute values.
- */
+/** Renames `<base>` to an inert tag the sanitizer drops, since Chromium reports each one against `base-uri 'none'`. */
 export function hideBaseElements(html: string): string {
   return html.replace(BASE_START_TAG, '<basefont');
 }
@@ -261,11 +257,11 @@ class ImagePolicy {
         event.keepAttr = false;
         return;
       }
-      // Kept without DOMPurify's own check, which refuses data URLs on most tags;
-      // the value is already vetted, and the hook's value is not written back in this case.
+      // Forced past DOMPurify's own check, which refuses data URLs on most tags; the value is vetted.
       event.attrValue = vetted;
       event.forceKeepAttr = true;
       const attribute = node.getAttributeNode(name);
+      // DOMPurify does not write the hook's value back for a forced attribute.
       if (attribute) attribute.value = vetted;
     } else if (isHref(name)) {
       // Other elements lose it, since Firefox and WebKit follow a MathML href without target or rel.
@@ -352,8 +348,7 @@ export function sanitizeMessageHtml(
   }
   const policy = new ImagePolicy(options);
   purify.addHook('uponSanitizeElement', (node, event) => {
-    // DOMPurify removes a childless element whose markup holds `<`, which a comment child adds;
-    // it would take a text-only `body` with it: https://github.com/cure53/DOMPurify/pull/1759
+    // DOMPurify drops a text-only element whose comment child adds a `<`: https://github.com/cure53/DOMPurify/pull/1759
     for (const child of [...node.childNodes]) {
       if (child.nodeType === window.Node.COMMENT_NODE) child.remove();
     }

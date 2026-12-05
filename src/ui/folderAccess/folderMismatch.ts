@@ -1,7 +1,7 @@
 export type FolderMismatch =
   /** A folder picked for the open archive that isn't its own. */
   | { kind: 'other-folder' }
-  /** A folder picked for the open archive with its name but other mailboxes, which may be its own after a compaction. */
+  /** A folder picked for the open archive with its name but other mailboxes, maybe its own after a compaction. */
   | { kind: 'other-mailboxes' }
   /** A folder opened from the start screen whose name a remembered archive has, with other mailboxes. */
   | { kind: 'same-name'; rootName: string };

@@ -89,7 +89,7 @@ export class ReaderModel implements StateSource<ReaderState> {
     this.loadSourceIfShown();
   }
 
-  /** Reads the shown message again after an index run, keeping it on screen meanwhile; reloads the source if it is shown. */
+  /** Reads the shown message again after an index run, keeping it on screen meanwhile, and its source if shown. */
   reload(): void {
     if (this.state.messageId === null) return;
     this.store.update({ raw: undefined });

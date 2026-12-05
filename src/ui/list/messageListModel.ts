@@ -96,7 +96,7 @@ export class MessageListModel {
     return this.pending !== undefined;
   }
 
-  /** True while the rows on screen answer an older filter than the one pending; refreshes of the same filter don't count. */
+  /** True while the rows on screen answer an older filter than the pending one; a same-filter refresh doesn't count. */
   get searching(): boolean {
     const { current, pending } = this;
     return (
@@ -127,7 +127,7 @@ export class MessageListModel {
     return this.startGeneration(filter, visible);
   }
 
-  /** Refetches the current filter. While a request is pending it starts nothing: the pending one lands first, then one refresh runs with the latest range. */
+  /** Refetches the current filter; while a request is pending, one refresh with the latest range follows it. */
   async refresh(visible: RowRange): Promise<void> {
     if (this.disposed) return;
     const { pending, current } = this;

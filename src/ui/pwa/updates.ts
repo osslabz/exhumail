@@ -8,10 +8,7 @@ export type RegisterServiceWorker = (options: {
   onRegisterError: (error: unknown) => void;
 }) => () => Promise<void>;
 
-/**
- * onNeedRefresh hands out an update whose reload() calls the function registerSW returned; a failed registration logs one warning.
- * Only a tab whose reload() was called reloads when the new version takes control, so other tabs keep their work and their notice.
- */
+/** Only the tab that called reload() reloads when the new version takes control; others keep their work and notice. */
 export function watchForUpdates(
   register: RegisterServiceWorker,
   onUpdate: (update: PendingUpdate) => void,

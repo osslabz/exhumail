@@ -35,7 +35,7 @@ export class ListSelection {
     this.lastIndex = null;
   }
 
-  /** Selects the row the move leads to once it has loaded; resolves to its index, or undefined when a later move or a missing row made it moot. */
+  /** Selects the target row once loaded; resolves to its index, or undefined after a later move or if it is missing. */
   async move(
     direction: ListMove,
     pageRows: number,
@@ -56,7 +56,7 @@ export class ListSelection {
     return target;
   }
 
-  /** Finds the selected row within SELECTION_SEARCH_ROWS of where it was last seen and returns how many rows it moved (0 when it did not or was not found). */
+  /** Rows the selected row moved, searched within SELECTION_SEARCH_ROWS of where it was last seen; 0 if not found. */
   followSelectedRow(): number {
     if (this.selectedId === null || this.lastIndex === null) return 0;
     const found = this.findLoaded(this.selectedId, this.nearLastIndex());

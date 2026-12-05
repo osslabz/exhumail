@@ -146,7 +146,7 @@ export class AppSession implements StateSource<AppState> {
     }
   }
 
-  /** From the startup error or the locked view: stops the worker, starts a fresh one and starts again. Elsewhere it does nothing. */
+  /** From the startup error or the locked view: restarts with a fresh worker. Elsewhere it does nothing. */
   async retry(): Promise<void> {
     const { kind } = this.state.view;
     if (kind !== 'startup-error' && kind !== 'locked') return;
@@ -170,7 +170,7 @@ export class AppSession implements StateSource<AppState> {
     if (outcome) this.show(outcome, source.kind);
   }
 
-  /** The archive stays on screen while the user is asked before the scan, so declining then changes nothing; declining after the scan lists the archive from its index. */
+  /** Shows the archive while asking: declining before the scan changes nothing, declining after lists its index. */
   async reopen(source: FolderSource, archiveId: string): Promise<void> {
     await this.leaveOpenArchive(() => this.rebind(source, archiveId));
   }
@@ -183,7 +183,7 @@ export class AppSession implements StateSource<AppState> {
     answer(accepted);
   }
 
-  /** Asks for read permission before its first await, while the click's user activation lasts, then opens the folder. */
+  /** Asks for read permission before its first await, while the click's activation lasts, then opens the folder. */
   async reopenRemembered(
     record: ArchiveRecord,
     handle: FileSystemDirectoryHandle,
@@ -296,7 +296,7 @@ export class AppSession implements StateSource<AppState> {
     }
   }
 
-  /** Shows the scanning view and opens the folder; undefined when ignored while scanning or when the connection failed or was replaced. */
+  /** Shows scanning and opens the folder; undefined when ignored mid-scan or the connection failed or was replaced. */
   private async openSource(
     source: FolderSource,
     options: OpenFolderOptions,
@@ -310,7 +310,7 @@ export class AppSession implements StateSource<AppState> {
     return this.isCurrent(connection) ? outcome : undefined;
   }
 
-  /** Lists a remembered archive from its index, which only a persistent index allows; otherwise says why the folder could not be read. */
+  /** Lists a remembered archive from its index if that persists; otherwise says why the folder could not be read. */
   private async fallBackToIndex(
     record: ArchiveRecord,
     problem: FolderUnavailable,
@@ -390,7 +390,7 @@ export class AppSession implements StateSource<AppState> {
     }
   }
 
-  /** Leaves the archive view for the start screen, closing the worker's archive first so the start screen never shows beside an open index. */
+  /** Closes the worker's archive before showing the start screen, which never shows beside an open index. */
   private async returnToStart(result: {
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
@@ -412,7 +412,7 @@ export class AppSession implements StateSource<AppState> {
     });
   }
 
-  /** Publishes the question and resolves with the answer; a connection that failed or was replaced asks nothing and gets a no. */
+  /** Publishes the question and resolves with the answer; a failed or replaced connection asks nothing, gets a no. */
   private ask(
     connection: WorkerConnection,
     mismatch: FolderMismatch,

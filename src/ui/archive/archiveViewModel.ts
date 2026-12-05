@@ -70,7 +70,7 @@ export interface ArchiveViewOptions {
 }
 
 export interface SelectFolderOptions {
-  /** A folder chosen by keyboard lists after FOLDER_KEY_DELAY_MS, so arrowing through folders queues no search per folder. */
+  /** Lists after FOLDER_KEY_DELAY_MS, so arrowing through folders queues no search per folder. */
   viaKeyboard?: boolean;
 }
 
@@ -104,7 +104,7 @@ export interface ArchiveViewState {
   readonly warnings: QueryWarning[];
   readonly rootName: string;
   readonly indexOnly: boolean;
-  /** True for files picked through the file input: those are snapshots, so indexing a changed mailbox needs the folder picked again. */
+  /** Files from the file input are snapshots, so indexing a changed mailbox needs the folder picked again. */
   readonly reindexNeedsFolder: boolean;
   readonly tree: FolderNode;
   readonly searchFolders: FolderOption[];
@@ -301,7 +301,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     if (sort !== this.state.sort) this.changeFilter({ sort });
   }
 
-  /** Remembers the rows on screen and loads them once they stop changing for SCROLL_LOAD_DELAY_MS. Publishes nothing. */
+  /** Remembers the rows on screen and loads them once unchanged for SCROLL_LOAD_DELAY_MS. Publishes nothing. */
   showRows(visible: RowRange): void {
     this.visible = visible;
     this.loadLater(visible);
@@ -312,7 +312,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     return this.list.refresh(this.visible);
   }
 
-  /** Selects a row; the reader follows after READER_SELECT_DELAY_MS, so holding a key reads no message per row passed. */
+  /** Selects a row; the reader follows after READER_SELECT_DELAY_MS, so a held key reads no message per row. */
   select(id: number, index: number): void {
     this.selection.select(id, index);
     this.publishSelection();

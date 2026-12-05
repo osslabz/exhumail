@@ -23,9 +23,9 @@ export type OpenOutcome =
 export interface OpenFolderOptions {
   /** The remembered archive the folder is opened for; no other archive is matched. */
   archiveId?: string;
-  /** Asked when a remembered archive has the folder's name but other mailboxes: true updates that archive, false keeps both. Absent: keeps both. */
+  /** A remembered archive has the folder's name, not its mailboxes: true updates it, false or absent keeps both. */
   confirmSameName?: (rootName: string) => Promise<boolean>;
-  /** With `archiveId`: true when the folder is that archive's own, so the remembered sizes of mailboxes the scan cannot size carry over. */
+  /** With `archiveId`: the folder is the archive's own, so remembered sizes stand in where the scan cannot size. */
   ownFolder?: boolean;
 }
 
@@ -176,11 +176,7 @@ export interface ReopenFolderOptions {
   onBind?: () => void;
 }
 
-/**
- * Binds the picked folder to the archive that is open. A folder that isn't the archive's own
- * needs the user's yes, asked before the scan or, for a folder with the archive's name, after it
- * when its mailboxes are not the archive's.
- */
+/** Binds the folder to the open archive; another folder needs a yes, asked after the scan if only mailboxes differ. */
 export async function reopenFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,

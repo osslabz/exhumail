@@ -8,8 +8,7 @@ export interface NeutralCss {
 const FETCHING_FUNCTION =
   /(?:url|src|image|image-set|cross-fade|element|paint|attr)\s*\(/i;
 const URL_OPENER = 'url(';
-// The engine keeps the text of substitution functions as written. Escapes and comments are what
-// the string scanner below cannot read, so they count as unnormalised too.
+// Engines keep substitution functions as written; escapes and comments defeat the scanner below, so they count too.
 const UNNORMALIZED_VALUE =
   /(?:var|env|attr|if|inherit)\s*\(|--[^\s(]*\(|\/\*|\\/i;
 // Canonical text quotes strings with `"`; a `'` outside one is raw text the scanner cannot read.
@@ -22,13 +21,11 @@ const DATA_SCHEME = /^data:/i;
 // Their value is raw text that a later `var()` can turn into any of the above.
 const CUSTOM_PROPERTY_PREFIX = '--';
 const OPAQUE_CUSTOM_VALUE = /\\|url|src|image|cross-fade|element|paint|attr/i;
-// WebKit reuses the parsed contents of identical sheet text, including what we deleted from it,
-// which would hide the URLs from the count on a second pass.
+// WebKit reuses the parse of identical sheet text, deletions included, which hides URLs from a second pass's count.
 let parseCount = 0;
 const FONT_FACE_SOURCE = 'src';
 const FONT_FACE_RULE = 'CSSFontFaceRule';
-// Anything else, including rules no engine knows yet, is deleted: `@function` defaults and
-// `@property` initial values hold arbitrary values that no declaration check sees.
+// Others go, unknown ones too: `@function` defaults and `@property` initial values escape every declaration check.
 const ALLOWED_RULES = new Set([
   'CSSStyleRule',
   'CSSMediaRule',
@@ -70,10 +67,7 @@ function endOfString(value: string, start: number): number {
   return -1;
 }
 
-/**
- * Reads strings and `url(` as the tokenizer does and returns the value without its
- * `url("data:…")` tokens; undefined when it holds another url token or a string it cannot read.
- */
+/** Drops `url("data:…")` tokens, read as the tokenizer does; undefined for another url token or unreadable string. */
 function withoutDataUrls(value: string): string | undefined {
   let rest = '';
   let index = 0;
@@ -195,11 +189,7 @@ function filterRules(
   }
 }
 
-/**
- * Re-serialises a style sheet from the browser's own CSS parser, without declarations that
- * could fetch a non-`data:` resource and without `@import`. Undefined when the browser cannot
- * parse it, so the caller drops the sheet.
- */
+/** The sheet reserialized by the browser's parser without non-`data:` fetches or `@import`; undefined if unparsable. */
 export function neutralizeStyleSheet(css: string): NeutralCss | undefined {
   try {
     const sheet = new window.CSSStyleSheet();
@@ -226,10 +216,7 @@ export function neutralizeDeclarations(css: string): NeutralCss | undefined {
   }
 }
 
-/**
- * The `background-image` declaration for an image URL, as the browser's CSS parser serialises
- * it; empty when the value does not parse as one `background-image` or no parser is available.
- */
+/** The `background-image` declaration for a URL as the browser's parser serializes it; empty if it fails to parse. */
 export function backgroundImageDeclaration(url: string): string {
   try {
     const style = inertStyle('');

@@ -68,7 +68,7 @@
   }
 </script>
 
-<!-- A focusable role="separator" is the WAI-ARIA APG window splitter, which Svelte's role table treats as non-interactive. -->
+<!-- A focusable role="separator" is the WAI-ARIA window splitter; Svelte's role table calls it non-interactive. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="splitter"

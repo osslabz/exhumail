@@ -16,7 +16,7 @@
     onPick: (source: FolderSource) => void;
     /** A file selection that holds no folder; ignored when absent. */
     onEmpty?: () => void;
-    /** Receives why the folder could not be picked; when absent the reason shows below the button until the next attempt. */
+    /** Receives why the folder could not be picked; absent, the reason shows below the button until the next try. */
     onFailure?: (reason: string) => void;
   }
 

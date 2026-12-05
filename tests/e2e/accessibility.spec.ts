@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import {
@@ -7,12 +10,26 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test as base,
+} from './fixtures';
+import { MANY_FOLDERS, writeManyFolderArchive } from './generatedArchives';
 import {
   openReaderCases,
   rememberWithoutIndex,
   reopenFromIndex,
 } from './rememberedRecords';
+
+const test = base.extend<{ parentDir: string }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
+  parentDir: async ({}, use) => {
+    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
+    await use(parentDir);
+    rmSync(parentDir, { recursive: true, force: true });
+  },
+});
 
 skipFileOriginOutsideChromium();
 
@@ -196,6 +213,22 @@ test('the archive view has no axe violations in dark mode', async ({
 
   await expectNoViolationsInEveryState(page);
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`index details with many folders has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    parentDir,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, writeManyFolderArchive(parentDir, MANY_FOLDERS));
+    await waitForIndex(page);
+    await openIndexDetails(page);
+
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`the archive opened from its index has no axe violations in ${colorScheme} mode`, async ({

@@ -18,8 +18,10 @@ import {
   stubDirectoryPicker,
 } from './opfsFolder';
 import {
+  MANY_FOLDERS,
   writeLargeArchive,
   writeLargeMailboxArchive,
+  writeManyFolderArchive,
   writeProblemArchive,
 } from './generatedArchives';
 
@@ -120,6 +122,28 @@ test('opens index details as a modal dialog', async ({ page, appUrl }) => {
   await openIndexDetails(page);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveJSProperty('open', false);
+});
+
+test('opens index details at the top with many folders', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(
+    page,
+    writeManyFolderArchive(mkdtempSync(join(tempDir, 'many-')), MANY_FOLDERS),
+  );
+  await waitForIndex(page);
+
+  const dialog = await openIndexDetails(page);
+  const folders = dialog.getByRole('region', { name: 'Indexed folders' });
+  await expect(folders).toBeFocused();
+  await expect(
+    dialog.getByRole('heading', { name: 'Index details' }),
+  ).toBeInViewport();
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport();
+  await expect(folders.getByRole('row').nth(1)).toBeInViewport();
+  expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
 test.describe('cancel and resume', () => {

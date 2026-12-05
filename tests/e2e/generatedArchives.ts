@@ -215,6 +215,33 @@ export function writeDeletedCopyArchive(parentDir: string): string {
   return archiveDir;
 }
 
+export const MANY_FOLDERS = 72;
+
+/** Mailboxes `Folder 01` to `Folder NN` at the root, each with two messages and one marked deleted; ids unique per folder. */
+export function writeManyFolderArchive(
+  parentDir: string,
+  folders: number,
+): string {
+  const archiveDir = createArchiveDir(parentDir, 'many-folders');
+  for (let folder = 1; folder <= folders; folder++) {
+    const number = String(folder).padStart(2, '0');
+    const messageOf = (index: number) =>
+      message(
+        `Message ${index} of folder ${number}`,
+        `<folder-${number}.${index}@example.org>`,
+      );
+    writeFileSync(
+      join(archiveDir, `Folder ${number}`),
+      mboxFile([
+        entryOf(messageOf(1)),
+        entryOf(messageOf(2)),
+        entryOf(`X-Mozilla-Status: 0009\n${messageOf(3)}`),
+      ]),
+    );
+  }
+  return archiveDir;
+}
+
 /** `Kept twice` in Inbox and in the subfolder Old; Inbox holds one more message. */
 export function writeNestedCopyArchive(parentDir: string): string {
   const archiveDir = createArchiveDir(parentDir, 'nested-copy-archive');

@@ -1,9 +1,5 @@
 import type { RememberedArchive } from '../../core/archive/archiveIdentity.ts';
 import type { ScanFingerprint } from '../../core/archive/scanFingerprint.ts';
-import {
-  indexedDbFailure,
-  settleRequest,
-} from '../../core/indexedDbRequest.ts';
 
 export interface ArchiveRecord extends RememberedArchive {
   handle?: FileSystemDirectoryHandle;
@@ -15,12 +11,23 @@ export interface ArchiveRecord extends RememberedArchive {
 const DATABASE_NAME = 'exhumail';
 const STORE_NAME = 'archives';
 
+function failure(error: DOMException | null): Error {
+  return error ?? new Error('IndexedDB request failed');
+}
+
+function settle<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(failure(request.error));
+  });
+}
+
 function openDatabase(): Promise<IDBDatabase> {
   const request = indexedDB.open(DATABASE_NAME, 1);
   request.onupgradeneeded = () => {
     request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
   };
-  return settleRequest(request);
+  return settle(request);
 }
 
 async function withDatabase<T>(
@@ -38,7 +45,7 @@ function put(database: IDBDatabase, record: ArchiveRecord): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(indexedDbFailure(transaction.error));
+    transaction.onabort = () => reject(failure(transaction.error));
     transaction.objectStore(STORE_NAME).put(record);
   });
 }
@@ -47,7 +54,7 @@ function remove(database: IDBDatabase, id: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(indexedDbFailure(transaction.error));
+    transaction.onabort = () => reject(failure(transaction.error));
     transaction.objectStore(STORE_NAME).delete(id);
   });
 }
@@ -62,7 +69,7 @@ export function listArchives(): Promise<ArchiveRecord[]> {
       .transaction(STORE_NAME)
       .objectStore(STORE_NAME)
       .getAll();
-    const records = (await settleRequest(request)) as ArchiveRecord[];
+    const records = (await settle(request)) as ArchiveRecord[];
     return records.sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
   });
 }

@@ -1,6 +1,5 @@
 import { createPingWorker, PING_WORKER_KIND } from '#create-probe-worker';
 import { describeErrorForLog } from '../core/errors';
-import { settleRequest } from '../core/indexedDbRequest';
 import type { CheckResult } from './report';
 import { runCheck, UnsupportedError } from './runCheck';
 
@@ -49,6 +48,14 @@ function checkBlobWorker(signal: AbortSignal): Promise<string> {
   ).finally(() => URL.revokeObjectURL(url));
 }
 
+function request<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
 function requireApi(present: boolean, name: string): void {
   if (!present) throw new UnsupportedError(`${name} is missing`);
 }
@@ -67,7 +74,7 @@ async function withProbeStore<T>(
   requireApi(typeof indexedDB !== 'undefined', 'indexedDB');
   const opening = indexedDB.open(IDB_NAME, 1);
   opening.onupgradeneeded = () => opening.result.createObjectStore(IDB_STORE);
-  const db = await settleRequest(opening);
+  const db = await request(opening);
   try {
     const store = db.transaction(IDB_STORE, 'readwrite').objectStore(IDB_STORE);
     return await use(store);
@@ -79,8 +86,8 @@ async function withProbeStore<T>(
 
 async function checkIdbReadWrite(): Promise<boolean> {
   return withProbeStore(async (store) => {
-    await settleRequest(store.put('value', 'key'));
-    return (await settleRequest(store.get('key'))) === 'value';
+    await request(store.put('value', 'key'));
+    return (await request(store.get('key'))) === 'value';
   });
 }
 
@@ -93,7 +100,7 @@ async function checkIdbStoreDirectoryHandle(): Promise<string> {
       `not testable: no directory handle available (OPFS unavailable: ${describeErrorForLog(error)})`,
     );
   }
-  await withProbeStore((store) => settleRequest(store.put(handle, 'handle')));
+  await withProbeStore((store) => request(store.put(handle, 'handle')));
   return 'OPFS root handle stored, used as stand-in for a picked directory handle';
 }
 

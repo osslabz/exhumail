@@ -98,6 +98,8 @@ export interface ArchiveViewState {
   readonly folderCounts: ReadonlyMap<string, number> | undefined;
   readonly list: ListState;
   readonly selectedId: number | null;
+  /** The message the reader shows, as the list showed it when it was selected; undefined without one. */
+  readonly readerRow: MessageRow | undefined;
   /** The count beside the search box; null while a different filter loads or before the first answer. */
   readonly resultCount: string | null;
   /** Warnings of the query on screen; none while a different filter loads. */
@@ -162,7 +164,10 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     SCROLL_LOAD_DELAY_MS,
   );
   private readonly showSelectedLater = debounce(
-    (id: number | null) => this.reader.show(id),
+    (id: number | null, row: MessageRow | undefined) => {
+      this.publish({ readerRow: row });
+      this.reader.show(id);
+    },
     READER_SELECT_DELAY_MS,
   );
   private readonly refreshWhileIndexing = throttle(
@@ -220,6 +225,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       folderCounts: undefined,
       ...this.listParts(),
       selectedId: null,
+      readerRow: undefined,
       rootName,
       indexOnly: scan === undefined,
       indexOpen: false,
@@ -322,7 +328,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   /** Selects a row; the reader follows after READER_SELECT_DELAY_MS, so a held key reads no message per row. */
   select(id: number, index: number): void {
     this.selection.select(id, index);
-    this.publishSelection();
+    this.publishSelection(index);
   }
 
   async moveSelection(
@@ -331,7 +337,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   ): Promise<number | undefined> {
     if (this.disposed) return undefined;
     const index = await this.selection.move(direction, pageRows, this.visible);
-    if (index !== undefined) this.publishSelection();
+    if (index !== undefined) this.publishSelection(index);
     return index;
   }
 
@@ -405,11 +411,12 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     if (starts) this.startIndexing();
   }
 
-  private publishSelection(): void {
+  private publishSelection(index: number): void {
     const id = this.selection.id;
     if (this.disposed || id === this.state.selectedId) return;
+    const row = this.list.rowAt(index);
     this.publish({ selectedId: id });
-    this.showSelectedLater(id);
+    this.showSelectedLater(id, row?.id === id ? row : undefined);
   }
 
   private changeFilter(change: Partial<ArchiveViewState>): void {

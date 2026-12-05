@@ -98,6 +98,80 @@ test.describe('with a persistent index', () => {
     );
   });
 
+  test('shows the indexed subject, sender and date of a message without its folder', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    const row = rowBySubject(page, 'Plain text note');
+    await row.click();
+
+    const headers = page.getByTestId('indexed-headers');
+    await expect(headers.getByTestId('indexed-subject')).toHaveText(
+      'Plain text note',
+    );
+    await expect(headers.getByTestId('indexed-from')).toHaveText(
+      (await row.getByTestId('row-sender').textContent()) ?? '',
+    );
+    await expect(headers.getByTestId('indexed-date')).toHaveAttribute(
+      'datetime',
+      (await row.getByTestId('row-date').getAttribute('datetime')) ?? '',
+    );
+    await expect(page.getByTestId('reader-needs-folder')).toContainText(
+      'Open the folder again to read messages.',
+    );
+  });
+
+  test('keeps the indexed headers beside the notice while moving to the next message', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'Plain text note').click();
+    const subject = page.getByTestId('indexed-subject');
+    await expect(subject).toHaveText('Plain text note');
+
+    // Loading a message clears the reader; only a notice without its headers is the flicker.
+    await page.evaluate(() => {
+      const watch = window as unknown as { noticesWithoutHeaders: number };
+      watch.noticesWithoutHeaders = 0;
+      new MutationObserver(() => {
+        const notice = document.querySelector(
+          '[data-testid="reader-needs-folder"]',
+        );
+        const headers = document.querySelector(
+          '[data-testid="indexed-headers"]',
+        );
+        if (notice && !headers) watch.noticesWithoutHeaders += 1;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    const selected = page
+      .getByTestId('message-row')
+      .and(page.locator('[aria-selected="true"]'));
+    for (let move = 0; move < 3; move += 1) {
+      const previousId = (await selected.getAttribute('data-message-id')) ?? '';
+      await page.keyboard.press('ArrowDown');
+      await expect(selected).not.toHaveAttribute('data-message-id', previousId);
+      await expect(page.getByTestId('reader-needs-folder')).toHaveAttribute(
+        'data-message-id',
+        (await selected.getAttribute('data-message-id')) ?? '',
+      );
+      await expect(subject).toHaveText(
+        (await selected.getByTestId('row-subject').textContent()) ?? '',
+      );
+    }
+
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { noticesWithoutHeaders: number })
+            .noticesWithoutHeaders,
+      ),
+    ).toBe(0);
+  });
+
   test('binds a folder with the same name without asking', async ({
     page,
     appUrl,

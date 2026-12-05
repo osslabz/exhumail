@@ -182,6 +182,7 @@
   const resultCount = $derived(archive.current.resultCount);
   const warnings = $derived(archive.current.warnings);
   const selectedId = $derived(archive.current.selectedId);
+  const readerRow = $derived(archive.current.readerRow);
   // Named apart from the `reader` snippet, which would shadow it in the markup.
   const readerState = reactiveState(model.reader);
   const rootName = $derived(archive.current.rootName);
@@ -488,6 +489,7 @@
   {#snippet reader()}
     <ReaderPane
       reader={readerState.current}
+      {readerRow}
       controls={model.reader}
       {query}
       {reindexNeedsFolder}

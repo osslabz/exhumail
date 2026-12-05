@@ -558,6 +558,48 @@ describe('ArchiveViewModel', () => {
     expect(model.state.selectedId).toBe(model.state.list.rowAt(0)?.id);
   });
 
+  it('starts without a reader row', () => {
+    const { model } = modelWith();
+    expect(model.state.readerRow).toBeUndefined();
+  });
+
+  it('gives the reader the selected row as the list showed it', async () => {
+    const { model } = await listedModel();
+    const row = defined(model.state.list.rowAt(0), 'the first row');
+    model.select(row.id, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.state.readerRow).toEqual(rowWith(0));
+  });
+
+  it('gives the reader the row a move selected', async () => {
+    const { model } = await listedModel();
+    await model.moveSelection('next-message', 10);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.state.readerRow?.id).toBe(model.state.selectedId);
+  });
+
+  it('keeps the selected row for the reader while another filter lists', async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    model.setQuery('b');
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.state.readerRow).toEqual(rowWith(5));
+  });
+
+  it("keeps the reader's row until the reader follows the next selection", async () => {
+    const { model } = await listedModel();
+    model.select(0, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    model.select(1, 1);
+    expect(model.state.readerRow).toEqual(rowWith(0));
+    expect(model.reader.state.messageId).toBe(0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.state.readerRow).toEqual(rowWith(1));
+    expect(model.reader.state.messageId).toBe(1);
+  });
+
   it("forgets the selected row's index when the list shows another filter", async () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);

@@ -210,6 +210,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('index-only')).toBeVisible();
 
     expect(await violationsOfApp(page)).toEqual([]);
+
+    await page
+      .getByTestId('message-row')
+      .filter({ hasText: 'Plain text note' })
+      .click();
+    await expect(page.getByTestId('indexed-headers')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
   });
 }
 

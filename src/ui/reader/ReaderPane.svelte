@@ -6,10 +6,11 @@
     highlightTermsOf,
   } from '../../core/query/highlightTerms';
   import { parseQuery } from '../../core/query/parseQuery';
+  import type { MessageRow } from '../../core/query/searchMessages';
   import type { FolderSource, LocationInfo } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
   import FolderPicker from '../folderAccess/FolderPicker.svelte';
-  import { fromLabel, subjectLabel } from '../list/rowText';
+  import { fromLabel, senderLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { cidImageUris } from './cidImages';
   import { copiesHeading, formatAddresses } from './headerText';
@@ -21,6 +22,8 @@
 
   interface Props {
     reader: ReaderState;
+    /** The shown message as the list showed it; its headers stand in while the message can't be read. */
+    readerRow: MessageRow | undefined;
     controls: ReaderControls;
     /** The list's current search text, whose terms are marked in the body. */
     query: string;
@@ -33,6 +36,7 @@
 
   const {
     reader,
+    readerRow,
     controls,
     query,
     reindexNeedsFolder,
@@ -101,6 +105,28 @@
   reason: string,
 )}
   {#if kind === 'files-unavailable'}
+    {#if readerRow?.id === reader.messageId}
+      <div class="headers" data-testid="indexed-headers">
+        <h2 data-testid="indexed-subject">
+          {subjectLabel(readerRow.subject)}
+        </h2>
+        <dl>
+          <dt class="muted">From</dt>
+          <dd data-testid="indexed-from">{senderLabel(readerRow)}</dd>
+          {#if readerRow.date !== null}
+            <dt class="muted">Date</dt>
+            <dd>
+              <time
+                data-testid="indexed-date"
+                datetime={isoDate(readerRow.date)}
+              >
+                {formatLongDate(readerRow.date)}
+              </time>
+            </dd>
+          {/if}
+        </dl>
+      </div>
+    {/if}
     <div
       data-testid="reader-needs-folder"
       data-message-id={reader.messageId}

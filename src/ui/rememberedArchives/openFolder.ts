@@ -169,17 +169,22 @@ async function rememberedArchive(
   }
 }
 
+export interface ReopenFolderOptions {
+  archiveId: string;
+  confirmDifferent: (mismatch: ReopenMismatch) => Promise<boolean>;
+  /** Runs before the scan starts. */
+  onBind?: () => void;
+}
+
 /**
  * Binds the picked folder to the archive that is open. A folder that isn't the archive's own
  * needs the user's yes, asked before the scan or, for a folder with the archive's name, after it
- * when its mailboxes are not the archive's. `onBind` runs before the scan starts.
+ * when its mailboxes are not the archive's.
  */
 export async function reopenFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
-  archiveId: string,
-  confirmDifferent: (mismatch: ReopenMismatch) => Promise<boolean>,
-  onBind: () => void = () => undefined,
+  { archiveId, confirmDifferent, onBind }: ReopenFolderOptions,
 ): Promise<ReopenOutcome> {
   const record = await rememberedArchive(archiveId);
   const ownFolder = record ? await isArchiveFolder(source, record) : false;
@@ -189,7 +194,7 @@ export async function reopenFolder(
   ) {
     return { kind: 'declined', scanned: false };
   }
-  onBind();
+  onBind?.();
   return record && ownFolder === undefined
     ? openFolder(
         worker,

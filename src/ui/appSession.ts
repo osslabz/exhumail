@@ -357,18 +357,16 @@ export class AppSession implements StateSource<AppState> {
 
   private async rebind(source: FolderSource, archiveId: string): Promise<void> {
     const { connection } = this;
-    const outcome = await reopenFolder(
-      connection.api,
-      source,
+    const outcome = await reopenFolder(connection.api, source, {
       archiveId,
-      (mismatch) => this.ask(connection, mismatch),
-      () => {
+      confirmDifferent: (mismatch) => this.ask(connection, mismatch),
+      onBind: () => {
         if (!this.isCurrent(connection)) return;
         this.store.update({
           view: { kind: 'scanning', rootName: rootNameOf(source) },
         });
       },
-    );
+    });
     if (!this.isCurrent(connection)) return;
     switch (outcome.kind) {
       case 'declined':

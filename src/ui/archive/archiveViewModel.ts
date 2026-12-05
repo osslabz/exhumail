@@ -169,7 +169,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     private readonly options: ArchiveViewOptions,
   ) {
     this.list = new MessageListModel(
-      (filter, offset, limit, withTotal) =>
+      (filter, { offset, limit, withTotal }) =>
         this.worker.search(this.options.archiveId, {
           query: filter.query,
           sort: filter.sort,

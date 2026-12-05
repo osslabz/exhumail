@@ -546,12 +546,10 @@ describe('openFolder', () => {
       const { worker, scanFolder } = await rememberArchiveA();
       const confirm = vi.fn(() => Promise.resolve(false));
 
-      const outcome = await reopenFolder(
-        worker,
-        archiveSource,
-        'archive-a',
-        confirm,
-      );
+      const outcome = await reopenFolder(worker, archiveSource, {
+        archiveId: 'archive-a',
+        confirmDifferent: confirm,
+      });
 
       expect(confirm).not.toHaveBeenCalled();
       expect(scanFolder).toHaveBeenCalledExactlyOnceWith(
@@ -586,8 +584,7 @@ describe('openFolder', () => {
       const outcome = await reopenFolder(
         worker,
         { kind: 'handle', handle: renamed },
-        'archive-a',
-        confirm,
+        { archiveId: 'archive-a', confirmDifferent: confirm },
       );
 
       expect(confirm).not.toHaveBeenCalled();
@@ -612,7 +609,10 @@ describe('openFolder', () => {
       const confirm = vi.fn(() => Promise.resolve(true));
       const other: FolderSource = { ...source, rootName: 'Something else' };
 
-      await reopenFolder(worker, other, 'archive-a', confirm);
+      await reopenFolder(worker, other, {
+        archiveId: 'archive-a',
+        confirmDifferent: confirm,
+      });
 
       expect(confirm).toHaveBeenCalledExactlyOnceWith({ kind: 'other-folder' });
       expect(scanFolder).toHaveBeenCalledExactlyOnceWith(other, 'archive-a');
@@ -625,8 +625,10 @@ describe('openFolder', () => {
       const outcome = await reopenFolder(
         worker,
         { kind: 'handle', handle: handleNamed('Other', false) },
-        'archive-a',
-        () => Promise.resolve(false),
+        {
+          archiveId: 'archive-a',
+          confirmDifferent: () => Promise.resolve(false),
+        },
       );
 
       expect(outcome).toEqual({ kind: 'declined', scanned: false });
@@ -640,8 +642,10 @@ describe('openFolder', () => {
       const outcome = await reopenFolder(
         worker,
         { kind: 'handle', handle: handleNamed('Other', false) },
-        'archive-a',
-        () => Promise.resolve(true),
+        {
+          archiveId: 'archive-a',
+          confirmDifferent: () => Promise.resolve(true),
+        },
       );
 
       expect(outcome).toMatchObject({
@@ -666,8 +670,10 @@ describe('openFolder', () => {
       await reopenFolder(
         worker,
         { kind: 'handle', handle: handleNamed('Other', false) },
-        'archive-a',
-        () => Promise.resolve(true),
+        {
+          archiveId: 'archive-a',
+          confirmDifferent: () => Promise.resolve(true),
+        },
       );
 
       const records = await listArchives();
@@ -704,8 +710,7 @@ describe('openFolder', () => {
         const outcome = await reopenFolder(
           worker,
           { kind: 'handle', handle: picked },
-          'archive-a',
-          confirm,
+          { archiveId: 'archive-a', confirmDifferent: confirm },
         );
         return { outcome, steps, confirm, remembered };
       }
@@ -762,8 +767,7 @@ describe('openFolder', () => {
       const outcome = await reopenFolder(
         worker,
         { kind: 'handle', handle: handleNamed('Archive A', true) },
-        'archive-a',
-        confirm,
+        { archiveId: 'archive-a', confirmDifferent: confirm },
       );
 
       expect(confirm).not.toHaveBeenCalled();
@@ -788,12 +792,10 @@ describe('openFolder', () => {
       });
       const confirm = vi.fn(() => Promise.resolve(false));
 
-      const outcome = await reopenFolder(
-        worker,
-        archiveSource,
-        'archive-a',
-        confirm,
-      );
+      const outcome = await reopenFolder(worker, archiveSource, {
+        archiveId: 'archive-a',
+        confirmDifferent: confirm,
+      });
 
       expect(confirm).not.toHaveBeenCalled();
       expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'archive-a' });
@@ -826,12 +828,10 @@ describe('openFolder', () => {
           steps.push('ask');
           return Promise.resolve(answer);
         });
-        const outcome = await reopenFolder(
-          worker,
-          archiveSource,
-          'archive-a',
-          confirm,
-        );
+        const outcome = await reopenFolder(worker, archiveSource, {
+          archiveId: 'archive-a',
+          confirmDifferent: confirm,
+        });
         return { outcome, steps, confirm, remembered };
       }
 
@@ -879,8 +879,7 @@ describe('openFolder', () => {
       const outcome = await reopenFolder(
         workerReturning(() => Promise.resolve(other)),
         archiveSource,
-        'archive-a',
-        confirm,
+        { archiveId: 'archive-a', confirmDifferent: confirm },
       );
 
       expect(confirm).not.toHaveBeenCalled();
@@ -899,9 +898,10 @@ describe('openFolder', () => {
       it('keeps the stored handle when its own folder is picked', async () => {
         const { worker } = await rememberWithHandle();
 
-        await reopenFolder(worker, archiveSource, 'archive-a', () =>
-          Promise.resolve(false),
-        );
+        await reopenFolder(worker, archiveSource, {
+          archiveId: 'archive-a',
+          confirmDifferent: () => Promise.resolve(false),
+        });
 
         const [record] = await listArchives();
         expect(record?.handle).toMatchObject({ name: 'Archive A' });
@@ -913,8 +913,10 @@ describe('openFolder', () => {
         await reopenFolder(
           worker,
           { ...source, rootName: 'Other' },
-          'archive-a',
-          () => Promise.resolve(true),
+          {
+            archiveId: 'archive-a',
+            confirmDifferent: () => Promise.resolve(true),
+          },
         );
 
         const [record] = await listArchives();
@@ -929,7 +931,10 @@ describe('openFolder', () => {
         );
         const confirm = vi.fn(() => Promise.resolve(true));
 
-        await reopenFolder(worker, archiveSource, 'archive-a', confirm);
+        await reopenFolder(worker, archiveSource, {
+          archiveId: 'archive-a',
+          confirmDifferent: confirm,
+        });
 
         expect(confirm).toHaveBeenCalledExactlyOnceWith({
           kind: 'other-mailboxes',
@@ -950,9 +955,10 @@ describe('openFolder', () => {
         const { worker, scanFolder } = await rememberArchiveA();
         scanFolder.mockResolvedValueOnce(unreadableBox2);
 
-        await reopenFolder(worker, archiveSource, 'archive-a', () =>
-          Promise.resolve(false),
-        );
+        await reopenFolder(worker, archiveSource, {
+          archiveId: 'archive-a',
+          confirmDifferent: () => Promise.resolve(false),
+        });
 
         const [record] = await listArchives();
         expect(record?.fingerprint).toEqual(
@@ -994,8 +1000,10 @@ describe('openFolder', () => {
         await reopenFolder(
           worker,
           { kind: 'handle', handle: handleNamed('Other', false) },
-          'archive-a',
-          () => Promise.resolve(true),
+          {
+            archiveId: 'archive-a',
+            confirmDifferent: () => Promise.resolve(true),
+          },
         );
 
         const [record] = await listArchives();
@@ -1078,9 +1086,12 @@ describe('openFolder', () => {
         return Promise.resolve(scan);
       });
 
-      const outcome = await reopenFolder(worker, source, 'mail', (mismatch) => {
-        steps.push(mismatch.kind);
-        return Promise.resolve(true);
+      const outcome = await reopenFolder(worker, source, {
+        archiveId: 'mail',
+        confirmDifferent: (mismatch) => {
+          steps.push(mismatch.kind);
+          return Promise.resolve(true);
+        },
       });
 
       expect(steps).toEqual(['other-folder', 'scan']);

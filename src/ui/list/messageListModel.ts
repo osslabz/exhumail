@@ -18,11 +18,15 @@ export interface ListFilter {
   sort: SearchSort;
 }
 
+export interface PageRequest {
+  offset: number;
+  limit: number;
+  withTotal: boolean;
+}
+
 export type PageFetcher = (
   filter: ListFilter,
-  offset: number,
-  limit: number,
-  withTotal: boolean,
+  page: PageRequest,
 ) => Promise<SearchResponse>;
 
 export type ListFailure =
@@ -223,12 +227,11 @@ export class MessageListModel {
 
     const withTotal = !generation.totalRequested;
     generation.totalRequested = true;
-    const request = this.fetchPage(
-      generation.filter,
-      page * PAGE_SIZE,
-      PAGE_SIZE,
+    const request = this.fetchPage(generation.filter, {
+      offset: page * PAGE_SIZE,
+      limit: PAGE_SIZE,
       withTotal,
-    ).then(
+    }).then(
       (response) => {
         if (!this.isLive(generation)) return;
         generation.pages.set(page, response.rows);

@@ -6,6 +6,7 @@ import {
   MAX_CACHED_PAGES,
   MessageListModel,
   PAGE_SIZE,
+  type PageRequest,
 } from '../../../../src/ui/list/messageListModel.ts';
 import {
   WORKER_STOPPED,
@@ -35,9 +36,7 @@ function deferredFetcher(totalHits = 1000) {
   const calls: PendingFetch[] = [];
   const fetchPage = (
     filter: ListFilter,
-    offset: number,
-    limit: number,
-    withTotal: boolean,
+    { offset, limit, withTotal }: PageRequest,
   ) =>
     new Promise<SearchResponse>((resolve, reject) => {
       const idBase = filter.query === 'b' ? 100_000 : 0;

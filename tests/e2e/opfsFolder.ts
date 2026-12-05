@@ -109,10 +109,7 @@ export async function stubDirectoryPicker(page: Page): Promise<void> {
   });
 }
 
-/**
- * Records the page's permission queries and writing calls on file system handles, calling through to each.
- * Takes effect from the next navigation and returns the live list.
- */
+/** Records handle permission queries and writes, calling through, from the next navigation; returns the live list. */
 export async function recordFolderAccess(
   page: Page,
 ): Promise<FolderAccessCall[]> {

@@ -2,17 +2,13 @@ export interface FakeDirectoryHandle extends FileSystemDirectoryHandle {
   readonly entriesCalls: Map<string, number>;
 }
 
-/** How one directory lists: `order` names every child in listing order, `failAfter` lists that many children and then fails. */
+/** How one directory lists: `order` names every child in order, `failAfter` lists that many children, then fails. */
 export interface FakeListing {
   order?: readonly string[];
   failAfter?: number;
 }
 
-/**
- * In-memory directory handle; `files` maps '/'-joined paths to contents.
- * Paths listed in `unreadable` fail: a file's getFile() or a directory's entries() rejects.
- * A directory lists its files before its subdirectories unless `listings`, keyed by its path, says otherwise.
- */
+/** In-memory directory of '/'-joined `files`; `unreadable` paths reject; `listings` overrides files-first order. */
 export function fakeDirectoryHandle(
   name: string,
   files: Record<string, string>,

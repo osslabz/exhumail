@@ -14,10 +14,7 @@ async function chromiumVersion(page: Page): Promise<string> {
   return /Chrome\/([\d.]+)/.exec(userAgent)?.[1] ?? 'unknown';
 }
 
-/**
- * Runs `measure` in a page of a fresh on-disk profile, so OPFS starts empty and, unlike in an
- * incognito context, its file calls reach a real file. The first console or page error fails the run.
- */
+/** Runs `measure` in a fresh on-disk profile, so OPFS starts empty and reaches real files, unlike incognito. */
 async function inBenchPage<T>(
   baseUrl: string,
   archiveDir: string,
@@ -60,10 +57,7 @@ async function inBenchPage<T>(
   }
 }
 
-/**
- * Indexes the archive with the real worker on OPFS in headless Chromium and times the queries.
- * `onAttribution` receives the stage split and re-index timings of a second run in a bench worker.
- */
+/** Indexes on OPFS with the real worker in headless Chromium, times queries; a bench worker feeds `onAttribution`. */
 export async function runChromiumBench(
   baseUrl: string,
   archiveDir: string,

@@ -383,7 +383,7 @@ describe('address search semantics', () => {
     );
   }
 
-  /** Every address leaf on an index of the scenario's messages plus `padding` equals the LIKE over every address row. */
+  /** Every address leaf on the scenario's messages plus `padding` equals the LIKE over every address row. */
   async function assertLeafEqualsLike(padding: number) {
     await fc.assert(
       fc.asyncProperty(addressScenario, async ({ messages, value, field }) => {

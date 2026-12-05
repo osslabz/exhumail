@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 
-// The browser profile and Playwright's error-context files hold the archive's message text, so they go whatever the outcome.
+// The browser profile and Playwright's error context hold the archive's message text, so they go whatever the outcome.
 const OUTPUT_DIR = 'test-results';
 
 const playwright = spawn(

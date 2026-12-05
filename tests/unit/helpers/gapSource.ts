@@ -1,6 +1,6 @@
 import type { ByteSource } from '../../../src/core/source/sourceTree';
 
-/** A virtual source: `head`, then `gap` zero bytes, then `tail`. Holds only head and tail; `onRead` gets the length of every arrayBuffer() result. */
+/** `head`, `gap` zero bytes, then `tail`, holding only head and tail; `onRead` gets each arrayBuffer() length. */
 export function gapSource(
   head: Uint8Array,
   gap: number,

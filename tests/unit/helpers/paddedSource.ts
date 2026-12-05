@@ -8,7 +8,7 @@ function fillerLine(): Uint8Array {
   return line;
 }
 
-/** A virtual mailbox: `padding` bytes of 1 MiB filler lines (spaces, then LF), then `tail`. Holds only the tail and one filler line. */
+/** `padding` bytes of 1 MiB filler lines (spaces, then LF), then `tail`; holds only the tail and one filler line. */
 export function paddedSource(padding: number, tail: Uint8Array): ByteSource {
   const line = fillerLine();
 

@@ -923,7 +923,7 @@ describe('searchMessages on addresses that differ in case folding', () => {
   });
 });
 
-/** A `from` row for the message that its trigram row does not hold, so only the address scan finds the message by it. */
+/** A `from` row the message's trigram row does not hold, so only the address scan finds the message by it. */
 function addSenderOutsideTrigramIndex(
   db: Database,
   subject: string,

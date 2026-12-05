@@ -1,16 +1,13 @@
-// The large input is GROWTH_STEP times the small one: linear work grows about 16x and quadratic work about 256x,
-// so a limit of 64 sits 4x from both and separates them without a wall-clock budget.
-// A small step leaves too little room: cache and allocator effects alone stretch a linear ratio to about 2x its step.
-// Samples count CPU time, not wall time: a runner that preempts the process for a few ms stretches the large input's long samples
-// more often than the small input's short ones, which inflates a wall-clock ratio far past the step.
-// Every sample runs the call until it lasts at least MIN_SAMPLE_MS, so timer resolution and a stray GC pause never decide the ratio.
-// The call count is found after a warm-up call, because a cold first call (page faults, JIT) is several times slower than the rest.
+// Every sample lasts at least this long, so timer resolution and a stray GC pause never decide the ratio.
 const MIN_SAMPLE_MS = 30;
 const RUNS = 9;
 
+// Linear work grows about 16x and quadratic about 256x; a smaller step lets cache effects stretch a linear ratio 2x.
 export const GROWTH_STEP = 16;
+// Sits 4x from both linear and quadratic growth, so it separates them without a wall-clock budget.
 export const MAX_LINEAR_GROWTH_RATIO = 64;
 
+// CPU time, since a runner that preempts the process stretches long samples more often and inflates a wall-clock ratio.
 function cpuMs(work: () => void): number {
   const started = process.cpuUsage();
   work();
@@ -24,6 +21,7 @@ function bestCallMs<T>(work: (input: T) => unknown, input: T): number {
     cpuMs(() => {
       for (let call = 0; call < calls; call++) work(input);
     });
+  // A cold first call (page faults, JIT) is several times slower than the rest.
   work(input);
   let calls = 1;
   while (repeat(calls) < MIN_SAMPLE_MS) calls *= 2;

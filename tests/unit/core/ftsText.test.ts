@@ -54,7 +54,7 @@ const ALL_CODE_POINTS = Array.from(
   (_, index) => index + 1,
 ).filter((codePoint) => codePoint < 0xd800 || codePoint > 0xdfff);
 
-/** What `foldCase` makes of the code point alone, after a letter and between letters, since final sigma depends on it. */
+/** What `foldCase` makes of the code point alone, after a letter and between letters: final sigma depends on it. */
 function lowerCasings(codePoint: number): string[] {
   const character = String.fromCodePoint(codePoint);
   return [

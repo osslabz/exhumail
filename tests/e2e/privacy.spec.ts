@@ -136,7 +136,7 @@ test.describe('with a picked folder', () => {
     await setPickerTarget(page, 'reader-cases');
     await page.getByTestId('open-folder').click();
     await waitForIndex(page);
-    // Worker writes that leave bytes and lastModified as they were, in-place identical rewrites or files created and removed again, are not visible.
+    // Unseen: writes that keep bytes and lastModified, such as identical rewrites or files created and removed again.
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
     await page.getByTestId('search-input').fill('Stromrechnung');
@@ -159,7 +159,7 @@ test.describe('with a picked folder', () => {
     );
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
-    // The reload reopens the remembered folder and indexes it again, which skips the unchanged files without reading them.
+    // The reload reopens the remembered folder and indexes it again, skipping unchanged files without reading them.
     await page.reload();
     await waitForIndex(page);
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);

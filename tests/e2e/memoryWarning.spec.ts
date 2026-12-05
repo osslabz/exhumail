@@ -26,8 +26,7 @@ test.beforeAll(() => {
   largeArchiveDir = join(tempDir, 'large-archive');
   mkdirSync(largeArchiveDir);
   const inbox = join(largeArchiveDir, 'Inbox');
-  // Many small messages, so a cancel is honoured at the next message boundary
-  // instead of after hashing and parsing one 1.1 GB message.
+  // Many small messages, so a cancel lands at the next message instead of after parsing one 1.1 GB message.
   const fd = openSync(inbox, 'w');
   for (let i = 0; i < MESSAGE_COUNT; i++) {
     writeSync(fd, MESSAGE_HEAD, i * MESSAGE_BYTES);

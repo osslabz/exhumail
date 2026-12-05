@@ -815,7 +815,7 @@ describe('openFolder', () => {
         unreadablePaths: ['box-2'],
       };
 
-      /** Reopens the archive's name with other mailboxes; `answer` is the user's reply, recorded with the scan in `steps`. */
+      /** Reopens the archive's name with other mailboxes; `answer` is the reply, recorded with the scan in `steps`. */
       async function reopenOtherMailboxes(answer: boolean) {
         const { worker, scanFolder } = await rememberArchiveA();
         const remembered = await listArchives();

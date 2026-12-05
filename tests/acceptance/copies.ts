@@ -2,7 +2,7 @@ const DELETED_SUFFIX = ' (deleted)';
 
 const HEADING = /^(?:In (\d+) folders|(\d+) copies in (\d+) (folder|folders))$/;
 
-/** The reader's copy count `n` of a message that the list marks `×n`: a marker, a heading and one button per copy must all agree. */
+/** Copy count `n` of a message the list marks `×n`: the marker, a heading and one button per copy must all agree. */
 export function copiesAgree(
   marker: string,
   heading: string,

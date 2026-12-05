@@ -77,9 +77,7 @@ function reachableFrom(entry: string, candidates: string[]): Set<string> {
 test('precaches exactly what index.html reaches', () => {
   const worker = readDist('sw.js');
   const files = distFiles();
-  // sw.js names every precached file, so scanning it would reach them all.
-  // The notices are for people reading the deployment, not for the app.
-  // Vite sourcemaps, when enabled, add .map files, which the page never requests.
+  // Left out: sw.js names every precached file, the notices are for people, and the page never requests .map files.
   const candidates = files.filter(
     (file) =>
       file !== 'sw.js' && file !== LICENSES_FILE && !file.endsWith('.map'),

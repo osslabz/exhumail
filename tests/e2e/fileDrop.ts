@@ -6,11 +6,11 @@ export interface DropResult {
   dropEffect: DataTransfer['dropEffect'];
 }
 
-/** Chromium and WebKit ignore writes to `dropEffect` on a script-built DataTransfer, so only Firefox reports what the handlers set. */
+/** Chromium and WebKit ignore `dropEffect` set on a scripted DataTransfer; only Firefox reports what handlers set. */
 export const reportsDropEffect = (browserName: string): boolean =>
   browserName === 'firefox';
 
-/** Fires dragover and drop carrying one file at the first element matching `selector`, as a desktop drop would; Playwright cannot perform a real one. */
+/** Fires dragover and drop with one file at the first `selector` match, since Playwright cannot perform a real drop. */
 export function dropFileOn(page: Page, selector: string): Promise<DropResult> {
   return page.evaluate((selector) => {
     const element = document.querySelector(selector);

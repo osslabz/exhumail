@@ -20,7 +20,7 @@ export interface DistServer {
   close(): Promise<void>;
 }
 
-/** A copy of dist/ on a free port. Playwright cannot route the browser's update check of sw.js, so a test serves its own. */
+/** Serves a copy of dist/ on a free port, since Playwright cannot route the browser's update check of sw.js. */
 export async function serveDistCopy(): Promise<DistServer> {
   const root = mkdtempSync(join(tmpdir(), 'exhumail-dist-'));
   cpSync(DIST, root, { recursive: true });

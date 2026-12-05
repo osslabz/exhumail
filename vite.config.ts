@@ -135,7 +135,7 @@ export default defineConfig(({ mode }) => {
     server: { port: 8087 },
     preview: { port: 8088, strictPort: true },
     optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
-    // Chromium fails to start a module worker from a blob: URL on file:// (opaque origin, no message), a classic one runs.
+    // Chromium fails silently to start a module worker from a blob: URL on file:// (opaque origin); a classic one runs.
     worker: { format: single ? 'iife' : 'es' },
   };
 });

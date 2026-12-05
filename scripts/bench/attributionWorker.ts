@@ -87,11 +87,7 @@ async function readAndHash(
   return (performance.now() - start) / 1000;
 }
 
-/**
- * Indexes the box with one message appended and everything else unchanged. Afterwards the box
- * is indexed again from its original bytes, untimed, so the next row starts from an index
- * whose stored size and modification time match the original archive.
- */
+/** Times a reindex with one message appended; the original bytes are then reindexed untimed for the next row. */
 async function reindexAppendedBox(
   deps: IndexDeps,
   sources: readonly MailboxFile[],
@@ -141,11 +137,7 @@ async function reindexAppendedBox(
   };
 }
 
-/**
- * Indexes the picked folder on OPFS in this worker with every stage timed, then re-indexes
- * single mailboxes with one message appended. The product worker would hold the same
- * pool, so this runs in a page of its own.
- */
+/** Times every indexing stage and appended reindexes on OPFS, in a page of its own: the app worker holds the pool. */
 async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
   const sqlite3 = await initSqliteModule();
   const installed = await installStoragePool(sqlite3, STORAGE_POOL_NAME);

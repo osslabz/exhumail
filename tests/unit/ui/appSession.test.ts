@@ -139,7 +139,7 @@ const inboxAndSent = scanOf([
 ]);
 const archiveOnly = scanOf([detectedMailbox('Archive', 70)]);
 
-/** Remembers `mail` with an Inbox and Sent, closes it, and opens a folder named `mail` with an Archive until the question is asked. */
+/** Remembers `mail` with Inbox and Sent, closes it, and opens a `mail` folder with an Archive until asked. */
 async function askedAboutSameName() {
   const opened = await openedArchive(
     fakeWorker({ scanFolder: () => Promise.resolve(inboxAndSent) }),

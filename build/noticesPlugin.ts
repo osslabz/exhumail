@@ -4,7 +4,7 @@ import type { Plugin } from 'vite';
 import { bundledComponents, readNotice } from './bundledComponents.ts';
 import type { BuildFlavor } from '../src/buildFlavor.ts';
 
-// Vite writes the licenses of the main bundle only, so the components that ship elsewhere, such as in the workers, are added here.
+// Vite writes the main bundle's licenses only, so components that ship elsewhere, such as in workers, are added here.
 function missingLicenses(flavor: BuildFlavor, written: string): string {
   const lines = written.split('\n');
   return bundledComponents(flavor)

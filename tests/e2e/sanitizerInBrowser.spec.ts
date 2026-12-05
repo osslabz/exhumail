@@ -87,8 +87,7 @@ const MESSAGE_HTML =
   [...Object.values(IMAGE_VECTORS), ...OTHER_BODY].join('') +
   '</body></html>';
 
-// Image vectors (7), the protocol-relative image and the two CSS backgrounds; the @import
-// cannot be counted. Only the image vectors load after the opt-in.
+// 7 image vectors, the protocol-relative image, two CSS backgrounds, not the @import; only the vectors load on opt-in.
 const HELD_BACK_BEFORE_OPT_IN = 10;
 const HELD_BACK_AFTER_OPT_IN = 3;
 
@@ -414,8 +413,7 @@ for (const [name, rect] of Object.entries(SVG_COMMENT_PAYLOADS)) {
   });
 }
 
-// Payloads with one remote URL each, by the engines whose own parser drops the declaration
-// before the walk can see it, so nothing is there to count.
+// One remote URL each; listed engines drop the declaration in their own parser, so the walk sees nothing to count.
 const COUNTED_CSS_PAYLOADS: Record<string, string[]> = {
   'var fallback hides a url behind a data comment': [],
   'var fallback hides a url in a style attribute': [],

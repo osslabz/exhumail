@@ -111,7 +111,7 @@ const htmlMessage = (subject: string, messageId: string, html: string) =>
     '',
   ].join('\n');
 
-/** An Inbox with a newsletter on a coloured body, an HTML message whose only remote references are CSS, and one with hostile base elements. */
+/** Inbox: a newsletter on a colored body, an HTML message with remote CSS only, and one with hostile base elements. */
 export function writeNewsletterArchive(
   parentDir: string,
   remoteOrigin: string,
@@ -246,7 +246,7 @@ function writeKeeperMail(
   return archiveDir;
 }
 
-/** `2015/Mail` with an Inbox of `Keeper` and `2019/Mail` with an Archive of `Keeper`: two folders of one name and other mailboxes. */
+/** `2015/Mail` (Inbox of `Keeper`) and `2019/Mail` (Archive of `Keeper`): two same-named folders, other mailboxes. */
 export function writeSameNamedFolders(parentDir: string): {
   first: string;
   second: string;

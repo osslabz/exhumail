@@ -11,7 +11,7 @@ import { openTestDatabase } from '../../helpers/indexTestDb';
 const SMALL_MESSAGES = 500;
 const LARGE_MESSAGES = 8_000;
 const RUNS = 3;
-// Sixteen times the messages: linear work grows about 16x (measured 9 to 18), work over the whole mailbox per message over 100x.
+// 16x the messages: linear work grows about 16x (measured 9 to 18), whole-mailbox work per message over 100x.
 const MAX_LINEAR_GROWTH = 40;
 
 function simple(name: string) {

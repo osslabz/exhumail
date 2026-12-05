@@ -28,7 +28,7 @@ export const OTHER_MAILBOXES_QUESTION =
 export const archiveParam = (page: Page): string | null =>
   new URLSearchParams(new URL(page.url()).hash.slice(1)).get('archive');
 
-/** Opens the app at an archive's address; the fragment must differ from the current one. Resolves once the app has loaded for it. */
+/** Opens the app at an archive's address, which must differ from the current one; resolves once the app has loaded. */
 export async function gotoArchive(
   page: Page,
   appUrl: string,

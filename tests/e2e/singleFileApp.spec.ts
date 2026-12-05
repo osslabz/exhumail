@@ -88,7 +88,7 @@ const READ_ATTEMPTS = `[
   ['Request', () => new Request('http://example.invalid/', { method: 'POST', body: new Blob(['x']) })],
 ]`;
 
-/** Where the relay does not refuse them these would send a request and trip the CSP check, so they run on WebKit only. */
+/** Where the relay does not refuse them, these send a request and trip the CSP check, so they run on WebKit only. */
 const NETWORK_ATTEMPTS = `[
   ['fetch body', () => fetch('http://example.invalid/', { method: 'POST', body: new Blob(['x']) })],
   ['fetch blob URL', () => fetch(URL.createObjectURL(new Blob(['x'])))],

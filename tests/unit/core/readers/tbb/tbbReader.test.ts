@@ -327,7 +327,7 @@ describe('tbbReader', () => {
     const anomalies: ReaderAnomaly[] = [];
     let handedOut = 0;
     let endChecked = false;
-    // The resync streams through the gap, so after the read of the four bytes at the record end only chunk-sized reads may follow.
+    // The resync streams through the gap: after the four-byte read at the record end only chunk-sized reads follow.
     const source = gapSource(head, gap, tail, (length) => {
       handedOut += length;
       if (!endChecked && length === TBB_RECORD_MAGIC.length) {
@@ -550,7 +550,7 @@ describe('tbbReader', () => {
   ])(
     'searches each byte for a magic a bounded number of times with %s',
     async (_, headerLength) => {
-      // A record every 8 bytes; bytes 4 to 7 of each give a header length and a message length over 0x10000, so every message starts past the last record and holds the one magic.
+      // A record every 8 bytes, lengths over 0x10000: each message starts past the last record and holds the one magic.
       const slots = 100;
       const base = TBB_FILE_HEADER_LENGTH;
       const bytes = new Uint8Array(

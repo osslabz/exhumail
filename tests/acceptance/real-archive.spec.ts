@@ -180,7 +180,7 @@ declare global {
   }
 }
 
-// The list is busy from the start of a query until its pages are shown. A refresh of the same filter, such as the throttled one after indexing, runs the same busy cycle, so an action that changes the filter waits for the cycle that ended its own change.
+// A same-filter refresh, like the one after indexing, is busy too, so a filter change waits for its own search cycle.
 const installListAnswers = () => {
   window.listAnswers = { any: 0, filterChange: 0 };
   const pane = () => document.querySelector('[data-testid="message-pane"]');
@@ -224,7 +224,7 @@ async function waitUntilIdle(page: Page): Promise<ListAnswers> {
 const messageCountText = async (page: Page) =>
   (await page.getByTestId('message-count').textContent())?.trim() ?? '';
 
-// A list that never answers fails the run: waitForFunction times out. `filterChange` is false for an action that may leave the filter as it is.
+// A list that never answers times out waitForFunction; `filterChange` is false where the filter may stay as it is.
 async function settleAfter(
   page: Page,
   action: () => Promise<unknown>,
@@ -370,7 +370,7 @@ async function sampleFolders(page: Page): Promise<Sampling> {
       sampling.errors[outcome] = (sampling.errors[outcome] ?? 0) + 1;
     }
   };
-  // Row 0 is the root, which is already selected. The tree counts reload on their own after Show deleted, so every other row is opened and the list decides which are empty.
+  // Row 0, the root, is selected; tree counts reload alone after Show deleted, so the list decides which are empty.
   const rows = await page.getByTestId('folder-select').count();
   for (let folder = 1; folder < rows; folder++) {
     const { text, answeredAfterMs } = await openFolder(page, folder);

@@ -34,7 +34,7 @@ test.use({
   viewport: { width: 1600, height: 900 },
 });
 
-// Large enough that the cancel lands mid-run, small enough to finish within the timeout when four workers index at once.
+// Large enough for the cancel to land mid-run, small enough to finish in time when four workers index at once.
 const PARTIAL_ARCHIVE_MESSAGES = 3000;
 
 const INDEX_ONLY_COPY =

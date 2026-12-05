@@ -233,7 +233,7 @@ test.describe('without a working IndexedDB', () => {
   });
 });
 
-// With a persistent index (Chromium and Firefox over http) the same click lists the index instead, see indexOnly.spec.ts.
+// With a persistent index (Chromium, Firefox over http) the same click lists the index instead: indexOnly.spec.ts.
 test('Reopen without a stored handle asks for the folder again', async ({
   page,
   appUrl,

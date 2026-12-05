@@ -237,10 +237,7 @@ function databaseBytes(db: Database): number {
   );
 }
 
-/**
- * Indexes the archive into an in-memory database and times the queries.
- * `onAttribution` receives the read/parse/hash split and the other measurements.
- */
+/** Indexes into an in-memory database and times the queries; `onAttribution` gets the read/parse/hash split. */
 export async function runNodeBench(
   archiveDir: string,
   mailboxes: readonly { path: string; folderPath: string }[],

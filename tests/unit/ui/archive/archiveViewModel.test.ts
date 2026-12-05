@@ -97,7 +97,7 @@ const PROGRESS: IndexProgress = {
   },
 };
 
-/** Worker whose calls the test settles by hand; a search answers the rows of its page out of `total`, the index opens with `openOutcome`. */
+/** Worker the test settles by hand; a search answers its page out of `total`, the index opens with `openOutcome`. */
 function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
   const searches: PendingSearch[] = [];
   const folderCalls: PendingCount[] = [];

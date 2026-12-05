@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
 import {
   FIXTURE_DIRS,
+  folderItem,
   folderRow,
   openViaInput,
   waitForIndex,
@@ -44,6 +45,12 @@ const rowBySubject = (page: Page, subject: string) =>
   page.getByTestId('message-row').filter({
     has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
   });
+
+const row = (page: Page, index: number) =>
+  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
+
+const selectedFolder = (page: Page) =>
+  page.locator('[role="treeitem"][aria-selected="true"]');
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
@@ -184,19 +191,19 @@ test('ignores the second click of a double-click that opened a message', async (
   const bottom = Math.min(link.y + link.height, rowBox.y + rowBox.height);
   // The second click can only reach the Download link where it overlaps the row.
   expect(bottom).toBeGreaterThan(top);
-  const downloads: string[] = [];
-  page.on('download', (download) =>
-    downloads.push(download.suggestedFilename()),
-  );
+  let downloads = 0;
+  page.on('download', () => downloads++);
 
   await page.mouse.dblclick(link.x + link.width / 2, (top + bottom) / 2);
   await expect(page.getByTestId('reader-pane')).toBeVisible();
   await expect(page.getByTestId('header-subject')).toHaveText(
     'Plain text note',
   );
-  await back(page, 'Messages').click();
-  await expect(page.getByTestId('list-pane')).toBeVisible();
-  expect(downloads).toEqual([]);
+  // Downloads arrive in order, so once this one is in, any the double-click started would be too.
+  const ownDownload = page.waitForEvent('download');
+  await page.getByTestId('download-eml').click();
+  await ownDownload;
+  expect(downloads).toBe(1);
 });
 
 test('keeps the list where it was after reading a message', async ({
@@ -245,6 +252,87 @@ test('shows rows after going back when the list scrolled just before it hid', as
       }),
     )
     .toBe(true);
+});
+
+/** Scrolls the list away from the top, then goes back to the folders. */
+async function leaveScrolledList(page: Page) {
+  await page.getByTestId('message-list').evaluate((list) => {
+    list.scrollTop = 6000;
+  });
+  await expect(row(page, 0)).not.toBeInViewport();
+  await back(page, 'Folders').click();
+  await expect(page.getByTestId('folders-pane')).toBeVisible();
+}
+
+/** Selects the last row, which scrolls the list to its end, then goes back to the folders. */
+async function leaveListAtLastRow(page: Page) {
+  await page.getByTestId('message-list').focus();
+  await page.keyboard.press('End');
+  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await back(page, 'Folders').click();
+  await expect(page.getByTestId('folders-pane')).toBeVisible();
+}
+
+/** Moves from the selected folder, the root, to Bulk, past Mail and Local Folders. */
+async function focusBulkByKeyboard(page: Page) {
+  await expect(selectedFolder(page)).toBeFocused();
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+  await expect(folderItem(page, 'Bulk')).toBeFocused();
+}
+
+test('lists a folder picked on the folders screen from the top', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await leaveScrolledList(page);
+
+  await folderRow(page, 'Bulk').click();
+  await expect(page.getByTestId('list-pane')).toBeVisible();
+  await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
+  await expect(row(page, 0)).toBeInViewport();
+});
+
+test('lists a folder picked by keyboard on the folders screen from the top', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await leaveScrolledList(page);
+
+  await focusBulkByKeyboard(page);
+  // A folder chosen by keyboard lists after a delay; here it lists while the list is still hidden.
+  await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('list-pane')).toBeVisible();
+  await expect(row(page, 0)).toBeInViewport();
+});
+
+test('lists a folder picked after reading the last message from the top', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await leaveListAtLastRow(page);
+
+  await folderRow(page, 'Bulk').click();
+  await expect(page.getByTestId('list-pane')).toBeVisible();
+  await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
+  await expect(row(page, 0)).toBeInViewport();
+});
+
+test('lists a folder picked by keyboard after reading the last message from the top', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await leaveListAtLastRow(page);
+
+  await focusBulkByKeyboard(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('list-pane')).toBeVisible();
+  await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
+  await expect(row(page, 0)).toBeInViewport();
 });
 
 test('has no sideways scroll on any screen', async ({ page, appUrl }) => {
@@ -307,4 +395,180 @@ test("keeps the wide layout's pane sizes", async ({ page, appUrl }) => {
   await expect(page.getByTestId('reader-pane')).toBeHidden();
   expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(340);
   expect(await storedLayout(page)).toEqual(stored);
+});
+
+test.describe('by keyboard', () => {
+  test('shows the row read with j when going back to the list', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await page.getByTestId('message-list').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('reader-pane')).toBeFocused();
+
+    // The hidden list renders no rows, so the selection is checked once it is back.
+    for (let i = 0; i < 40; i++) await page.keyboard.press('j');
+    await page.keyboard.press('Escape');
+
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    await expect(page.getByTestId('message-list')).toBeFocused();
+    await expect(row(page, 40)).toHaveAttribute('aria-selected', 'true');
+    await expect(row(page, 40)).toBeInViewport();
+  });
+
+  test('opens a folder and a message with Enter and returns with Escape and u', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    const folders = page.getByTestId('folders-pane');
+    const listPane = page.getByTestId('list-pane');
+    const list = page.getByTestId('message-list');
+    const reader = page.getByTestId('reader-pane');
+
+    await back(page, 'Folders').click();
+    await expect(selectedFolder(page)).toBeFocused();
+    // Mail and Local Folders hold no messages of their own.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
+    await expect(folderItem(page, 'Bulk')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(listPane).toBeVisible();
+    await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
+    await expect(list).toBeFocused();
+    await expect(folders).toBeHidden();
+
+    await page.keyboard.press('ArrowDown');
+    await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Enter');
+    await expect(reader).toBeVisible();
+    await expect(reader).toBeFocused();
+
+    await page.keyboard.press('Escape');
+    await expect(listPane).toBeVisible();
+    await expect(list).toBeFocused();
+
+    await page.keyboard.press('o');
+    await expect(reader).toBeVisible();
+    await expect(reader).toBeFocused();
+    await page.keyboard.press('u');
+    await expect(listPane).toBeVisible();
+    await expect(list).toBeFocused();
+  });
+
+  test('stays on the list when Enter finds no message', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    await page.getByTestId('message-list').focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    await expect(page.getByTestId('reader-pane')).toBeHidden();
+    await expect(page.getByTestId('message-list')).toBeFocused();
+  });
+
+  test('moves to the search with / from any screen', async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl);
+    const listPane = page.getByTestId('list-pane');
+    const search = page.getByTestId('search-input');
+
+    await rowBySubject(page, 'Plain text note').click();
+    await expect(page.getByTestId('reader-pane')).toBeFocused();
+    await page.keyboard.press('/');
+    await expect(listPane).toBeVisible();
+    await expect(search).toBeFocused();
+
+    await back(page, 'Folders').click();
+    await expect(selectedFolder(page)).toBeFocused();
+    await page.keyboard.press('Control+k');
+    await expect(listPane).toBeVisible();
+    await expect(search).toBeFocused();
+  });
+
+  test('shows the pane that has focus when the window narrows', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openReaderCases(page, appUrl);
+    const reader = page.getByTestId('reader-pane');
+
+    await selectedFolder(page).focus();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('folders-pane')).toBeVisible();
+    await expect(selectedFolder(page)).toBeFocused();
+
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await rowBySubject(page, 'Plain text note').click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    await reader.focus();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(reader).toBeVisible();
+    await expect(reader).toBeFocused();
+
+    await page.setViewportSize({ width: 1600, height: 900 });
+    // Focusing the list before the wide layout shows it would leave focus on the reader.
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    await page.getByTestId('message-list').focus();
+    await expect(page.getByTestId('message-list')).toBeFocused();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    await expect(reader).toBeHidden();
+  });
+
+  test('shows an open message when the window narrows', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openReaderCases(page, appUrl);
+
+    await rowBySubject(page, 'Plain text note').click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    // The name is not focusable, so the click moves focus from the list to the page body.
+    await page.getByTestId('archive-name').click();
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await expect(page.getByTestId('reader-pane')).toBeVisible();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    await expect(back(page, 'Messages')).toBeVisible();
+  });
+
+  test('keeps a dialog open and returns focus to a shown pane when the window narrows', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openReaderCases(page, appUrl);
+    const shortcuts = page.getByTestId('shortcuts-dialog');
+
+    await rowBySubject(page, 'Plain text note').click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      'Plain text note',
+    );
+    await expect(page.getByTestId('message-list')).toBeFocused();
+    await page.keyboard.press('?');
+    await expect(shortcuts).toHaveJSProperty('open', true);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(shortcuts).toHaveJSProperty('open', true);
+    expect(await pageWidth(page)).toBe(390);
+
+    await page.keyboard.press('Escape');
+    await expect(shortcuts).toHaveJSProperty('open', false);
+    await expect(page.getByTestId('list-pane')).toBeVisible();
+    await expect(page.getByTestId('message-list')).toBeFocused();
+  });
 });

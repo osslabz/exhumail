@@ -120,12 +120,23 @@
   let shownBefore = false;
   $effect(() => {
     const shown = viewportHeight > 0;
-    if (shown && !shownBefore) untrack(restoreScroll);
+    if (shown && !shownBefore) untrack(catchUpOnShow);
     shownBefore = shown;
   });
 
-  function restoreScroll() {
-    if (viewport) scrollTop = viewport.scrollTop;
+  /** A reset to the top that came while the list was hidden, where the element ignores it. */
+  let topOnShow = false;
+
+  // The selection can move while the list is hidden, as on the narrow message screen.
+  function catchUpOnShow() {
+    if (!viewport) return;
+    if (topOnShow) {
+      viewport.scrollTop = 0;
+      topOnShow = false;
+    }
+    scrollTop = viewport.scrollTop;
+    const index = controls.selectedIndex();
+    if (index !== null) reveal(index);
   }
 
   // A scroll event can arrive after the list hid, before the height reports 0, so the element is asked directly.
@@ -134,7 +145,10 @@
   }
 
   export function resetScroll() {
-    if (viewport) viewport.scrollTop = 0;
+    if (viewport) {
+      viewport.scrollTop = 0;
+      topOnShow = viewport.clientHeight === 0;
+    }
     scrollTop = 0;
   }
 
@@ -146,13 +160,15 @@
   function keepSelectionInPlace() {
     if (!viewport) return;
     const shift = controls.followSelectedRow();
-    if (shift === 0) return;
+    if (shift === 0 || listHidden()) return;
     viewport.scrollTop += (shift * ROW_HEIGHT) / geometry.ratio;
     scrollTop = viewport.scrollTop;
   }
 
+  const listHidden = () => viewportHeight === 0;
+
   function reveal(index: number) {
-    if (!viewport) return;
+    if (!viewport || listHidden()) return;
     const next = scrollTopForRow(
       index,
       { scrollTop, height: viewportHeight },

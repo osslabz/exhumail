@@ -1,3 +1,4 @@
+import type { FocusArea } from '../keyboard/shortcuts';
 import type { PaneLayout } from './paneLayout';
 
 export type ArchivePane = 'folders' | 'list' | 'reader';
@@ -27,4 +28,17 @@ export function paneHidden(
   if (pane === 'folders') return layout.foldersCollapsed;
   if (pane === 'reader') return layout.readerCollapsed;
   return false;
+}
+
+/** The pane to show when the window becomes narrow: the one holding focus, else the open message, else the list. */
+export function narrowPaneOnEntry(
+  area: FocusArea,
+  messageShown: boolean,
+): ArchivePane {
+  if (area === 'tree') return 'folders';
+  if (area === 'reader') return 'reader';
+  if (area === 'other' || area === 'dialog') {
+    return messageShown ? 'reader' : 'list';
+  }
+  return 'list';
 }

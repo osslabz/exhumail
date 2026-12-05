@@ -28,8 +28,12 @@
     type SelectFolderOptions,
   } from './archiveViewModel';
   import ShortcutsDialog from '../keyboard/ShortcutsDialog.svelte';
-  import { commandFor, type Command } from '../keyboard/shortcuts';
-  import { currentFocusArea } from '../keyboard/focusArea';
+  import {
+    commandFor,
+    type Command,
+    type FocusArea,
+  } from '../keyboard/shortcuts';
+  import { currentFocusArea, focusAreaOf } from '../keyboard/focusArea';
   import FolderPicker from '../folderAccess/FolderPicker.svelte';
   import ReaderPane from '../reader/ReaderPane.svelte';
   import { reactiveState } from '../reactiveState';
@@ -45,6 +49,7 @@
   import {
     backControl,
     NARROW_LAYOUT_QUERY,
+    narrowPaneOnEntry,
     type ArchivePane,
   } from '../layout/narrowPane';
   import StatusBar from '../layout/StatusBar.svelte';
@@ -107,9 +112,11 @@
   let folderTree = $state<{ focus(): void }>();
 
   const narrowLayout = new MediaQuery(NARROW_LAYOUT_QUERY);
-  /** The one pane on screen in the narrow layout, undefined in the wide one; entering narrow shows the list. */
+  /** The focus area of the last focus outside a dialog. */
+  let focusBeforeDialog: FocusArea = 'other';
+  /** The one pane on screen in the narrow layout, undefined in the wide one; entering narrow keeps focus on screen. */
   let narrowPane = $derived<ArchivePane | undefined>(
-    narrowLayout.current ? 'list' : undefined,
+    narrowLayout.current ? untrack(paneOnEntry) : undefined,
   );
   const back = $derived(
     narrowPane === undefined ? undefined : backControl(narrowPane),
@@ -126,6 +133,22 @@
     if (pane === 'folders') folderTree?.focus();
     else if (pane === 'list') messageList?.focus();
     else readerPane?.focus();
+  }
+
+  // A dialog closing hands focus back to where it was before, so that pane must stay on screen.
+  function paneOnEntry(): ArchivePane {
+    const area = currentFocusArea(document);
+    return narrowPaneOnEntry(
+      area === 'dialog' ? focusBeforeDialog : area,
+      model.reader.state.messageId !== null,
+    );
+  }
+
+  function trackFocus(event: FocusEvent) {
+    if (!(event.target instanceof Element) || event.target.closest('dialog')) {
+      return;
+    }
+    focusBeforeDialog = focusAreaOf(event.target, false);
   }
 
   function focusShownPane() {
@@ -226,12 +249,26 @@
     readerPane?.focus();
   }
 
+  async function focusSearch() {
+    if (narrowPane !== undefined) {
+      narrowPane = 'list';
+      // Shows the list screen, which holds the search, before focusing it.
+      await tick();
+    }
+    searchBar?.focusAndSelect();
+  }
+
+  function backToList() {
+    if (narrowPane === undefined) messageList?.focus();
+    else void showPane('list');
+  }
+
   const commands: Record<Command, () => void> = {
-    'focus-search': () => searchBar?.focusAndSelect(),
+    'focus-search': () => void focusSearch(),
     'next-message': () => void messageList?.move('next-message'),
     'previous-message': () => void messageList?.move('previous-message'),
     'open-message': () => void readSelectedMessage(),
-    'back-to-list': () => messageList?.focus(),
+    'back-to-list': backToList,
     'show-shortcuts': () => (shortcutsOpen = true),
   };
 
@@ -255,7 +292,11 @@
   }
 </script>
 
-<svelte:document onkeydown={keydown} onclickcapture={ignoreDoubleClickEnd} />
+<svelte:document
+  onkeydown={keydown}
+  onclickcapture={ignoreDoubleClickEnd}
+  onfocusin={trackFocus}
+/>
 
 <ArchiveLayout
   {layout}

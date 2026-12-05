@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   backControl,
+  narrowPaneOnEntry,
   paneHidden,
 } from '../../../../src/ui/layout/narrowPane.ts';
 import { DEFAULT_LAYOUT } from '../../../../src/ui/layout/paneLayout.ts';
@@ -49,4 +50,21 @@ describe('narrowPane', () => {
     });
     expect(backControl('folders')).toBeUndefined();
   });
+
+  it.each([
+    ['tree', false, 'folders'],
+    ['list', true, 'list'],
+    ['search', true, 'list'],
+    ['text-field', true, 'list'],
+    ['reader', false, 'reader'],
+    ['other', true, 'reader'],
+    ['other', false, 'list'],
+    ['dialog', true, 'reader'],
+    ['dialog', false, 'list'],
+  ] as const)(
+    'shows the pane for focus in %s (message open: %s)',
+    (area, open, pane) => {
+      expect(narrowPaneOnEntry(area, open)).toBe(pane);
+    },
+  );
 });

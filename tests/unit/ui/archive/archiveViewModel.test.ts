@@ -568,6 +568,16 @@ describe('ArchiveViewModel', () => {
     expect(model.followSelectedRow()).toBe(0);
   });
 
+  it('knows no index for the selected row while another filter loads', async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    model.setQuery('b');
+    expect(model.selectedIndex()).toBeNull();
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    await settle();
+    expect(model.selectedIndex()).toBeNull();
+  });
+
   it('follows the selected row across a refresh', async () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);
@@ -600,6 +610,15 @@ describe('ArchiveViewModel', () => {
     });
     await expect(moved).resolves.toBe(251);
     expect(model.state.selectedId).toBe(248);
+  });
+
+  it("hands out the selected row's index without publishing", async () => {
+    const { model } = await listedModel();
+    model.select(7, 3);
+    const listener = vi.fn();
+    model.subscribe(listener);
+    expect(model.selectedIndex()).toBe(3);
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('publishes nothing when following the selected row', async () => {

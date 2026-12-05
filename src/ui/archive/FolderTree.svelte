@@ -19,7 +19,7 @@
     /** Messages per raw folder path; a folder without a row has no count. */
     counts?: ReadonlyMap<string, number>;
     onSelect: (path: string, options?: SelectFolderOptions) => void;
-    /** Shows the messages of a folder chosen with a click. */
+    /** Shows the messages of a folder chosen with a click or Enter. */
     onOpen: (path: string) => void;
   }
 
@@ -83,6 +83,11 @@
   function keydown(event: KeyboardEvent) {
     const path = itemOf(event.target)?.dataset.path;
     if (path === undefined || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      onOpen(path);
       return;
     }
     const action = treeKey(nodes, path, event.key);

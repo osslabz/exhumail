@@ -206,4 +206,21 @@ describe('ListSelection', () => {
     rows.ids[209] = 60;
     expect(far.followSelectedRow()).toBe(199);
   });
+
+  it('knows where the selected row was last seen', async () => {
+    const { rows } = fakeRows(idsOf(30));
+    const selection = new ListSelection(rows);
+    expect(selection.index).toBeNull();
+    selection.select(50, 5);
+    expect(selection.index).toBe(5);
+    rows.ids[7] = 50;
+    selection.followSelectedRow();
+    expect(selection.index).toBe(7);
+    selection.forgetIndex();
+    expect(selection.index).toBeNull();
+    await expect(
+      selection.move('next-message', 10, NOTHING_VISIBLE),
+    ).resolves.toBe(0);
+    expect(selection.index).toBe(0);
+  });
 });

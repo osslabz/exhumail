@@ -129,7 +129,12 @@ type ViewParts = Pick<
 
 export type ListControls = Pick<
   ArchiveViewModel,
-  'showRows' | 'refreshList' | 'select' | 'moveSelection' | 'followSelectedRow'
+  | 'showRows'
+  | 'refreshList'
+  | 'select'
+  | 'moveSelection'
+  | 'followSelectedRow'
+  | 'selectedIndex'
 >;
 
 export class ArchiveViewModel implements StateSource<ArchiveViewState> {
@@ -333,6 +338,11 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     return this.selection.followSelectedRow();
   }
 
+  /** Publishes nothing. */
+  selectedIndex(): number | null {
+    return this.selection.index;
+  }
+
   /** Cancels the timers and stops the reader, the list and the index run's reports; later answers publish nothing. */
   dispose(): void {
     this.disposed = true;
@@ -423,9 +433,10 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     }
   }
 
-  // Every filter change starts over at the top of the list.
+  // Every filter change starts over at the top of the list, where an index from the old listing means nothing.
   private applyFilter(): void {
     const { query, folderPath, includeDeleted, sort } = this.state;
+    this.selection.forgetIndex();
     this.options.scrollListToTop();
     void this.list.setFilter(
       {

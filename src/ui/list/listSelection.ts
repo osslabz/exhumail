@@ -25,6 +25,11 @@ export class ListSelection {
     return this.selectedId;
   }
 
+  /** Where the selected row was last seen; null without a selection or after forgetIndex(). */
+  get index(): number | null {
+    return this.lastIndex;
+  }
+
   select(id: number, index: number): void {
     this.selectedId = id;
     this.lastIndex = index;

@@ -2,12 +2,14 @@ import { join } from 'node:path';
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../../src/core/archive/detectArchive';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { collectMailboxFiles } from '../../../../src/core/index/mailboxFiles';
 import type { MailboxFile } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { TBB_BASES } from '../../../../scripts/fixtures/tbb';
 import { testDeps } from '../../helpers/corpusMessage';
+import { defined } from '../../helpers/defined';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree';
 import { toBlob } from '../../helpers/readAll';
@@ -43,10 +45,13 @@ describe('indexing The Bat! message bases', () => {
   const sourceId = (path: string) =>
     db.selectValue('SELECT id FROM source WHERE path = ?', [path]) as number;
   const messageBySubject = (subject: string) =>
-    db.selectObject(
-      'SELECT id, is_unread, is_flagged, is_deleted, date FROM message WHERE subject = ?',
-      [subject],
-    )!;
+    defined(
+      db.selectObject(
+        'SELECT id, is_unread, is_flagged, is_deleted, date FROM message WHERE subject = ?',
+        [subject],
+      ),
+      `a message with subject ${subject}`,
+    );
 
   beforeAll(async () => {
     db = await openTestDatabase();
@@ -136,7 +141,7 @@ describe('indexing The Bat! message bases', () => {
 
   it('hashes tbb bytes without From unescaping', async () => {
     const { bytes, records } = TBB_BASES.valid();
-    const { messageOffset, messageLength } = records[7];
+    const { messageOffset, messageLength } = elementAt(records, 7);
     const hash = await contentHash(
       bytes.slice(messageOffset, messageOffset + messageLength),
       sha256,
@@ -176,7 +181,10 @@ describe('indexing The Bat! message bases', () => {
         [sourceId('corrupt/bad-record-magic/MESSAGES.tbb')],
       ),
     ).toEqual([
-      { kind: 'anomaly:bad-record-magic', byte_offset: records[1].offset },
+      {
+        kind: 'anomaly:bad-record-magic',
+        byte_offset: elementAt(records, 1).offset,
+      },
     ]);
   });
 });

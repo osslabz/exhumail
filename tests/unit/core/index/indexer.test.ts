@@ -1,6 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import {
   indexArchive,
   type IndexerDeps,
@@ -129,7 +130,7 @@ describe('indexArchive', () => {
         message_id: '<m1@example.com>',
         date: 1552636800,
         has_attachment: 1,
-        size: (await readAll(mbox(message))).messages[0].length,
+        size: elementAt((await readAll(mbox(message))).messages, 0).length,
       },
     ]);
     expect(
@@ -185,7 +186,7 @@ describe('indexArchive', () => {
     locations.forEach((location, index) => {
       const start = location.byte_offset as number;
       const slice = file.subarray(start, start + (location.byte_len as number));
-      expect(slice).toEqual(messages[index].bytes);
+      expect(slice).toEqual(elementAt(messages, index).bytes);
     });
   });
 
@@ -390,12 +391,12 @@ describe('indexArchive', () => {
 
     await indexArchive([memoryMailboxFile('a.mbox', file)], deps);
 
-    const unescaped = unescapeMboxrdFrom(messages[0].bytes);
+    const unescaped = unescapeMboxrdFrom(elementAt(messages, 0).bytes);
     expect(db.selectValue(`SELECT content_hash FROM message`)).toBe(
       await contentHash(unescaped, sha256),
     );
     expect(parsed).toEqual([unescaped]);
-    expect(unescaped).not.toEqual(messages[0].bytes);
+    expect(unescaped).not.toEqual(elementAt(messages, 0).bytes);
   });
 
   it('falls back to receivedAt without a Date', async () => {
@@ -577,7 +578,7 @@ describe('indexArchive', () => {
       testDeps(db),
     );
 
-    expect(summary.mailboxes[0].anomalies).toBe(1);
+    expect(elementAt(summary.mailboxes, 0).anomalies).toBe(1);
     expect(objects(`SELECT kind, byte_offset FROM index_issue`)).toEqual([
       { kind: 'anomaly:missing-leading-separator', byte_offset: 0 },
     ]);
@@ -638,7 +639,7 @@ describe('indexArchive', () => {
     );
 
     expect(summary.status).toBe('cancelled');
-    expect(summary.mailboxes[0].outcome).toBe('cancelled');
+    expect(elementAt(summary.mailboxes, 0).outcome).toBe('cancelled');
     expect(count('message')).toBe(2);
   });
 

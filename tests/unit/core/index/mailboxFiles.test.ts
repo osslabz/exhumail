@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../../src/core/archive/detectArchive';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import {
   collectMailboxFiles,
   pairMailboxFiles,
@@ -8,6 +9,7 @@ import {
   listSourceTree,
   type ListedFile,
 } from '../../../../src/core/source/sourceTree';
+import { defined } from '../../helpers/defined';
 import { queryCorpusMailboxes } from '../../helpers/queryCorpus';
 
 function corpusFiles(): ListedFile[] {
@@ -18,6 +20,14 @@ function corpusFiles(): ListedFile[] {
     })),
     { path: 'Mail/readme.txt', file: new File(['hello'], 'readme.txt') },
   ];
+}
+
+function listedFile(files: ListedFile[], path: string) {
+  const listed = defined(
+    files.find((entry) => entry.path === path),
+    `${path} among the listed files`,
+  );
+  return defined(listed.file, `a readable file at ${path}`);
 }
 
 describe('collectMailboxFiles', () => {
@@ -40,13 +50,14 @@ describe('collectMailboxFiles', () => {
       mailboxes.map(({ path }) => path),
     );
     for (const [index, source] of sources.entries()) {
+      const mailbox = elementAt(mailboxes, index);
       expect(source).toMatchObject({
         format: 'mbox',
-        folderPath: mailboxes[index].folderPath,
-        size: mailboxes[index].size,
-        lastModified: mailboxes[index].lastModified,
+        folderPath: mailbox.folderPath,
+        size: mailbox.size,
+        lastModified: mailbox.lastModified,
       });
-      const original = files.find(({ path }) => path === source.path)!.file!;
+      const original = listedFile(files, source.path);
       const bytes = new Uint8Array(await (await source.blob()).arrayBuffer());
       expect(bytes).toEqual(new Uint8Array(await original.arrayBuffer()));
     }
@@ -78,7 +89,7 @@ describe('collectMailboxFiles', () => {
       })),
     );
     for (const source of sources) {
-      const original = files.find(({ path }) => path === source.path)!.file!;
+      const original = listedFile(files, source.path);
       const bytes = new Uint8Array(await (await source.blob()).arrayBuffer());
       expect(bytes).toEqual(new Uint8Array(await original.arrayBuffer()));
     }
@@ -90,7 +101,7 @@ describe('collectMailboxFiles', () => {
       scan: { mailboxes },
     } = await detectArchive(listSourceTree('archive', files));
     const changed = files.map((entry) =>
-      entry.path === mailboxes[0].path
+      entry.path === elementAt(mailboxes, 0).path
         ? { path: entry.path, file: new File(['x'], 'x', { lastModified: 5 }) }
         : entry,
     );
@@ -110,7 +121,7 @@ describe('collectMailboxFiles', () => {
     const {
       scan: { mailboxes },
     } = await detectArchive(listSourceTree('archive', files));
-    const missing = mailboxes[1];
+    const missing = elementAt(mailboxes, 1);
     const remaining = files.filter(({ path }) => path !== missing.path);
 
     const { mailboxes: sources } = await collectMailboxFiles(
@@ -129,10 +140,10 @@ describe('collectMailboxFiles', () => {
       size: missing.size,
       lastModified: missing.lastModified,
     });
-    await expect(sources[1].blob()).rejects.toThrow(
+    await expect(elementAt(sources, 1).blob()).rejects.toThrow(
       'File is no longer in the folder',
     );
-    await expect(sources[0].blob()).resolves.toBeDefined();
+    await expect(elementAt(sources, 0).blob()).resolves.toBeDefined();
   });
 
   it('passes an unreadable entry on as a failing source', async () => {
@@ -141,7 +152,7 @@ describe('collectMailboxFiles', () => {
       scan: { mailboxes },
     } = await detectArchive(listSourceTree('archive', files));
     const unreadable = files.map((entry) =>
-      entry.path === mailboxes[2].path
+      entry.path === elementAt(mailboxes, 2).path
         ? { path: entry.path, file: null }
         : entry,
     );
@@ -153,7 +164,9 @@ describe('collectMailboxFiles', () => {
       [],
     );
 
-    await expect(sources[2].blob()).rejects.toThrow('File could not be read');
+    await expect(elementAt(sources, 2).blob()).rejects.toThrow(
+      'File could not be read',
+    );
   });
 
   describe('the tree walk', () => {
@@ -163,7 +176,7 @@ describe('collectMailboxFiles', () => {
         scan: { mailboxes },
       } = await detectArchive(listSourceTree('archive', files));
       const unreadable = files.map((entry) =>
-        entry.path === mailboxes[2].path
+        entry.path === elementAt(mailboxes, 2).path
           ? { path: entry.path, file: null }
           : entry,
       );
@@ -178,7 +191,7 @@ describe('collectMailboxFiles', () => {
       );
 
       expect(scan.mailboxes).toHaveLength(2);
-      expect(walk.isUnreadable(mailboxes[2].path)).toBe(true);
+      expect(walk.isUnreadable(elementAt(mailboxes, 2).path)).toBe(true);
     });
 
     it('tells an unreadable path from one that is merely present', async () => {
@@ -187,7 +200,7 @@ describe('collectMailboxFiles', () => {
       const {
         scan: { mailboxes },
       } = await detectArchive(tree);
-      const unreadablePath = mailboxes[2].path;
+      const unreadablePath = elementAt(mailboxes, 2).path;
 
       const { walk } = await collectMailboxFiles(
         tree,
@@ -197,7 +210,7 @@ describe('collectMailboxFiles', () => {
       );
 
       expect(walk.isUnreadable(unreadablePath)).toBe(true);
-      expect(walk.isUnreadable(mailboxes[0].path)).toBe(false);
+      expect(walk.isUnreadable(elementAt(mailboxes, 0).path)).toBe(false);
     });
 
     it('knows the folders whose listing failed', async () => {

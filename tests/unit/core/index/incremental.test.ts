@@ -1,6 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { readIndexReport } from '../../../../src/core/index/indexReport';
@@ -16,6 +17,7 @@ import {
   memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
+import { defined } from '../../helpers/defined';
 import { failingOnRead } from '../../helpers/failingOnRead';
 import {
   initTestSqlite,
@@ -153,14 +155,14 @@ describe('incremental indexing', () => {
       [a, memoryMailboxFile('b.mbox', mbox(simple('b')))],
       testDeps(db),
     );
-    const idOfB = messageId('b');
+    const idOfB = defined(messageId('b'), 'an id for message b');
 
     await indexArchive(
       [a, memoryMailboxFile('b.mbox', mbox(simple('c')), { lastModified: 2 })],
       testDeps(db),
     );
 
-    expect(messageId('c')).toBeGreaterThan(idOfB!);
+    expect(messageId('c')).toBeGreaterThan(idOfB);
   });
 
   it('re-reads an incomplete source', async () => {
@@ -394,7 +396,7 @@ describe('incremental indexing', () => {
         { path: 'Mail/Sub/a.mbox', outcome: 'failed' },
         { path: 'Mail/other.mbox', outcome: 'removed' },
       ]);
-      expect(summary.mailboxes[0].readError).toBe(
+      expect(elementAt(summary.mailboxes, 0).readError).toBe(
         'Error: Folder could not be listed',
       );
       expect(count('message')).toBe(2);
@@ -537,7 +539,7 @@ describe('incremental indexing', () => {
         testDeps(db),
       );
 
-      expect(summary.mailboxes[0].outcome).toBe('failed');
+      expect(elementAt(summary.mailboxes, 0).outcome).toBe('failed');
       expect(count('message')).toBe(0);
       expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
       expect(count('index_issue')).toBe(1);
@@ -640,7 +642,8 @@ describe('incremental indexing', () => {
       );
       const docIds = (table: string) =>
         db.selectValues(`SELECT id FROM ${table} ORDER BY id`);
-      const before = [docIds('fts_docsize'), docIds('fts_tri_docsize')];
+      const docsBefore = docIds('fts_docsize');
+      const trigramDocsBefore = docIds('fts_tri_docsize');
 
       await indexArchive(
         [
@@ -652,8 +655,8 @@ describe('incremental indexing', () => {
       );
 
       const added = messageId('c');
-      expect(docIds('fts_docsize')).toEqual([...before[0], added]);
-      expect(docIds('fts_tri_docsize')).toEqual([...before[1], added]);
+      expect(docIds('fts_docsize')).toEqual([...docsBefore, added]);
+      expect(docIds('fts_tri_docsize')).toEqual([...trigramDocsBefore, added]);
     });
 
     it('updates the flags of a re-read message', async () => {

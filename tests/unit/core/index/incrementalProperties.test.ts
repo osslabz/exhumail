@@ -1,6 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import type { MailboxFile } from '../../../../src/core/index/types';
 import {
@@ -87,9 +88,7 @@ function applyEdit(
   edit: Edit,
   step: number,
 ): void {
-  const paths = [...mailboxes.keys()];
-  const path = paths[edit.box % paths.length];
-  const mailbox = mailboxes.get(path)!;
+  const [path, mailbox] = elementAt([...mailboxes], edit.box % mailboxes.size);
   const { entries } = mailbox;
   switch (edit.kind) {
     case 'append':
@@ -106,8 +105,9 @@ function applyEdit(
       break;
     case 'flagChange':
       if (entries.length > 0) {
-        const entry = entries[edit.at % entries.length];
-        entries[edit.at % entries.length] = {
+        const at = edit.at % entries.length;
+        const entry = elementAt(entries, at);
+        entries[at] = {
           ...entry,
           flagged: !entry.flagged,
         };

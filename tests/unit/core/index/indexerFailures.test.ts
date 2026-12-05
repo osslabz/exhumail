@@ -1,6 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import type { MailboxFile } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
@@ -134,7 +135,7 @@ describe('indexArchive failures', () => {
       options,
     );
 
-    expect(second.mailboxes[0].outcome).toBe('indexed');
+    expect(elementAt(second.mailboxes, 0).outcome).toBe('indexed');
     expect(count('message')).toBe(expected.messages);
     expect(count('message_location')).toBe(expected.locations);
     expect(count('index_issue')).toBe(0);

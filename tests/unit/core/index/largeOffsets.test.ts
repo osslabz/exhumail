@@ -5,6 +5,7 @@ import { loadMessageBytes } from '../../../../src/core/message/loadMessageBytes'
 import { readMessageLocations } from '../../../../src/core/message/messageLocations';
 import { readMessage } from '../../../../src/core/parse/readMessage';
 import { corpusMessage, mbox, testDeps } from '../../helpers/corpusMessage';
+import { defined } from '../../helpers/defined';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { paddedSource } from '../../helpers/paddedSource';
 import { readAll } from '../../helpers/readAll';
@@ -70,7 +71,10 @@ describe('offsets above 4 GiB', () => {
     const subjects: string[] = [];
     for (const messageId of messageIds) {
       const loaded = await loadMessageBytes(
-        readMessageLocations(db, messageId)!,
+        defined(
+          readMessageLocations(db, messageId),
+          `the locations of message ${messageId}`,
+        ),
         () => Promise.resolve(source),
         sha256,
       );

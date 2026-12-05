@@ -137,6 +137,20 @@ test('caches app files only', async ({ page, context, appUrl }) => {
   expect(await violations()).toEqual([]);
 });
 
+test('leaves the probe to the network', async ({ page, appUrl }) => {
+  await becomeControlled(page, appUrl);
+  // GitHub Pages and the preview server answer the extensionless address with probe.html.
+  for (const address of ['probe.html?phase=1', 'probe?phase=1']) {
+    await page.goto(new URL(address, appUrl).href);
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: 'Exhumail capability probe',
+      }),
+    ).toBeVisible();
+  }
+});
+
 test.describe('in Chromium', () => {
   chromiumOnly('these tests');
 

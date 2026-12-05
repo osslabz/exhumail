@@ -63,7 +63,17 @@ export default defineConfig(({ mode }) => {
         injectRegister: false,
         workbox: {
           globPatterns: ['**/*.{html,js,css,wasm,svg,png,ico,webmanifest}'],
+          // The probe is a diagnostic page that loads from the network.
+          globIgnores: [
+            '**/node_modules/**/*',
+            'probe.html',
+            'assets/probe-*.js',
+            'assets/probeWorker-*.js',
+            'assets/pingWorker-*.js',
+          ],
           navigateFallback: 'index.html',
+          // Without it the service worker answers the probe with the app.
+          navigateFallbackDenylist: [/\/probe(?:\.html)?(?:\?|$)/],
           cleanupOutdatedCaches: true,
           inlineWorkboxRuntime: true,
         },

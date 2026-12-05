@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import {
   HOSTED_LICENSE_PACKAGES,
   componentsMissingFrom,
@@ -54,19 +54,40 @@ test('emits one self-contained service worker', () => {
   );
 });
 
-test('precaches everything the app needs offline', () => {
+const SCANNED = /\.(?:html|js|css|webmanifest)$/;
+
+/** The candidates `entry` names, directly or through the files it names. */
+function reachableFrom(entry: string, candidates: string[]): Set<string> {
+  const reached = new Set([entry]);
+  const pending = [entry];
+  for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+    if (!SCANNED.test(file)) continue;
+    const text = readDist(file);
+    for (const candidate of candidates) {
+      if (!reached.has(candidate) && text.includes(basename(candidate))) {
+        reached.add(candidate);
+        pending.push(candidate);
+      }
+    }
+  }
+  return reached;
+}
+
+test('precaches exactly what index.html reaches', () => {
   const worker = readDist('sw.js');
   const files = distFiles();
-  // Vite sourcemaps, when enabled, add sw.js.map, which the page never requests.
+  // sw.js names every precached file, so scanning it would reach them all.
   // The notices are for people reading the deployment, not for the app.
-  const unused = ['sw.js', LICENSES_FILE];
-  const missing = files.filter(
+  // Vite sourcemaps, when enabled, add .map files, which the page never requests.
+  const candidates = files.filter(
     (file) =>
-      !unused.includes(file) &&
-      !file.endsWith('.map') &&
-      !worker.includes(file),
+      file !== 'sw.js' && file !== LICENSES_FILE && !file.endsWith('.map'),
   );
-  expect(missing).toEqual([]);
+  const precached = candidates.filter((file) => worker.includes(`"${file}"`));
+  expect(precached.sort()).toEqual(
+    [...reachableFrom('index.html', candidates)].sort(),
+  );
+  expect(precached).not.toContain('probe.html');
   expect(worker).not.toContain(LICENSES_FILE);
   expect(files.some((file) => /^assets\/sqlite3-.*\.wasm$/.test(file))).toBe(
     true,

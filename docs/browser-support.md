@@ -119,13 +119,14 @@ The single-file build is viable as a way to run the app. SQLite and FTS5 work in
 
 ## Offline
 
-The hosted build registers a service worker that precaches the app files. `tests/e2e/pwa.spec.ts` runs over `http` only, because the single-file build has no service worker. The engines are Playwright's Chromium, Firefox and WebKit, not the browsers on macOS and Windows.
+The hosted build registers a service worker that precaches the app files. `probe.html` and its scripts are left out and always load from the network. `tests/e2e/pwa.spec.ts` runs over `http` only, because the single-file build has no service worker. The engines are Playwright's Chromium, Firefox and WebKit, not the browsers on macOS and Windows.
 
 | Check | Chromium | Firefox | WebKit |
 | --- | --- | --- | --- |
 | Starts offline after the first visit, opens an archive | ran | ran | ran |
 | Reopens a `#archive=` URL offline | ran | ran | ran |
 | Caches app files only | ran | ran | ran |
+| Opens `probe.html?phase=1` and `probe?phase=1` while the service worker controls the site | ran | ran | ran |
 | Works offline under `/exhumail/` | ran | skipped | skipped |
 | Installable | ran | skipped | skipped |
 | Update flow (`Reload`, old version served while an update waits) | ran | skipped | skipped |

@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
+import { readNotice } from '../../build/bundledComponents.ts';
 import {
-  HOSTED_LICENSE_PACKAGES,
   componentsMissingFrom,
-  readNotice,
+  licenseHeadings,
+  licensedComponentNames,
 } from './bundledNotices';
 import { expect, test } from './fixtures';
 
@@ -137,9 +138,8 @@ test('describes the installable app', () => {
 
 test('ships the notices of every bundled component', () => {
   expect(readDist('NOTICE')).toBe(readNotice());
-  expect(componentsMissingFrom(readDist('NOTICE'))).toEqual([]);
-  const licenses = readDist(LICENSES_FILE);
-  for (const name of HOSTED_LICENSE_PACKAGES) {
-    expect(licenses, name).toMatch(new RegExp(`^## ${name} - `, 'm'));
-  }
+  expect(componentsMissingFrom(readDist('NOTICE'), 'hosted')).toEqual([]);
+  expect(licenseHeadings(readDist(LICENSES_FILE))).toEqual(
+    licensedComponentNames('hosted').sort(),
+  );
 });

@@ -11,6 +11,11 @@ its Apache-2.0 terms are the Apache-2.0 text of the other packages.
   Source: https://github.com/sqlite/sqlite-wasm
   Includes SQLite, which carries a public-domain blessing instead of a license.
 
+clsx 2.1.1
+  License: MIT
+  Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
+  Source: https://github.com/lukeed/clsx
+
 comlink 4.4.2
   License: Apache-2.0
   Copyright 2019 Google LLC
@@ -36,3 +41,4 @@ workbox-strategies 7.4.1 (the service worker and its registration code)
   License: MIT
   Copyright 2018 Google LLC
   Source: https://github.com/googlechrome/workbox
+  Their license text ships once, under the workbox-window heading.

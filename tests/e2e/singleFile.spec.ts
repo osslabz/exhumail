@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
-  SINGLE_LICENSE_PACKAGES,
   componentsMissingFrom,
+  licenseHeadings,
+  licensedComponentNames,
 } from './bundledNotices';
 import { expect, SINGLE_FILE_PATH, test } from './fixtures';
 
@@ -74,8 +75,8 @@ test('single-file index carries the notices of every bundled component', () => {
     'utf8',
   );
   const notices = /^<!doctype html>\s*<!--([\s\S]*?)-->/i.exec(html)?.[1] ?? '';
-  expect(componentsMissingFrom(notices)).toEqual([]);
-  for (const name of SINGLE_LICENSE_PACKAGES) {
-    expect(notices, name).toMatch(new RegExp(`^## ${name} - `, 'm'));
-  }
+  expect(componentsMissingFrom(notices, 'single')).toEqual([]);
+  expect(licenseHeadings(notices)).toEqual(
+    licensedComponentNames('single').sort(),
+  );
 });

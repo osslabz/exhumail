@@ -157,10 +157,16 @@
   {/if}
 
   {#if noArchive}
-    <p data-testid="no-archive" role="status">
-      No mail archive found in {noArchive.rootName.normalize('NFC')}.
-    </p>
-    <p data-testid="scan-summary">{describeScan(noArchive.counts)}</p>
+    <div class="notice error" data-testid="no-archive-result" role="alert">
+      <p data-testid="no-archive">
+        No mail archive found in {noArchive.rootName.normalize('NFC')}.
+      </p>
+      <p data-testid="scan-summary">{describeScan(noArchive.counts)}</p>
+      <p>
+        Pick the folder that holds your mail. The hint "Which folder?" below
+        says where it usually is.
+      </p>
+    </div>
   {/if}
 
   {#if scanningName !== undefined}
@@ -194,6 +200,47 @@
     />
     <p class="drop-hint muted">or drop a folder here</p>
   </div>
+
+  <details
+    class="folder-help"
+    data-testid="folder-help"
+    open={noArchive !== undefined}
+  >
+    <summary>Which folder?</summary>
+    <p>
+      Pick the folder your mail program kept its mail in. Exhumail finds the
+      mailboxes inside, so picking a folder above it also works.
+    </p>
+    <dl>
+      <dt>Thunderbird</dt>
+      <dd>
+        Windows: AppData\Roaming\Thunderbird in your user folder. Mac:
+        Library/Thunderbird in your home folder. Linux: .thunderbird in your
+        home folder; for the Snap or Flatpak app, look under snap/thunderbird or
+        .var/app in your home folder.
+      </dd>
+      <dt>Postbox</dt>
+      <dd>
+        Windows: AppData\Roaming\PostboxApp in your user folder, or
+        AppData\Roaming\Postbox up to version 5. Mac: Library/Application
+        Support/PostboxApp in your home folder, or …/Postbox up to version 5.
+      </dd>
+      <dt>The Bat!</dt>
+      <dd>
+        Windows: AppData\Roaming\The Bat! in your user folder, unless the mail
+        folder was moved in The Bat!'s settings.
+      </dd>
+    </dl>
+    <p>
+      On Windows XP the user folder is under Documents and Settings, and
+      AppData\Roaming is called Application Data.
+    </p>
+    <p>
+      AppData, Library and .thunderbird are hidden. To see them in the folder
+      dialog, press Cmd+Shift+period on a Mac or Ctrl+H on Linux. On Windows,
+      type the path into the dialog's address bar.
+    </p>
+  </details>
 
   {#if remembered.length > 0}
     <section>
@@ -269,9 +316,18 @@
   }
 
   .notice {
+    margin: 1em 0;
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
+  }
+
+  .notice.error {
+    border-left: 0.25rem solid var(--danger);
+  }
+
+  .notice.error p {
+    margin: 0.25rem 0;
   }
 
   .drop-zone {
@@ -296,6 +352,24 @@
 
   .drop-hint {
     margin: 0.75rem 0 0;
+  }
+
+  .folder-help {
+    margin-top: 1rem;
+  }
+
+  .folder-help summary {
+    cursor: pointer;
+    color: var(--accent);
+  }
+
+  .folder-help dt {
+    font-weight: 600;
+  }
+
+  .folder-help dd {
+    margin: 0 0 0.5rem 1rem;
+    overflow-wrap: anywhere;
   }
 
   section {

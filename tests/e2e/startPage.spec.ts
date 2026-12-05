@@ -56,6 +56,33 @@ test('the drop card holds the Open folder button', async ({ page, appUrl }) => {
   ).toBeVisible();
 });
 
+test('offers a closed Which folder? hint that opens by keyboard', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  const help = page.getByTestId('folder-help');
+  await expect(help).not.toHaveAttribute('open', '');
+
+  await page.getByText('Which folder?').focus();
+  await page.keyboard.press('Enter');
+  await expect(help).toHaveAttribute('open', '');
+  await expect(
+    help.getByRole('term').filter({ hasText: 'Thunderbird' }),
+  ).toBeVisible();
+});
+
+test('fits the hint into a 390 px window', async ({ page, appUrl }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(appUrl);
+  await page.getByText('Which folder?').click();
+  await expect(page.getByTestId('folder-help')).toHaveAttribute('open', '');
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+});
+
 test('links to the source on GitHub', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await expect(

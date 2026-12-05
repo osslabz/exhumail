@@ -62,6 +62,44 @@ test('reports no mail archive for a folder of noise and lets the user pick again
   expect(await readFolderOutline(page)).toEqual(EXPECTED_OUTLINES.thunderbird);
 });
 
+test('shows a folder without mail as an error that says where to look', async ({
+  page,
+  appUrl,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.noArchive);
+
+  const result = page
+    .getByRole('alert')
+    .filter({ has: page.getByTestId('no-archive') });
+  await expect(result).toContainText('Pick the folder that holds your mail.');
+  expect(
+    await result.evaluate(
+      (element) => getComputedStyle(element).borderLeftColor,
+    ),
+  ).toBe('rgb(209, 36, 47)');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(result).toHaveCSS('border-left-color', 'rgb(248, 81, 73)');
+  const resultBox = await result.boundingBox();
+  const dropZoneBox = await page.getByTestId('drop-zone').boundingBox();
+  if (!resultBox || !dropZoneBox) throw new Error('element has no box');
+  expect(dropZoneBox.y - (resultBox.y + resultBox.height)).toBeGreaterThan(8);
+  const help = page.getByTestId('folder-help');
+  await expect(help).toHaveAttribute('open', '');
+  for (const name of ['Thunderbird', 'Postbox', 'The Bat!']) {
+    const term = help.getByRole('term').filter({ hasText: name });
+    await expect(term).toBeVisible();
+    await expect(term).toHaveCSS('font-weight', '600');
+  }
+
+  await openViaInput(page, FIXTURE_DIRS.thunderbird);
+  await expect(page.getByTestId('folder-tree')).toBeVisible();
+  await page.getByTestId('close-archive').click();
+  await expect(page.getByTestId('no-archive-result')).toHaveCount(0);
+  await expect(page.getByTestId('folder-help')).not.toHaveAttribute('open', '');
+});
+
 test('close returns to the start screen', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.thunderbird);

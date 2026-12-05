@@ -80,6 +80,23 @@ test('the start screen has no axe violations', async ({ page, appUrl }) => {
   expect(results.violations.map(({ id }) => id)).toEqual([]);
 });
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the no-archive result has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, FIXTURE_DIRS.noArchive);
+    await expect(page.getByTestId('no-archive-result')).toBeVisible();
+    await expect(page.getByTestId('folder-help')).toHaveAttribute('open', '');
+
+    const results = await new AxeBuilder({ page }).analyze();
+
+    expect(results.violations.map(({ id }) => id)).toEqual([]);
+  });
+}
+
 test('the remove dialog has no axe violations', async ({ page, appUrl }) => {
   const violations = await collectCspViolations(page);
   await page.goto(appUrl);

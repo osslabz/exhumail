@@ -8,6 +8,7 @@
   --selected: #ddf4ff;
   --selected-inactive: #eaeef2;
   --mark: #fff8c5;
+  --danger: #d1242f;
   --backdrop: rgb(0 0 0 / 40%);
   --control-hover: #eef1f4;
   --control-active: #e1e5ea;
@@ -37,6 +38,7 @@
     --selected: #1f3a5f;
     --selected-inactive: #30333a;
     --mark: #5c4d00;
+    --danger: #f85149;
     --backdrop: rgb(0 0 0 / 60%);
     --control-hover: #2d2f35;
     --control-active: #3a3d44;

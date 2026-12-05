@@ -90,6 +90,8 @@ test.describe('remembered by name', () => {
   });
 
   test.describe('same-named folders', () => {
+    const FIRST_OUTLINE = ['Mail', '  Inbox'];
+    const SECOND_OUTLINE = ['Mail', '  Archive'];
     let parentDir: string;
 
     test.beforeEach(() => {
@@ -117,13 +119,39 @@ test.describe('remembered by name', () => {
       const keepBoth = dialog.getByRole('button', { name: 'Keep both' });
       await expect(keepBoth).toBeFocused();
       await keepBoth.click();
-      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       expect(archiveParam(page)).toBe('mail-2');
 
       await page.getByTestId('close-archive').click();
       await openViaInput(page, second);
-      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       await expect(dialog).toHaveJSProperty('open', false);
+      expect(archiveParam(page)).toBe('mail-2');
+      expect((await readRecords(page)).map(({ id }) => id).sort()).toEqual([
+        'mail',
+        'mail-2',
+      ]);
+
+      await page.getByTestId('close-archive').click();
+      await openViaInput(page, first);
+      expect(await readFolderOutline(page)).toEqual(FIRST_OUTLINE);
+      await expect(dialog).toHaveJSProperty('open', false);
+      expect(archiveParam(page)).toBe('mail');
+    });
+
+    test('keeps both when the same-name question is dismissed', async ({
+      page,
+      appUrl,
+    }) => {
+      const dialog = page.getByTestId('folder-mismatch-dialog');
+      const { first, second } = writeSameNamedFolders(parentDir);
+      await page.goto(appUrl);
+      await openAndClose(page, first);
+
+      await openViaInput(page, second);
+      await expect(dialog).toHaveJSProperty('open', true);
+      await page.keyboard.press('Escape');
+      expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       expect(archiveParam(page)).toBe('mail-2');
       expect((await readRecords(page)).map(({ id }) => id).sort()).toEqual([
         'mail',
@@ -159,7 +187,7 @@ test.describe('remembered by name', () => {
 
       await openViaInput(page, second);
       await dialog.getByRole('button', { name: 'Update archive' }).click();
-      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       expect(archiveParam(page)).toBe('mail');
       expect(await readRecords(page)).toHaveLength(1);
     });

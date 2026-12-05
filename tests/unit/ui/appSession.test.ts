@@ -795,7 +795,10 @@ describe('AppSession', () => {
         archiveId: 'mail-2',
       });
       expect(shownParams.at(-1)).toBe('mail-2');
-      expect((await listArchives()).map(({ id }) => id)).toEqual(['mail-2']);
+      const records = await listArchives();
+      expect(records.map(({ id }) => id)).toEqual(['mail-2']);
+      expect(records[0]?.handle).toMatchObject({ name: 'mail' });
+      expect(records[0]?.lastOpenedAt).toBeGreaterThan(1);
     });
 
     it('reopens a remembered archive under its id after a same-named one was removed', async () => {
@@ -824,16 +827,16 @@ describe('AppSession', () => {
 
     it('starts the archive the URL names under its id', async () => {
       await saveArchive({
+        id: 'mail',
+        rootName: 'mail',
+        handle: storedHandle('mail'),
+        lastOpenedAt: 2,
+      });
+      await saveArchive({
         id: 'mail-2',
         rootName: 'mail',
         handle: storedHandle('mail'),
         lastOpenedAt: 1,
-      });
-      await saveArchive({
-        id: 'work',
-        rootName: 'work',
-        handle: storedHandle('work'),
-        lastOpenedAt: 2,
       });
       const { session, worker } = sessionWith(fakeWorker(), 'mail-2');
 
@@ -1425,6 +1428,7 @@ describe('AppSession', () => {
       await vi.waitFor(() =>
         expect(worker.scanFolder).toHaveBeenCalledTimes(2),
       );
+      worker.assignScan.mockRejectedValue(stopped());
       failWorker();
       scan.resolve(archiveOnly);
       await vi.waitFor(() => expect(worker.assignScan).toHaveBeenCalled());
@@ -1432,6 +1436,7 @@ describe('AppSession', () => {
 
       expect(asked.filter((mismatch) => mismatch !== undefined)).toEqual([]);
       expect(session.state.view).toEqual(stoppedWorking);
+      expect((await listArchives()).map(({ id }) => id)).toEqual(['mail']);
     });
 
     it('drops a reopen of its own folder that the worker failed during', async () => {

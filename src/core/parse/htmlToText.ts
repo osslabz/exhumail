@@ -128,7 +128,7 @@ export function htmlToText(html: string): string {
   let headIsUnclosed = false;
   const lastTagEnd = html.lastIndexOf('>');
   // One failed quote-aware scan costs O(n); after it, plain scanning keeps the total linear.
-  let honourQuotes = true;
+  let honorQuotes = true;
 
   let nextTagLike = -1;
   // A quoted value that spans another tag is a quote that never closed.
@@ -166,10 +166,10 @@ export function htmlToText(html: string): string {
 
   const findTagEnd = (start: number): number => {
     if (start >= lastTagEnd) return -1;
-    if (honourQuotes) {
+    if (honorQuotes) {
       const end = findQuotedTagEnd(start);
       if (end !== -1) return end;
-      honourQuotes = false;
+      honorQuotes = false;
     } else {
       plainScanFrom = start + 1;
     }

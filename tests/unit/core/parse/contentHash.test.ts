@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   contentHash,
-  normalisedHashInput,
+  normalizedHashInput,
 } from '../../../../src/core/parse/contentHash.ts';
 import {
   FIXTURE_MESSAGES,
@@ -11,8 +11,8 @@ import {
 import { sha256 } from '../../helpers/sha256';
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
-const normalisedText = (text: string) =>
-  new TextDecoder().decode(normalisedHashInput(utf8(text)));
+const normalizedText = (text: string) =>
+  new TextDecoder().decode(normalizedHashInput(utf8(text)));
 const BOOKKEEPING_HEADERS = [
   'X-Mozilla-Status: 0009',
   'X-Mozilla-Status2: 00000000',
@@ -80,14 +80,14 @@ describe('contentHash', () => {
     expect(await contentHash(quoted, sha256)).not.toBe(
       await contentHash(plain, sha256),
     );
-    expect(new TextDecoder().decode(normalisedHashInput(quoted))).toContain(
+    expect(new TextDecoder().decode(normalizedHashInput(quoted))).toContain(
       'X-Mozilla-Status: 0009',
     );
   });
 
   it('drops bookkeeping headers of the top block only', () => {
     expect(
-      normalisedText(
+      normalizedText(
         'Subject: s\nStatus: RO\n\nbody\nStatus: RO\nX-Mozilla-Status: 0009\n',
       ),
     ).toBe('Subject: s\n\nbody\nStatus: RO\nX-Mozilla-Status: 0009');
@@ -112,13 +112,13 @@ describe('contentHash', () => {
   });
 
   it('keeps raw 8-bit header bytes', () => {
-    const normalised = normalisedHashInput(FIXTURE_MESSAGES.raw8bitLatin1());
-    expect(normalised).toContain(0xfc);
-    expect(normalised).toContain(0x80);
+    const normalized = normalizedHashInput(FIXTURE_MESSAGES.raw8bitLatin1());
+    expect(normalized).toContain(0xfc);
+    expect(normalized).toContain(0x80);
   });
 
   it('normalises a message without a header terminator', () => {
-    expect(normalisedText('Subject: s\r\nStatus: RO\r\nTo: a ')).toBe(
+    expect(normalizedText('Subject: s\r\nStatus: RO\r\nTo: a ')).toBe(
       'Subject: s\nTo: a',
     );
   });
@@ -133,7 +133,7 @@ describe('contentHash', () => {
       received.push(data);
       return Promise.resolve(new ArrayBuffer(2));
     });
-    expect(received).toEqual([normalisedHashInput(input)]);
+    expect(received).toEqual([normalizedHashInput(input)]);
   });
 
   it('formats the digest as lowercase hex', async () => {

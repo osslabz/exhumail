@@ -10,7 +10,7 @@ const FETCHING_FUNCTION =
 const URL_OPENER = 'url(';
 // The engine keeps the text of substitution functions as written. Escapes and comments are what
 // the string scanner below cannot read, so they count as unnormalised too.
-const UNNORMALISED_VALUE =
+const UNNORMALIZED_VALUE =
   /(?:var|env|attr|if|inherit)\s*\(|--[^\s(]*\(|\/\*|\\/i;
 // Canonical text quotes strings with `"`; a `'` outside one is raw text the scanner cannot read.
 const SINGLE_QUOTE = "'";
@@ -109,7 +109,7 @@ export function referencesFetch(property: string, value: string): boolean {
   if (property.startsWith(CUSTOM_PROPERTY_PREFIX)) {
     return OPAQUE_CUSTOM_VALUE.test(value);
   }
-  if (UNNORMALISED_VALUE.test(value)) return mayFetch(value);
+  if (UNNORMALIZED_VALUE.test(value)) return mayFetch(value);
   const rest = withoutDataUrls(value);
   return rest === undefined || mayFetch(rest);
 }
@@ -200,22 +200,22 @@ function filterRules(
  * could fetch a non-`data:` resource and without `@import`. Undefined when the browser cannot
  * parse it, so the caller drops the sheet.
  */
-export function neutraliseStyleSheet(css: string): NeutralCss | undefined {
+export function neutralizeStyleSheet(css: string): NeutralCss | undefined {
   try {
     const sheet = new window.CSSStyleSheet();
     // A constructed sheet never loads anything and ignores @import.
     sheet.replaceSync(`/*${parseCount++}*/${css}`);
     const held = new Set<string>();
     filterRules(sheet, held);
-    const serialised = Array.from(sheet.cssRules, (rule) => rule.cssText);
-    return { css: serialised.join('\n'), heldBack: [...held] };
+    const serialized = Array.from(sheet.cssRules, (rule) => rule.cssText);
+    return { css: serialized.join('\n'), heldBack: [...held] };
   } catch {
     return undefined;
   }
 }
 
 /** The same for the value of a `style` attribute. */
-export function neutraliseDeclarations(css: string): NeutralCss | undefined {
+export function neutralizeDeclarations(css: string): NeutralCss | undefined {
   try {
     const style = inertStyle(css);
     const held = new Set<string>();

@@ -42,7 +42,7 @@ function isDroppedField(
  * header block loses mbox and client bookkeeping fields, line endings become LF
  * and trailing whitespace goes.
  */
-export function normalisedHashInput(
+export function normalizedHashInput(
   bytes: Uint8Array,
 ): Uint8Array<ArrayBuffer> {
   const output = new Uint8Array(bytes.length);
@@ -86,7 +86,7 @@ export async function contentHash(
   bytes: Uint8Array,
   hash: HashFunction,
 ): Promise<string> {
-  const digest = await hash(normalisedHashInput(bytes));
+  const digest = await hash(normalizedHashInput(bytes));
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');

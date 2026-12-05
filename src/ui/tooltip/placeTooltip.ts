@@ -31,9 +31,9 @@ export function placeTooltip(
   const side =
     overflowsBottom && above >= VIEWPORT_MARGIN_PX ? 'above' : 'below';
 
-  const centred = anchor.left + anchor.width / 2 - tip.width / 2;
+  const centered = anchor.left + anchor.width / 2 - tip.width / 2;
   const maxLeft = viewport.width - VIEWPORT_MARGIN_PX - tip.width;
-  const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(centred, maxLeft));
+  const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(centered, maxLeft));
 
   return { top: side === 'above' ? above : below, left, side };
 }

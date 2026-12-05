@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { referencesFetch } from '../../../../src/ui/reader/neutraliseCss';
+import { referencesFetch } from '../../../../src/ui/reader/neutralizeCss';
 
 const R = 'https://remote.exhumail.test';
 

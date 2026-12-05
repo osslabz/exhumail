@@ -10,10 +10,10 @@ import {
   backgroundImageDeclaration,
   holdBack,
   mayFetch,
-  neutraliseDeclarations,
-  neutraliseStyleSheet,
+  neutralizeDeclarations,
+  neutralizeStyleSheet,
   type NeutralCss,
-} from './neutraliseCss';
+} from './neutralizeCss';
 import { textSegments } from './textSegments';
 
 export interface SanitizeOptions {
@@ -40,8 +40,8 @@ const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
 // 16px is the default body margin (8px per side), which is outside the wrapper; the source style may still override this.
 const WRAPPER_FILL = 'min-height: calc(100vh - 16px); box-sizing: border-box;';
-const HEX_COLOUR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
-const COLOUR_NAME = /^[a-z]{3,20}$/i;
+const HEX_COLOR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
+const COLOR_NAME = /^[a-z]{3,20}$/i;
 const BASE_START_TAG = /<base(?=[\t\n\f\r />])/gi;
 const HTML_COMMENT_MARKERS = /^\s*<!--|-->\s*$/g;
 
@@ -216,16 +216,16 @@ class ImagePolicy {
   /** Keeps `bgcolor`, `text` and `style` of the body, which the output otherwise drops with the element. */
   bodyAttribute(event: UponSanitizeAttributeHookEvent): void {
     const { attrName: name, attrValue: value } = event;
-    const colour = value.trim();
-    const isColour = HEX_COLOUR.test(colour) || COLOUR_NAME.test(colour);
-    if (name === 'bgcolor' && isColour) {
-      this.bodyDeclarations.unshift(`background-color: ${cssColour(colour)};`);
-    } else if (name === 'text' && isColour) {
-      this.bodyDeclarations.unshift(`color: ${cssColour(colour)};`);
+    const color = value.trim();
+    const isColor = HEX_COLOR.test(color) || COLOR_NAME.test(color);
+    if (name === 'bgcolor' && isColor) {
+      this.bodyDeclarations.unshift(`background-color: ${cssColor(color)};`);
+    } else if (name === 'text' && isColor) {
+      this.bodyDeclarations.unshift(`color: ${cssColor(color)};`);
     } else if (name === 'background') {
       this.bodyBackground(value);
     } else if (name === 'style') {
-      const css = this.counted(neutraliseDeclarations(value));
+      const css = this.counted(neutralizeDeclarations(value));
       if (css !== undefined) this.bodyDeclarations.push(css);
     }
   }
@@ -251,7 +251,7 @@ class ImagePolicy {
   ): void {
     const { attrName: name, attrValue: value } = event;
     if (name === 'style') {
-      const neutral = this.counted(neutraliseDeclarations(value));
+      const neutral = this.counted(neutralizeDeclarations(value));
       if (neutral === undefined) event.keepAttr = false;
       else event.attrValue = neutral;
     } else if (isImageAttribute(tag, name)) {
@@ -286,7 +286,7 @@ class ImagePolicy {
   /** The sheet text without comment markers, neutralised; undefined when it cannot be kept. */
   styleSheet(text: string): string | undefined {
     return this.counted(
-      neutraliseStyleSheet(text.replace(HTML_COMMENT_MARKERS, '')),
+      neutralizeStyleSheet(text.replace(HTML_COMMENT_MARKERS, '')),
     );
   }
 
@@ -296,8 +296,8 @@ class ImagePolicy {
   }
 }
 
-function cssColour(colour: string): string {
-  return /^[0-9a-f]{6}$/i.test(colour) ? `#${colour}` : colour;
+function cssColor(color: string): string {
+  return /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : color;
 }
 
 function wrapBody(body: HTMLElement, style: string): void {

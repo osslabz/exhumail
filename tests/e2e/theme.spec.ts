@@ -13,7 +13,7 @@ async function openStartScreen(page: Page, appUrl: string) {
   await expect(page.getByTestId('storage-mode')).not.toBeEmpty();
 }
 
-const bodyColours = (page: Page) =>
+const bodyColors = (page: Page) =>
   page.evaluate(() => {
     const style = getComputedStyle(document.body);
     return { background: style.backgroundColor, color: style.color };
@@ -22,21 +22,21 @@ const bodyColours = (page: Page) =>
 test('uses the light palette by default', async ({ page, appUrl }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openStartScreen(page, appUrl);
-  expect(await bodyColours(page)).toEqual(LIGHT);
+  expect(await bodyColors(page)).toEqual(LIGHT);
 });
 
 test('follows a dark system preference', async ({ page, appUrl }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openStartScreen(page, appUrl);
-  expect(await bodyColours(page)).toEqual(DARK);
+  expect(await bodyColors(page)).toEqual(DARK);
 });
 
 test('switches when the preference changes', async ({ page, appUrl }) => {
   await page.emulateMedia({ colorScheme: 'light' });
   await openStartScreen(page, appUrl);
-  expect(await bodyColours(page)).toEqual(LIGHT);
+  expect(await bodyColors(page)).toEqual(LIGHT);
   await page.emulateMedia({ colorScheme: 'dark' });
-  expect(await bodyColours(page)).toEqual(DARK);
+  expect(await bodyColors(page)).toEqual(DARK);
 });
 
 test('shows a focus ring for keyboard focus only', async ({ page, appUrl }) => {
@@ -96,7 +96,7 @@ test('rings the active row while the list has focus', async ({
 test('loads the theme without CSP violations', async ({ page, appUrl }) => {
   const readViolations = await collectCspViolations(page);
   await openStartScreen(page, appUrl);
-  expect(await bodyColours(page)).toEqual(LIGHT);
+  expect(await bodyColors(page)).toEqual(LIGHT);
   expect(await readViolations()).toEqual([]);
 });
 
@@ -122,7 +122,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await openStartScreen(page, appUrl);
-    const colours = await page.evaluate(() => {
+    const colors = await page.evaluate(() => {
       const probe = document.createElement('span');
       document.body.append(probe);
       const resolve = (
@@ -146,15 +146,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       return resolved;
     });
     const pairs: [string, string][] = [
-      [colours.fg, colours.bg],
-      [colours.fg, colours.pane],
-      [colours.fg, colours.selected],
-      [colours.fg, colours.selectedInactive],
-      [colours.fg, colours.mark],
-      [colours.muted, colours.bg],
-      [colours.muted, colours.pane],
-      [colours.accent, colours.bg],
-      [colours.accent, colours.pane],
+      [colors.fg, colors.bg],
+      [colors.fg, colors.pane],
+      [colors.fg, colors.selected],
+      [colors.fg, colors.selectedInactive],
+      [colors.fg, colors.mark],
+      [colors.muted, colors.bg],
+      [colors.muted, colors.pane],
+      [colors.accent, colors.bg],
+      [colors.accent, colors.pane],
     ];
     for (const [foreground, background] of pairs) {
       expect(

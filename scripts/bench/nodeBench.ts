@@ -7,7 +7,7 @@ import {
 } from '../../src/core/index/indexer.ts';
 import { trackTransactions } from '../../src/core/index/transaction.ts';
 import type { MailboxFile } from '../../src/core/index/types.ts';
-import { normalisedHashInput } from '../../src/core/parse/contentHash.ts';
+import { normalizedHashInput } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
 import { compileQuery } from '../../src/core/query/compileQuery.ts';
@@ -70,7 +70,7 @@ export interface NodeAttribution {
   readerOnly: {
     seconds: number;
     mbPerSecond: number;
-    normaliseSeconds: number;
+    normalizeSeconds: number;
   };
   separatorCheck: {
     lines: number;
@@ -157,7 +157,7 @@ async function readerOnlyPass(
   totalBytes: number,
 ): Promise<NodeAttribution['readerOnly']> {
   const reading = new Stopwatch();
-  const normalising = new Stopwatch();
+  const normalizing = new Stopwatch();
   const start = performance.now();
   for (const source of sources) {
     for await (const raw of timedIteration(
@@ -165,15 +165,15 @@ async function readerOnlyPass(
       reading,
     )) {
       const begin = performance.now();
-      normalisedHashInput(messageContent(raw.bytes, source.format));
-      normalising.add(performance.now() - begin);
+      normalizedHashInput(messageContent(raw.bytes, source.format));
+      normalizing.add(performance.now() - begin);
     }
   }
   const seconds = (performance.now() - start) / 1000;
   return {
     seconds,
     mbPerSecond: totalBytes / 1_000_000 / seconds,
-    normaliseSeconds: normalising.seconds,
+    normalizeSeconds: normalizing.seconds,
   };
 }
 

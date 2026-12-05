@@ -32,7 +32,7 @@ for (const entry of ['index.html', 'probe.html']) {
 }
 
 const SINGLE_POLICY =
-  "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src data:; img-src data: blob: http: https:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; worker-src blob:; connect-src data:; img-src data: http: https:; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const FIRST_HEAD_POLICY =
   /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/;
 

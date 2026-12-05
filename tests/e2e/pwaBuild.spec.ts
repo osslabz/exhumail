@@ -105,7 +105,7 @@ test('links the manifest without an inline script', () => {
 });
 
 const HOSTED_POLICY =
-  "default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob: http: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
+  "default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
 const FIRST_HEAD_POLICY =
   /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/;
 

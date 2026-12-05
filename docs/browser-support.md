@@ -138,13 +138,13 @@ The update and subpath checks are scoped to Chromium, and installability needs i
 
 Each build carries one `<meta http-equiv="Content-Security-Policy">`. A source was added only after a recorded violation. The exact policies are in `build/cspPolicies.ts`.
 
-The hosted build needed nothing beyond the base policy:
+The hosted build ships this policy:
 
 ```
-default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'
+default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
 
-Its worker is a same-origin file, and a meta tag does not apply a CSP to a worker.
+The app page itself needed nothing beyond the base policy, with `img-src 'self' data:` and `style-src 'self'`. Its worker is a same-origin file, and a meta tag does not apply a CSP to a worker.
 
 Both builds also allow what the message frame needs. The reader renders mail HTML in a `srcdoc` iframe, and a `srcdoc` document inherits the policy of the app page:
 

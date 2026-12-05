@@ -6,7 +6,7 @@ import {
   renderAcceptance,
   type AcceptanceResult,
 } from './acceptance/renderAcceptance.ts';
-import { replaceBetweenMarkers } from './renderBrowserSupport.ts';
+import { replaceBetweenMarkers } from './markdown/replaceBetweenMarkers.ts';
 
 const RESULTS_DIR = 'acceptance-results';
 const DOC_PATH = 'docs/superpowers/acceptance.md';

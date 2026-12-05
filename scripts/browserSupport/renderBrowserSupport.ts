@@ -1,22 +1,17 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ExhumailError } from '../src/core/errors.ts';
 import {
   CHECK_IDS,
   type CheckResult,
   type CheckStatus,
   type ProbeReport,
-} from '../src/probe/report.ts';
+} from '../../src/probe/report.ts';
+import type { Markers } from '../markdown/replaceBetweenMarkers.ts';
 
 export interface ProbeRun {
   engine: string;
   origin: 'http' | 'file';
   report: ProbeReport;
-}
-
-export interface Markers {
-  start: string;
-  end: string;
 }
 
 export const PROBE_MARKERS: Markers = {
@@ -30,8 +25,6 @@ export function listProbeFiles(dir: string): string[] {
     .filter((name) => name.endsWith('.json'))
     .map((name) => join(dir, name));
 }
-
-export class MissingMarkerError extends ExhumailError {}
 
 const STATUS_LABEL: Record<CheckStatus, string> = {
   supported: 'yes',
@@ -108,19 +101,4 @@ export function renderSupportTable(runs: ProbeRun[]): string {
 
   const notes = footnotes.map((note, index) => `${index + 1}. ${note}`);
   return [...lines, ...(notes.length > 0 ? ['', ...notes] : [])].join('\n');
-}
-
-export function replaceBetweenMarkers(
-  doc: string,
-  content: string,
-  markers: Markers = PROBE_MARKERS,
-): string {
-  const start = doc.indexOf(markers.start);
-  const end = doc.indexOf(markers.end);
-  if (start === -1 || end === -1 || end < start) {
-    throw new MissingMarkerError(
-      `Expected ${markers.start} followed by ${markers.end}`,
-    );
-  }
-  return `${doc.slice(0, start + markers.start.length)}\n${content}\n${doc.slice(end)}`;
 }

@@ -25,7 +25,10 @@ import {
   MAILBOX_COUNT,
   syntheticMailboxes,
 } from './bench/syntheticArchive.ts';
-import { replaceBetweenMarkers, type Markers } from './renderBrowserSupport.ts';
+import {
+  replaceBetweenMarkers,
+  type Markers,
+} from './markdown/replaceBetweenMarkers.ts';
 
 const SEED = 1;
 const SIZE_CHECK_MESSAGES = 20_000;

@@ -1,7 +1,7 @@
 import { cpSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createStaticServer } from './staticServer.ts';
+import { createStaticServer } from './server/staticServer.ts';
 
 const PORT = 8086;
 const MOUNT = 'exhumail';

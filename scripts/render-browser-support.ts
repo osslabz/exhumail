@@ -3,10 +3,11 @@ import { basename } from 'node:path';
 import type { ProbeReport } from '../src/probe/report.ts';
 import {
   listProbeFiles,
+  PROBE_MARKERS,
   renderSupportTable,
-  replaceBetweenMarkers,
   type ProbeRun,
-} from './renderBrowserSupport.ts';
+} from './browserSupport/renderBrowserSupport.ts';
+import { replaceBetweenMarkers } from './markdown/replaceBetweenMarkers.ts';
 
 const PROBE_DIR = 'test-results/probe';
 const DOC_PATH = 'docs/browser-support.md';
@@ -28,5 +29,8 @@ const runs = [...listProbeFiles(PROBE_DIR), ...process.argv.slice(2)].map(
 );
 
 const doc = readFileSync(DOC_PATH, 'utf8');
-writeFileSync(DOC_PATH, replaceBetweenMarkers(doc, renderSupportTable(runs)));
+writeFileSync(
+  DOC_PATH,
+  replaceBetweenMarkers(doc, renderSupportTable(runs), PROBE_MARKERS),
+);
 console.log(`Rendered ${runs.length} runs into ${DOC_PATH}`);

@@ -6,14 +6,12 @@ import type {
   CheckId,
   CheckResult,
   ProbeReport,
-} from '../../../src/probe/report';
+} from '../../../../src/probe/report';
 import {
   listProbeFiles,
-  MissingMarkerError,
-  replaceBetweenMarkers,
   renderSupportTable,
   type ProbeRun,
-} from '../../../scripts/renderBrowserSupport';
+} from '../../../../scripts/browserSupport/renderBrowserSupport';
 
 const CHECK_IDS: CheckId[] = [
   'worker.module',
@@ -134,40 +132,6 @@ describe('renderSupportTable', () => {
     expect(table).toContain(
       '1. chromium http, CSP violations: worker-src: blob:',
     );
-  });
-});
-
-describe('replaceBetweenMarkers', () => {
-  const start = '<!-- probe-results:start -->';
-  const end = '<!-- probe-results:end -->';
-
-  it('keeps text outside the markers byte-identical', () => {
-    const before = 'head\r\n  text\n';
-    const after = '\ntail  \n\n';
-    const result = replaceBetweenMarkers(
-      `${before}${start}\nold\n${end}${after}`,
-      'new',
-    );
-    expect(result).toBe(`${before}${start}\nnew\n${end}${after}`);
-  });
-
-  it('replaces the block between the given markers', () => {
-    const markers = { start: '<!-- a:start -->', end: '<!-- a:end -->' };
-    const result = replaceBetweenMarkers(
-      `${start}\nkeep\n${end}\n${markers.start}\nold\n${markers.end}\n`,
-      'new',
-      markers,
-    );
-    expect(result).toBe(
-      `${start}\nkeep\n${end}\n${markers.start}\nnew\n${markers.end}\n`,
-    );
-  });
-
-  it.each([
-    ['start', `text\n${end}\n`],
-    ['end', `${start}\ntext\n`],
-  ])('throws MissingMarkerError when the %s marker is absent', (_, doc) => {
-    expect(() => replaceBetweenMarkers(doc, 'x')).toThrow(MissingMarkerError);
   });
 });
 

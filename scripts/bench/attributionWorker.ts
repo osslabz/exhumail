@@ -36,7 +36,7 @@ type IndexDeps = Parameters<typeof indexArchive>[1];
 function assertIndexed(
   summary: Awaited<ReturnType<typeof indexArchive>>,
 ): void {
-  const failed = summary.sources.filter(
+  const failed = summary.mailboxes.filter(
     ({ outcome }) => outcome === 'failed' || outcome === 'cancelled',
   );
   if (failed.length > 0) {
@@ -160,7 +160,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     prepareBenchSchema(db);
     const tree = listSourceTree(folder.rootName, folder.files);
     const { scan } = await detectArchive(tree);
-    const { sources } = await collectMailboxFiles(
+    const { mailboxes: sources } = await collectMailboxFiles(
       tree,
       scan.mailboxes,
       scan.unreadablePaths,

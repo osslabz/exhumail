@@ -8,7 +8,7 @@ import { utf8 } from '../../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { openTestDatabase } from '../../helpers/indexTestDb';
@@ -38,12 +38,15 @@ describe('readIndexReport', () => {
     const mailboxes = queryCorpusMailboxes();
     await indexArchive(
       mailboxes.map(({ path, folderPath, bytes }, index) =>
-        memorySource(path, bytes, { folderPath, lastModified: 100 + index }),
+        memoryMailboxFile(path, bytes, {
+          folderPath,
+          lastModified: 100 + index,
+        }),
       ),
       testDeps(db),
     );
 
-    const { sources } = readIndexReport(db);
+    const { mailboxes: sources } = readIndexReport(db);
 
     expect(
       sources.map(({ path, messages, complete, format, issues }) => ({
@@ -84,9 +87,9 @@ describe('readIndexReport', () => {
           : parseMessage(bytes),
     });
 
-    await indexArchive([memorySource('a.mbox', file)], deps);
+    await indexArchive([memoryMailboxFile('a.mbox', file)], deps);
 
-    expect(readIndexReport(db).sources[0]?.issues).toEqual([
+    expect(readIndexReport(db).mailboxes[0]?.issues).toEqual([
       { kind: 'anomaly:missing-leading-separator', count: 1 },
       { kind: 'parse-error', count: 1 },
     ]);
@@ -96,14 +99,14 @@ describe('readIndexReport', () => {
     await indexArchive(
       [
         {
-          ...memorySource('Inbox', utf8('x')),
+          ...memoryMailboxFile('Inbox', utf8('x')),
           blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
         },
       ],
       testDeps(db),
     );
 
-    expect(readIndexReport(db).sources).toEqual([
+    expect(readIndexReport(db).mailboxes).toEqual([
       expect.objectContaining({
         path: 'Inbox',
         format: 'mbox',

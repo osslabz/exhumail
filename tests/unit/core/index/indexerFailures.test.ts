@@ -9,10 +9,10 @@ import {
   corpusMessage,
   formatsWithReader,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
-import { failingOnRead } from '../../helpers/failingSource';
+import { failingOnRead } from '../../helpers/failingOnRead';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 
 function simple(subject: string) {
@@ -48,10 +48,13 @@ describe('indexArchive failures', () => {
     });
     const file = mbox(simple('one'), simple('broken'), simple('three'));
 
-    const summary = await indexArchive([memorySource('a.mbox', file)], deps);
+    const summary = await indexArchive(
+      [memoryMailboxFile('a.mbox', file)],
+      deps,
+    );
 
     expect(summary.status).toBe('completed');
-    expect(summary.sources[0]).toMatchObject({ messages: 3, parseErrors: 1 });
+    expect(summary.mailboxes[0]).toMatchObject({ messages: 3, parseErrors: 1 });
     expect(count('message')).toBe(3);
     expect(
       db.selectValue(`SELECT count(*) FROM message WHERE subject = ''`),
@@ -72,17 +75,17 @@ describe('indexArchive failures', () => {
 
   it('fails a source that cannot be opened, alone', async () => {
     const unopenable: MailboxFile = {
-      ...memorySource('a.mbox', simple('x')),
+      ...memoryMailboxFile('a.mbox', simple('x')),
       blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
     };
 
     const summary = await indexArchive(
-      [unopenable, memorySource('b.mbox', mbox(simple('one')))],
+      [unopenable, memoryMailboxFile('b.mbox', mbox(simple('one')))],
       testDeps(db),
     );
 
     expect(summary.status).toBe('completed');
-    expect(summary.sources).toMatchObject([
+    expect(summary.mailboxes).toMatchObject([
       { outcome: 'failed', readError: 'NotFoundError: gone' },
       { outcome: 'indexed', messages: 1 },
     ]);
@@ -99,7 +102,7 @@ describe('indexArchive failures', () => {
     const options = { chunkSize: 64, batchSize: 1 };
     const clean = await openTestDatabase();
     await indexArchive(
-      [memorySource('a.mbox', file)],
+      [memoryMailboxFile('a.mbox', file)],
       testDeps(clean),
       options,
     );
@@ -117,7 +120,7 @@ describe('indexArchive failures', () => {
       options,
     );
 
-    expect(first.sources[0]).toMatchObject({
+    expect(first.mailboxes[0]).toMatchObject({
       outcome: 'failed',
       readError: 'NotReadableError: changed',
     });
@@ -126,12 +129,12 @@ describe('indexArchive failures', () => {
     expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
 
     const second = await indexArchive(
-      [memorySource('a.mbox', file)],
+      [memoryMailboxFile('a.mbox', file)],
       testDeps(db),
       options,
     );
 
-    expect(second.sources[0].outcome).toBe('indexed');
+    expect(second.mailboxes[0].outcome).toBe('indexed');
     expect(count('message')).toBe(expected.messages);
     expect(count('message_location')).toBe(expected.locations);
     expect(count('index_issue')).toBe(0);
@@ -148,7 +151,7 @@ describe('indexArchive failures', () => {
     };
 
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('x')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('x')))],
       testDeps(db, { formats: formatsWithReader(spying) }),
       { chunkSize: 64 },
     );
@@ -160,7 +163,7 @@ describe('indexArchive failures', () => {
     const sources = [
       mbox(...['a', 'b', 'c', 'd'].map((n) => simple(n))),
       mbox(simple('later')),
-    ].map((file, i) => memorySource(`${i}.mbox`, file));
+    ].map((file, i) => memoryMailboxFile(`${i}.mbox`, file));
     const controller = new AbortController();
 
     const summary = await indexArchive(sources, testDeps(db), {
@@ -172,7 +175,7 @@ describe('indexArchive failures', () => {
     });
 
     expect(summary.status).toBe('cancelled');
-    expect(summary.sources).toMatchObject([{ outcome: 'cancelled' }]);
+    expect(summary.mailboxes).toMatchObject([{ outcome: 'cancelled' }]);
     expect(count('message')).toBe(2);
     expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
     expect(count('source')).toBe(1);
@@ -192,13 +195,13 @@ describe('indexArchive failures', () => {
     controller.abort();
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', mbox(simple('x')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('x')))],
       testDeps(db),
       { signal: controller.signal },
     );
 
     expect(summary.status).toBe('cancelled');
-    expect(summary.sources).toEqual([]);
+    expect(summary.mailboxes).toEqual([]);
     expect(count('source')).toBe(0);
     expect(count('message')).toBe(0);
   });

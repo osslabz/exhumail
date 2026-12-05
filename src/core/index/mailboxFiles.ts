@@ -8,7 +8,7 @@ const missingFromTree = (): Promise<never> =>
   Promise.reject(new Error('File is no longer in the folder'));
 
 export interface CollectedMailboxFiles {
-  sources: MailboxFile[];
+  mailboxes: MailboxFile[];
   walk: TreeWalk;
 }
 
@@ -59,5 +59,8 @@ export function pairMailboxFiles(
           blob: () => entry.blob(),
         };
   });
-  return { sources, walk: treeWalkOf(unreadablePaths, unlistedPaths) };
+  return {
+    mailboxes: sources,
+    walk: treeWalkOf(unreadablePaths, unlistedPaths),
+  };
 }

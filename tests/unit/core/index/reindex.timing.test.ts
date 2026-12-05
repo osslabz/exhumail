@@ -3,7 +3,7 @@ import { indexArchive } from '../../../../src/core/index/indexer';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { openTestDatabase } from '../../helpers/indexTestDb';
@@ -30,10 +30,10 @@ async function appendReindexCpuMs(messages: number): Promise<number> {
   try {
     const names = Array.from({ length: messages }, (_, i) => `m${i}`);
     await indexArchive(
-      [memorySource('a.mbox', mbox(...names.map(simple)))],
+      [memoryMailboxFile('a.mbox', mbox(...names.map(simple)))],
       testDeps(db),
     );
-    const grown = memorySource(
+    const grown = memoryMailboxFile(
       'a.mbox',
       mbox(...names.map(simple), simple('new')),
       {

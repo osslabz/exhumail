@@ -13,10 +13,10 @@ import {
   corpusMessage,
   formatsWithReader,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
-import { failingOnRead } from '../../helpers/failingSource';
+import { failingOnRead } from '../../helpers/failingOnRead';
 import {
   initTestSqlite,
   openPreparedDatabase,
@@ -62,7 +62,7 @@ describe('incremental indexing', () => {
       `<${name}@example.com>`,
     ]) as number | undefined;
   const outcomes = (summary: Awaited<ReturnType<typeof indexArchive>>) =>
-    summary.sources.map(({ path, outcome }) => ({ path, outcome }));
+    summary.mailboxes.map(({ path, outcome }) => ({ path, outcome }));
 
   it('skips an unchanged source', async () => {
     let parses = 0;
@@ -72,7 +72,7 @@ describe('incremental indexing', () => {
         return parseMessage(bytes);
       },
     });
-    const source = memorySource(
+    const source = memoryMailboxFile(
       'a.mbox',
       mbox(simple('a'), simple('b'), simple('c')),
     );
@@ -91,10 +91,10 @@ describe('incremental indexing', () => {
 
   it('re-reads a source whose mtime changed', async () => {
     const file = mbox(simple('a'), simple('b'), simple('c'));
-    await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+    await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db));
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', file, { lastModified: 2 })],
+      [memoryMailboxFile('a.mbox', file, { lastModified: 2 })],
       testDeps(db),
     );
 
@@ -107,12 +107,12 @@ describe('incremental indexing', () => {
 
   it('drops messages that left a changed source', async () => {
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('a'), simple('b')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('a'), simple('b')))],
       testDeps(db),
     );
     await indexArchive(
       [
-        memorySource('a.mbox', mbox(simple('a'), simple('c')), {
+        memoryMailboxFile('a.mbox', mbox(simple('a'), simple('c')), {
           lastModified: 2,
         }),
       ],
@@ -132,12 +132,12 @@ describe('incremental indexing', () => {
 
   it('keeps no stale FTS rows when a source is replaced', async () => {
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('old')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('old')))],
       testDeps(db),
     );
 
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('new')), { lastModified: 2 })],
+      [memoryMailboxFile('a.mbox', mbox(simple('new')), { lastModified: 2 })],
       testDeps(db),
     );
 
@@ -148,15 +148,15 @@ describe('incremental indexing', () => {
   });
 
   it('never hands out the id of a cleared message again', async () => {
-    const a = memorySource('a.mbox', mbox(simple('a')));
+    const a = memoryMailboxFile('a.mbox', mbox(simple('a')));
     await indexArchive(
-      [a, memorySource('b.mbox', mbox(simple('b')))],
+      [a, memoryMailboxFile('b.mbox', mbox(simple('b')))],
       testDeps(db),
     );
     const idOfB = messageId('b');
 
     await indexArchive(
-      [a, memorySource('b.mbox', mbox(simple('c')), { lastModified: 2 })],
+      [a, memoryMailboxFile('b.mbox', mbox(simple('c')), { lastModified: 2 })],
       testDeps(db),
     );
 
@@ -164,7 +164,7 @@ describe('incremental indexing', () => {
   });
 
   it('re-reads an incomplete source', async () => {
-    const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+    const source = memoryMailboxFile('a.mbox', mbox(simple('a'), simple('b')));
     await indexArchive([source], testDeps(db));
     db.exec(`UPDATE source SET indexed_complete = 0`);
 
@@ -177,8 +177,8 @@ describe('incremental indexing', () => {
 
   it('removes a source that disappeared', async () => {
     const shared = simple('shared');
-    const first = memorySource('s1.mbox', mbox(simple('one'), shared));
-    const second = memorySource('s2.mbox', mbox(simple('two'), shared));
+    const first = memoryMailboxFile('s1.mbox', mbox(simple('one'), shared));
+    const second = memoryMailboxFile('s2.mbox', mbox(simple('two'), shared));
     await indexArchive([first, second], testDeps(db));
     const idOfTwo = messageId('two');
 
@@ -215,7 +215,7 @@ describe('incremental indexing', () => {
 
   it('removes everything when no source is left', async () => {
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('a')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('a')))],
       testDeps(db),
     );
 
@@ -237,15 +237,18 @@ describe('incremental indexing', () => {
   });
 
   it('keeps the other sources when one changes', async () => {
-    const other = memorySource('b.mbox', mbox(simple('b')));
+    const other = memoryMailboxFile('b.mbox', mbox(simple('b')));
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('a'))), other],
+      [memoryMailboxFile('a.mbox', mbox(simple('a'))), other],
       testDeps(db),
     );
     const idOfB = messageId('b');
 
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('c')), { lastModified: 2 }), other],
+      [
+        memoryMailboxFile('a.mbox', mbox(simple('c')), { lastModified: 2 }),
+        other,
+      ],
       testDeps(db),
     );
 
@@ -264,7 +267,7 @@ describe('incremental indexing', () => {
       },
     };
     await indexArchive(
-      [memorySource('a.mbox', mbox(simple('a')))],
+      [memoryMailboxFile('a.mbox', mbox(simple('a')))],
       testDeps(db, { formats: formatsWithReader(reader) }),
     );
     expect(count('index_issue')).toBe(1);
@@ -275,16 +278,16 @@ describe('incremental indexing', () => {
   });
 
   it('counts only read sources in the totals', async () => {
-    const unchanged = memorySource('a.mbox', mbox(simple('a')));
+    const unchanged = memoryMailboxFile('a.mbox', mbox(simple('a')));
     const changing = mbox(simple('b'));
     await indexArchive(
-      [unchanged, memorySource('b.mbox', changing)],
+      [unchanged, memoryMailboxFile('b.mbox', changing)],
       testDeps(db),
     );
-    const totals: { bytesTotal: number; sourcesTotal: number }[] = [];
+    const totals: { bytesTotal: number; mailboxesTotal: number }[] = [];
 
     await indexArchive(
-      [unchanged, memorySource('b.mbox', changing, { lastModified: 2 })],
+      [unchanged, memoryMailboxFile('b.mbox', changing, { lastModified: 2 })],
       testDeps(db),
       { onProgress: ({ total }) => totals.push(total) },
     );
@@ -293,7 +296,7 @@ describe('incremental indexing', () => {
     for (const total of totals) {
       expect(total).toMatchObject({
         bytesTotal: changing.length,
-        sourcesTotal: 1,
+        mailboxesTotal: 1,
       });
     }
   });
@@ -305,15 +308,18 @@ describe('incremental indexing', () => {
       { name: 'stays in the changed source', changed: [shared, simple('x')] },
       { name: 'leaves the changed source', changed: [simple('x')] },
     ])('survives a re-read when it $name', async ({ changed }) => {
-      const other = memorySource('b.mbox', mbox(shared));
+      const other = memoryMailboxFile('b.mbox', mbox(shared));
       await indexArchive(
-        [memorySource('a.mbox', mbox(shared, simple('y'))), other],
+        [memoryMailboxFile('a.mbox', mbox(shared, simple('y'))), other],
         testDeps(db),
       );
       const id = messageId('shared');
 
       await indexArchive(
-        [memorySource('a.mbox', mbox(...changed), { lastModified: 2 }), other],
+        [
+          memoryMailboxFile('a.mbox', mbox(...changed), { lastModified: 2 }),
+          other,
+        ],
         testDeps(db),
       );
 
@@ -343,7 +349,10 @@ describe('incremental indexing', () => {
     });
 
     it('keeps its data when the scan could not read the file', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+      const source = memoryMailboxFile(
+        'a.mbox',
+        mbox(simple('a'), simple('b')),
+      );
       await indexArchive([source], testDeps(db));
       const ids = [messageId('a'), messageId('b')];
 
@@ -351,7 +360,7 @@ describe('incremental indexing', () => {
         walk: walkOf({ unreadable: ['a.mbox'] }),
       });
 
-      expect(summary.sources).toEqual([
+      expect(summary.mailboxes).toEqual([
         expect.objectContaining({
           path: 'a.mbox',
           outcome: 'failed',
@@ -369,9 +378,9 @@ describe('incremental indexing', () => {
     it('keeps every source below a folder whose listing failed', async () => {
       await indexArchive(
         [
-          memorySource('Mail/Sub/a.mbox', mbox(simple('a'))),
-          memorySource('Mail/Sub/Deep/b.mbox', mbox(simple('b'))),
-          memorySource('Mail/other.mbox', mbox(simple('c'))),
+          memoryMailboxFile('Mail/Sub/a.mbox', mbox(simple('a'))),
+          memoryMailboxFile('Mail/Sub/Deep/b.mbox', mbox(simple('b'))),
+          memoryMailboxFile('Mail/other.mbox', mbox(simple('c'))),
         ],
         testDeps(db),
       );
@@ -385,7 +394,7 @@ describe('incremental indexing', () => {
         { path: 'Mail/Sub/a.mbox', outcome: 'failed' },
         { path: 'Mail/other.mbox', outcome: 'removed' },
       ]);
-      expect(summary.sources[0].readError).toBe(
+      expect(summary.mailboxes[0].readError).toBe(
         'Error: Folder could not be listed',
       );
       expect(count('message')).toBe(2);
@@ -397,8 +406,8 @@ describe('incremental indexing', () => {
     it('clears a source that is neither unreadable nor unlisted', async () => {
       await indexArchive(
         [
-          memorySource('a.mbox', mbox(simple('a'))),
-          memorySource('b.mbox', mbox(simple('b'))),
+          memoryMailboxFile('a.mbox', mbox(simple('a'))),
+          memoryMailboxFile('b.mbox', mbox(simple('b'))),
         ],
         testDeps(db),
       );
@@ -417,13 +426,13 @@ describe('incremental indexing', () => {
 
     it('leaves unverified sources out of bytesTotal', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(simple('a')))],
+        [memoryMailboxFile('a.mbox', mbox(simple('a')))],
         testDeps(db),
       );
       const totals: number[] = [];
 
       await indexArchive(
-        [memorySource('b.mbox', utf8('0123456789'))],
+        [memoryMailboxFile('b.mbox', utf8('0123456789'))],
         testDeps(db),
         {
           walk: walkOf({ unreadable: ['a.mbox'] }),
@@ -436,15 +445,15 @@ describe('incremental indexing', () => {
 
     it('reports no negative size for an unverified source', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(simple('a')))],
+        [memoryMailboxFile('a.mbox', mbox(simple('a')))],
         testDeps(db),
       );
       const sourceTotals: number[] = [];
 
       await indexArchive([], testDeps(db), {
         walk: walkOf({ unreadable: ['a.mbox'] }),
-        onProgress: ({ source }) => {
-          if (source) sourceTotals.push(source.bytesTotal);
+        onProgress: ({ mailbox }) => {
+          if (mailbox) sourceTotals.push(mailbox.bytesTotal);
         },
       });
 
@@ -454,10 +463,10 @@ describe('incremental indexing', () => {
 
     it('removes a stored mailbox that no longer sniffs', async () => {
       await indexArchive(
-        [memorySource('Trash', new Uint8Array(0))],
+        [memoryMailboxFile('Trash', new Uint8Array(0))],
         testDeps(db),
       );
-      expect(readIndexReport(db).sources).toHaveLength(1);
+      expect(readIndexReport(db).mailboxes).toHaveLength(1);
 
       const summary = await indexArchive([], testDeps(db), {
         walk: walkOf(),
@@ -466,11 +475,11 @@ describe('incremental indexing', () => {
       expect(outcomes(summary)).toEqual([
         { path: 'Trash', outcome: 'removed' },
       ]);
-      expect(readIndexReport(db).sources).toEqual([]);
+      expect(readIndexReport(db).mailboxes).toEqual([]);
     });
 
     it('drops the read error once the unchanged file can be read again', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a')));
+      const source = memoryMailboxFile('a.mbox', mbox(simple('a')));
       await indexArchive([source], testDeps(db));
       await indexArchive([], testDeps(db), {
         walk: walkOf({ unreadable: ['a.mbox'] }),
@@ -497,13 +506,16 @@ describe('incremental indexing', () => {
     });
 
     it('keeps the stored data of a changed source', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a'), simple('b')));
+      const source = memoryMailboxFile(
+        'a.mbox',
+        mbox(simple('a'), simple('b')),
+      );
       await indexArchive([source], testDeps(db));
       const ids = [messageId('a'), messageId('b')];
 
       const summary = await indexArchive([unopenable(source)], testDeps(db));
 
-      expect(summary.sources[0]).toMatchObject({
+      expect(summary.mailboxes[0]).toMatchObject({
         outcome: 'failed',
         readError: 'NotFoundError: gone',
       });
@@ -521,18 +533,18 @@ describe('incremental indexing', () => {
 
     it('records a new source as failed', async () => {
       const summary = await indexArchive(
-        [unopenable(memorySource('a.mbox', utf8('x')))],
+        [unopenable(memoryMailboxFile('a.mbox', utf8('x')))],
         testDeps(db),
       );
 
-      expect(summary.sources[0].outcome).toBe('failed');
+      expect(summary.mailboxes[0].outcome).toBe('failed');
       expect(count('message')).toBe(0);
       expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
       expect(count('index_issue')).toBe(1);
     });
 
     it('shows one issue however often it fails', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a')));
+      const source = memoryMailboxFile('a.mbox', mbox(simple('a')));
       await indexArchive([source], testDeps(db));
 
       await indexArchive([unopenable(source)], testDeps(db));
@@ -542,7 +554,7 @@ describe('incremental indexing', () => {
     });
 
     it('is read again once it opens', async () => {
-      const source = memorySource('a.mbox', mbox(simple('a')));
+      const source = memoryMailboxFile('a.mbox', mbox(simple('a')));
       await indexArchive([source], testDeps(db));
       await indexArchive([unopenable(source)], testDeps(db));
 
@@ -582,14 +594,14 @@ describe('incremental indexing', () => {
 
     it('keeps the id of an unchanged message in a changed source', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
         testDeps(db),
       );
       const ids = [messageId('a'), messageId('b')];
 
       await indexArchive(
         [
-          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+          memoryMailboxFile('a.mbox', mbox(...names('a', 'b', 'c')), {
             lastModified: 2,
           }),
         ],
@@ -604,14 +616,14 @@ describe('incremental indexing', () => {
     it('parses only the appended message', async () => {
       const { counter, deps } = countingDeps();
       await indexArchive(
-        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
         deps,
       );
       counter.parses = 0;
 
       await indexArchive(
         [
-          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+          memoryMailboxFile('a.mbox', mbox(...names('a', 'b', 'c')), {
             lastModified: 2,
           }),
         ],
@@ -623,7 +635,7 @@ describe('incremental indexing', () => {
 
     it('deletes no FTS rows when no message left', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
         testDeps(db),
       );
       const docIds = (table: string) =>
@@ -632,7 +644,7 @@ describe('incremental indexing', () => {
 
       await indexArchive(
         [
-          memorySource('a.mbox', mbox(...names('a', 'b', 'c')), {
+          memoryMailboxFile('a.mbox', mbox(...names('a', 'b', 'c')), {
             lastModified: 2,
           }),
         ],
@@ -655,14 +667,18 @@ describe('incremental indexing', () => {
           status,
         });
       await indexArchive(
-        [memorySource('a.mbox', mbox(withStatus('0000')))],
+        [memoryMailboxFile('a.mbox', mbox(withStatus('0000')))],
         testDeps(db),
       );
       const id = messageId('a');
       expect(db.selectValue(`SELECT is_unread FROM message`)).toBe(1);
 
       await indexArchive(
-        [memorySource('a.mbox', mbox(withStatus('0001')), { lastModified: 2 })],
+        [
+          memoryMailboxFile('a.mbox', mbox(withStatus('0001')), {
+            lastModified: 2,
+          }),
+        ],
         testDeps(db),
       );
 
@@ -672,13 +688,13 @@ describe('incremental indexing', () => {
 
     it('keeps two locations for a message twice in one file', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(...names('a', 'a', 'b')))],
+        [memoryMailboxFile('a.mbox', mbox(...names('a', 'a', 'b')))],
         testDeps(db),
       );
 
       await indexArchive(
         [
-          memorySource('a.mbox', mbox(...names('a', 'a', 'b', 'c')), {
+          memoryMailboxFile('a.mbox', mbox(...names('a', 'a', 'b', 'c')), {
             lastModified: 2,
           }),
         ],
@@ -707,10 +723,10 @@ describe('incremental indexing', () => {
 
       it('keeps the unreached old messages when cancelled mid-source', async () => {
         const six = mbox(...names(...'abcdef'));
-        await indexArchive([memorySource('a.mbox', six)], testDeps(db));
+        await indexArchive([memoryMailboxFile('a.mbox', six)], testDeps(db));
 
         const summary = await indexArchive(
-          [memorySource('a.mbox', six, { lastModified: 2 })],
+          [memoryMailboxFile('a.mbox', six, { lastModified: 2 })],
           testDeps(db),
           { batchSize: 2, ...abortAfterTwo() },
         );
@@ -723,11 +739,15 @@ describe('incremental indexing', () => {
       });
 
       it('completes a cancelled re-index like a fresh index', async () => {
-        const changed = memorySource('a.mbox', mbox(...names(...'abcdefg')), {
-          lastModified: 2,
-        });
+        const changed = memoryMailboxFile(
+          'a.mbox',
+          mbox(...names(...'abcdefg')),
+          {
+            lastModified: 2,
+          },
+        );
         await indexArchive(
-          [memorySource('a.mbox', mbox(...names(...'abcdef')))],
+          [memoryMailboxFile('a.mbox', mbox(...names(...'abcdef')))],
           testDeps(db),
         );
         await indexArchive([changed], testDeps(db), {
@@ -748,14 +768,14 @@ describe('incremental indexing', () => {
       });
 
       it('removes a vanished source after a cancelled run', async () => {
-        const first = memorySource('s1.mbox', mbox(simple('one')));
+        const first = memoryMailboxFile('s1.mbox', mbox(simple('one')));
         await indexArchive(
-          [first, memorySource('s2.mbox', mbox(simple('two')))],
+          [first, memoryMailboxFile('s2.mbox', mbox(simple('two')))],
           testDeps(db),
         );
 
         const summary = await indexArchive(
-          [first, memorySource('s3.mbox', mbox(...names('x', 'y', 'z')))],
+          [first, memoryMailboxFile('s3.mbox', mbox(...names('x', 'y', 'z')))],
           testDeps(db),
           { batchSize: 1, ...abortAfterTwo() },
         );
@@ -774,7 +794,7 @@ describe('incremental indexing', () => {
 
       it('resumes a cancelled first index without parsing what it stored', async () => {
         const { counter, deps } = countingDeps();
-        const source = memorySource('a.mbox', mbox(...names(...'abcd')));
+        const source = memoryMailboxFile('a.mbox', mbox(...names(...'abcd')));
         await indexArchive([source], deps, {
           batchSize: 2,
           ...abortAfterTwo(),
@@ -791,7 +811,7 @@ describe('incremental indexing', () => {
 
     it('keeps the unreached old messages after a read failure', async () => {
       const original = mbox(...names(...'abcdef'));
-      await indexArchive([memorySource('a.mbox', original)], testDeps(db));
+      await indexArchive([memoryMailboxFile('a.mbox', original)], testDeps(db));
       const ids = [...'abcdef'].map(messageId);
 
       const summary = await indexArchive(
@@ -862,10 +882,10 @@ describe('incremental indexing', () => {
         { name: 'when the message left', first: ['a', 'bad'], changed: ['a'] },
       ])('reports what a fresh index reports $name', async (scenario) => {
         await indexArchive(
-          [memorySource('a.mbox', mbox(...names(...scenario.first)))],
+          [memoryMailboxFile('a.mbox', mbox(...names(...scenario.first)))],
           failingDeps(db),
         );
-        const changed = memorySource(
+        const changed = memoryMailboxFile(
           'a.mbox',
           mbox(...names(...scenario.changed)),
           { lastModified: 2 },
@@ -898,7 +918,7 @@ describe('incremental indexing', () => {
         async ({ first, changed }) => {
           const sourcesOf = (files: Record<string, string[]>, mtime: number) =>
             Object.entries(files).map(([name, list]) =>
-              memorySource(`${name}.mbox`, mbox(...names(...list)), {
+              memoryMailboxFile(`${name}.mbox`, mbox(...names(...list)), {
                 lastModified: mtime,
               }),
             );
@@ -914,8 +934,11 @@ describe('incremental indexing', () => {
 
       it('keeps the issue of an unreached message when cancelled', async () => {
         const file = mbox(...names('a', 'b', 'bad', 'd'));
-        await indexArchive([memorySource('a.mbox', file)], failingDeps(db));
-        const changed = memorySource('a.mbox', file, { lastModified: 2 });
+        await indexArchive(
+          [memoryMailboxFile('a.mbox', file)],
+          failingDeps(db),
+        );
+        const changed = memoryMailboxFile('a.mbox', file, { lastModified: 2 });
         const controller = new AbortController();
         await indexArchive([changed], failingDeps(db), {
           batchSize: 1,
@@ -934,12 +957,16 @@ describe('incremental indexing', () => {
 
       it('keeps the issue when a cancelled re-index stored it at an old offset', async () => {
         await indexArchive(
-          [memorySource('a.mbox', mbox(...names('a', 'b')))],
+          [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
           failingDeps(db),
         );
-        const changed = memorySource('a.mbox', mbox(...names('bad', 'c')), {
-          lastModified: 2,
-        });
+        const changed = memoryMailboxFile(
+          'a.mbox',
+          mbox(...names('bad', 'c')),
+          {
+            lastModified: 2,
+          },
+        );
         const controller = new AbortController();
         await indexArchive([changed], failingDeps(db), {
           batchSize: 1,
@@ -960,13 +987,13 @@ describe('incremental indexing', () => {
 
     it('keeps the unreached messages of a failed source when a new source follows', async () => {
       const original = mbox(...names(...'abcdef'));
-      await indexArchive([memorySource('a.mbox', original)], testDeps(db));
+      await indexArchive([memoryMailboxFile('a.mbox', original)], testDeps(db));
       const ids = [...'abcdef'].map(messageId);
 
       await indexArchive(
         [
           failingOnRead(original, 10, { lastModified: 2 }),
-          memorySource('b.mbox', mbox(...names('f', 'z'))),
+          memoryMailboxFile('b.mbox', mbox(...names('f', 'z'))),
         ],
         testDeps(db),
         { chunkSize: 64, batchSize: 1 },
@@ -983,11 +1010,14 @@ describe('incremental indexing', () => {
     it('keeps the message ids of a renamed source and parses nothing', async () => {
       const { counter, deps } = countingDeps();
       const file = mbox(...names('a', 'b'));
-      await indexArchive([memorySource('a.mbox', file)], deps);
+      await indexArchive([memoryMailboxFile('a.mbox', file)], deps);
       const ids = [messageId('a'), messageId('b')];
       counter.parses = 0;
 
-      const summary = await indexArchive([memorySource('b.mbox', file)], deps);
+      const summary = await indexArchive(
+        [memoryMailboxFile('b.mbox', file)],
+        deps,
+      );
 
       expect([messageId('a'), messageId('b')]).toEqual(ids);
       expect(counter.parses).toBe(0);
@@ -1012,7 +1042,7 @@ describe('incremental indexing', () => {
           messageId: `<${name}@example.com>`,
         });
       const original = mbox(...['a', 'b', 'c', 'd', 'e', 'f'].map(large));
-      const changed = memorySource(
+      const changed = memoryMailboxFile(
         'a.mbox',
         mbox(...['a', 'g', 'h', 'b', 'c', 'd', 'e', 'f'].map(large)),
         { lastModified: 2 },
@@ -1025,7 +1055,7 @@ describe('incremental indexing', () => {
         const reference = open();
         try {
           await indexArchive(
-            [memorySource('a.mbox', original)],
+            [memoryMailboxFile('a.mbox', original)],
             testDeps(reference),
           );
           const before = pagesOf(reference);
@@ -1044,7 +1074,7 @@ describe('incremental indexing', () => {
       };
       try {
         await indexArchive(
-          [memorySource('a.mbox', original)],
+          [memoryMailboxFile('a.mbox', original)],
           testDeps(database),
         );
         const ids = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) =>
@@ -1109,12 +1139,12 @@ describe('incremental indexing', () => {
 
     it('empties a mailbox that lost every message', async () => {
       await indexArchive(
-        [memorySource('a.mbox', mbox(...names('a', 'b')))],
+        [memoryMailboxFile('a.mbox', mbox(...names('a', 'b')))],
         testDeps(db),
       );
 
       await indexArchive(
-        [memorySource('a.mbox', new Uint8Array(0), { lastModified: 2 })],
+        [memoryMailboxFile('a.mbox', new Uint8Array(0), { lastModified: 2 })],
         testDeps(db),
       );
 

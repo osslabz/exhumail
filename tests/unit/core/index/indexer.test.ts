@@ -24,7 +24,7 @@ import {
   formatsWithReader,
   mbox,
   mboxWith,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { openTestDatabase } from '../../helpers/indexTestDb';
@@ -65,7 +65,7 @@ describe('indexArchive', () => {
     ]);
 
   it('indexes every message of a new mailbox', async () => {
-    const source = memorySource(
+    const source = memoryMailboxFile(
       'a.mbox',
       mbox(simple('one'), simple('two'), simple('three')),
     );
@@ -77,7 +77,7 @@ describe('indexArchive', () => {
       messagesRead: 3,
       messagesAdded: 3,
     });
-    expect(summary.sources).toEqual([
+    expect(summary.mailboxes).toEqual([
       {
         path: 'a.mbox',
         outcome: 'indexed',
@@ -112,7 +112,10 @@ describe('indexArchive', () => {
       },
     });
 
-    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(message))],
+      testDeps(db),
+    );
 
     expect(
       objects(
@@ -145,7 +148,7 @@ describe('indexArchive', () => {
     const file = mbox(simple('a'));
     await indexArchive(
       [
-        memorySource('a.mbox', file, {
+        memoryMailboxFile('a.mbox', file, {
           folderPath: 'Archiv/ÜBERSICHT'.normalize('NFD'),
         }),
       ],
@@ -156,7 +159,12 @@ describe('indexArchive', () => {
     ).toEqual([['Archiv/ÜBERSICHT'.normalize('NFD'), 'archiv/übersicht']]);
 
     await indexArchive(
-      [memorySource('a.mbox', file, { folderPath: 'Büro', lastModified: 2 })],
+      [
+        memoryMailboxFile('a.mbox', file, {
+          folderPath: 'Büro',
+          lastModified: 2,
+        }),
+      ],
       testDeps(db),
     );
     expect(db.selectValue(`SELECT folder_path_folded FROM source`)).toBe(
@@ -168,7 +176,7 @@ describe('indexArchive', () => {
     const file = mbox(simple('one'), simple('two'));
     const { messages } = await readAll(file);
 
-    await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+    await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db));
 
     const locations = objects(
       `SELECT byte_offset, byte_len FROM message_location ORDER BY byte_offset`,
@@ -193,7 +201,10 @@ describe('indexArchive', () => {
         base64: 'JVBERi0xLjQK',
       },
     });
-    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(message))],
+      testDeps(db),
+    );
     const id = db.selectValue(`SELECT id FROM message`);
 
     expect(matches('fts', '"muller"')).toEqual([id]);
@@ -229,7 +240,10 @@ describe('indexArchive', () => {
       ].join('\n'),
     );
 
-    await indexArchive([memorySource('a.mbox', mbox(inline))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(inline))],
+      testDeps(db),
+    );
 
     expect(objects(`SELECT filename FROM attachment`)).toEqual([
       { filename: 'logo.png' },
@@ -251,7 +265,10 @@ describe('indexArchive', () => {
       ].join('\n'),
     );
 
-    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(message))],
+      testDeps(db),
+    );
 
     expect(
       objects(`SELECT role, email FROM address WHERE role = 'bcc'`),
@@ -264,13 +281,13 @@ describe('indexArchive', () => {
     const crlf = mbox(corpusMessage({ ...base(), eol: 'crlf' }));
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', lf), memorySource('b.mbox', crlf)],
+      [memoryMailboxFile('a.mbox', lf), memoryMailboxFile('b.mbox', crlf)],
       testDeps(db),
     );
 
     expect(count('message')).toBe(1);
     expect(db.selectValue(`SELECT location_count FROM message`)).toBe(2);
-    expect(summary.sources[1]).toMatchObject({ messages: 1, duplicates: 1 });
+    expect(summary.mailboxes[1]).toMatchObject({ messages: 1, duplicates: 1 });
     expect(summary).toMatchObject({ messagesRead: 2, messagesAdded: 1 });
   });
 
@@ -278,7 +295,7 @@ describe('indexArchive', () => {
     const message = simple('twice');
 
     await indexArchive(
-      [memorySource('a.mbox', mbox(message, message))],
+      [memoryMailboxFile('a.mbox', mbox(message, message))],
       testDeps(db),
     );
 
@@ -288,7 +305,7 @@ describe('indexArchive', () => {
 
   it('does not parse duplicates', async () => {
     const message = simple('twice');
-    const other = memorySource('b.mbox', mbox(message));
+    const other = memoryMailboxFile('b.mbox', mbox(message));
     let parses = 0;
     const deps = testDeps(db, {
       parse: (bytes) => {
@@ -298,7 +315,7 @@ describe('indexArchive', () => {
     });
 
     await indexArchive(
-      [memorySource('a.mbox', mbox(message, message)), other],
+      [memoryMailboxFile('a.mbox', mbox(message, message)), other],
       deps,
     );
 
@@ -349,7 +366,7 @@ describe('indexArchive', () => {
         ...statuses.map((status) => simple('same', { status })),
       );
 
-      await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+      await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db));
 
       expect(count('message')).toBe(1);
       expect(db.selectValue(`SELECT ${column} FROM message`)).toBe(value);
@@ -371,7 +388,7 @@ describe('indexArchive', () => {
       },
     });
 
-    await indexArchive([memorySource('a.mbox', file)], deps);
+    await indexArchive([memoryMailboxFile('a.mbox', file)], deps);
 
     const unescaped = unescapeMboxrdFrom(messages[0].bytes);
     expect(db.selectValue(`SELECT content_hash FROM message`)).toBe(
@@ -388,7 +405,7 @@ describe('indexArchive', () => {
     ]);
 
     await indexArchive(
-      [memorySource('Inbox', bytes, { format: 'tbb' })],
+      [memoryMailboxFile('Inbox', bytes, { format: 'tbb' })],
       testDeps(db, { formats: formatsWithReader(reader) }),
     );
 
@@ -401,7 +418,7 @@ describe('indexArchive', () => {
   it('stores no date for an implausible Date', async () => {
     const file = mboxWith(SEPARATORS.tokenNoYear, implausiblyDatedMessage());
 
-    await indexArchive([memorySource('a.mbox', file)], testDeps(db));
+    await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db));
 
     expect(db.selectValue(`SELECT date FROM message`)).toBeNull();
   });
@@ -409,7 +426,10 @@ describe('indexArchive', () => {
   it('falls back to the separator date for an implausible Date', async () => {
     const message = implausiblyDatedMessage();
 
-    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(message))],
+      testDeps(db),
+    );
 
     expect(db.selectValue(`SELECT date FROM message`)).toBe(1502709825);
   });
@@ -417,7 +437,10 @@ describe('indexArchive', () => {
   it('falls back to the separator date without a Date header', async () => {
     const message = corpusMessage({ ...base(), date: undefined });
 
-    await indexArchive([memorySource('a.mbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('a.mbox', mbox(message))],
+      testDeps(db),
+    );
 
     expect(db.selectValue(`SELECT date FROM message`)).toBe(1502709825);
   });
@@ -427,7 +450,7 @@ describe('indexArchive', () => {
     const events: IndexProgress[] = [];
     const inDatabase: unknown[] = [];
 
-    await indexArchive([memorySource('a.mbox', file)], testDeps(db), {
+    await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db), {
       batchSize: 2,
       onProgress: (progress) => {
         events.push(progress);
@@ -446,22 +469,22 @@ describe('indexArchive', () => {
     const events: IndexProgress[] = [];
     const messagesWhenReceived: (number | undefined)[] = [];
 
-    await indexArchive([memorySource('a.mbox', file)], testDeps(db), {
+    await indexArchive([memoryMailboxFile('a.mbox', file)], testDeps(db), {
       batchSize: 1,
       onProgress: (progress) => {
         events.push(progress);
-        messagesWhenReceived.push(progress.source?.messages);
+        messagesWhenReceived.push(progress.mailbox?.messages);
       },
     });
 
-    expect(events.map(({ source }) => source?.messages)).toEqual(
+    expect(events.map(({ mailbox }) => mailbox?.messages)).toEqual(
       messagesWhenReceived,
     );
   });
 
   it('reports bytes per source and in total', async () => {
-    const first = memorySource('a.mbox', mbox(simple('a'), simple('b')));
-    const second = memorySource('b.mbox', mbox(simple('c')));
+    const first = memoryMailboxFile('a.mbox', mbox(simple('a'), simple('b')));
+    const second = memoryMailboxFile('b.mbox', mbox(simple('c')));
     const events: IndexProgress[] = [];
 
     await indexArchive([second, first], testDeps(db), {
@@ -474,15 +497,15 @@ describe('indexArchive', () => {
     expect(last?.total).toMatchObject({
       bytesRead: total,
       bytesTotal: total,
-      sourcesDone: 2,
-      sourcesTotal: 2,
+      mailboxesDone: 2,
+      mailboxesTotal: 2,
     });
-    expect(last?.source).toMatchObject({
+    expect(last?.mailbox).toMatchObject({
       path: 'b.mbox',
       bytesRead: second.size,
     });
-    const afterFirst = events.find(({ total: t }) => t.sourcesDone === 1);
-    expect(afterFirst?.source).toMatchObject({
+    const afterFirst = events.find(({ total: t }) => t.mailboxesDone === 1);
+    expect(afterFirst?.mailbox).toMatchObject({
       path: 'a.mbox',
       bytesRead: first.size,
     });
@@ -504,11 +527,11 @@ describe('indexArchive', () => {
     ]);
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', file)],
+      [memoryMailboxFile('a.mbox', file)],
       testDeps(db),
     );
 
-    expect(summary.sources[0]).toMatchObject({ messages: 4, duplicates: 1 });
+    expect(summary.mailboxes[0]).toMatchObject({ messages: 4, duplicates: 1 });
     expect(count('message')).toBe(3);
     expect(count('message_location')).toBe(4);
   });
@@ -522,9 +545,12 @@ describe('indexArchive', () => {
     });
     const file = mbox(simple('fine'), simple('broken'));
 
-    const summary = await indexArchive([memorySource('a.mbox', file)], deps);
+    const summary = await indexArchive(
+      [memoryMailboxFile('a.mbox', file)],
+      deps,
+    );
 
-    expect(summary.sources[0]).toMatchObject({
+    expect(summary.mailboxes[0]).toMatchObject({
       outcome: 'indexed',
       messages: 2,
       parseErrors: 1,
@@ -547,11 +573,11 @@ describe('indexArchive', () => {
     const file = utf8(`${new TextDecoder().decode(simple('x'))}\n`);
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', file)],
+      [memoryMailboxFile('a.mbox', file)],
       testDeps(db),
     );
 
-    expect(summary.sources[0].anomalies).toBe(1);
+    expect(summary.mailboxes[0].anomalies).toBe(1);
     expect(objects(`SELECT kind, byte_offset FROM index_issue`)).toEqual([
       { kind: 'anomaly:missing-leading-separator', byte_offset: 0 },
     ]);
@@ -577,12 +603,12 @@ describe('indexArchive', () => {
       };
 
       const summary = await indexArchive(
-        [memorySource('a.mbox', utf8('x'))],
+        [memoryMailboxFile('a.mbox', utf8('x'))],
         testDeps(db, { formats: formatsWithReader(failing) }),
         { batchSize },
       );
 
-      expect(summary.sources[0]).toMatchObject({
+      expect(summary.mailboxes[0]).toMatchObject({
         outcome: 'failed',
         messages: 2,
         readError: 'NotReadableError: changed on disk',
@@ -600,7 +626,7 @@ describe('indexArchive', () => {
     const file = mbox(...['a', 'b', 'c', 'd'].map((name) => simple(name)));
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', file)],
+      [memoryMailboxFile('a.mbox', file)],
       testDeps(db),
       {
         batchSize: 2,
@@ -612,7 +638,7 @@ describe('indexArchive', () => {
     );
 
     expect(summary.status).toBe('cancelled');
-    expect(summary.sources[0].outcome).toBe('cancelled');
+    expect(summary.mailboxes[0].outcome).toBe('cancelled');
     expect(count('message')).toBe(2);
   });
 
@@ -631,13 +657,13 @@ describe('indexArchive', () => {
     const events: IndexProgress[] = [];
 
     const summary = await indexArchive(
-      [memorySource('a.mbox', utf8('x'))],
+      [memoryMailboxFile('a.mbox', utf8('x'))],
       testDeps(db, { formats: formatsWithReader(aborting) }),
       { signal: controller.signal, onProgress: (e) => events.push(e) },
     );
 
     expect(summary.status).toBe('cancelled');
-    expect(summary.sources[0]).toMatchObject({
+    expect(summary.mailboxes[0]).toMatchObject({
       outcome: 'cancelled',
       messages: 2,
     });
@@ -646,7 +672,7 @@ describe('indexArchive', () => {
     expect(db.selectValue(`SELECT indexed_complete FROM source`)).toBe(0);
     expect(events.at(-1)?.total).toMatchObject({
       messages: 2,
-      sourcesDone: 0,
+      mailboxesDone: 0,
     });
   });
 
@@ -659,8 +685,8 @@ describe('indexArchive', () => {
 
     await indexArchive(
       [
-        memorySource('a.mbox', file),
-        memorySource('b', utf8('x'), { format: 'tbb' }),
+        memoryMailboxFile('a.mbox', file),
+        memoryMailboxFile('b', utf8('x'), { format: 'tbb' }),
       ],
       deps,
       { onProgress: (e) => events.push(e) },

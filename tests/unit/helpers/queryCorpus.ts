@@ -8,7 +8,7 @@ import {
 } from '../../../scripts/fixtures/mboxCases';
 import {
   corpusMessage,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
   type CorpusMessageSpec,
 } from './corpusMessage';
@@ -135,7 +135,7 @@ export function queryCorpusMailboxes(): CorpusMailbox[] {
 export async function buildQueryCorpus(): Promise<Database> {
   const db = await openTestDatabase();
   const sources = queryCorpusMailboxes().map(({ path, folderPath, bytes }) =>
-    memorySource(path, bytes, { folderPath }),
+    memoryMailboxFile(path, bytes, { folderPath }),
   );
   await indexArchive(sources, testDeps(db));
   return db;

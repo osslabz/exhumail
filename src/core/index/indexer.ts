@@ -70,7 +70,10 @@ function emptyReport(path: string, outcome: MailboxOutcome): MailboxReport {
 }
 
 /** A stored source the walk could not rule out: it is tried again and fails, so its data stays. */
-function unverifiedSource(row: StoredMailbox, walk: TreeWalk): MailboxFile {
+function unverifiedMailboxFile(
+  row: StoredMailbox,
+  walk: TreeWalk,
+): MailboxFile {
   const reason = walk.isUnreadable(row.path)
     ? 'File could not be read'
     : 'Folder could not be listed';
@@ -90,19 +93,19 @@ function reconcileStored(
   sources: readonly MailboxFile[],
   stored: readonly StoredMailbox[],
   walk?: TreeWalk,
-): { sources: MailboxFile[]; removed: StoredMailbox[] } {
+): { mailboxes: MailboxFile[]; removed: StoredMailbox[] } {
   const present = new Set(sources.map(({ path }) => path));
   const all = [...sources];
   const removed: StoredMailbox[] = [];
   for (const row of stored) {
     if (present.has(row.path)) continue;
     if (walk && (walk.isUnreadable(row.path) || walk.isUnlisted(row.path))) {
-      all.push(unverifiedSource(row, walk));
+      all.push(unverifiedMailboxFile(row, walk));
     } else {
       removed.push(row);
     }
   }
-  return { sources: all, removed };
+  return { mailboxes: all, removed };
 }
 
 function isUnchanged(source: MailboxFile, stored: StoredMailbox): boolean {
@@ -115,14 +118,14 @@ function isUnchanged(source: MailboxFile, stored: StoredMailbox): boolean {
 
 class ProgressTracker {
   private finishedBytes = 0;
-  private sourcesDone = 0;
+  private mailboxesDone = 0;
   private messages = 0;
   private errors = 0;
-  private current: NonNullable<IndexProgress['source']> | null = null;
+  private current: NonNullable<IndexProgress['mailbox']> | null = null;
 
   constructor(
     private readonly bytesTotal: number,
-    private readonly sourcesTotal: number,
+    private readonly mailboxesTotal: number,
     private readonly onProgress?: (progress: IndexProgress) => void,
   ) {}
 
@@ -130,7 +133,7 @@ class ProgressTracker {
     return this.finishedBytes + (this.current?.bytesRead ?? 0);
   }
 
-  startSource(path: string, size: number): void {
+  startMailbox(path: string, size: number): void {
     this.current = {
       path,
       bytesRead: 0,
@@ -146,9 +149,9 @@ class ProgressTracker {
     this.emit();
   }
 
-  finishSource(bytesRead: number, errors: number, done: boolean): void {
+  finishMailbox(bytesRead: number, errors: number, done: boolean): void {
     this.record(bytesRead, 0, errors);
-    if (done) this.sourcesDone += 1;
+    if (done) this.mailboxesDone += 1;
     this.emit();
     this.finishedBytes += bytesRead;
     this.current = null;
@@ -165,14 +168,14 @@ class ProgressTracker {
 
   private emit(): void {
     this.onProgress?.({
-      source: this.current && { ...this.current },
+      mailbox: this.current && { ...this.current },
       total: {
         bytesRead: this.bytesRead,
         bytesTotal: this.bytesTotal,
         messages: this.messages,
         errors: this.errors,
-        sourcesDone: this.sourcesDone,
-        sourcesTotal: this.sourcesTotal,
+        mailboxesDone: this.mailboxesDone,
+        mailboxesTotal: this.mailboxesTotal,
       },
     });
   }
@@ -236,9 +239,9 @@ class MailboxIndexing {
   async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
-    tracker.startSource(this.source.path, Math.max(this.source.size, 0));
+    tracker.startMailbox(this.source.path, Math.max(this.source.size, 0));
     await this.open(deps.formats[this.source.format].reader);
-    tracker.finishSource(
+    tracker.finishMailbox(
       this.report.outcome === 'indexed'
         ? this.source.size
         : this.committedBytes,
@@ -372,7 +375,7 @@ export async function indexArchive(
       [...stored.values()],
       options.walk,
     );
-    const ordered = [...reconciled.sources].sort((a, b) =>
+    const ordered = [...reconciled.mailboxes].sort((a, b) =>
       a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
     );
     const toRead = ordered.filter((source) => {
@@ -422,7 +425,7 @@ export async function indexArchive(
   }
   return {
     status,
-    sources: reports,
+    mailboxes: reports,
     messagesRead: reports.reduce((sum, { messages }) => sum + messages, 0),
     messagesAdded: reports.reduce(
       (sum, { messages, duplicates }) => sum + messages - duplicates,

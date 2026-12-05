@@ -33,7 +33,7 @@ const MAILBOXES: DetectedMailbox[] = [
 describe('folderTreeFromReport', () => {
   it('builds the same tree as the scan', () => {
     const report: IndexReport = {
-      sources: MAILBOXES.map((mailbox, index) => ({
+      mailboxes: MAILBOXES.map((mailbox, index) => ({
         ...mailbox,
         messages: 10 * index,
         complete: index !== 1,
@@ -47,7 +47,7 @@ describe('folderTreeFromReport', () => {
   });
 
   it('gives an empty index a bare root', () => {
-    expect(folderTreeFromReport('empty', { sources: [] })).toEqual(
+    expect(folderTreeFromReport('empty', { mailboxes: [] })).toEqual(
       buildFolderTree('empty', []),
     );
   });

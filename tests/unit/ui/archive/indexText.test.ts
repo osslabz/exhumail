@@ -13,11 +13,11 @@ import {
   summarizeIssues,
 } from '../../../../src/ui/archive/indexText.ts';
 
-const progress = (sourcesTotal: number, messages: number): IndexProgress => ({
-  source: null,
+const progress = (mailboxesTotal: number, messages: number): IndexProgress => ({
+  mailbox: null,
   total: {
-    sourcesDone: 1,
-    sourcesTotal,
+    mailboxesDone: 1,
+    mailboxesTotal,
     messages,
     bytesRead: 1_500_000,
     bytesTotal: 3_000_000,
@@ -69,7 +69,7 @@ describe('describeIssue', () => {
 describe('summarizeIssues', () => {
   it('sums issues over sources', () => {
     const report: IndexReport = {
-      sources: [
+      mailboxes: [
         source('a', [{ kind: 'parse-error', count: 1 }]),
         source('b', [{ kind: 'parse-error', count: 2 }]),
       ],
@@ -82,7 +82,7 @@ describe('summarizeIssues', () => {
 
   it('sorts by kind', () => {
     const report: IndexReport = {
-      sources: [
+      mailboxes: [
         source('a', [{ kind: 'read-error', count: 1 }]),
         source('b', [{ kind: 'anomaly:bad-record-magic', count: 1 }]),
         source('c', [{ kind: 'parse-error', count: 1 }]),
@@ -97,7 +97,7 @@ describe('summarizeIssues', () => {
   });
 
   it('is empty without issues', () => {
-    expect(summarizeIssues({ sources: [source('a', [])] })).toEqual([]);
+    expect(summarizeIssues({ mailboxes: [source('a', [])] })).toEqual([]);
   });
 });
 
@@ -114,17 +114,17 @@ describe('isIndexUnfinished', () => {
   });
 
   it('holds for an index without sources', () => {
-    expect(isIndexUnfinished({ sources: [] })).toBe(true);
+    expect(isIndexUnfinished({ mailboxes: [] })).toBe(true);
   });
 
   it('holds when any source is incomplete', () => {
-    expect(isIndexUnfinished({ sources: [source(true), source(false)] })).toBe(
-      true,
-    );
+    expect(
+      isIndexUnfinished({ mailboxes: [source(true), source(false)] }),
+    ).toBe(true);
   });
 
   it('does not hold when every source is complete', () => {
-    expect(isIndexUnfinished({ sources: [source(true)] })).toBe(false);
+    expect(isIndexUnfinished({ mailboxes: [source(true)] })).toBe(false);
   });
 });
 

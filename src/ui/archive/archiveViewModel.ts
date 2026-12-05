@@ -50,7 +50,7 @@ export const FOLDER_KEY_DELAY_MS = 100;
 export const SCROLL_LOAD_DELAY_MS = 100;
 export const PROGRESS_INTERVAL_MS = 100;
 const FIRST_ROW = { start: 0, end: 1 };
-const NO_SOURCES: IndexReport = { sources: [] };
+const NO_MAILBOXES: IndexReport = { mailboxes: [] };
 
 export type ArchiveViewWorker = IndexLifecycleWorker &
   Pick<AppWorkerApi, 'search' | 'listFolders' | 'getMessage' | 'getRawMessage'>;
@@ -464,7 +464,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   ): ReportParts {
     const { scan } = this.options;
     const tree =
-      scan?.tree ?? folderTreeFromReport(rootName, report ?? NO_SOURCES);
+      scan?.tree ?? folderTreeFromReport(rootName, report ?? NO_MAILBOXES);
     return {
       tree,
       searchFolders:

@@ -159,8 +159,8 @@ const LOST_MAILBOX: ByteSource = {
   arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
 };
 
-function sourceMapOf(sources: MailboxFile[]): Map<string, MailboxFile> {
-  return new Map(sources.map((source) => [source.path, source]));
+function mailboxMapOf(mailboxes: MailboxFile[]): Map<string, MailboxFile> {
+  return new Map(mailboxes.map((mailbox) => [mailbox.path, mailbox]));
 }
 
 function collectFrom({
@@ -190,8 +190,8 @@ export class IndexSession {
   private index: OpenIndex | undefined;
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
-  // Memoised, so reads after a scan collect the sources once.
-  private sources: Promise<Map<string, MailboxFile>> | undefined;
+  // Memoised, so reads after a scan collect the mailboxes once.
+  private mailboxes: Promise<Map<string, MailboxFile>> | undefined;
   private running: RunningIndex | undefined;
   // Later pages of a query read from this list; every change to the index or the open archive drops it.
   private hitList: HitList | undefined;
@@ -247,7 +247,7 @@ export class IndexSession {
   private forgetFolder(): void {
     this.folder = undefined;
     this.folderIsFresh = false;
-    this.sources = undefined;
+    this.mailboxes = undefined;
   }
 
   private async openNow(
@@ -335,7 +335,7 @@ export class IndexSession {
         detected.scan.mailboxes.length > 0 ? detected.entries : undefined,
     };
     this.folderIsFresh = true;
-    this.sources = undefined;
+    this.mailboxes = undefined;
   }
 
   /** Throws `Error('No fresh scan to assign')` unless a scan arrived since the last open or run. */
@@ -484,22 +484,22 @@ export class IndexSession {
     if (stored === undefined) return undefined;
     const loaded = await loadMessageBytes(
       stored,
-      (path) => this.openSource(archiveId, path),
+      (path) => this.openMailboxFile(archiveId, path),
       this.deps.indexer.hash,
     );
     return { stored, loaded };
   }
 
-  private async openSource(
+  private async openMailboxFile(
     archiveId: string,
     path: string,
   ): Promise<ByteSource | undefined> {
-    const sources = await this.collectedSources(archiveId);
+    const sources = await this.collectedMailboxes(archiveId);
     if (sources === undefined) return undefined;
     return sources.get(path)?.blob() ?? LOST_MAILBOX;
   }
 
-  private collectedSources(
+  private collectedMailboxes(
     archiveId: string,
   ): Promise<Map<string, MailboxFile>> | undefined {
     const folder = this.folder;
@@ -507,16 +507,16 @@ export class IndexSession {
     if (folder === undefined || folder.archiveId !== archiveId) {
       return undefined;
     }
-    if (this.sources === undefined) {
+    if (this.mailboxes === undefined) {
       const collecting = collectFrom(folder)
-        .then(({ sources }) => sourceMapOf(sources))
+        .then(({ mailboxes }) => mailboxMapOf(mailboxes))
         .catch((error: unknown) => {
-          if (this.sources === collecting) this.sources = undefined;
+          if (this.mailboxes === collecting) this.mailboxes = undefined;
           throw error;
         });
-      this.sources = collecting;
+      this.mailboxes = collecting;
     }
-    return this.sources;
+    return this.mailboxes;
   }
 
   private async run(
@@ -526,14 +526,14 @@ export class IndexSession {
     onProgress: (progress: IndexProgress) => void,
   ): Promise<IndexRunSummary> {
     try {
-      const { sources, walk } = await collectFrom(folder);
+      const { mailboxes, walk } = await collectFrom(folder);
       folder.scanEntries = undefined;
       // A scan that landed during the walk replaced this folder, and its sources win.
       if (this.folder === folder) {
-        this.sources = Promise.resolve(sourceMapOf(sources));
+        this.mailboxes = Promise.resolve(mailboxMapOf(mailboxes));
       }
       return await indexArchive(
-        sources,
+        mailboxes,
         { db: index.db, ...this.deps.indexer },
         { signal, onProgress, walk },
       );

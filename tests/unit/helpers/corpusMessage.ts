@@ -81,7 +81,7 @@ export function mbox(...messages: Uint8Array[]): Uint8Array {
   return mboxWith(SEPARATORS.dash, ...messages);
 }
 
-export function memorySource(
+export function memoryMailboxFile(
   path: string,
   bytes: Uint8Array,
   overrides: Partial<

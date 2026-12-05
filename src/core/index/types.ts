@@ -15,8 +15,8 @@ export interface ProgressCounts {
 }
 
 export interface IndexProgress {
-  source: (ProgressCounts & { path: string }) | null;
-  total: ProgressCounts & { sourcesDone: number; sourcesTotal: number };
+  mailbox: (ProgressCounts & { path: string }) | null;
+  total: ProgressCounts & { mailboxesDone: number; mailboxesTotal: number };
 }
 
 export type MailboxOutcome =
@@ -36,7 +36,7 @@ export interface MailboxReport {
 
 export interface IndexRunSummary {
   status: 'completed' | 'cancelled';
-  sources: MailboxReport[];
+  mailboxes: MailboxReport[];
   messagesRead: number;
   messagesAdded: number;
   bytesRead: number;

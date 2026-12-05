@@ -3,7 +3,7 @@ import { indexArchive } from '../../../src/core/index/indexer';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
   type CorpusMessageSpec,
 } from './corpusMessage';
@@ -42,9 +42,9 @@ export async function buildExpungedCopyIndex(): Promise<Database> {
   const db = await openTestDatabase();
   await indexArchive(
     [
-      memorySource('Inbox', mbox(copy(MOVED, '0000'))),
-      memorySource('Old', mbox(copy(MOVED, '000D'), copy(GONE, '0009'))),
-      memorySource('Trash', mbox(copy(GONE, '0009'))),
+      memoryMailboxFile('Inbox', mbox(copy(MOVED, '0000'))),
+      memoryMailboxFile('Old', mbox(copy(MOVED, '000D'), copy(GONE, '0009'))),
+      memoryMailboxFile('Trash', mbox(copy(GONE, '0009'))),
     ],
     testDeps(db),
   );

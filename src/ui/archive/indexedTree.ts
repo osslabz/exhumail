@@ -7,7 +7,7 @@ export function folderTreeFromReport(
   rootName: string,
   report: IndexReport,
 ): FolderNode {
-  const mailboxes = report.sources.map(
+  const mailboxes = report.mailboxes.map(
     ({ path, format, size, lastModified, folderPath }): DetectedMailbox => ({
       path,
       format,

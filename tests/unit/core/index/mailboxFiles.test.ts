@@ -28,7 +28,12 @@ describe('collectMailboxFiles', () => {
       scan: { mailboxes },
     } = await detectArchive(tree);
 
-    const { sources } = await collectMailboxFiles(tree, mailboxes, [], []);
+    const { mailboxes: sources } = await collectMailboxFiles(
+      tree,
+      mailboxes,
+      [],
+      [],
+    );
 
     expect(sources).toHaveLength(3);
     expect(sources.map(({ path }) => path)).toEqual(
@@ -52,7 +57,12 @@ describe('collectMailboxFiles', () => {
     const tree = listSourceTree('archive', files);
     const { scan, entries } = await detectArchive(tree);
 
-    const { sources } = pairMailboxFiles(entries, scan.mailboxes, [], []);
+    const { mailboxes: sources } = pairMailboxFiles(
+      entries,
+      scan.mailboxes,
+      [],
+      [],
+    );
 
     expect(
       sources.map(({ path, size, lastModified }) => ({
@@ -85,7 +95,7 @@ describe('collectMailboxFiles', () => {
         : entry,
     );
 
-    const { sources } = await collectMailboxFiles(
+    const { mailboxes: sources } = await collectMailboxFiles(
       listSourceTree('archive', changed),
       mailboxes,
       [],
@@ -103,7 +113,7 @@ describe('collectMailboxFiles', () => {
     const missing = mailboxes[1];
     const remaining = files.filter(({ path }) => path !== missing.path);
 
-    const { sources } = await collectMailboxFiles(
+    const { mailboxes: sources } = await collectMailboxFiles(
       listSourceTree('archive', remaining),
       mailboxes,
       [],
@@ -136,7 +146,7 @@ describe('collectMailboxFiles', () => {
         : entry,
     );
 
-    const { sources } = await collectMailboxFiles(
+    const { mailboxes: sources } = await collectMailboxFiles(
       listSourceTree('archive', unreadable),
       mailboxes,
       [],

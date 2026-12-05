@@ -90,7 +90,7 @@ function addToGroup(group: ParseGroup, bytes: number, seconds: number): void {
   group.seconds += seconds;
 }
 
-function toIndexSources(
+function toMailboxFiles(
   archiveDir: string,
   mailboxes: readonly { path: string; folderPath: string }[],
 ): MailboxFile[] {
@@ -254,7 +254,7 @@ export async function runNodeBench(
   trackTransactions(sqlite3, db);
   try {
     prepareBenchSchema(db);
-    const sources = toIndexSources(archiveDir, mailboxes);
+    const sources = toMailboxFiles(archiveDir, mailboxes);
     const bytes = sources.reduce((sum, { size }) => sum + size, 0);
 
     const reading = new Stopwatch();
@@ -291,7 +291,7 @@ export async function runNodeBench(
       restoreWriteBatch();
     }
     const indexSeconds = (performance.now() - start) / 1000;
-    const failed = summary.sources.filter(
+    const failed = summary.mailboxes.filter(
       ({ outcome }) => outcome !== 'indexed',
     );
     if (failed.length > 0) {

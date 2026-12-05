@@ -595,7 +595,7 @@ describe('IndexSession', () => {
     const totals: number[] = [];
 
     await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
-      if (total.sourcesDone === 0) return;
+      if (total.mailboxesDone === 0) return;
       totals.push(session.search('archive', search).total ?? -1);
     });
 
@@ -1467,7 +1467,7 @@ describe('IndexSession', () => {
       const reads: Promise<MessageOutcome>[] = [];
 
       await session.startIndex(unconfirmed, ({ total }: IndexProgress) => {
-        if (total.sourcesDone === 0) return;
+        if (total.mailboxesDone === 0) return;
         reads.push(session.getMessage('archive', 1));
       });
 

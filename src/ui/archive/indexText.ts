@@ -4,9 +4,9 @@ import { countLabel } from '../text/countLabel';
 import { formatBytes } from './formatBytes';
 
 export function describeProgress({ total }: IndexProgress): string {
-  const mailboxes = countLabel(total.sourcesTotal, 'mailbox', 'mailboxes');
+  const mailboxes = countLabel(total.mailboxesTotal, 'mailbox', 'mailboxes');
   const messages = countLabel(total.messages, 'message', 'messages');
-  return `Indexing: ${total.sourcesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
+  return `Indexing: ${total.mailboxesDone} of ${mailboxes}, ${messages}, ${formatBytes(total.bytesRead)} of ${formatBytes(total.bytesTotal)}`;
 }
 
 // Browser error messages sometimes end with a full stop and sometimes not.
@@ -29,7 +29,7 @@ export function describeIssue(kind: IssueKind, count: number): string {
 
 export function summarizeIssues(report: IndexReport): IssueCount[] {
   const counts = new Map<IssueKind, number>();
-  for (const { issues } of report.sources) {
+  for (const { issues } of report.mailboxes) {
     for (const { kind, count } of issues) {
       counts.set(kind, (counts.get(kind) ?? 0) + count);
     }
@@ -41,8 +41,8 @@ export function summarizeIssues(report: IndexReport): IssueCount[] {
 
 /** An index that no run finished: it lists what the last run reached and nothing more. */
 export const isIndexUnfinished = (report: IndexReport): boolean =>
-  report.sources.length === 0 ||
-  report.sources.some(({ complete }) => !complete);
+  report.mailboxes.length === 0 ||
+  report.mailboxes.some(({ complete }) => !complete);
 
 export function describeStorageEstimate(
   { usage, quota }: { usage: number; quota: number },

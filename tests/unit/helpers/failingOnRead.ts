@@ -1,6 +1,6 @@
 import type { MailboxFile } from '../../../src/core/index/types';
 import type { ByteSource } from '../../../src/core/source/sourceTree';
-import { memorySource } from './corpusMessage';
+import { memoryMailboxFile } from './corpusMessage';
 
 /** Rejects the arrayBuffer() call with the given 1-based number, counted over all slices. */
 export function failingOnRead(
@@ -21,7 +21,7 @@ export function failingOnRead(
     },
   });
   return {
-    ...memorySource('a.mbox', bytes, overrides),
+    ...memoryMailboxFile('a.mbox', bytes, overrides),
     blob: () => Promise.resolve(wrap(0, bytes.length)),
   };
 }

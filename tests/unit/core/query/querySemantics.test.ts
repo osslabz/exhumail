@@ -14,7 +14,7 @@ import { MAX_PAGE_SIZE } from '../../../../src/core/query/searchMessages';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import {
@@ -320,7 +320,7 @@ describe('address search semantics', () => {
     const subjects = messages.map((_, index) => `m${index}`);
     await indexArchive(
       [
-        memorySource(
+        memoryMailboxFile(
           'Inbox',
           mbox(
             ...subjects.map((subject) =>

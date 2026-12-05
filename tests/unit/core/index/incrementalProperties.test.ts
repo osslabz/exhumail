@@ -6,7 +6,7 @@ import type { MailboxFile } from '../../../../src/core/index/types';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { openTestDatabase } from '../../helpers/indexTestDb';
@@ -75,7 +75,7 @@ function poolMessage({ pool, flagged }: Entry): Uint8Array {
 
 function sourcesOf(mailboxes: ReadonlyMap<string, Mailbox>): MailboxFile[] {
   return [...mailboxes].map(([path, { entries, mtime }]) =>
-    memorySource(path, mbox(...entries.map(poolMessage)), {
+    memoryMailboxFile(path, mbox(...entries.map(poolMessage)), {
       lastModified: mtime,
     }),
   );

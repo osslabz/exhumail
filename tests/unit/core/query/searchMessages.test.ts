@@ -20,7 +20,7 @@ import {
   corpusMessage,
   mbox,
   mboxWith,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
@@ -454,7 +454,12 @@ describe('searchMessages paging', () => {
         }),
       );
       await indexArchive(
-        [memorySource('Inbox', mboxWith(SEPARATORS.tokenNoYear, ...messages))],
+        [
+          memoryMailboxFile(
+            'Inbox',
+            mboxWith(SEPARATORS.tokenNoYear, ...messages),
+          ),
+        ],
         testDeps(db),
       );
       const ids = (offset: number, limit: number) =>
@@ -486,7 +491,7 @@ describe('searchMessages paging', () => {
         }),
       );
       await indexArchive(
-        [memorySource('Inbox', mbox(...messages))],
+        [memoryMailboxFile('Inbox', mbox(...messages))],
         testDeps(db),
       );
       const request = {
@@ -531,7 +536,7 @@ describe('searchMessages on symbol-only terms', () => {
       });
     await indexArchive(
       [
-        memorySource(
+        memoryMailboxFile(
           'Inbox',
           mbox(
             message(
@@ -601,7 +606,7 @@ describe('searchMessages on CJK body text', () => {
       });
     await indexArchive(
       [
-        memorySource(
+        memoryMailboxFile(
           'Inbox',
           mbox(
             message(
@@ -704,7 +709,7 @@ describe('searchMessages sorted by sender and subject', () => {
       });
     await indexArchive(
       [
-        memorySource(
+        memoryMailboxFile(
           'Inbox',
           mbox(
             message('Zoë Adams <zoe@example.com>', 'Beta', 'zoe'),
@@ -771,7 +776,10 @@ describe('searchMessages on an archive stored in NFD', () => {
         body: 'text',
         messageId: '<nfd@example.com>',
       });
-      await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+      await indexArchive(
+        [memoryMailboxFile('Inbox', mbox(message))],
+        testDeps(db),
+      );
       const found = (query: string) =>
         searchMessages(db, { ...defaults, query }).total;
       expect(found('from:müller')).toBe(1);
@@ -797,7 +805,10 @@ describe('searchMessages on a group From header', () => {
       body: 'text',
       messageId: '<group@example.com>',
     });
-    await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+    await indexArchive(
+      [memoryMailboxFile('Inbox', mbox(message))],
+      testDeps(db),
+    );
   });
 
   afterAll(() => {
@@ -844,7 +855,7 @@ describe('searchMessages on addresses that differ in case folding', () => {
       }),
     );
     await indexArchive(
-      [memorySource('Inbox', mbox(...messages))],
+      [memoryMailboxFile('Inbox', mbox(...messages))],
       testDeps(db, {
         parse: (bytes) =>
           new TextDecoder().decode(bytes).includes('Subject: broken')
@@ -947,7 +958,7 @@ describe('searchMessages on a sender the trigram index does not hold', () => {
       }),
     );
     await indexArchive(
-      [memorySource('Inbox', mbox(...messages))],
+      [memoryMailboxFile('Inbox', mbox(...messages))],
       testDeps(db),
     );
     addSenderOutsideTrigramIndex(db, 'm10', 'zelda@shared.org');
@@ -1007,7 +1018,7 @@ describe('searchMessages on a recipient in the other role', () => {
       messageId: '<mixed@example.org>',
     });
     await indexArchive(
-      [memorySource('Inbox', mbox(mixed, ...padding))],
+      [memoryMailboxFile('Inbox', mbox(mixed, ...padding))],
       testDeps(db),
     );
   });
@@ -1040,7 +1051,10 @@ describe('searchMessages at the bound of trigram candidates', () => {
           messageId: `<m${index + 1}@example.org>`,
         }),
       );
-      await indexArchive([memorySource('Inbox', mbox(...bytes))], testDeps(db));
+      await indexArchive(
+        [memoryMailboxFile('Inbox', mbox(...bytes))],
+        testDeps(db),
+      );
       addSenderOutsideTrigramIndex(db, `m${messages}`, 'zelda@hidden.org');
     }
     // Trigram rows of no message set the candidate count without adding a hit.
@@ -1091,7 +1105,10 @@ describe('searchMessages on a body stored in NFD', () => {
         body: '안녕 한글 문서'.normalize('NFD'),
         messageId: '<hangul@example.com>',
       });
-      await indexArchive([memorySource('Inbox', mbox(message))], testDeps(db));
+      await indexArchive(
+        [memoryMailboxFile('Inbox', mbox(message))],
+        testDeps(db),
+      );
       const query = '한글'.normalize('NFC');
       expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
     } finally {
@@ -1115,7 +1132,7 @@ describe('searchMessages on non-ASCII address case', () => {
           messageId: '<oz@example.com>',
         });
         await indexArchive(
-          [memorySource('Inbox', mbox(message))],
+          [memoryMailboxFile('Inbox', mbox(message))],
           testDeps(db),
         );
         expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
@@ -1142,7 +1159,7 @@ describe('searchMessages on non-ASCII folder case', () => {
         messageId: '<folder@example.com>',
       });
       await indexArchive(
-        [memorySource('a.mbox', mbox(message), { folderPath })],
+        [memoryMailboxFile('a.mbox', mbox(message), { folderPath })],
         testDeps(db),
       );
       expect(searchMessages(db, { ...defaults, query }).total).toBe(1);
@@ -1157,7 +1174,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
     const db = await openTestDatabase();
     await indexArchive(
       [
-        memorySource(
+        memoryMailboxFile(
           'Inbox',
           mbox(
             corpusMessage({

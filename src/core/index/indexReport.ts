@@ -22,7 +22,7 @@ export interface IndexedMailbox {
 
 export interface IndexReport {
   /** Sorted by path. */
-  sources: IndexedMailbox[];
+  mailboxes: IndexedMailbox[];
 }
 
 export function readIndexReport(db: Database): IndexReport {
@@ -51,5 +51,5 @@ export function readIndexReport(db: Database): IndexReport {
       complete: row.indexed_complete === 1,
       issues: issuesBySource.get(row.id as number) ?? [],
     }));
-  return { sources };
+  return { mailboxes: sources };
 }

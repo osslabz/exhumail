@@ -45,7 +45,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each report.sources as source (source.path)}
+        {#each report.mailboxes as source (source.path)}
           <tr data-testid="index-source" data-path={source.path}>
             <td data-testid="index-source-folder">
               {source.folderPath.normalize('NFC')}

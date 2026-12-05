@@ -6,7 +6,7 @@ import { readMessageLocations } from '../../../../src/core/message/messageLocati
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
@@ -120,8 +120,8 @@ describe('readMessageLocations', () => {
       });
     await indexArchive(
       [
-        memorySource('A', mbox(message('0009'))),
-        memorySource('B', mbox(message('0001'))),
+        memoryMailboxFile('A', mbox(message('0009'))),
+        memoryMailboxFile('B', mbox(message('0001'))),
       ],
       testDeps(db),
     );
@@ -143,7 +143,7 @@ describe('readMessageLocations', () => {
       messageId: '<twice@example.com>',
     });
     await indexArchive(
-      [memorySource('A', mbox(message, message))],
+      [memoryMailboxFile('A', mbox(message, message))],
       testDeps(db),
     );
     const id = db.selectValue(`SELECT id FROM message`) as number;

@@ -15,7 +15,7 @@ import { parseQuery } from '../../../../src/core/query/parseQuery';
 import {
   corpusMessage,
   mbox,
-  memorySource,
+  memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
 import {
@@ -547,7 +547,7 @@ describe('compileQuery on a selective and a common address value', () => {
       }),
     );
     await indexArchive(
-      [memorySource('Inbox', mbox(...messages))],
+      [memoryMailboxFile('Inbox', mbox(...messages))],
       testDeps(db),
     );
   });

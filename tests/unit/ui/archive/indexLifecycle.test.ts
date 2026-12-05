@@ -16,7 +16,7 @@ import {
 } from '../../../../src/ui/workerConnection.ts';
 import type { IndexOutcome } from '../../../../src/worker/indexSession.ts';
 
-const EMPTY_REPORT: IndexReport = { sources: [] };
+const EMPTY_REPORT: IndexReport = { mailboxes: [] };
 
 const sourceWithProblem: IndexedMailbox = {
   path: 'Inbox',
@@ -33,7 +33,7 @@ const FINISHED: IndexOutcome = {
   kind: 'finished',
   summary: {
     status: 'completed',
-    sources: [],
+    mailboxes: [],
     messagesRead: 0,
     messagesAdded: 0,
     bytesRead: 0,
@@ -166,7 +166,7 @@ describe('IndexLifecycle.run', () => {
   });
 
   it('shows a terminal state only with the report of that run', async () => {
-    const reports = [EMPTY_REPORT, { sources: [sourceWithProblem] }];
+    const reports = [EMPTY_REPORT, { mailboxes: [sourceWithProblem] }];
     const { lifecycle, views } = lifecycleFor(
       fakeWorker({
         getIndexReport: () => Promise.resolve(reports.shift() ?? EMPTY_REPORT),
@@ -179,7 +179,7 @@ describe('IndexLifecycle.run', () => {
     const complete = views.filter(({ state }) => state.kind === 'complete');
     expect(complete.length).toBeGreaterThan(0);
     for (const view of complete) {
-      expect(view.report?.sources).toEqual([sourceWithProblem]);
+      expect(view.report?.mailboxes).toEqual([sourceWithProblem]);
     }
   });
 
@@ -342,10 +342,10 @@ describe('IndexLifecycle.run', () => {
 
   it('shows the progress the worker reports', async () => {
     const progress: IndexProgress = {
-      source: null,
+      mailbox: null,
       total: {
-        sourcesDone: 0,
-        sourcesTotal: 1,
+        mailboxesDone: 0,
+        mailboxesTotal: 1,
         messages: 7,
         bytesRead: 1,
         bytesTotal: 2,

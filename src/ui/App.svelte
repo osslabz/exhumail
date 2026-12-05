@@ -6,6 +6,7 @@
   import { AppSession } from './appSession';
   import type { ArchiveRecord } from './archives/archiveStore';
   import { readArchiveParam, withArchiveParam } from './archives/archiveUrl';
+  import { blockStrayDrop } from './folderAccess/strayDrop';
   import { reactiveState } from './reactiveState';
   import StartScreen from './start/StartScreen.svelte';
   import type { StartNotice } from './start/startNotice';
@@ -38,7 +39,11 @@
 </script>
 
 <!-- history.replaceState fires no hashchange, so the app's own address writes never come back here. -->
-<svelte:window onhashchange={() => void session.openArchiveParam()} />
+<svelte:window
+  onhashchange={() => void session.openArchiveParam()}
+  ondragover={blockStrayDrop}
+  ondrop={blockStrayDrop}
+/>
 
 {#snippet retryButton(testId: string)}
   <button

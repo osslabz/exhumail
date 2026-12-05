@@ -20,6 +20,7 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Drag a real folder onto the start screen. It opens.
 - [ ] Drag a single file. The notice reads `Drop a single folder.` and nothing is scanned.
 - [ ] Drag two folders. The same notice appears.
+- [ ] Drag a folder beside the drop card, onto an open archive, then onto an open message. The tab stays on the app and nothing opens.
 
 ## Single-file build, Safari
 

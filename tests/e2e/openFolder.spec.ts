@@ -6,6 +6,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { dropFileOn, reportsDropEffect } from './fileDrop';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
@@ -68,4 +69,23 @@ test('close returns to the start screen', async ({ page, appUrl }) => {
 
   await expect(page.getByTestId('open-folder')).toBeVisible();
   await expect(page.getByTestId('folder-tree')).toHaveCount(0);
+});
+
+test('keeps the archive open when a file is dropped on it', async ({
+  page,
+  appUrl,
+  browserName,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.thunderbird);
+  await expect(page.getByTestId('folder-tree')).toBeVisible();
+
+  const { dropEffect, ...cancelled } = await dropFileOn(
+    page,
+    '[data-testid="folder-tree"]',
+  );
+  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  if (reportsDropEffect(browserName)) expect(dropEffect).toBe('none');
+  await expect(page.getByTestId('folder-tree')).toBeVisible();
+  await expect(page.getByTestId('open-folder')).toHaveCount(0);
 });

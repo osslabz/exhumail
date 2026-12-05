@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { collectCspViolations } from './cspViolations';
+import { dropFileOn, reportsDropEffect } from './fileDrop';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
@@ -84,6 +85,39 @@ test('shows a clear state while a folder is dragged over the card', async ({
   await expect(card).toHaveAttribute('data-dragging', 'true');
   await card.dispatchEvent('dragleave');
   await expect(card).not.toHaveAttribute('data-dragging', 'true');
+});
+
+test('keeps the app when a file is dropped beside the drop card', async ({
+  page,
+  appUrl,
+  browserName,
+}) => {
+  await page.goto(appUrl);
+  await expect(page.getByTestId('open-folder')).toBeVisible();
+
+  const { dropEffect, ...cancelled } = await dropFileOn(page, 'header');
+  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  if (reportsDropEffect(browserName)) expect(dropEffect).toBe('none');
+  await expect(page.getByTestId('start-notice')).toHaveCount(0);
+});
+
+test('the drop card still takes a drop', async ({
+  page,
+  appUrl,
+  browserName,
+}) => {
+  await page.goto(appUrl);
+  await expect(page.getByTestId('drop-zone')).toBeVisible();
+
+  const { dropEffect, ...cancelled } = await dropFileOn(
+    page,
+    '[data-testid="drop-zone"]',
+  );
+  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  if (reportsDropEffect(browserName)) expect(dropEffect).not.toBe('none');
+  await expect(page.getByTestId('start-notice')).toHaveText(
+    'Drop a single folder.',
+  );
 });
 
 test('does not scroll sideways on a phone', async ({ page, appUrl }) => {

@@ -3,16 +3,19 @@ import type { ScanResult } from '../core/archive/model';
 import { describeError } from '../core/errors';
 import type { AppWorkerApi, FolderSource, StorageStatus } from '../worker/api';
 import type { FolderUnavailable } from './archive/folderUnavailable';
-import { listArchives, type ArchiveRecord } from './archives/archiveStore';
+import {
+  listArchives,
+  type ArchiveRecord,
+} from './rememberedArchives/archiveStore';
 import {
   openFolder,
   reopenFolder,
   rootNameOf,
   type OpenFolderOptions,
   type OpenOutcome,
-} from './archives/openFolder';
-import { removeArchive } from './archives/removeArchive';
-import { chooseStartup } from './archives/startup';
+} from './rememberedArchives/openFolder';
+import { removeArchive } from './rememberedArchives/removeArchive';
+import { chooseStartup } from './rememberedArchives/startup';
 import type { FolderMismatch } from './folderAccess/folderMismatch';
 import type { NoArchiveResult, StartNotice } from './start/startNotice';
 import { StateStore, type StateSource } from './stateStore';

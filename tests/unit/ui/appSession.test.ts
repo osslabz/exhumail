@@ -9,7 +9,7 @@ import {
   listArchives,
   saveArchive,
   type ArchiveRecord,
-} from '../../../src/ui/archives/archiveStore.ts';
+} from '../../../src/ui/rememberedArchives/archiveStore.ts';
 import { describeFolderMismatch } from '../../../src/ui/folderAccess/folderMismatch.ts';
 import {
   WORKER_STOPPED,

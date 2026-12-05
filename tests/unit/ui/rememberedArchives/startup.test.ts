@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ArchiveRecord } from '../../../../src/ui/archives/archiveStore.ts';
-import { chooseStartup } from '../../../../src/ui/archives/startup.ts';
+import type { ArchiveRecord } from '../../../../src/ui/rememberedArchives/archiveStore.ts';
+import { chooseStartup } from '../../../../src/ui/rememberedArchives/startup.ts';
 
 type Query = () => Promise<PermissionState>;
 

@@ -5,7 +5,7 @@ import {
   listArchives,
   saveArchive,
   type ArchiveRecord,
-} from '../../../../src/ui/archives/archiveStore.ts';
+} from '../../../../src/ui/rememberedArchives/archiveStore.ts';
 
 function deleteDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {

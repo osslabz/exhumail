@@ -3,7 +3,7 @@
   import logoUrl from '../../../public/icon.svg';
   import { describeError } from '../../core/errors';
   import type { FolderSource, StorageMode } from '../../worker/api';
-  import type { ArchiveRecord } from '../archives/archiveStore';
+  import type { ArchiveRecord } from '../rememberedArchives/archiveStore';
   import { describeScan } from '../archive/describeScan';
   import {
     entriesFromDrop,

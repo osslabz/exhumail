@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   readArchiveParam,
   withArchiveParam,
-} from '../../../../src/ui/archives/archiveUrl.ts';
+} from '../../../../src/ui/rememberedArchives/archiveUrl.ts';
 
 describe('archive URL param', () => {
   it('reads the archive id from the fragment', () => {

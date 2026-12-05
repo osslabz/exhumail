@@ -9,7 +9,7 @@ import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
 import type { AppWorkerApi, FolderSource, StorageMode } from '../../worker/api';
-import type { ArchiveRecord } from '../archives/archiveStore';
+import type { ArchiveRecord } from '../rememberedArchives/archiveStore';
 import { READER_SELECT_DELAY_MS } from '../keyboard/shortcuts';
 import {
   describeEmptyList,

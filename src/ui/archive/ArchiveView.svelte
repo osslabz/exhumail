@@ -8,7 +8,7 @@
     FolderSource,
     StorageMode,
   } from '../../worker/api';
-  import type { ArchiveRecord } from '../archives/archiveStore';
+  import type { ArchiveRecord } from '../rememberedArchives/archiveStore';
   import { describeScan } from './describeScan';
   import {
     describeFolderUnavailable,

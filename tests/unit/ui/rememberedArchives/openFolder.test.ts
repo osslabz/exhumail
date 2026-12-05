@@ -6,11 +6,11 @@ import { scanFingerprint } from '../../../../src/core/archive/scanFingerprint.ts
 import {
   listArchives,
   saveArchive,
-} from '../../../../src/ui/archives/archiveStore.ts';
+} from '../../../../src/ui/rememberedArchives/archiveStore.ts';
 import {
   openFolder,
   reopenFolder,
-} from '../../../../src/ui/archives/openFolder.ts';
+} from '../../../../src/ui/rememberedArchives/openFolder.ts';
 import type { AppWorkerApi, FolderSource } from '../../../../src/worker/api.ts';
 import { detectedMailbox, scanOf, scanWith } from '../../helpers/scans.ts';
 

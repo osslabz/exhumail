@@ -1,5 +1,5 @@
 import type { ScanCounts } from '../../core/archive/model';
-import type { StartupNotice } from '../archives/startup';
+import type { StartupNotice } from '../rememberedArchives/startup';
 
 export interface NoArchiveResult {
   rootName: string;

@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   listArchives,
   saveArchive,
-} from '../../../../src/ui/archives/archiveStore.ts';
-import { removeArchive } from '../../../../src/ui/archives/removeArchive.ts';
+} from '../../../../src/ui/rememberedArchives/archiveStore.ts';
+import { removeArchive } from '../../../../src/ui/rememberedArchives/removeArchive.ts';
 import type { AppWorkerApi } from '../../../../src/worker/api.ts';
 
 const workerReturning = (

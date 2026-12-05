@@ -5,8 +5,11 @@
   import FolderMismatchDialog from './folderAccess/FolderMismatchDialog.svelte';
   import ArchiveView from './archive/ArchiveView.svelte';
   import { AppSession } from './appSession';
-  import type { ArchiveRecord } from './archives/archiveStore';
-  import { readArchiveParam, withArchiveParam } from './archives/archiveUrl';
+  import type { ArchiveRecord } from './rememberedArchives/archiveStore';
+  import {
+    readArchiveParam,
+    withArchiveParam,
+  } from './rememberedArchives/archiveUrl';
   import { blockStrayDrop } from './folderAccess/strayDrop';
   import { reactiveState } from './reactiveState';
   import StartScreen from './start/StartScreen.svelte';

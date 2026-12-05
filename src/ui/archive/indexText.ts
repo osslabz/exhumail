@@ -1,5 +1,6 @@
 import type { IndexReport, IssueCount } from '../../core/index/indexReport';
 import type { IndexProgress, IssueKind } from '../../core/index/types';
+import type { ReaderAnomalyKind } from '../../core/readers/mailboxFormats';
 import { countLabel } from '../text/countLabel';
 import { endSentence } from '../text/endSentence';
 import { formatBytes } from './formatBytes';
@@ -22,14 +23,38 @@ export function describeWriteFailure(reason: string): string {
 
 const ANOMALY_PREFIX = 'anomaly:';
 
+const mailboxes = (count: number) => countLabel(count, 'mailbox', 'mailboxes');
+
+const regionsSkipped = (count: number) =>
+  `${countLabel(count, 'damaged region', 'damaged regions')} skipped`;
+
+const ANOMALY_TEXTS: Record<ReaderAnomalyKind, (count: number) => string> = {
+  'missing-leading-separator': (count) =>
+    `${mailboxes(count)} had text before the first message, which was skipped`,
+  'bad-file-header-length': (count) =>
+    `${mailboxes(count)} had a damaged file header, which was skipped`,
+  'truncated-file-header': (count) =>
+    `${mailboxes(count)} ended inside ${count === 1 ? 'its' : 'their'} file header and held no messages`,
+  'bad-record-magic': (count) =>
+    `${regionsSkipped(count)} where a message should start`,
+  'bad-record-header-length': (count) =>
+    `${regionsSkipped(count)} where a message header was broken`,
+  'bad-record-length': (count) =>
+    `${regionsSkipped(count)} where a message had the wrong length`,
+  'record-exceeds-file': (count) =>
+    `${regionsSkipped(count)} where a mailbox ended early`,
+};
+
 export function describeIssue(kind: IssueKind, count: number): string {
   switch (kind) {
     case 'parse-error':
       return `${countLabel(count, 'message', 'messages')} could not be parsed`;
     case 'read-error':
-      return `${countLabel(count, 'mailbox', 'mailboxes')} could not be read`;
+      return `${mailboxes(count)} could not be read`;
     default:
-      return `${countLabel(count, 'damaged region', 'damaged regions')} (${kind.slice(ANOMALY_PREFIX.length)})`;
+      return ANOMALY_TEXTS[
+        kind.slice(ANOMALY_PREFIX.length) as ReaderAnomalyKind
+      ](count);
   }
 }
 

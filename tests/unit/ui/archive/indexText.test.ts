@@ -100,15 +100,93 @@ describe('describeProgress', () => {
 });
 
 describe('describeIssue', () => {
-  it.each([
+  const issueTexts = [
     ['parse-error', 1, '1 message could not be parsed'],
     ['parse-error', 2, '2 messages could not be parsed'],
     ['read-error', 1, '1 mailbox could not be read'],
     ['read-error', 2, '2 mailboxes could not be read'],
-    ['anomaly:bad-record-magic', 1, '1 damaged region (bad-record-magic)'],
-    ['anomaly:bad-record-magic', 2, '2 damaged regions (bad-record-magic)'],
-  ] as const)('describes %s x %i', (kind, count, text) => {
+    [
+      'anomaly:missing-leading-separator',
+      1,
+      '1 mailbox had text before the first message, which was skipped',
+    ],
+    [
+      'anomaly:missing-leading-separator',
+      2,
+      '2 mailboxes had text before the first message, which was skipped',
+    ],
+    [
+      'anomaly:bad-file-header-length',
+      1,
+      '1 mailbox had a damaged file header, which was skipped',
+    ],
+    [
+      'anomaly:bad-file-header-length',
+      2,
+      '2 mailboxes had a damaged file header, which was skipped',
+    ],
+    [
+      'anomaly:truncated-file-header',
+      1,
+      '1 mailbox ended inside its file header and held no messages',
+    ],
+    [
+      'anomaly:truncated-file-header',
+      2,
+      '2 mailboxes ended inside their file header and held no messages',
+    ],
+    [
+      'anomaly:bad-record-magic',
+      1,
+      '1 damaged region skipped where a message should start',
+    ],
+    [
+      'anomaly:bad-record-magic',
+      2,
+      '2 damaged regions skipped where a message should start',
+    ],
+    [
+      'anomaly:bad-record-header-length',
+      1,
+      '1 damaged region skipped where a message header was broken',
+    ],
+    [
+      'anomaly:bad-record-header-length',
+      2,
+      '2 damaged regions skipped where a message header was broken',
+    ],
+    [
+      'anomaly:bad-record-length',
+      1,
+      '1 damaged region skipped where a message had the wrong length',
+    ],
+    [
+      'anomaly:bad-record-length',
+      2,
+      '2 damaged regions skipped where a message had the wrong length',
+    ],
+    [
+      'anomaly:record-exceeds-file',
+      1,
+      '1 damaged region skipped where a mailbox ended early',
+    ],
+    [
+      'anomaly:record-exceeds-file',
+      2,
+      '2 damaged regions skipped where a mailbox ended early',
+    ],
+  ] as const;
+
+  it.each(issueTexts)('describes %s x %i', (kind, count, text) => {
     expect(describeIssue(kind, count)).toBe(text);
+  });
+
+  it('names no reader code', () => {
+    for (const [kind] of issueTexts) {
+      const text = describeIssue(kind, 2);
+      expect(text).not.toMatch(/[a-z]+-[a-z]+/);
+      expect(text).not.toMatch(/\(/);
+    }
   });
 });
 

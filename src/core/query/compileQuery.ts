@@ -212,7 +212,10 @@ function substringLeaf({ field, value }: SubstringAtom): Fragment {
 
 /** First second of the year, month or day in the zone. */
 function startOfPeriod(atom: DateAtom, timeZone: string): number {
-  return startOfLocalDay(atom.year, atom.month ?? 1, atom.day ?? 1, timeZone);
+  return startOfLocalDay(
+    { year: atom.year, month: atom.month ?? 1, day: atom.day ?? 1 },
+    timeZone,
+  );
 }
 
 function dateLeaf(atom: DateAtom, timeZone: string): Fragment {

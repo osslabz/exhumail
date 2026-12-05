@@ -39,12 +39,15 @@ describe('scrollGeometry', () => {
 
   it('scrolls a row into view only when needed', () => {
     const g = scrollGeometry(1000, 280);
-    expect(scrollTopForRow(5, 0, 280, g)).toBe(0);
-    expect(scrollTopForRow(20, 0, 280, g)).toBe(308);
-    expect(scrollTopForRow(3, 280, 280, g)).toBe(84);
+    expect(scrollTopForRow(5, { scrollTop: 0, height: 280 }, g)).toBe(0);
+    expect(scrollTopForRow(20, { scrollTop: 0, height: 280 }, g)).toBe(308);
+    expect(scrollTopForRow(3, { scrollTop: 280, height: 280 }, g)).toBe(84);
     const capped = scrollGeometry(1_000_000, 300);
     expect(
-      virtualTop(scrollTopForRow(999_999, 0, 300, capped), capped),
+      virtualTop(
+        scrollTopForRow(999_999, { scrollTop: 0, height: 300 }, capped),
+        capped,
+      ),
     ).toBeCloseTo(28_000_000 - 300, 3);
   });
 
@@ -125,7 +128,11 @@ describe('scrollGeometry', () => {
             const scrollTop = Math.floor(
               scrollFraction * (g.contentHeight - viewport),
             );
-            const next = scrollTopForRow(index, scrollTop, viewport, g);
+            const next = scrollTopForRow(
+              index,
+              { scrollTop, height: viewport },
+              g,
+            );
             expect(Number.isInteger(next)).toBe(true);
             const top = rowOffset(index, next, g) - next;
             expect(top).toBeGreaterThanOrEqual(0);
@@ -147,16 +154,19 @@ describe('scrollGeometry', () => {
             fc.pre(g.contentHeight > viewport);
             const index = Math.min(total - 1, Math.floor(rowFraction * total));
             const scrollTop = scrollFraction * (g.contentHeight - viewport);
-            const next = scrollTopForRow(index, scrollTop, viewport, g);
+            const next = scrollTopForRow(
+              index,
+              { scrollTop, height: viewport },
+              g,
+            );
             const top = virtualTop(next, g);
             expect(index * ROW_HEIGHT).toBeGreaterThanOrEqual(top - 1e-3);
             expect(index * ROW_HEIGHT + ROW_HEIGHT).toBeLessThanOrEqual(
               top + viewport + 1e-3,
             );
-            expect(scrollTopForRow(index, next, viewport, g)).toBeCloseTo(
-              next,
-              3,
-            );
+            expect(
+              scrollTopForRow(index, { scrollTop: next, height: viewport }, g),
+            ).toBeCloseTo(next, 3);
           },
         ),
         runs,

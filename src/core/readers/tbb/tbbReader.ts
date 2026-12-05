@@ -74,12 +74,10 @@ async function* readTbb(
       return false;
     }
     // A magic that starts inside the message and straddles its end also marks the next record.
-    return magicFinder.startsWithin(
-      record,
-      cursor.position,
-      cursor.position + headerLength,
-      end,
-    );
+    return magicFinder.startsWithin(record, cursor.position, {
+      from: cursor.position + headerLength,
+      to: end,
+    });
   }
 
   if (size < FILE_SIGNATURE_LENGTH) {

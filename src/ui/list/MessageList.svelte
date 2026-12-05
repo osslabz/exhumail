@@ -130,7 +130,11 @@
 
   function reveal(index: number) {
     if (!viewport) return;
-    const next = scrollTopForRow(index, scrollTop, viewportHeight, geometry);
+    const next = scrollTopForRow(
+      index,
+      { scrollTop, height: viewportHeight },
+      geometry,
+    );
     if (next === scrollTop) return;
     viewport.scrollTop = next;
     scrollTop = viewport.scrollTop;

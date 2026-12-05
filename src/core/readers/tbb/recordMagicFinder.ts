@@ -17,8 +17,7 @@ export class RecordMagicFinder {
   startsWithin(
     window: Uint8Array,
     windowOffset: number,
-    from: number,
-    to: number,
+    { from, to }: { from: number; to: number },
   ): boolean {
     this.starts.splice(0, this.firstStartAtOrAfter(windowOffset));
     this.searchedUpTo = Math.max(this.searchedUpTo, windowOffset);

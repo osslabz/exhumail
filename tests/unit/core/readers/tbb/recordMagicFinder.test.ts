@@ -25,12 +25,10 @@ describe('RecordMagicFinder', () => {
         to + TBB_RECORD_MAGIC.length - 1,
       );
       expect(
-        finder.startsWithin(
-          window,
-          windowOffset,
-          to - TBB_RECORD_MAGIC.length,
+        finder.startsWithin(window, windowOffset, {
+          from: to - TBB_RECORD_MAGIC.length,
           to,
-        ),
+        }),
       ).toBe(true);
       expect(finder.knownStartCount).toBeLessThanOrEqual(
         WINDOW / TBB_RECORD_MAGIC.length,

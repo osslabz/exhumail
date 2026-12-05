@@ -22,13 +22,13 @@ describe('startOfLocalDay', () => {
     ['Antarctica/Casey', 2010, 3, 5, 1267707600], // falls back three hours
     ['Antarctica/Casey', 2010, 3, 6, 1267804800],
   ])('starts %s %i-%i-%i at %i', (zone, year, month, day, seconds) => {
-    expect(startOfLocalDay(year, month, day, zone)).toBe(seconds);
+    expect(startOfLocalDay({ year, month, day }, zone)).toBe(seconds);
   });
 
   it('gives Berlin a 23-hour and a 25-hour day', () => {
     const length = (m: number, d: number) =>
-      startOfLocalDay(2020, m, d + 1, 'Europe/Berlin') -
-      startOfLocalDay(2020, m, d, 'Europe/Berlin');
+      startOfLocalDay({ year: 2020, month: m, day: d + 1 }, 'Europe/Berlin') -
+      startOfLocalDay({ year: 2020, month: m, day: d }, 'Europe/Berlin');
     expect(length(3, 29)).toBe(23 * 3600);
     expect(length(10, 25)).toBe(25 * 3600);
   });
@@ -36,15 +36,17 @@ describe('startOfLocalDay', () => {
   it.each([undefined as unknown as string, ''])(
     'refuses the time zone %j',
     (zone) => {
-      expect(() => startOfLocalDay(2020, 1, 1, zone)).toThrow(
-        new RangeError('A time zone is required'),
-      );
+      expect(() =>
+        startOfLocalDay({ year: 2020, month: 1, day: 1 }, zone),
+      ).toThrow(new RangeError('A time zone is required'));
     },
   );
 
   it('keeps years below 100 in the first century', () => {
     const first = new Date(0);
     first.setUTCFullYear(50, 0, 1);
-    expect(startOfLocalDay(50, 1, 1, 'UTC')).toBe(first.getTime() / 1000);
+    expect(startOfLocalDay({ year: 50, month: 1, day: 1 }, 'UTC')).toBe(
+      first.getTime() / 1000,
+    );
   });
 });

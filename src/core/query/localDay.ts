@@ -36,11 +36,15 @@ function wallClockSeconds(
   return wallClock.getTime() / 1000;
 }
 
+export interface CalendarDay {
+  year: number;
+  month: number;
+  day: number;
+}
+
 /** Epoch seconds of the first second whose calendar date in `timeZone` is the given day or later; a skipped day starts with the next. */
 export function startOfLocalDay(
-  year: number,
-  month: number,
-  day: number,
+  { year, month, day }: CalendarDay,
   timeZone: string,
 ): number {
   if (!timeZone) throw new RangeError('A time zone is required');

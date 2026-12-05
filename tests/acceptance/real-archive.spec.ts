@@ -327,8 +327,7 @@ async function scrollToRow(
   }));
   const target = scrollTopForRow(
     index,
-    scrollTop,
-    clientHeight,
+    { scrollTop, height: clientHeight },
     scrollGeometry(total, clientHeight),
   );
   const started = Date.now();

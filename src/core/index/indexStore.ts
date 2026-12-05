@@ -271,7 +271,12 @@ export class IndexStore {
           ]);
         }
         if (entry.parsed === undefined) {
-          this.moveParseError(sourceId, messageId, entry.offset, locationId);
+          this.moveParseError({
+            sourceId,
+            messageId,
+            offset: entry.offset,
+            locationId,
+          });
         }
         this.run(this.deleteStaleLocations, [messageId]);
       }
@@ -347,12 +352,17 @@ export class IndexStore {
   }
 
   // A stored message that failed to parse is not parsed again, so its issue moves to its new offset.
-  private moveParseError(
-    sourceId: number,
-    messageId: number,
-    offset: number,
-    locationId: number,
-  ): void {
+  private moveParseError({
+    sourceId,
+    messageId,
+    offset,
+    locationId,
+  }: {
+    sourceId: number;
+    messageId: number;
+    offset: number;
+    locationId: number;
+  }): void {
     const detail = this.first(this.staleParseErrorDetail, [messageId]) as
       string | undefined;
     if (detail === undefined) return;

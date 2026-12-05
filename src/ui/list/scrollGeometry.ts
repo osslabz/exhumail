@@ -47,8 +47,7 @@ export function rowOffset(
 /** Whole pixels, rounded towards the row, so the browser's own rounding never clips it. */
 export function scrollTopForRow(
   index: number,
-  scrollTop: number,
-  viewportHeight: number,
+  { scrollTop, height: viewportHeight }: { scrollTop: number; height: number },
   geometry: ScrollGeometry,
 ): number {
   const top = virtualTop(scrollTop, geometry);

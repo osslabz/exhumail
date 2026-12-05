@@ -5,6 +5,7 @@ import { ExhumailError, MessageParseError, describeError } from '../errors';
 import { contentHash, type HashFunction } from '../parse/contentHash';
 import { plausibleDate } from '../parse/mailDate';
 import type { ParsedMessage } from '../parse/parseMessage';
+import { byPath } from '../pathOrder';
 import type {
   MailboxFormatDescriptor,
   MailboxReader,
@@ -375,9 +376,7 @@ export async function indexArchive(
       [...stored.values()],
       options.walk,
     );
-    const ordered = [...reconciled.mailboxes].sort((a, b) =>
-      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-    );
+    const ordered = [...reconciled.mailboxes].sort(byPath);
     const toRead = ordered.filter((source) => {
       const row = stored.get(source.path);
       const unchanged = row !== undefined && isUnchanged(source, row);

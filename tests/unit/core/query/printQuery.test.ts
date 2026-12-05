@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { printQuery } from '../../../../src/core/query/printQuery';
+import {
+  printQuery,
+  printTerm,
+  zeroPadded,
+} from '../../../../src/core/query/printQuery';
 import type { Atom, Term } from '../../../../src/core/query/ast';
 
 const term = (atom: Atom, negated = false): Term => ({ negated, atom });
@@ -67,5 +71,26 @@ describe('printQuery', () => {
 
   it('prints an empty AST as an empty string', () => {
     expect(printQuery({ clauses: [] })).toBe('');
+  });
+});
+
+describe('printTerm', () => {
+  it('prints a term as the query of its own', () => {
+    const negatedPrefix = text('a b', true, true);
+    expect(printTerm(negatedPrefix)).toBe('-"a b"*');
+    expect(printTerm(negatedPrefix)).toBe(
+      printQuery({ clauses: [[negatedPrefix]] }),
+    );
+  });
+});
+
+describe('zeroPadded', () => {
+  it('pads with zeros to the width', () => {
+    expect(zeroPadded(7, 4)).toBe('0007');
+  });
+
+  it('keeps a value that is already as wide or wider', () => {
+    expect(zeroPadded(12, 2)).toBe('12');
+    expect(zeroPadded(12345, 4)).toBe('12345');
   });
 });

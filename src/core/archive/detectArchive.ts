@@ -1,3 +1,4 @@
+import { byPath } from '../pathOrder';
 import {
   MAILBOX_FORMAT_NAMES,
   MAILBOX_FORMATS,
@@ -13,9 +14,6 @@ import { isSkippedDirectory } from './skipLists';
 import { SNIFF_BYTES, sniffMailboxFormat } from './sniff';
 
 const directoryOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
-
-const byPath = (a: DetectedMailbox, b: DetectedMailbox) =>
-  a.path < b.path ? -1 : +(a.path > b.path);
 
 /** The format whose summary file sits beside `path`, which makes a zero-length file there an empty mailbox. */
 function summarizedFormat(

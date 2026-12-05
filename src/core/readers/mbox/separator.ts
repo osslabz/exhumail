@@ -16,9 +16,12 @@ const FROM_SPACE = [0x46, 0x72, 0x6f, 0x6d, 0x20];
 const LF = 0x0a;
 const CR = 0x0d;
 
-const startsWithFromSpace = (line: Uint8Array) =>
-  line.length >= FROM_SPACE.length &&
-  FROM_SPACE.every((byte, index) => line[index] === byte);
+export function startsWithFromSpace(bytes: Uint8Array, offset = 0): boolean {
+  return (
+    bytes.length - offset >= FROM_SPACE.length &&
+    FROM_SPACE.every((byte, index) => bytes[offset + index] === byte)
+  );
+}
 
 function withoutLineBreak(line: Uint8Array): Uint8Array {
   if (line.at(-1) !== LF) return line;

@@ -1,10 +1,7 @@
-const GREATER_THAN = 0x3e;
-const FROM_SPACE = [0x46, 0x72, 0x6f, 0x6d, 0x20];
-const LINE_FEED = 0x0a;
+import { startsWithFromSpace } from './separator';
 
-function startsWithFromSpace(bytes: Uint8Array, offset: number): boolean {
-  return FROM_SPACE.every((byte, index) => bytes[offset + index] === byte);
-}
+const GREATER_THAN = 0x3e;
+const LINE_FEED = 0x0a;
 
 /** Undoes mboxrd escaping: a line matching `>+From ` loses one `>`. */
 export function unescapeMboxrdFrom(bytes: Uint8Array): Uint8Array {

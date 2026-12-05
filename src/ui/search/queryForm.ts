@@ -6,7 +6,7 @@ import {
   type Term,
 } from '../../core/query/ast';
 import { parseQuery } from '../../core/query/parseQuery';
-import { printQuery } from '../../core/query/printQuery';
+import { printQuery, printTerm, zeroPadded } from '../../core/query/printQuery';
 
 export interface QueryForm {
   from: string;
@@ -85,10 +85,8 @@ function shiftDay({ year, month, day }: Day, days: number): Day | null {
   return result.year >= MIN_YEAR && result.year <= MAX_YEAR ? result : null;
 }
 
-const pad = (n: number, width: number) => String(n).padStart(width, '0');
-
 const formatDay = ({ year, month, day }: Day) =>
-  `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
+  `${zeroPadded(year, 4)}-${zeroPadded(month, 2)}-${zeroPadded(day, 2)}`;
 
 const dateTerm = (bound: 'after' | 'before', day: Day): Term[] => [
   { negated: false, atom: { kind: 'date', bound, ...day } },
@@ -154,8 +152,6 @@ export function withinTermLimit(ast: QueryAst): boolean {
   const terms = ast.clauses.reduce((sum, clause) => sum + clause.length, 0);
   return terms <= MAX_FORM_TERMS;
 }
-
-const printTerm = (term: Term) => printQuery({ clauses: [[term]] });
 
 const isPlainValue = (value: string) =>
   value === value.trim() && !value.includes('"');

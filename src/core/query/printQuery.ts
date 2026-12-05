@@ -23,8 +23,8 @@ function printFreeTextValue(value: string): string {
   return needsQuotes ? quoted(value) : value;
 }
 
-function pad(n: number, width: number): string {
-  return String(n).padStart(width, '0');
+export function zeroPadded(value: number, width: number): string {
+  return String(value).padStart(width, '0');
 }
 
 function printAtom(atom: Atom): string {
@@ -39,15 +39,15 @@ function printAtom(atom: Atom): string {
     case 'flag':
       return atom.flag === 'attachment' ? 'has:attachment' : `is:${atom.flag}`;
     case 'date': {
-      let date = pad(atom.year, 4);
-      if (atom.month !== undefined) date += `-${pad(atom.month, 2)}`;
-      if (atom.day !== undefined) date += `-${pad(atom.day, 2)}`;
+      let date = zeroPadded(atom.year, 4);
+      if (atom.month !== undefined) date += `-${zeroPadded(atom.month, 2)}`;
+      if (atom.day !== undefined) date += `-${zeroPadded(atom.day, 2)}`;
       return `${atom.bound}:${date}`;
     }
   }
 }
 
-function printTerm(term: Term): string {
+export function printTerm(term: Term): string {
   return (term.negated ? '-' : '') + printAtom(term.atom);
 }
 

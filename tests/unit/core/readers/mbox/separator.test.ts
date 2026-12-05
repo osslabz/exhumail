@@ -5,6 +5,7 @@ import {
   isMboxSeparator,
   isMboxSeparatorBytes,
   mboxSeparatorDate,
+  startsWithFromSpace,
 } from '../../../../../src/core/readers/mbox/separator';
 import { SEPARATORS, utf8 } from '../../../../../scripts/fixtures/mboxCases';
 
@@ -140,6 +141,24 @@ describe('isMboxSeparatorBytes', () => {
     } finally {
       fromCharCode.mockRestore();
     }
+  });
+});
+
+describe('startsWithFromSpace', () => {
+  it('finds From and a space at the start', () => {
+    expect(startsWithFromSpace(utf8('From x'))).toBe(true);
+    expect(startsWithFromSpace(utf8('From'))).toBe(false);
+    expect(startsWithFromSpace(utf8('from x'))).toBe(false);
+  });
+
+  it('finds From and a space at an offset', () => {
+    expect(startsWithFromSpace(utf8('>>From x'), 2)).toBe(true);
+    expect(startsWithFromSpace(utf8('>>From x'), 1)).toBe(false);
+  });
+
+  it('rejects an offset whose five bytes run past the end', () => {
+    expect(startsWithFromSpace(utf8('>From'), 1)).toBe(false);
+    expect(startsWithFromSpace(utf8('From '), 5)).toBe(false);
   });
 });
 

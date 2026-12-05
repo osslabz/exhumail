@@ -1,3 +1,4 @@
+import { byPath } from '../pathOrder';
 import { MAILBOX_FORMATS } from '../readers/mailboxFormats';
 import type { DetectedMailbox, FolderNode, MailboxFormat } from './model';
 
@@ -37,9 +38,7 @@ const createNode = (name: string, path: string): FolderNode => ({
 
 const sortChildren = (node: FolderNode): void => {
   node.children.sort(
-    (a, b) =>
-      collator.compare(a.name, b.name) ||
-      (a.path < b.path ? -1 : +(a.path > b.path)),
+    (a, b) => collator.compare(a.name, b.name) || byPath(a, b),
   );
   node.children.forEach(sortChildren);
 };

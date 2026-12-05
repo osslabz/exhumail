@@ -1,3 +1,4 @@
+import { byPath } from '../pathOrder';
 import type { DetectedMailbox, ScanResult } from './model';
 import { treeWalkOf } from './scanCoverage';
 
@@ -12,9 +13,6 @@ export type ScanFingerprint = readonly MailboxSize[];
 export const FINGERPRINT_MAILBOX_LIMIT = 1000;
 
 const nfc = (path: string): string => path.normalize('NFC');
-
-const byPath = (a: MailboxSize, b: MailboxSize): number =>
-  a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 
 /** The scan fields that tell which remembered mailboxes are still there. */
 type ComparedScan = Pick<

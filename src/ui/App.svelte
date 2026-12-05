@@ -107,6 +107,9 @@
           {remembered}
           notice={view.kind === 'start' ? view.notice : undefined}
           noArchive={view.kind === 'start' ? view.noArchive : undefined}
+          closedArchiveId={view.kind === 'start'
+            ? view.closedArchiveId
+            : undefined}
           scanningName={view.kind === 'scanning' ? view.rootName : undefined}
           storageMode={storage.mode}
           onOpen={(source: FolderSource) => session.open(source)}

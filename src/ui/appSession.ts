@@ -36,7 +36,13 @@ export type AppView =
       /** True when storage had started before the error, so the app was running. */
       hadStarted: boolean;
     }
-  | { kind: 'start'; notice?: StartNotice; noArchive?: NoArchiveResult }
+  | {
+      kind: 'start';
+      notice?: StartNotice;
+      noArchive?: NoArchiveResult;
+      /** The archive just closed, whose Reopen button takes focus. */
+      closedArchiveId?: string;
+    }
   | { kind: 'scanning'; rootName: string }
   | {
       kind: 'archive';
@@ -215,9 +221,9 @@ export class AppSession implements StateSource<AppState> {
 
   /** `onLeave` runs once the close is taken, before the worker closes the archive. */
   async close(onLeave: () => void = () => undefined): Promise<void> {
-    await this.leaveOpenArchive(() => {
+    await this.leaveOpenArchive((closedArchiveId) => {
       onLeave();
-      return this.returnToStart({});
+      return this.returnToStart({ closedArchiveId });
     });
   }
 
@@ -345,11 +351,14 @@ export class AppSession implements StateSource<AppState> {
   }
 
   /** Runs a close or a reopen from the archive view; ignored while another one is under way. */
-  private async leaveOpenArchive(change: () => Promise<void>): Promise<void> {
-    if (this.state.view.kind !== 'archive' || this.leavingOpenArchive) return;
+  private async leaveOpenArchive(
+    change: (openArchiveId: string) => Promise<void>,
+  ): Promise<void> {
+    const { view } = this.state;
+    if (view.kind !== 'archive' || this.leavingOpenArchive) return;
     this.leavingOpenArchive = true;
     try {
-      await change();
+      await change(view.archiveId);
     } finally {
       this.leavingOpenArchive = false;
     }
@@ -394,6 +403,7 @@ export class AppSession implements StateSource<AppState> {
   private async returnToStart(result: {
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
+    closedArchiveId?: string;
   }): Promise<void> {
     const { connection } = this;
     let { notice } = result;
@@ -408,7 +418,12 @@ export class AppSession implements StateSource<AppState> {
     if (!this.isCurrent(connection)) return;
     this.store.update({
       remembered,
-      view: { kind: 'start', notice, noArchive: result.noArchive },
+      view: {
+        kind: 'start',
+        notice,
+        noArchive: result.noArchive,
+        closedArchiveId: result.closedArchiveId,
+      },
     });
   }
 

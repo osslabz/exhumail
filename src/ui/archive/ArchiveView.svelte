@@ -517,6 +517,7 @@
       onReindex={() => model.startIndexing()}
       {onPickFolder}
       onSelectFolder={(path: string) => model.selectFolder(path)}
+      onFocusReader={() => readerPane?.focus()}
     />
   {/snippet}
   {#snippet statusBar()}

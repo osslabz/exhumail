@@ -235,6 +235,23 @@ test('blocks remote images until the user loads them for this message', async ({
   expect(await violations()).toEqual([]);
 });
 
+test('keeps focus in the reader after loading remote images', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await openMessage(page, 'HTML showcase');
+
+  await page.getByRole('button', { name: 'Load remote images' }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(false);
+});
+
 test('downloads an attachment without opening it', async ({
   page,
   appUrl,

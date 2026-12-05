@@ -244,6 +244,41 @@ test.describe('cancel and resume', () => {
     );
   });
 
+  test('leaves focus the user moved while the run winds down', async ({
+    page,
+    appUrl,
+  }) => {
+    test.setTimeout(180_000);
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(
+        mkdtempSync(join(tempDir, 'cancel-focus-')),
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+
+    await expect(page.getByTestId('index-progress')).toContainText(
+      /, [1-9]\d* messages?,/,
+    );
+    const searchBox = page.getByRole('searchbox', { name: 'Search mail' });
+    const search = await searchBox.elementHandle();
+    // In one task, so the worker cannot end the run before the focus moves.
+    await page
+      .getByRole('button', { name: 'Cancel' })
+      .evaluate((cancel, box) => {
+        cancel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        box?.focus();
+      }, search);
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Indexing canceled.',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Resume indexing' }),
+    ).toBeVisible();
+    await expect(searchBox).toBeFocused();
+  });
+
   test('cancels and resumes indexing', async ({ page, appUrl }) => {
     test.setTimeout(180_000);
     await page.goto(appUrl);
@@ -258,6 +293,12 @@ test.describe('cancel and resume', () => {
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );
+    await expect(
+      page.getByRole('button', { name: 'Resume indexing' }),
+    ).toBeFocused();
+    expect(
+      await page.evaluate(() => document.activeElement === document.body),
+    ).toBe(false);
 
     await treeCountMatchingList(page, 'Inbox');
     let dialog = await openIndexDetails(page);

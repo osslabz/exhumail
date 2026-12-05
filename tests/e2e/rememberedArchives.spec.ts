@@ -298,6 +298,7 @@ test.describe('without a working IndexedDB', () => {
     await page.getByTestId('close-archive').click();
     await expect(page.getByTestId('open-folder')).toBeVisible();
     await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
+    await expect(page.getByTestId('open-folder')).toBeFocused();
   });
 });
 

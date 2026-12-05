@@ -41,6 +41,7 @@
     onReindex: () => void;
     onPickFolder: (source: FolderSource) => void;
     onSelectFolder: (folderPath: string) => void;
+    onFocusReader: () => void;
   }
 
   const {
@@ -53,6 +54,7 @@
     onReindex,
     onPickFolder,
     onSelectFolder,
+    onFocusReader,
   }: Props = $props();
   const uid = $props.id();
 
@@ -124,6 +126,12 @@
     reader.outcome?.kind === 'loaded' ||
       reader.outcome?.kind === 'parse-failed',
   );
+
+  // The button goes away with the banner, and its focus would fall back to the page.
+  function loadRemoteImages() {
+    controls.allowRemoteImages();
+    onFocusReader();
+  }
 
   // The URL exists only from the click on; the link goes into the body because Svelte owns the reader's nodes.
   function saveDownload(link: DownloadLink | undefined) {
@@ -377,7 +385,7 @@
           type="button"
           data-testid="load-remote"
           title={REMOTE_IMAGES_TITLE}
-          onclick={() => controls.allowRemoteImages()}
+          onclick={loadRemoteImages}
         >
           Load remote images
         </button>

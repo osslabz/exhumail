@@ -522,7 +522,10 @@ describe('AppSession', () => {
       await session.reopen(source, 'mail');
 
       expect(worker.scanFolder).toHaveBeenCalledOnce();
-      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        closedArchiveId: 'mail',
+      });
     });
 
     it('ignores a second reopen while the first reads the remembered archive', async () => {
@@ -618,7 +621,10 @@ describe('AppSession', () => {
         );
         await session.close();
         expect(worker.closeArchive).toHaveBeenCalledTimes(2);
-        expect(session.state.view).toEqual({ kind: 'start' });
+        expect(session.state.view).toEqual({
+          kind: 'start',
+          closedArchiveId: 'mail',
+        });
       });
 
       it('returns to the start screen when a reopen is declined after its scan and the index does not persist', async () => {
@@ -1126,10 +1132,24 @@ describe('AppSession', () => {
       await session.close();
 
       expect(worker.closeArchive).toHaveBeenCalledOnce();
-      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        closedArchiveId: 'mail',
+      });
       expect(shownParams).toEqual([null, 'mail', null]);
       expect(session.state.remembered).toEqual(await listArchives());
       expect(session.state.remembered).toHaveLength(1);
+    });
+
+    it('names the closed archive for the start screen', async () => {
+      const { session } = await openedArchive();
+
+      await session.close();
+
+      expect(session.state.view).toMatchObject({
+        kind: 'start',
+        closedArchiveId: 'mail',
+      });
     });
 
     it('says why the archive could not be closed', async () => {
@@ -1143,6 +1163,7 @@ describe('AppSession', () => {
       expect(session.state.view).toEqual({
         kind: 'start',
         notice: { kind: 'close-failed', reason: describeError(error) },
+        closedArchiveId: 'mail',
       });
       expect(shownParams).toEqual([null, 'mail', null]);
     });
@@ -1178,7 +1199,10 @@ describe('AppSession', () => {
       expect(onLeave).toHaveBeenCalledOnce();
       closing.resolve();
       await close;
-      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        closedArchiveId: 'mail',
+      });
     });
 
     it('ignores a reopen while closing', async () => {
@@ -1192,7 +1216,10 @@ describe('AppSession', () => {
       await close;
 
       expect(worker.scanFolder).toHaveBeenCalledOnce();
-      expect(session.state.view).toEqual({ kind: 'start' });
+      expect(session.state.view).toEqual({
+        kind: 'start',
+        closedArchiveId: 'mail',
+      });
     });
 
     it.each<[string, (session: AppSession) => Promise<void>]>([
@@ -1811,7 +1838,10 @@ describe('AppSession', () => {
         await session.close();
 
         expect(second.closeArchive).toHaveBeenCalledOnce();
-        expect(session.state.view).toEqual({ kind: 'start' });
+        expect(session.state.view).toEqual({
+          kind: 'start',
+          closedArchiveId: 'mail',
+        });
       },
     );
   });

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { describeError } from '../../core/errors';
   import type { FolderSource, StorageMode } from '../../worker/api';
   import type { ArchiveRecord } from '../rememberedArchives/archiveStore';
@@ -25,6 +25,8 @@
     notice?: StartNotice;
     noArchive?: NoArchiveResult;
     scanningName?: string;
+    /** The archive just closed, whose Reopen button takes focus. */
+    closedArchiveId?: string;
     storageMode: StorageMode;
     onOpen: (source: FolderSource) => void;
     onOpenIndexed: (record: ArchiveRecord) => void;
@@ -41,6 +43,7 @@
     notice,
     noArchive,
     scanningName,
+    closedArchiveId,
     storageMode,
     onOpen,
     onOpenIndexed,
@@ -117,6 +120,12 @@
     const next = focusAfterRemoval(idsBefore, record.id);
     (next === undefined ? picker : rowButton('reopen', next))?.focus();
   }
+
+  // Focus on the removed Close button would fall back to the page.
+  onMount(() => {
+    if (closedArchiveId === undefined) return;
+    (rowButton('reopen', closedArchiveId) ?? picker)?.focus();
+  });
 
   // Moving over the card's children also fires dragleave on the card.
   function leftDropZone(event: DragEvent) {

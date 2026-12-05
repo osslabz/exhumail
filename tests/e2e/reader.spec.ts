@@ -21,6 +21,7 @@ import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 import {
   READER_EDGE_SUBJECTS,
+  RTL_ATTACHMENT,
   twoMessageMailbox,
   writeDeletedCopyArchive,
   writeDuplicateArchive,
@@ -952,6 +953,50 @@ test.describe('reader edge cases', () => {
     await expect(page.getByTestId('header-cc')).not.toContainText(
       'c06@example.org',
     );
+  });
+
+  test('sets the direction of the headers from their text', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, READER_EDGE_SUBJECTS.rtl);
+
+    await expect(page.getByTestId('header-subject')).toHaveCSS(
+      'direction',
+      'rtl',
+    );
+    await expect(page.getByTestId('header-from')).toHaveCSS('direction', 'rtl');
+    await expect(page.getByTestId('header-to')).toHaveCSS('direction', 'ltr');
+  });
+
+  test('keeps the size after a right-to-left attachment name', async ({
+    page,
+    appUrl,
+  }) => {
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, READER_EDGE_SUBJECTS.rtl);
+
+    const link = page.getByTestId('attachment-link');
+    await expect(link).toHaveAccessibleName(`${RTL_ATTACHMENT} (9 B)`);
+    const name = link.locator('bdi');
+    await expect(name).toHaveText(RTL_ATTACHMENT);
+    const [nameRight, sizeLeft] = await link.evaluate((button) => {
+      const bdi = button.querySelector('bdi');
+      const size = bdi?.nextSibling;
+      if (!bdi || !size) throw new Error('no name and size in the button');
+      const range = document.createRange();
+      range.selectNodeContents(size);
+      return [
+        bdi.getBoundingClientRect().right,
+        range.getBoundingClientRect().left,
+      ];
+    });
+    expect(sizeLeft).toBeGreaterThanOrEqual(nameRight - 1);
   });
 
   test('keeps the body of a long recipient list in view on a narrow screen', async ({

@@ -9,7 +9,12 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeLargeArchive, writeSameNamedFolders } from './generatedArchives';
+import {
+  READER_EDGE_SUBJECTS,
+  writeLargeArchive,
+  writeReaderEdgeArchive,
+  writeSameNamedFolders,
+} from './generatedArchives';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -124,6 +129,36 @@ test.describe('with a persistent index', () => {
     await expect(page.getByTestId('reader-needs-folder')).toContainText(
       READER_POINTS_TO_BANNER,
     );
+  });
+
+  test('sets the direction of the indexed headers from their text', async ({
+    page,
+    appUrl,
+  }) => {
+    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-index-only-rtl-'));
+    try {
+      await page.goto(appUrl);
+      await openViaInput(page, writeReaderEdgeArchive(parentDir));
+      await waitForIndex(page);
+      await page.goto(appUrl);
+      await page
+        .getByRole('button', { name: 'Reopen reader-edge-archive' })
+        .click();
+      const subject = page.getByTestId('indexed-subject');
+      const from = page.getByTestId('indexed-from');
+
+      await rowBySubject(page, READER_EDGE_SUBJECTS.rtl).click();
+      await expect(subject).toHaveText(READER_EDGE_SUBJECTS.rtl);
+      await expect(subject).toHaveCSS('direction', 'rtl');
+      await expect(from).toHaveCSS('direction', 'rtl');
+
+      await rowBySubject(page, READER_EDGE_SUBJECTS.links).click();
+      await expect(subject).toHaveText(READER_EDGE_SUBJECTS.links);
+      await expect(subject).toHaveCSS('direction', 'ltr');
+      await expect(from).toHaveCSS('direction', 'ltr');
+    } finally {
+      rmSync(parentDir, { recursive: true, force: true });
+    }
   });
 
   test('keeps the indexed headers beside the notice while moving to the next message', async ({

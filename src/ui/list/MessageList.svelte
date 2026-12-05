@@ -365,6 +365,7 @@
               <span
                 class="sender"
                 data-testid="row-sender"
+                dir="auto"
                 title={senderLabel(row)}
               >
                 {senderLabel(row)}
@@ -373,6 +374,7 @@
                 <span
                   class="subject"
                   data-testid="row-subject"
+                  dir="auto"
                   title={subjectLabel(row.subject)}
                 >
                   {subjectLabel(row.subject)}

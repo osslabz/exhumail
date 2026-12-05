@@ -15,8 +15,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   LONG_FOLDER_NAME,
+  READER_EDGE_SUBJECTS,
+  RTL_SENDER,
   writeDuplicateArchive,
   writeLongFolderNameArchive,
+  writeReaderEdgeArchive,
 } from './generatedArchives';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
@@ -636,6 +639,37 @@ async function recordBusy(page: Page): Promise<void> {
 
 const busyLog = async (page: Page) =>
   (await page.getByTestId('message-pane').getAttribute('data-busy-log')) ?? '';
+
+test('sets the direction of each row from its text', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(page, writeReaderEdgeArchive(tempDir));
+  await waitForIndex(page);
+
+  const rtlRow = rowBySubject(page, READER_EDGE_SUBJECTS.rtl);
+  const sender = rtlRow.getByTestId('row-sender');
+  await expect(sender).toHaveText(RTL_SENDER);
+  for (const cell of [sender, rtlRow.getByTestId('row-subject')]) {
+    await expect(cell).toHaveAttribute('dir', 'auto');
+    await expect(cell).toHaveCSS('direction', 'rtl');
+  }
+  const longSubject = rowBySubject(
+    page,
+    READER_EDGE_SUBJECTS.rtlLong,
+  ).getByTestId('row-subject');
+  await expect(longSubject).toHaveCSS('direction', 'rtl');
+  await expect(longSubject).toHaveCSS('text-overflow', 'ellipsis');
+  expect(
+    await longSubject.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  await expect(
+    rowBySubject(page, READER_EDGE_SUBJECTS.links).getByTestId('row-subject'),
+  ).toHaveCSS('direction', 'ltr');
+});
 
 test('shows Searching in place of the old count while a query is in flight', async ({
   page,

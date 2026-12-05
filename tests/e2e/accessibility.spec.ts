@@ -319,6 +319,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       1,
     );
     expect(await violationsOfApp(page)).toEqual([]);
+
+    await page
+      .getByTestId('message-row')
+      .filter({ hasText: READER_EDGE_SUBJECTS.rtl })
+      .click();
+    await expect(page.getByTestId('header-subject')).toHaveText(
+      READER_EDGE_SUBJECTS.rtl,
+    );
+    expect(await violationsOfApp(page)).toEqual([]);
   });
 }
 

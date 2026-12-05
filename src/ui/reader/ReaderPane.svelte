@@ -146,12 +146,14 @@
   {#if kind === 'files-unavailable'}
     {#if readerRow?.id === reader.messageId}
       <div class="headers" data-testid="indexed-headers">
-        <h2 data-testid="indexed-subject">
+        <h2 data-testid="indexed-subject" dir="auto">
           {subjectLabel(readerRow.subject)}
         </h2>
         <dl>
           <dt class="muted">From</dt>
-          <dd data-testid="indexed-from">{senderLabel(readerRow)}</dd>
+          <dd data-testid="indexed-from" dir="auto">
+            {senderLabel(readerRow)}
+          </dd>
           {#if readerRow.date !== null}
             <dt class="muted">Date</dt>
             <dd>
@@ -259,25 +261,25 @@
         data-message-id={reader.messageId}
         class="headers"
       >
-        <h2 data-testid="header-subject">
+        <h2 data-testid="header-subject" dir="auto">
           {subjectLabel(reader.outcome.message.subject)}
         </h2>
         <dl>
           <dt class="muted">From</dt>
-          <dd data-testid="header-from">
+          <dd data-testid="header-from" dir="auto">
             {fromLabel(
               formatAddresses(reader.outcome.message.addresses, 'from'),
             )}
           </dd>
           {#if toLine}
             <dt class="muted">To</dt>
-            <dd id="{uid}-to" data-testid="header-to">
+            <dd id="{uid}-to" data-testid="header-to" dir="auto">
               {@render recipients('to', toLine, `${uid}-to`)}
             </dd>
           {/if}
           {#if ccLine && ccLine.text !== ''}
             <dt class="muted">Cc</dt>
-            <dd id="{uid}-cc" data-testid="header-cc">
+            <dd id="{uid}-cc" data-testid="header-cc" dir="auto">
               {@render recipients('cc', ccLine, `${uid}-cc`)}
             </dd>
           {/if}
@@ -332,13 +334,14 @@
         {#if reader.attachments.length > 0}
           <ul data-testid="message-attachments" class="attachments">
             {#each reader.attachments as attachment, index (index)}
+              {@const size = formatBytes(attachment.size)}
               <li>
                 <button
                   type="button"
                   data-testid="attachment-link"
                   onclick={() => saveDownload(controls.attachmentLink(index))}
                 >
-                  {attachment.filename} ({formatBytes(attachment.size)})
+                  <bdi>{attachment.filename}</bdi> ({size})
                 </button>
               </li>
             {/each}

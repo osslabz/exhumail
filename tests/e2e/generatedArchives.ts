@@ -195,7 +195,18 @@ export function writeNewsletterArchive(
 export const READER_EDGE_SUBJECTS = {
   links: 'Links in plain text',
   recipients: 'Many recipients',
+  rtl: 'שלום עולם',
+  rtlLong:
+    'סיכום הפגישה השבועית של צוות הפיתוח והתכנון לקראת השקת הגרסה החדשה של המערכת בחודש הבא, כולל לוח הזמנים המעודכן ורשימת המשימות הפתוחות',
 } as const;
+
+export const RTL_SENDER = 'דוד כהן';
+
+/** Ends in a right-to-left letter, so a size written after it could join its run. */
+export const RTL_ATTACHMENT = 'דוח שנתי';
+
+const encodedWord = (text: string) =>
+  `=?utf-8?B?${Buffer.from(text).toString('base64')}?=`;
 
 /** `<prefix>01@example.org`, … as one folded header value. */
 const numberedAddresses = (prefix: string, count: number) =>
@@ -236,6 +247,36 @@ export function writeReaderEdgeArchive(parentDir: string): string {
           'Hello.',
           '',
         ].join('\n'),
+      ),
+      entryOf(
+        singlePartMessage(
+          `${encodedWord(RTL_SENDER)} <david@example.org>`,
+          'multipart/mixed; boundary="rtl"',
+          encodedWord(READER_EDGE_SUBJECTS.rtl),
+          '<rtl@example.org>',
+          [
+            '--rtl',
+            'Content-Type: text/plain; charset=utf-8',
+            '',
+            'שלום',
+            '--rtl',
+            'Content-Type: application/pdf',
+            `Content-Disposition: attachment; filename*=utf-8''${encodeURIComponent(RTL_ATTACHMENT)}`,
+            'Content-Transfer-Encoding: base64',
+            '',
+            'JVBERi0xLjQK',
+            '--rtl--',
+          ].join('\n'),
+        ),
+      ),
+      entryOf(
+        singlePartMessage(
+          `${encodedWord(RTL_SENDER)} <david@example.org>`,
+          'text/plain; charset=utf-8',
+          encodedWord(READER_EDGE_SUBJECTS.rtlLong),
+          '<rtl-long@example.org>',
+          'שלום',
+        ),
       ),
     ]),
   );

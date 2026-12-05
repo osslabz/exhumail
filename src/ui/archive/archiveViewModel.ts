@@ -6,6 +6,7 @@ import {
 import type { IndexReport } from '../../core/index/indexReport';
 import type { QueryWarning } from '../../core/query/ast';
 import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
+import { highlightTermsOf } from '../../core/query/highlightTerms';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
 import type { AppWorkerApi, FolderSource, StorageMode } from '../../worker/api';
@@ -52,6 +53,17 @@ export const PROGRESS_INTERVAL_MS = 100;
 const FIRST_ROW = { start: 0, end: 1 };
 const NO_MAILBOXES: IndexReport = { mailboxes: [] };
 
+// The reader sanitizes the open message again whenever it gets another array.
+function keepSameWords(
+  previous: readonly string[],
+  next: readonly string[],
+): readonly string[] {
+  return previous.length === next.length &&
+    previous.every((word, index) => word === next[index])
+    ? previous
+    : next;
+}
+
 export type ArchiveViewWorker = IndexLifecycleWorker &
   Pick<AppWorkerApi, 'search' | 'listFolders' | 'getMessage' | 'getRawMessage'>;
 
@@ -88,6 +100,8 @@ export interface ListState {
 
 export interface ArchiveViewState {
   readonly query: string;
+  /** The words the list and the reader mark; the same array while the words stay the same. */
+  readonly highlightTerms: readonly string[];
   /** The selected folder's raw path; '' while the list covers all folders. */
   readonly folderPath: string;
   readonly includeDeleted: boolean;
@@ -218,6 +232,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     const rootName = record?.rootName ?? scan?.tree.name ?? archiveId;
     const initial = {
       query: '',
+      highlightTerms: [],
       folderPath: '',
       includeDeleted: false,
       sort: effectiveSort(this.sortChoice, false),
@@ -288,9 +303,14 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
 
   setQuery(text: string): void {
     if (text === this.state.query) return;
-    const ranked = hasRankedTerms(parseQuery(text).ast);
+    const { ast } = parseQuery(text);
+    const ranked = hasRankedTerms(ast);
     this.changeFilter({
       query: text,
+      highlightTerms: keepSameWords(
+        this.state.highlightTerms,
+        highlightTermsOf(ast),
+      ),
       ranked,
       sort: effectiveSort(this.sortChoice, ranked),
     });

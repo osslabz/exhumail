@@ -338,6 +338,20 @@ describe('ArchiveViewModel', () => {
     expect(model.state).toMatchObject({ sort: 'newest', ranked: false });
   });
 
+  it('keeps the highlight words while they stay the same', () => {
+    const { model } = modelWith();
+    model.setQuery('alpha');
+    const first = model.state.highlightTerms;
+    expect(first).toEqual(['alpha']);
+    model.setQuery('alpha is:unread');
+    expect(model.state.highlightTerms).toBe(first);
+    model.setQuery('alpha beta');
+    expect(model.state.highlightTerms).toEqual(['alpha', 'beta']);
+    expect(model.state.highlightTerms).not.toBe(first);
+    model.setQuery('');
+    expect(model.state.highlightTerms).toEqual([]);
+  });
+
   it('searches again only when the filter in effect changes', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;

@@ -1,11 +1,7 @@
 <script lang="ts">
   import { describeError } from '../../core/errors';
   import { RAW_SOURCE_LIMIT } from '../../core/parse/decodeRawMessage';
-  import {
-    findHighlightRanges,
-    highlightTermsOf,
-  } from '../../core/query/highlightTerms';
-  import { parseQuery } from '../../core/query/parseQuery';
+  import { findHighlightRanges } from '../../core/query/highlightTerms';
   import type { MessageRow } from '../../core/query/searchMessages';
   import type { FolderSource, LocationInfo } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
@@ -25,8 +21,8 @@
     /** The shown message as the list showed it; its headers stand in while the message can't be read. */
     readerRow: MessageRow | undefined;
     controls: ReaderControls;
-    /** The list's current search text, whose terms are marked in the body. */
-    query: string;
+    /** The search words marked in the body; another array sanitizes the body again. */
+    highlightTerms: readonly string[];
     /** Indexing a changed mailbox needs the folder picked again. */
     reindexNeedsFolder: boolean;
     /** A banner above offers the folder pick, so the reader points there instead of offering a second picker. */
@@ -40,7 +36,7 @@
     reader,
     readerRow,
     controls,
-    query,
+    highlightTerms,
     reindexNeedsFolder,
     bannerOffersFolder,
     onReindex,
@@ -58,7 +54,6 @@
   // Read apart from the snapshot, so a source toggle does not sanitize the body again.
   const remoteImagesAllowed = $derived(reader.remoteImagesAllowed);
 
-  const terms = $derived(highlightTermsOf(parseQuery(query).ast));
   const cidImages = $derived(
     message?.html === undefined
       ? new Map<string, string>()
@@ -71,7 +66,7 @@
         parts: sanitizeMessageHtml(message.html, {
           allowRemoteImages: remoteImagesAllowed,
           cidImages,
-          highlightTerms: terms,
+          highlightTerms,
         }),
       };
     } catch (error) {
@@ -82,7 +77,7 @@
     message && message.html === undefined
       ? textSegments(
           message.text ?? '',
-          findHighlightRanges(message.text ?? '', terms),
+          findHighlightRanges(message.text ?? '', highlightTerms),
         )
       : [],
   );

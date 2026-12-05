@@ -276,6 +276,59 @@ test('renders a text body escaped and highlights the search', async ({
   await expect(text).not.toContainText('>From');
 });
 
+test('keeps the message frame while the search words stay the same', async ({
+  page,
+  appUrl,
+}) => {
+  await routeRemoteContent(page);
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('search-input').fill('Stromrechnung');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await openMessage(page, 'HTML showcase');
+  await expect(frame(page).locator('mark')).toHaveText('Stromrechnung');
+  const body = page.getByTestId('message-body');
+  await body.evaluate((element) => {
+    const marked = element as HTMLIFrameElement & { loads?: number };
+    marked.loads = 0;
+    element.addEventListener(
+      'load',
+      () => (marked.loads = (marked.loads ?? 0) + 1),
+    );
+  });
+  const loads = () =>
+    body.evaluate(
+      (element) => (element as HTMLIFrameElement & { loads?: number }).loads,
+    );
+  // The frame keeps an unchanged document anyway, so only the parses show a sanitizer pass that changed nothing.
+  await page.evaluate(() => {
+    const counted = window as Window & { sanitizerParses?: number };
+    counted.sanitizerParses = 0;
+    window.DOMParser = class extends DOMParser {
+      override parseFromString(
+        text: string,
+        type: DOMParserSupportedType,
+      ): Document {
+        counted.sanitizerParses = (counted.sanitizerParses ?? 0) + 1;
+        return super.parseFromString(text, type);
+      }
+    };
+  });
+  const sanitizerParses = () =>
+    page.evaluate(
+      () => (window as Window & { sanitizerParses?: number }).sanitizerParses,
+    );
+
+  await page.getByTestId('search-input').fill('Stromrechnung has:attachment');
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+  expect(await loads()).toBe(0);
+  expect(await sanitizerParses()).toBe(0);
+
+  await page.getByTestId('search-input').fill('Stromrechnung Styled');
+  await expect(frame(page).locator('mark')).toHaveCount(2);
+  expect(await loads()).toBe(1);
+  expect(await sanitizerParses()).toBeGreaterThan(0);
+});
+
 test('shows the raw source', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl);

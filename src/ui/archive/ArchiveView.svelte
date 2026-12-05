@@ -172,6 +172,7 @@
   );
   const archive = reactiveState(model);
   const query = $derived(archive.current.query);
+  const highlightTerms = $derived(archive.current.highlightTerms);
   const folderPath = $derived(archive.current.folderPath);
   const includeDeleted = $derived(archive.current.includeDeleted);
   const sort = $derived(archive.current.sort);
@@ -510,7 +511,7 @@
       reader={readerState.current}
       {readerRow}
       controls={model.reader}
-      {query}
+      {highlightTerms}
       {reindexNeedsFolder}
       bannerOffersFolder={folderBanner !== undefined}
       onReindex={() => model.startIndexing()}

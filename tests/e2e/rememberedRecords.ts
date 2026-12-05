@@ -20,6 +20,10 @@ export const keepsIndex = ({
 export const MISMATCH_QUESTION =
   "This folder isn't the one this archive was made from. Use it anyway?";
 
+/** The question asked after the scan when a folder with the archive's name holds other mailboxes. */
+export const OTHER_MAILBOXES_QUESTION =
+  "This folder has the archive's name, but some of its mailboxes are smaller or gone. Use it for this archive?";
+
 /** The archive id the address names. */
 export const archiveParam = (page: Page): string | null =>
   new URLSearchParams(new URL(page.url()).hash.slice(1)).get('archive');

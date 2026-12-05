@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import type * as Comlink from 'comlink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../src/core/archive/model.ts';
+import { scanFingerprint } from '../../../src/core/archive/scanFingerprint.ts';
 import { describeError } from '../../../src/core/errors.ts';
 import { AppSession } from '../../../src/ui/appSession.ts';
 import {
@@ -9,6 +10,7 @@ import {
   saveArchive,
   type ArchiveRecord,
 } from '../../../src/ui/archives/archiveStore.ts';
+import { describeFolderMismatch } from '../../../src/ui/folderAccess/folderMismatch.ts';
 import {
   WORKER_STOPPED,
   WorkerFailedError,
@@ -151,6 +153,19 @@ async function askedAboutSameName() {
     }),
   );
   return { ...opened, opening };
+}
+
+/** Opens `mail`, then reopens a folder of that name with an Archive until the question is asked after its scan. */
+async function askedAboutOtherMailboxes(worker = fakeWorker()) {
+  const opened = await openedArchive(worker);
+  opened.worker.scanFolder.mockResolvedValueOnce(archiveOnly);
+  const reopening = opened.session.reopen(source, 'mail');
+  await vi.waitFor(() =>
+    expect(opened.session.state.folderMismatch).toEqual({
+      kind: 'other-mailboxes',
+    }),
+  );
+  return { ...opened, reopening };
 }
 
 function deferred<T>() {
@@ -545,6 +560,76 @@ describe('AppSession', () => {
       session.answerFolderMismatch(true);
 
       expect(session.state).toBe(state);
+    });
+
+    describe('a same-named folder with other mailboxes', () => {
+      it('asks after the scan in words that allow its own folder, unlike the question before a scan', async () => {
+        const { session, reopening } = await askedAboutOtherMailboxes();
+        const asked = session.state.folderMismatch;
+        session.answerFolderMismatch(false);
+        await reopening;
+        const other = session.reopen({ ...source, rootName: 'other' }, 'mail');
+        await vi.waitFor(() =>
+          expect(session.state.folderMismatch).toBeDefined(),
+        );
+        const askedBeforeScan = session.state.folderMismatch;
+        session.answerFolderMismatch(false);
+        await other;
+
+        expect(asked && describeFolderMismatch(asked).question).toBe(
+          "This folder has the archive's name, but some of its mailboxes are smaller or gone. Use it for this archive?",
+        );
+        expect(
+          askedBeforeScan && describeFolderMismatch(askedBeforeScan).question,
+        ).toBe(
+          "This folder isn't the one this archive was made from. Use it anyway?",
+        );
+      });
+
+      it('opens the archive from its index when a reopen is declined after its scan', async () => {
+        const closing = deferred<void>();
+        const { session, worker, shownParams, reopening } =
+          await askedAboutOtherMailboxes();
+        expect(worker.scanFolder).toHaveBeenCalledTimes(2);
+        worker.closeArchive.mockImplementationOnce(() => closing.promise);
+
+        session.answerFolderMismatch(false);
+        await vi.waitFor(() =>
+          expect(worker.closeArchive).toHaveBeenCalledOnce(),
+        );
+        expect(session.state.view.kind).toBe('scanning');
+        closing.resolve();
+        await reopening;
+
+        expect(session.state.view).toMatchObject({
+          kind: 'archive',
+          openCount: 2,
+          archiveId: 'mail',
+          record: { id: 'mail', rootName: 'mail' },
+        });
+        expect(session.state.view).not.toHaveProperty('scan');
+        expect(session.state.view).not.toHaveProperty('sourceKind');
+        expect(shownParams.at(-1)).toBe('mail');
+        expect((await listArchives())[0]?.fingerprint).toEqual(
+          scanFingerprint(scanWith(2).mailboxes),
+        );
+        await session.close();
+        expect(worker.closeArchive).toHaveBeenCalledTimes(2);
+        expect(session.state.view).toEqual({ kind: 'start' });
+      });
+
+      it('returns to the start screen when a reopen is declined after its scan and the index does not persist', async () => {
+        const { session, worker, shownParams, reopening } =
+          await askedAboutOtherMailboxes(inMemoryWorker());
+
+        session.answerFolderMismatch(false);
+        await reopening;
+
+        expect(worker.closeArchive).toHaveBeenCalledOnce();
+        expect(session.state.view).toEqual({ kind: 'start' });
+        expect(shownParams.at(-1)).toBeNull();
+        expect(session.state.remembered.map(({ id }) => id)).toEqual(['mail']);
+      });
     });
 
     describe('a reopen that finds no mail', () => {
@@ -1397,6 +1482,18 @@ describe('AppSession', () => {
       expect(session.state.folderMismatch).toBeUndefined();
       await reopening;
       expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual(stoppedWorking);
+    });
+
+    it('declines a folder question asked after the scan when the worker fails', async () => {
+      const { session, worker, failWorker, reopening } =
+        await askedAboutOtherMailboxes();
+
+      failWorker();
+
+      expect(session.state.folderMismatch).toBeUndefined();
+      await reopening;
+      expect(worker.closeArchive).not.toHaveBeenCalled();
       expect(session.state.view).toEqual(stoppedWorking);
     });
 

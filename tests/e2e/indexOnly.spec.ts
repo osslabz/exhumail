@@ -9,7 +9,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeLargeArchive } from './generatedArchives';
+import { writeLargeArchive, writeSameNamedFolders } from './generatedArchives';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -20,6 +20,7 @@ import {
   keepsIndex,
   MISMATCH_QUESTION,
   openReaderCases,
+  OTHER_MAILBOXES_QUESTION,
   readRecords,
   rememberWithoutIndex,
   reopenFromIndex,
@@ -167,6 +168,48 @@ test.describe('with a persistent index', () => {
     expect(await readRecords(page)).toEqual([
       { id: 'reader-cases', rootName: 'reader-cases', hasHandle: false },
     ]);
+  });
+
+  test('asks before binding a same-named folder with other mailboxes on reopen', async ({
+    page,
+    appUrl,
+  }) => {
+    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
+    try {
+      const { first, second } = writeSameNamedFolders(parentDir);
+      const dialog = page.getByTestId('folder-mismatch-dialog');
+      await page.goto(appUrl);
+      await openViaInput(page, first);
+      await waitForIndex(page);
+      const outline = await readFolderOutline(page);
+      await page.goto(appUrl);
+      await page.getByRole('button', { name: 'Reopen Mail' }).click();
+      await rowBySubject(page, 'Keeper').click();
+
+      await page.getByTestId('reopen-folder-input').setInputFiles(second);
+      await expect(dialog).toHaveJSProperty('open', true);
+      await expect(dialog).toContainText(OTHER_MAILBOXES_QUESTION);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+      await expect(dialog).toHaveJSProperty('open', false);
+      await expect(page.getByTestId('message-count')).toHaveText('1 message');
+      expect(await readFolderOutline(page)).toEqual(outline);
+      await expect(page.getByTestId('scan-summary')).toHaveCount(0);
+      expect(archiveParam(page)).toBe('mail');
+      expect(await readRecords(page)).toEqual([
+        { id: 'mail', rootName: 'Mail', hasHandle: false },
+      ]);
+
+      await rowBySubject(page, 'Keeper').click();
+      await page.getByTestId('reopen-folder-input').setInputFiles(first);
+      await waitForIndex(page);
+      await expect(dialog).toHaveJSProperty('open', false);
+      expect(await readFolderOutline(page)).toEqual(outline);
+      await rowBySubject(page, 'Keeper').click();
+      await expect(page.getByTestId('header-subject')).toHaveText('Keeper');
+    } finally {
+      rmSync(parentDir, { recursive: true, force: true });
+    }
   });
 
   test('says so when the index is gone and indexes the folder again', async ({

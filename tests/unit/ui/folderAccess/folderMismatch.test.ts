@@ -11,6 +11,15 @@ describe('describeFolderMismatch', () => {
     });
   });
 
+  it("asks whether to use a folder with the archive's name but other mailboxes for the open archive", () => {
+    expect(describeFolderMismatch({ kind: 'other-mailboxes' })).toEqual({
+      question:
+        "This folder has the archive's name, but some of its mailboxes are smaller or gone. Use it for this archive?",
+      decline: 'Cancel',
+      accept: 'Use this folder',
+    });
+  });
+
   it('asks whether to update a same-named archive or keep both', () => {
     expect(
       describeFolderMismatch({ kind: 'same-name', rootName: 'März' }),

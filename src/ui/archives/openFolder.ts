@@ -7,6 +7,7 @@ import {
 } from '../../core/archive/scanFingerprint';
 import { describeError } from '../../core/errors';
 import type { AppWorkerApi, FolderSource } from '../../worker/api';
+import type { FolderMismatch } from '../folderAccess/folderMismatch';
 import { listArchives, saveArchive, type ArchiveRecord } from './archiveStore';
 
 export type OpenOutcome =
@@ -24,16 +25,23 @@ export interface OpenFolderOptions {
   archiveId?: string;
   /** Asked when a remembered archive has the folder's name but other mailboxes: true updates that archive, false keeps both. Absent: keeps both. */
   confirmSameName?: (rootName: string) => Promise<boolean>;
-  /** True when the user took a folder that isn't the archive's own, which may be another mail store. */
-  otherFolder?: boolean;
+  /** With `archiveId`: true when the folder is that archive's own, so the remembered sizes of mailboxes the scan cannot size carry over. */
+  ownFolder?: boolean;
+}
+
+/** A folder with the archive's name that only its mailboxes tell apart from the archive's own. */
+interface SameNamedFolder {
+  record: ArchiveRecord;
+  /** Asked after the scan when the folder holds other mailboxes: true binds it as another folder, false declines. */
+  confirmDifferent: () => Promise<boolean>;
 }
 
 export const rootNameOf = (source: FolderSource): string =>
   source.kind === 'handle' ? source.handle.name : source.rootName;
 
-// A file-input reopen carries no handle, so the remembered one stays.
-const handleToKeep = (source: FolderSource, existing?: ArchiveRecord) => {
-  const handle = source.kind === 'handle' ? source.handle : existing?.handle;
+// A pick of files carries no handle, so the one remembered for the same folder stays.
+const handleToKeep = (source: FolderSource, sameStore?: ArchiveRecord) => {
+  const handle = source.kind === 'handle' ? source.handle : sameStore?.handle;
   return handle && { handle };
 };
 
@@ -94,16 +102,16 @@ async function identify(
   return { remembered, candidates, verified };
 }
 
+const holdsMailboxesOf = ({ fingerprint }: ArchiveRecord, scan: ScanResult) =>
+  // A record without a fingerprint has nothing to compare, so its name decides.
+  fingerprint === undefined || matchesFingerprint(fingerprint, scan);
+
 /** The same-named archive whose mailboxes the scanned folder still holds. */
 function matchingArchive(
   candidates: readonly ArchiveRecord[],
   scan: ScanResult,
 ): ArchiveRecord | undefined {
-  return candidates.find(
-    ({ fingerprint }) =>
-      // A record without a fingerprint has nothing to compare, so its name decides.
-      fingerprint === undefined || matchesFingerprint(fingerprint, scan),
-  );
+  return candidates.find((record) => holdsMailboxesOf(record, scan));
 }
 
 /** The newest same-named archive once the user chose to update it from the folder; undefined keeps the folder apart. */
@@ -127,19 +135,28 @@ async function tryRemember(
   }
 }
 
-export type ReopenOutcome = OpenOutcome | { kind: 'declined' };
+export type ReopenOutcome =
+  | OpenOutcome
+  | { kind: 'declined'; scanned: false }
+  /** The scan has replaced the folder the worker held for `record`, the archive it was picked for. */
+  | { kind: 'declined'; scanned: true; record: ArchiveRecord };
 
+/** What a reopen asks about a folder that may not be the archive's own. */
+export type ReopenMismatch = Exclude<FolderMismatch, { kind: 'same-name' }>;
+
+/** Whether the picked folder is the archive's own; undefined when only a scan of its mailboxes can tell. */
 const isArchiveFolder = async (
   source: FolderSource,
   record: ArchiveRecord,
-): Promise<boolean> => {
-  if (rootNameOf(source) === record.rootName) return true;
-  if (source.kind !== 'handle' || !record.handle) return false;
-  try {
-    return await source.handle.isSameEntry(record.handle);
-  } catch {
-    return false;
+): Promise<boolean | undefined> => {
+  if (source.kind === 'handle' && record.handle) {
+    try {
+      if (await source.handle.isSameEntry(record.handle)) return true;
+    } catch {
+      // A failed comparison proves nothing, so the name and the mailboxes decide.
+    }
   }
+  return rootNameOf(source) === record.rootName ? undefined : false;
 };
 
 async function rememberedArchive(
@@ -154,28 +171,57 @@ async function rememberedArchive(
 
 /**
  * Binds the picked folder to the archive that is open. A folder that isn't the archive's own
- * needs the user's yes first; `onBind` runs once the answer is yes and before the scan starts.
+ * needs the user's yes, asked before the scan or, for a folder with the archive's name, after it
+ * when its mailboxes are not the archive's. `onBind` runs before the scan starts.
  */
 export async function reopenFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
   archiveId: string,
-  confirmDifferent: () => Promise<boolean>,
+  confirmDifferent: (mismatch: ReopenMismatch) => Promise<boolean>,
   onBind: () => void = () => undefined,
 ): Promise<ReopenOutcome> {
   const record = await rememberedArchive(archiveId);
-  const isOwnFolder = record && (await isArchiveFolder(source, record));
-  if (!isOwnFolder && !(await confirmDifferent())) return { kind: 'declined' };
+  const ownFolder = record ? await isArchiveFolder(source, record) : false;
+  if (
+    ownFolder === false &&
+    !(await confirmDifferent({ kind: 'other-folder' }))
+  ) {
+    return { kind: 'declined', scanned: false };
+  }
   onBind();
-  return openFolder(worker, source, { archiveId, otherFolder: !isOwnFolder });
+  return record && ownFolder === undefined
+    ? openFolder(
+        worker,
+        source,
+        { archiveId },
+        {
+          record,
+          confirmDifferent: () => confirmDifferent({ kind: 'other-mailboxes' }),
+        },
+      )
+    : openFolder(worker, source, { archiveId, ownFolder });
 }
 
 /** Scans the folder, settles which archive it is and remembers it as that archive. */
+export function openFolder(
+  worker: Comlink.Remote<AppWorkerApi>,
+  source: FolderSource,
+  options?: OpenFolderOptions,
+): Promise<OpenOutcome>;
+/** As above for a folder with the archive's name, which `sameNamed` compares after the scan. */
+export function openFolder(
+  worker: Comlink.Remote<AppWorkerApi>,
+  source: FolderSource,
+  options: OpenFolderOptions,
+  sameNamed: SameNamedFolder,
+): Promise<ReopenOutcome>;
 export async function openFolder(
   worker: Comlink.Remote<AppWorkerApi>,
   source: FolderSource,
-  { archiveId, confirmSameName, otherFolder }: OpenFolderOptions = {},
-): Promise<OpenOutcome> {
+  { archiveId, confirmSameName, ownFolder }: OpenFolderOptions = {},
+  sameNamed?: SameNamedFolder,
+): Promise<ReopenOutcome> {
   const rootName = rootNameOf(source);
   try {
     const identity = await identify(source, rootName, archiveId);
@@ -187,13 +233,21 @@ export async function openFolder(
       freeArchiveId(rootName, remembered);
     const scan = await worker.scanFolder(source, scannedAs);
     if (scan.counts.mailboxes === 0) return { kind: 'no-archive', scan };
+    const isSameNamedOwn =
+      sameNamed !== undefined && holdsMailboxesOf(sameNamed.record, scan);
+    if (sameNamed && !isSameNamedOwn && !(await sameNamed.confirmDifferent())) {
+      return { kind: 'declined', scanned: true, record: sameNamed.record };
+    }
     const identified = identity.existing ?? matchingArchive(candidates, scan);
     const existing =
       identified ??
       (await updatedArchive(candidates, rootName, confirmSameName));
-    // Only the same store keeps the remembered sizes of mailboxes this scan could not size.
-    const kept =
-      identified && !otherFolder ? (identified.fingerprint ?? []) : [];
+    // Matches by handle or mailboxes are the same store; under a known id only its own folder is.
+    const isSameStore =
+      archiveId === undefined || ownFolder === true || isSameNamedOwn;
+    // Only the same store keeps its handle and the remembered sizes of mailboxes this scan could not size.
+    const sameStore = isSameStore ? identified : undefined;
+    const kept = sameStore?.fingerprint ?? [];
     const id = archiveId ?? existing?.id ?? freeArchiveId(rootName, remembered);
     if (id !== scannedAs) await worker.assignScan(id);
     return {
@@ -204,7 +258,7 @@ export async function openFolder(
         ? await tryRemember({
             id,
             rootName: existing?.rootName ?? scan.rootName,
-            ...handleToKeep(source, existing),
+            ...handleToKeep(source, sameStore),
             fingerprint: updateFingerprint(kept, scan),
             lastOpenedAt: Date.now(),
           })

@@ -168,7 +168,7 @@ export class AppSession implements StateSource<AppState> {
     if (outcome) this.show(outcome, source.kind);
   }
 
-  /** The archive stays on screen while the user is asked, so declining changes nothing. */
+  /** The archive stays on screen while the user is asked before the scan, so declining then changes nothing; declining after the scan lists the archive from its index. */
   async reopen(source: FolderSource, archiveId: string): Promise<void> {
     await this.leaveOpenArchive(() => this.rebind(source, archiveId));
   }
@@ -267,6 +267,10 @@ export class AppSession implements StateSource<AppState> {
     return connection === this.connection && !this.connectionFailed;
   }
 
+  private indexPersists(): boolean {
+    return this.state.storage?.mode === 'opfs-sahpool';
+  }
+
   // A method, so a check after an await is not narrowed away by the same check before it.
   private isScanning(): boolean {
     return this.state.view.kind === 'scanning';
@@ -278,7 +282,7 @@ export class AppSession implements StateSource<AppState> {
   ): Promise<void> {
     const outcome = await this.openSource(
       { kind: 'handle', handle },
-      { archiveId: record.id },
+      { archiveId: record.id, ownFolder: true },
     );
     if (outcome?.kind === 'unreadable') {
       await this.fallBackToIndex(record, {
@@ -309,7 +313,7 @@ export class AppSession implements StateSource<AppState> {
     record: ArchiveRecord,
     problem: FolderUnavailable,
   ): Promise<void> {
-    if (this.state.storage?.mode === 'opfs-sahpool') {
+    if (this.indexPersists()) {
       await this.openIndexOnly(record, problem);
       return;
     }
@@ -355,7 +359,7 @@ export class AppSession implements StateSource<AppState> {
       connection.api,
       source,
       archiveId,
-      () => this.ask(connection, { kind: 'other-folder' }),
+      (mismatch) => this.ask(connection, mismatch),
       () => {
         if (!this.isCurrent(connection)) return;
         this.store.update({
@@ -363,8 +367,15 @@ export class AppSession implements StateSource<AppState> {
         });
       },
     );
-    if (outcome.kind === 'declined' || !this.isCurrent(connection)) return;
+    if (!this.isCurrent(connection)) return;
     switch (outcome.kind) {
+      case 'declined':
+        // The scan replaced the folder the worker held, so the archive it left cannot come back as it was.
+        if (outcome.scanned) {
+          if (this.indexPersists()) await this.openIndexOnly(outcome.record);
+          else await this.returnToStart({});
+        }
+        break;
       case 'opened':
         this.show(outcome, source.kind);
         break;

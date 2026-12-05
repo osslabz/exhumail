@@ -141,6 +141,31 @@ test('marks unread and flagged messages', async ({ page, appUrl }) => {
   }
 });
 
+test('names unread and deleted rows', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  const plain = rowBySubject(page, 'Plain text note');
+  await expect(plain).toHaveAccessibleName(/^Unread, Jürgen Müller/);
+  const shared = rowBySubject(page, 'Shared message');
+  await expect(shared).not.toHaveAccessibleName(/Unread/);
+  await expect(shared).not.toHaveAccessibleName(/Deleted/);
+
+  await search(page, 'note');
+  await expect(plain.getByTestId('row-subject').locator('mark')).toHaveText(
+    'note',
+  );
+  await expect(plain).toHaveAccessibleName(
+    'Unread, Jürgen Müller Plain text note 11.03.2020',
+  );
+  await search(page, '');
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+
+  await page.getByTestId('show-deleted').check();
+  await expect(
+    page.locator('[data-testid="message-row"][data-deleted="true"]'),
+  ).toHaveAccessibleName(/^(Unread, deleted|Deleted), /);
+});
+
 test('renders only the visible rows of a long list', async ({
   page,
   appUrl,

@@ -9,7 +9,12 @@
   import { dateSortAfterClick } from './listSort';
   import type { EmptyListDescription } from './emptyList';
   import type { ListMove } from './listNavigation';
-  import { describeMessageCount, senderLabel, subjectLabel } from './rowText';
+  import {
+    describeMessageCount,
+    rowStatus,
+    senderLabel,
+    subjectLabel,
+  } from './rowText';
   import {
     rowOffset,
     scrollGeometry,
@@ -342,6 +347,7 @@
           {#if row}
             {@const sender = senderLabel(row)}
             {@const subject = subjectLabel(row.subject)}
+            {@const status = rowStatus(row)}
             <div
               class="row"
               role="option"
@@ -357,6 +363,9 @@
               data-flagged={row.isFlagged}
               style:transform="translateY({offset}px)"
             >
+              {#if status}
+                <span class="visually-hidden">{status}, </span>
+              {/if}
               <span class="flag">
                 {#if row.isFlagged}
                   <svg

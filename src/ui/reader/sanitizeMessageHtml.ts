@@ -37,8 +37,6 @@ const FRAGMENT_REFERENCE =
 // Descriptors only: with a parenthesis the browser reads past a comma in a URL and splits unlike `parseSrcset`.
 const SRCSET_DESCRIPTORS =
   /^(?:[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?[hwx](?:[\t\n\f\r ]+|$))*$/i;
-// 16px is the default body margin, 8px per side, outside the wrapper; the source style may still override this.
-const WRAPPER_FILL = 'min-height: calc(100vh - 16px); box-sizing: border-box;';
 const HEX_COLOR = /^(?:#[0-9a-f]{3}|#?[0-9a-f]{6})$/i;
 const COLOR_NAME = /^[a-z]{3,20}$/i;
 // Matches in raw text and attribute values too, which a later parse could turn into elements; only the name changes.
@@ -51,7 +49,13 @@ export function hideBaseElements(html: string): string {
 }
 
 function emptyResult(): SanitizedHtml {
-  return { head: '', body: '', heldBackUrls: 0, loadableImages: 0 };
+  return {
+    head: '',
+    body: '',
+    bodyStyle: '',
+    heldBackUrls: 0,
+    loadableImages: 0,
+  };
 }
 
 const SPACE_CODE = 0x20;
@@ -296,14 +300,6 @@ function cssColor(color: string): string {
   return /^[0-9a-f]{6}$/i.test(color) ? `#${color}` : color;
 }
 
-function wrapBody(body: HTMLElement, style: string): void {
-  if (style === '') return;
-  const wrapper = body.ownerDocument.createElement('div');
-  wrapper.setAttribute('style', `${WRAPPER_FILL} ${style}`);
-  wrapper.append(...body.childNodes);
-  body.append(wrapper);
-}
-
 function markTerms(body: HTMLElement, terms: readonly string[]): void {
   if (terms.length === 0) return;
   const document = body.ownerDocument;
@@ -379,15 +375,13 @@ export function sanitizeMessageHtml(
   });
   const head: HTMLHeadElement | null = root?.ownerDocument.head ?? null;
   const body: HTMLElement | null = root?.ownerDocument.body ?? null;
-  if (body) {
-    markTerms(body, options.highlightTerms);
-    wrapBody(body, policy.bodyStyle);
-  }
+  if (body) markTerms(body, options.highlightTerms);
   return {
     head: [...(head?.querySelectorAll('style') ?? [])]
       .map((style) => style.outerHTML)
       .join(''),
     body: body?.innerHTML ?? '',
+    bodyStyle: policy.bodyStyle,
     heldBackUrls: policy.heldBackUrls,
     loadableImages: policy.loadableImages,
   };

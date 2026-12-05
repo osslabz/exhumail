@@ -471,6 +471,7 @@ describe('sanitizeMessageHtml', () => {
     expect(sanitize('')).toEqual({
       head: '',
       body: '',
+      bodyStyle: '',
       heldBackUrls: 0,
       loadableImages: 0,
     });
@@ -527,51 +528,54 @@ describe('sanitizeMessageHtml', () => {
   });
 
   describe('body presentation', () => {
-    const wrapperOf = (html: string) =>
-      bodyOf(html).firstElementChild as HTMLElement;
+    const bodyStyleOf = (html: string) => {
+      const probe = document.createElement('div');
+      probe.setAttribute('style', sanitize(html).bodyStyle);
+      return probe.style;
+    };
 
-    it('carries bgcolor, text and style of the body onto a wrapper', () => {
-      const wrapper = wrapperOf(
-        '<html><body bgcolor="#102030" text="#405060" style="margin: 0"><p id="p">Hi</p></body></html>',
-      );
-      expect(wrapper.tagName).toBe('DIV');
-      expect(wrapper.style.backgroundColor).toBe('rgb(16, 32, 48)');
-      expect(wrapper.style.color).toBe('rgb(64, 80, 96)');
-      expect(wrapper.style.margin).toBe('0px');
-      expect(wrapper.querySelector('#p')?.textContent).toBe('Hi');
+    it('carries bgcolor, text and style of the body onto the frame body', () => {
+      const html =
+        '<html><body bgcolor="#102030" text="#405060" style="margin: 0"><p id="p">Hi</p></body></html>';
+      const style = bodyStyleOf(html);
+      expect(style.backgroundColor).toBe('rgb(16, 32, 48)');
+      expect(style.color).toBe('rgb(64, 80, 96)');
+      expect(style.margin).toBe('0px');
+      expect(sanitize(html).body).toBe('<p id="p">Hi</p>');
     });
 
     it('accepts colours without a hash and by name', () => {
-      const wrapper = wrapperOf(
+      const style = bodyStyleOf(
         '<body bgcolor="ffffff" text="navy"><p>Hi</p></body>',
       );
-      expect(wrapper.style.backgroundColor).toBe('rgb(255, 255, 255)');
-      expect(wrapper.style.color).toBe('navy');
+      expect(style.backgroundColor).toBe('rgb(255, 255, 255)');
+      expect(style.color).toBe('navy');
     });
 
     it('ignores values that are not colours', () => {
-      const body = sanitize(
+      const result = sanitize(
         '<body bgcolor="red;background:url(x)" text="expression(1)"><p>Hi</p></body>',
-      ).body;
-      expect(body).toBe('<p>Hi</p>');
+      );
+      expect(result.bodyStyle).toBe('');
+      expect(result.body).toBe('<p>Hi</p>');
     });
 
     it('neutralises the body style like any other style', () => {
       const result = sanitize(
         `<body style="background-image: url('${REMOTE}/bg.png'); color: red"><p>Hi</p></body>`,
       );
-      expect(result.body).not.toContain(REMOTE);
-      expect(result.body).toContain('color: red');
+      expect(result.bodyStyle).not.toContain(REMOTE);
+      expect(result.bodyStyle).toContain('color: red');
       expect(result.heldBackUrls).toBe(1);
     });
 
     it('carries a data or cid background of the body', () => {
       expect(
-        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).body,
-      ).toContain(`background-image: url(&quot;${DATA_IMAGE}&quot;)`);
+        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).bodyStyle,
+      ).toContain(`background-image: url("${DATA_IMAGE}")`);
       expect(
         sanitize('<body background="cid:pixel@example.com"><p>Hi</p></body>')
-          .body,
+          .bodyStyle,
       ).toContain(PIXEL_URI);
     });
 
@@ -580,22 +584,23 @@ describe('sanitizeMessageHtml', () => {
       for (const allowRemoteImages of [false, true]) {
         const result = sanitize(html, { allowRemoteImages });
         expect(result.body).toBe('<p>Hi</p>');
+        expect(result.bodyStyle).toBe('');
         expect(result.heldBackUrls).toBe(0);
       }
     });
 
     it('keeps a quote in the body background inside its url', () => {
-      const wrapper = wrapperOf(
+      const style = bodyStyleOf(
         `<body background="data:image/png,&quot;), url(&quot;${REMOTE}/bg.png"><p>Hi</p></body>`,
       );
-      expect(wrapper.style.backgroundImage).toMatch(/^url\("data:[^"]*"\)$/);
+      expect(style.backgroundImage).toMatch(/^url\("data:[^"]*"\)$/);
     });
 
     it('lets the body style override its background attribute', () => {
-      const wrapper = wrapperOf(
+      const style = bodyStyleOf(
         `<body background="${DATA_IMAGE}" style="background-image: none"><p>Hi</p></body>`,
       );
-      expect(wrapper.style.backgroundImage).toBe('none');
+      expect(style.backgroundImage).toBe('none');
     });
 
     it('drops the body background when the browser cannot parse CSS', () => {
@@ -606,34 +611,30 @@ describe('sanitizeMessageHtml', () => {
         throw new Error('no inert document');
       });
       expect(
-        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).body,
-      ).toBe('<p>Hi</p>');
+        sanitize(`<body background="${DATA_IMAGE}"><p>Hi</p></body>`).bodyStyle,
+      ).toBe('');
     });
 
     it('drops and counts a remote background of the body, even after the opt-in', () => {
       const html = `<body background="${REMOTE}/bg.png"><p>Hi</p></body>`;
       const blocked = sanitize(html);
-      expect(blocked.body).toBe('<p>Hi</p>');
+      expect(blocked.bodyStyle).toBe('');
       expect(blocked.heldBackUrls).toBe(1);
       expect(blocked.loadableImages).toBe(0);
-      expect(sanitize(html, { allowRemoteImages: true }).body).toBe(
+      expect(sanitize(html, { allowRemoteImages: true }).bodyStyle).toBe('');
+    });
+
+    it('leaves the body unwrapped', () => {
+      expect(sanitize('<body bgcolor="#102030"><p>Hi</p></body>').body).toBe(
         '<p>Hi</p>',
       );
     });
 
-    it('makes the wrapper at least as tall as the frame', () => {
-      expect(sanitize('<body bgcolor="#102030"><p>Hi</p></body>').body).toMatch(
-        /^<div style="[^"]*min-height: calc\(100vh - 16px\)/,
-      );
+    it('has no body style without presentation', () => {
+      expect(sanitize('<body class="x"><p>Hi</p></body>').bodyStyle).toBe('');
     });
 
-    it('adds no wrapper to a body without presentation', () => {
-      expect(sanitize('<body class="x"><p>Hi</p></body>').body).toBe(
-        '<p>Hi</p>',
-      );
-    });
-
-    it('keeps the wrapper outside the highlighted text', () => {
+    it('marks text of a body with presentation', () => {
       const result = sanitize('<body bgcolor="#ffffff">Stromrechnung</body>', {
         highlightTerms: ['strom'],
       });

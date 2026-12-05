@@ -22,7 +22,7 @@ describe('messageDocument', () => {
   it('puts the policy first and turns DNS prefetch off', () => {
     expect(
       messageDocument(
-        { head: '<style>p{}</style>', body: '<p>x</p>' },
+        { head: '<style>p{}</style>', body: '<p>x</p>', bodyStyle: '' },
         { allowRemoteImages: false },
       ),
     ).toBe(
@@ -31,6 +31,21 @@ describe('messageDocument', () => {
         '<meta http-equiv="x-dns-prefetch-control" content="off">' +
         '<meta name="color-scheme" content="light">' +
         '<style>p{}</style></head><body><p>x</p></body></html>',
+    );
+  });
+
+  it('writes the body presentation on the frame body', () => {
+    expect(
+      messageDocument(
+        {
+          head: '',
+          body: '<p>x</p>',
+          bodyStyle: 'font-family: "a&b"; color: red;',
+        },
+        { allowRemoteImages: false },
+      ),
+    ).toMatch(
+      /<body style="font-family: &quot;a&amp;b&quot;; color: red;"><p>x<\/p><\/body><\/html>$/,
     );
   });
 });

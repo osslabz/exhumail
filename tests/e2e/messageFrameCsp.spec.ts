@@ -36,7 +36,10 @@ test('renders inline styles and data images under the app policy', async ({
   await routeRemoteContent(page);
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head: HEAD, body: BODY }, { allowRemoteImages: false }),
+    messageDocument(
+      { head: HEAD, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: false },
+    ),
   );
   await expect(frame.locator('#attr')).toHaveCSS('color', 'rgb(1, 2, 3)');
   await expect(frame.locator('#rule')).toHaveCSS('color', 'rgb(4, 5, 6)');
@@ -48,7 +51,10 @@ test('blocks a remote image by default', async ({ page, appUrl }) => {
   const remote = await routeRemoteContent(page);
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head: HEAD, body: BODY }, { allowRemoteImages: false }),
+    messageDocument(
+      { head: HEAD, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: false },
+    ),
   );
   expect(await naturalWidth(frame, 'remote')).toBe(0);
   expect(remote.count('/pixel.png')).toBe(0);
@@ -59,7 +65,10 @@ test('loads a remote image after the opt-in', async ({ page, appUrl }) => {
   const remote = await routeRemoteContent(page);
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head: HEAD, body: BODY }, { allowRemoteImages: true }),
+    messageDocument(
+      { head: HEAD, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: true },
+    ),
   );
   await expect.poll(() => naturalWidth(frame, 'remote')).toBe(1);
   expect(remote.count('/pixel.png')).toBe(1);
@@ -77,7 +86,10 @@ test('keeps remote stylesheets and fonts blocked after the opt-in', async ({
     'p { font-family: f; }</style>';
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head, body: BODY }, { allowRemoteImages: true }),
+    messageDocument(
+      { head, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: true },
+    ),
   );
   await expect.poll(() => naturalWidth(frame, 'remote')).toBe(1);
   expect(remote.count('/import.css')).toBe(0);
@@ -93,7 +105,10 @@ test('does not report in-frame violations to the app document', async ({
   await routeRemoteContent(page);
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head: HEAD, body: BODY }, { allowRemoteImages: false }),
+    messageDocument(
+      { head: HEAD, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: false },
+    ),
   );
   await expect(frame.locator('#attr')).toHaveCSS('color', 'rgb(1, 2, 3)');
   expect(await naturalWidth(frame, 'remote')).toBe(0);
@@ -109,13 +124,19 @@ test('blocks remote stylesheets before and after the opt-in', async ({
   const head = `<link rel="stylesheet" href="${REMOTE_ORIGIN}/link.css">`;
   const blocked = await injectMessageFrame(
     page,
-    messageDocument({ head, body: BODY }, { allowRemoteImages: false }),
+    messageDocument(
+      { head, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: false },
+    ),
   );
   await expect(blocked.locator('#attr')).toHaveCSS('color', 'rgb(1, 2, 3)');
   await page.evaluate(() => document.getElementById('spike-frame')?.remove());
   const opted = await injectMessageFrame(
     page,
-    messageDocument({ head, body: BODY }, { allowRemoteImages: true }),
+    messageDocument(
+      { head, body: BODY, bodyStyle: '' },
+      { allowRemoteImages: true },
+    ),
   );
   await expect.poll(() => naturalWidth(opted, 'remote')).toBe(1);
   expect(remote.count('/link.css')).toBe(0);
@@ -137,7 +158,10 @@ test('runs no script in the frame', async ({ page, appUrl }) => {
     '<a id="js" href="javascript:parent.postMessage(\'link\', \'*\')">x</a>';
   const frame = await injectMessageFrame(
     page,
-    messageDocument({ head: '', body }, { allowRemoteImages: true }),
+    messageDocument(
+      { head: '', body, bodyStyle: '' },
+      { allowRemoteImages: true },
+    ),
   );
   await frame.locator('#js').click();
   await page.waitForTimeout(500);

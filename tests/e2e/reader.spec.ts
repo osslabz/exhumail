@@ -558,21 +558,18 @@ test.describe('generated archives', () => {
     await waitForIndex(page);
     await openMessage(page, 'Newsletter');
 
-    const copy = frame(page).locator('#copy');
-    await expect(copy).toHaveCSS('color', 'rgb(255, 255, 255)');
-    await expect(copy.locator('xpath=..')).toHaveCSS(
+    const body = frame(page).locator('body');
+    await expect(body).toHaveCSS('background-color', 'rgb(16, 32, 48)');
+    await expect(body).toHaveCSS('color', 'rgb(255, 255, 255)');
+    // A transparent root lets the body background paint the whole canvas (CSS 2, section 14.2).
+    await expect(frame(page).locator('html')).toHaveCSS(
       'background-color',
-      'rgb(16, 32, 48)',
+      'rgba(0, 0, 0, 0)',
     );
-    const wrapper = await boxOf(
-      copy.locator('xpath=..'),
-      'the newsletter wrapper',
-    );
-    const frameBox = await boxOf(
-      page.getByTestId('message-body'),
-      'the message body',
-    );
-    expect(wrapper.height).toBeGreaterThanOrEqual(frameBox.height - 17);
+    const copy = frame(page).locator('#copy');
+    expect(
+      await copy.locator('xpath=..').evaluate((node) => node.nodeName),
+    ).toBe('BODY');
   });
 
   test('lists two copies in one folder', async ({ page, appUrl }) => {

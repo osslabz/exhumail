@@ -8,10 +8,12 @@ import {
   openFolder,
   reopenFolder,
   rootNameOf,
+  type OpenFolderOptions,
   type OpenOutcome,
 } from './archives/openFolder';
 import { removeArchive } from './archives/removeArchive';
 import { chooseStartup } from './archives/startup';
+import type { FolderMismatch } from './folderAccess/folderMismatch';
 import type { NoArchiveResult, StartNotice } from './start/startNotice';
 import { StateStore, type StateSource } from './stateStore';
 import type {
@@ -48,8 +50,8 @@ export interface AppState {
   readonly view: AppView;
   readonly storage: OpenStorage | undefined;
   readonly remembered: readonly ArchiveRecord[];
-  /** True while the user is asked whether to use a folder that isn't the archive's own. */
-  readonly askingFolderMismatch: boolean;
+  /** The question the user is being asked about a folder; undefined while none is. */
+  readonly folderMismatch: FolderMismatch | undefined;
   /** The current worker; the archive view talks to it. */
   readonly worker: Comlink.Remote<AppWorkerApi>;
 }
@@ -89,7 +91,7 @@ export class AppSession implements StateSource<AppState> {
       view: { kind: 'starting' },
       storage: undefined,
       remembered: [],
-      askingFolderMismatch: false,
+      folderMismatch: undefined,
       worker: this.connection.api,
     });
   }
@@ -148,7 +150,11 @@ export class AppSession implements StateSource<AppState> {
   }
 
   async open(source: FolderSource): Promise<void> {
-    await this.openSource(source);
+    const { connection } = this;
+    await this.openSource(source, {
+      confirmSameName: (rootName) =>
+        this.ask(connection, { kind: 'same-name', rootName }),
+    });
   }
 
   /** The archive stays on screen while the user is asked, so declining changes nothing. */
@@ -161,7 +167,7 @@ export class AppSession implements StateSource<AppState> {
       connection.api,
       source,
       archiveId,
-      () => this.askToUseFolder(),
+      () => this.ask(connection, { kind: 'other-folder' }),
       () => {
         if (!this.isCurrent(connection)) return;
         this.store.update({
@@ -178,7 +184,7 @@ export class AppSession implements StateSource<AppState> {
     const answer = this.answerFolderMismatchWith;
     if (!answer) return;
     this.answerFolderMismatchWith = undefined;
-    this.store.update({ askingFolderMismatch: false });
+    this.store.update({ folderMismatch: undefined });
     answer(accepted);
   }
 
@@ -268,7 +274,7 @@ export class AppSession implements StateSource<AppState> {
     this.answerFolderMismatch(false);
     this.store.update({
       view: this.errorView(error.message),
-      askingFolderMismatch: false,
+      folderMismatch: undefined,
     });
   }
 
@@ -289,27 +295,31 @@ export class AppSession implements StateSource<AppState> {
     record: ArchiveRecord,
     handle: FileSystemDirectoryHandle,
   ): Promise<void> {
-    await this.openSource({ kind: 'handle', handle }, record.id);
+    await this.openSource({ kind: 'handle', handle }, { archiveId: record.id });
   }
 
-  /** `archiveId` opens the folder as that archive instead of the one its name leads to. */
   private async openSource(
     source: FolderSource,
-    archiveId?: string,
+    options: OpenFolderOptions,
   ): Promise<void> {
     if (this.state.view.kind === 'scanning') return;
     const { connection } = this;
     this.store.update({
       view: { kind: 'scanning', rootName: rootNameOf(source) },
     });
-    const outcome = await openFolder(connection.api, source, archiveId);
+    const outcome = await openFolder(connection.api, source, options);
     if (this.isCurrent(connection)) this.show(outcome, source.kind);
   }
 
-  private askToUseFolder(): Promise<boolean> {
+  /** Publishes the question and resolves with the answer; a connection that failed or was replaced asks nothing and gets a no. */
+  private ask(
+    connection: WorkerConnection,
+    mismatch: FolderMismatch,
+  ): Promise<boolean> {
+    if (!this.isCurrent(connection)) return Promise.resolve(false);
     return new Promise((resolve) => {
       this.answerFolderMismatchWith = resolve;
-      this.store.update({ askingFolderMismatch: true });
+      this.store.update({ folderMismatch: mismatch });
     });
   }
 

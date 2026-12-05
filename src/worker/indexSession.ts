@@ -24,7 +24,6 @@ import type {
 import {
   loadMessageBytes,
   type LoadedMessageBytes,
-  type OpenSource,
 } from '../core/message/loadMessageBytes';
 import {
   readMessageLocations,
@@ -111,7 +110,7 @@ interface OpenIndex {
 }
 
 interface ScannedFolder {
-  /** The archive the scan was made for. */
+  /** The archive the scan belongs to: the one it was made for, unless `assignScan` gave it to another. */
   archiveId: string;
   tree: SourceTree;
   scan: ScanResult;
@@ -338,6 +337,14 @@ export class IndexSession {
     this.sources = undefined;
   }
 
+  /** Throws `Error('No fresh scan to assign')` unless a scan arrived since the last open or run. */
+  assignScan(archiveId: string): void {
+    if (this.folder === undefined || !this.folderIsFresh) {
+      throw new Error('No fresh scan to assign');
+    }
+    this.folder.archiveId = archiveId;
+  }
+
   async startIndex(
     options: StartIndexOptions,
     onProgress: (progress: IndexProgress) => void,
@@ -476,21 +483,29 @@ export class IndexSession {
     if (stored === undefined) return undefined;
     const loaded = await loadMessageBytes(
       stored,
-      this.openSource,
+      (path) => this.openSource(archiveId, path),
       this.deps.indexer.hash,
     );
     return { stored, loaded };
   }
 
-  private readonly openSource: OpenSource = async (path) => {
-    const sources = await this.collectedSources();
+  private async openSource(
+    archiveId: string,
+    path: string,
+  ): Promise<ByteSource | undefined> {
+    const sources = await this.collectedSources(archiveId);
     if (sources === undefined) return undefined;
     return sources.get(path)?.blob() ?? LOST_MAILBOX;
-  };
+  }
 
-  private collectedSources(): Promise<Map<string, IndexSource>> | undefined {
+  private collectedSources(
+    archiveId: string,
+  ): Promise<Map<string, IndexSource>> | undefined {
     const folder = this.folder;
-    if (folder === undefined) return undefined;
+    // A scan for another archive can sit beside the open index until that archive opens.
+    if (folder === undefined || folder.archiveId !== archiveId) {
+      return undefined;
+    }
     if (this.sources === undefined) {
       const collecting = collectFrom(folder)
         .then(({ sources }) => sourceMapOf(sources))

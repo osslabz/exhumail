@@ -6,14 +6,6 @@ export interface IndexSource extends Readonly<DetectedMailbox> {
   blob(): Promise<ByteSource>;
 }
 
-/** Which stored sources could not be checked, as opposed to having left the archive. */
-export interface TreeWalk {
-  /** True for a path below a folder whose listing failed in the scan or in the index walk. */
-  isUnlisted(path: string): boolean;
-  /** True for a file the scan could not open or sniff. */
-  isUnreadable(path: string): boolean;
-}
-
 export interface ProgressCounts {
   bytesRead: number;
   bytesTotal: number;

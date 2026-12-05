@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   archiveSlug,
-  resolveArchiveId,
+  freeArchiveId,
   type RememberedArchive,
 } from '../../../../src/core/archive/archiveIdentity.ts';
 
@@ -35,40 +35,21 @@ describe('archiveSlug', () => {
   });
 });
 
-describe('resolveArchiveId', () => {
+describe('freeArchiveId', () => {
   const record = (id: string): RememberedArchive => ({ id, rootName: 'Mail' });
-  const never = () => Promise.resolve(false);
-  const always = () => Promise.resolve(true);
 
-  it('gives a new name its slug and no existing record', async () => {
-    expect(await resolveArchiveId('Mail', [], never)).toEqual({ id: 'mail' });
+  it('gives a new name its slug', () => {
+    expect(freeArchiveId('Mail', [])).toBe('mail');
   });
 
-  it('keeps the id of the same folder', async () => {
-    const mail = record('mail');
-    expect(await resolveArchiveId('Mail', [mail], always)).toEqual({
-      id: 'mail',
-      existing: mail,
-    });
-  });
-
-  it('gives a different folder with the same name -2, then -3', async () => {
-    const mail = record('mail');
-    const mail2 = record('mail-2');
-    expect(await resolveArchiveId('Mail', [mail], never)).toEqual({
-      id: 'mail-2',
-    });
-    expect(await resolveArchiveId('Mail', [mail, mail2], never)).toEqual({
-      id: 'mail-3',
-    });
-  });
-
-  it('reuses the suffixed id of the same folder', async () => {
-    const mail = record('mail');
-    const mail2 = record('mail-2');
-    const result = await resolveArchiveId('Mail', [mail, mail2], (r) =>
-      Promise.resolve(r === mail2),
+  it('skips used ids with -2, then -3', () => {
+    expect(freeArchiveId('Mail', [record('mail')])).toBe('mail-2');
+    expect(freeArchiveId('Mail', [record('mail'), record('mail-2')])).toBe(
+      'mail-3',
     );
-    expect(result).toEqual({ id: 'mail-2', existing: mail2 });
+  });
+
+  it('takes the first unused id', () => {
+    expect(freeArchiveId('Mail', [record('mail-2')])).toBe('mail');
   });
 });

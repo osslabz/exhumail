@@ -1,5 +1,6 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../archive/model';
+import type { TreeWalk } from '../archive/scanCoverage';
 import { ExhumailError, MessageParseError, describeError } from '../errors';
 import { contentHash, type HashFunction } from '../parse/contentHash';
 import { plausibleDate } from '../parse/mailDate';
@@ -24,7 +25,6 @@ import type {
   IndexSource,
   SourceOutcome,
   SourceReport,
-  TreeWalk,
 } from './types';
 
 export const DEFAULT_BATCH_SIZE = 500;

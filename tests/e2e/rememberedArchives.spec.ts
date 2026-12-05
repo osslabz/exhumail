@@ -1,4 +1,7 @@
 import type { Page } from '@playwright/test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   EXPECTED_OUTLINES,
   FIXTURE_DIRS,
@@ -7,13 +10,14 @@ import {
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { twoMessageMailbox, writeSameNamedFolders } from './generatedArchives';
 import {
   copyFixtureToOpfs,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
 } from './opfsFolder';
-import { archiveParam, gotoArchive } from './rememberedRecords';
+import { archiveParam, gotoArchive, readRecords } from './rememberedRecords';
 
 skipFileOriginOutsideChromium();
 
@@ -74,6 +78,82 @@ test.describe('remembered by name', () => {
     await page.getByTestId('close-archive').click();
     await expect(page.getByTestId('open-folder')).toBeVisible();
     expect(archiveParam(page)).toBeNull();
+  });
+
+  test.describe('same-named folders', () => {
+    let parentDir: string;
+
+    test.beforeEach(() => {
+      parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
+    });
+
+    test.afterEach(() => {
+      rmSync(parentDir, { recursive: true, force: true });
+    });
+
+    test('asks about a same-named folder with other mailboxes and keeps both', async ({
+      page,
+      appUrl,
+    }) => {
+      const dialog = page.getByTestId('folder-mismatch-dialog');
+      const { first, second } = writeSameNamedFolders(parentDir);
+      await page.goto(appUrl);
+      await openAndClose(page, first);
+
+      await openViaInput(page, second);
+      await expect(dialog).toHaveJSProperty('open', true);
+      await expect(dialog).toContainText(
+        'Exhumail remembers a folder named Mail with other mailboxes. Update that archive from this folder, or keep both?',
+      );
+      const keepBoth = dialog.getByRole('button', { name: 'Keep both' });
+      await expect(keepBoth).toBeFocused();
+      await keepBoth.click();
+      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      expect(archiveParam(page)).toBe('mail-2');
+
+      await page.getByTestId('close-archive').click();
+      await openViaInput(page, second);
+      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      await expect(dialog).toHaveJSProperty('open', false);
+      expect(archiveParam(page)).toBe('mail-2');
+      expect((await readRecords(page)).map(({ id }) => id).sort()).toEqual([
+        'mail',
+        'mail-2',
+      ]);
+    });
+
+    test('opens a remembered folder that gained mail without asking', async ({
+      page,
+      appUrl,
+    }) => {
+      const dialog = page.getByTestId('folder-mismatch-dialog');
+      const { first } = writeSameNamedFolders(parentDir);
+      await page.goto(appUrl);
+      await openAndClose(page, first);
+      writeFileSync(join(first, 'Inbox'), twoMessageMailbox(true));
+
+      await openViaInput(page, first);
+      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      await expect(dialog).toHaveJSProperty('open', false);
+      expect(archiveParam(page)).toBe('mail');
+      expect(await readRecords(page)).toHaveLength(1);
+    });
+
+    test('updates the remembered archive from a changed folder once accepted', async ({
+      page,
+      appUrl,
+    }) => {
+      const dialog = page.getByTestId('folder-mismatch-dialog');
+      const { first, second } = writeSameNamedFolders(parentDir);
+      await page.goto(appUrl);
+      await openAndClose(page, first);
+
+      await openViaInput(page, second);
+      await dialog.getByRole('button', { name: 'Update archive' }).click();
+      await expect(page.getByTestId('folder-tree')).toBeVisible();
+      expect(archiveParam(page)).toBe('mail');
+      expect(await readRecords(page)).toHaveLength(1);
+    });
   });
 });
 

@@ -27,7 +27,7 @@
   const view = $derived(app.current.view);
   const storage = $derived(app.current.storage);
   const remembered = $derived(app.current.remembered);
-  const askingFolderMismatch = $derived(app.current.askingFolderMismatch);
+  const folderMismatch = $derived(app.current.folderMismatch);
   const worker = $derived(app.current.worker);
   let pendingUpdate = $state<PendingUpdate>();
 
@@ -109,7 +109,7 @@
         </footer>
       {/if}
       <FolderMismatchDialog
-        open={askingFolderMismatch}
+        mismatch={folderMismatch}
         onanswer={(accepted: boolean) => session.answerFolderMismatch(accepted)}
       />
     </div>

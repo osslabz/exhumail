@@ -85,6 +85,7 @@ const api: AppWorkerApi = {
     session.useScan(tree, detected, archiveId);
     return detected.scan;
   },
+  assignScan: (archiveId) => Promise.resolve(session.assignScan(archiveId)),
   openIndex: (archiveId, options) => session.open(archiveId, options),
   async startIndex(options, onProgress) {
     const remote = onProgress as unknown as PageProgress;

@@ -16,22 +16,18 @@ import {
 } from '../../../src/ui/workerConnection.ts';
 import type { AppWorkerApi, FolderSource } from '../../../src/worker/api.ts';
 import { counts } from '../helpers/counts.ts';
+import { detectedMailbox, scanOf, scanWith } from '../helpers/scans.ts';
 
 type SessionWorker = Pick<
   AppWorkerApi,
-  'initStorage' | 'closeArchive' | 'scanFolder' | 'removeArchiveIndex'
+  | 'initStorage'
+  | 'closeArchive'
+  | 'scanFolder'
+  | 'assignScan'
+  | 'removeArchiveIndex'
 >;
 
 const source: FolderSource = { kind: 'files', rootName: 'mail', files: [] };
-
-const scanWith = (mailboxes: number): ScanResult => ({
-  rootName: 'mail',
-  mailboxes: [],
-  tree: { name: 'mail', path: '', mailboxes: [], children: [] },
-  counts: counts({ mailboxes }),
-  unreadablePaths: [],
-  unlistedPaths: [],
-});
 
 // Cloneable, so fake-indexeddb stores it like a real handle.
 const storedHandle = (name: string) =>
@@ -61,6 +57,9 @@ const fakeWorker = (overrides: Partial<SessionWorker> = {}) => ({
   ),
   scanFolder: vi.fn<SessionWorker['scanFolder']>(
     overrides.scanFolder ?? (() => Promise.resolve(scanWith(2))),
+  ),
+  assignScan: vi.fn<SessionWorker['assignScan']>(
+    overrides.assignScan ?? (() => Promise.resolve()),
   ),
   removeArchiveIndex: vi.fn<SessionWorker['removeArchiveIndex']>(
     overrides.removeArchiveIndex ??
@@ -124,6 +123,29 @@ async function openedArchive(worker = fakeWorker()) {
   const opened = await started(worker);
   await opened.session.open(source);
   return opened;
+}
+
+const inboxAndSent = scanOf([
+  detectedMailbox('Inbox', 100),
+  detectedMailbox('Sent', 50),
+]);
+const archiveOnly = scanOf([detectedMailbox('Archive', 70)]);
+
+/** Remembers `mail` with an Inbox and Sent, closes it, and opens a folder named `mail` with an Archive until the question is asked. */
+async function askedAboutSameName() {
+  const opened = await openedArchive(
+    fakeWorker({ scanFolder: () => Promise.resolve(inboxAndSent) }),
+  );
+  await opened.session.close();
+  opened.worker.scanFolder.mockResolvedValue(archiveOnly);
+  const opening = opened.session.open(source);
+  await vi.waitFor(() =>
+    expect(opened.session.state.folderMismatch).toEqual({
+      kind: 'same-name',
+      rootName: 'mail',
+    }),
+  );
+  return { ...opened, opening };
 }
 
 function deferred<T>() {
@@ -363,6 +385,35 @@ describe('AppSession', () => {
 
       expect(session.state.view).toMatchObject({ sourceKind: 'handle' });
     });
+
+    it('asks about a same-named folder with other mailboxes and keeps both when declined', async () => {
+      const { session, worker, opening } = await askedAboutSameName();
+      expect(session.state.view.kind).toBe('scanning');
+
+      session.answerFolderMismatch(false);
+      expect(session.state.folderMismatch).toBeUndefined();
+      await opening;
+
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail-2',
+      });
+      expect(worker.assignScan).toHaveBeenCalledExactlyOnceWith('mail-2');
+    });
+
+    it('updates the remembered archive once accepted', async () => {
+      const { session, worker, opening } = await askedAboutSameName();
+
+      session.answerFolderMismatch(true);
+      await opening;
+
+      expect(session.state.folderMismatch).toBeUndefined();
+      expect(session.state.view).toMatchObject({
+        kind: 'archive',
+        archiveId: 'mail',
+      });
+      expect(worker.assignScan).not.toHaveBeenCalled();
+    });
   });
 
   describe('reopen', () => {
@@ -373,7 +424,9 @@ describe('AppSession', () => {
       const view = opened.session.state.view;
       const reopening = opened.session.reopen(other, 'mail');
       await vi.waitFor(() =>
-        expect(opened.session.state.askingFolderMismatch).toBe(true),
+        expect(opened.session.state.folderMismatch).toEqual({
+          kind: 'other-folder',
+        }),
       );
       return { ...opened, view, reopening };
     }
@@ -385,7 +438,7 @@ describe('AppSession', () => {
       session.answerFolderMismatch(false);
       await reopening;
 
-      expect(session.state.askingFolderMismatch).toBe(false);
+      expect(session.state.folderMismatch).toBeUndefined();
       expect(session.state.view).toBe(view);
       expect(worker.scanFolder).toHaveBeenCalledOnce();
     });
@@ -396,7 +449,7 @@ describe('AppSession', () => {
       worker.scanFolder.mockImplementationOnce(() => scan.promise);
 
       session.answerFolderMismatch(true);
-      expect(session.state.askingFolderMismatch).toBe(false);
+      expect(session.state.folderMismatch).toBeUndefined();
       await vi.waitFor(() =>
         expect(session.state.view).toEqual({
           kind: 'scanning',
@@ -943,14 +996,51 @@ describe('AppSession', () => {
         'mail',
       );
       await vi.waitFor(() =>
-        expect(session.state.askingFolderMismatch).toBe(true),
+        expect(session.state.folderMismatch).toEqual({ kind: 'other-folder' }),
       );
 
       failWorker();
 
-      expect(session.state.askingFolderMismatch).toBe(false);
+      expect(session.state.folderMismatch).toBeUndefined();
       await reopening;
       expect(worker.scanFolder).toHaveBeenCalledOnce();
+      expect(session.state.view).toEqual(stoppedWorking);
+    });
+
+    it('declines a pending same-name question when the worker fails', async () => {
+      const { session, worker, failWorker, opening } =
+        await askedAboutSameName();
+      worker.assignScan.mockRejectedValue(stopped());
+
+      failWorker();
+
+      expect(session.state.folderMismatch).toBeUndefined();
+      await opening;
+      expect(worker.assignScan).toHaveBeenCalledExactlyOnceWith('mail-2');
+      expect(session.state.view).toEqual(stoppedWorking);
+      expect((await listArchives()).map(({ id }) => id)).toEqual(['mail']);
+    });
+
+    it('asks nothing about a scan that lands after the worker failed', async () => {
+      const scan = deferred<ScanResult>();
+      const { session, worker, failWorker } = await openedArchive(
+        fakeWorker({ scanFolder: () => Promise.resolve(inboxAndSent) }),
+      );
+      await session.close();
+      worker.scanFolder.mockImplementation(() => scan.promise);
+      const asked: unknown[] = [];
+      session.subscribe(() => asked.push(session.state.folderMismatch));
+
+      const opening = session.open(source);
+      await vi.waitFor(() =>
+        expect(worker.scanFolder).toHaveBeenCalledTimes(2),
+      );
+      failWorker();
+      scan.resolve(archiveOnly);
+      await vi.waitFor(() => expect(worker.assignScan).toHaveBeenCalled());
+      await opening;
+
+      expect(asked.filter((mismatch) => mismatch !== undefined)).toEqual([]);
       expect(session.state.view).toEqual(stoppedWorking);
     });
 

@@ -1,7 +1,10 @@
 import type { RememberedArchive } from '../../core/archive/archiveIdentity.ts';
+import type { ScanFingerprint } from '../../core/archive/scanFingerprint.ts';
 
 export interface ArchiveRecord extends RememberedArchive {
   handle?: FileSystemDirectoryHandle;
+  /** The mailboxes of the last scan; absent until a scan stores one. */
+  fingerprint?: ScanFingerprint;
   lastOpenedAt: number;
 }
 
@@ -77,8 +80,9 @@ export function saveArchive(record: ArchiveRecord): Promise<void> {
       await put(database, record);
     } catch {
       // Chromium on file:// throws SecurityError and WebKit UnknownError when storing a handle.
-      const { id, rootName, lastOpenedAt } = record;
-      await put(database, { id, rootName, lastOpenedAt });
+      const withoutHandle = { ...record };
+      delete withoutHandle.handle;
+      await put(database, withoutHandle);
     }
   });
 }

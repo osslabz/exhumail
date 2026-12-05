@@ -1408,6 +1408,27 @@ describe('IndexSession', () => {
       });
     });
 
+    it('does not read from a scan for another archive that landed while the index opened', async () => {
+      const db = await buildQueryCorpus();
+      databases.push(db);
+      const tree = treeOf(queryCorpusMailboxes());
+      const detected = await detectArchive(tree);
+      const session = newSession(() => {
+        session.useScan(tree, detected, 'other');
+        return Promise.resolve({ kind: 'opened', db, storage: 'memory' });
+      });
+
+      await session.open('archive');
+
+      await expect(session.getMessage('archive', 1)).resolves.toMatchObject({
+        kind: 'files-unavailable',
+      });
+      session.assignScan('archive');
+      await expect(session.getMessage('archive', 1)).resolves.toMatchObject({
+        kind: 'loaded',
+      });
+    });
+
     it('forgets the folder on close', async () => {
       const filled = await Promise.all([
         buildQueryCorpus(),
@@ -1657,6 +1678,31 @@ describe('IndexSession', () => {
     await expect(session.startIndex(unconfirmed, silent)).rejects.toThrow(
       'The scan belongs to another archive',
     );
+  });
+
+  it('indexes a scan assigned to another archive', async () => {
+    const session = newSession();
+    const { tree, detected } = await corpusScan();
+    session.useScan(tree, detected, 'a');
+    session.assignScan('b');
+    await session.open('b');
+
+    await expect(
+      session.startIndex(unconfirmed, silent),
+    ).resolves.toMatchObject({ kind: 'finished' });
+  });
+
+  it('refuses to assign without a fresh scan', async () => {
+    const session = newSession();
+    expect(() => session.assignScan('b')).toThrow('No fresh scan to assign');
+    const { tree, detected } = await corpusScan();
+    session.useScan(tree, detected, 'a');
+    await session.open('a');
+    await expect(
+      session.startIndex(unconfirmed, silent),
+    ).resolves.toMatchObject({ kind: 'finished' });
+
+    expect(() => session.assignScan('b')).toThrow('No fresh scan to assign');
   });
 
   it('reports write-failed when the database is full', async () => {

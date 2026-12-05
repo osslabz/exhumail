@@ -1,27 +1,37 @@
 <script lang="ts">
   import ModalDialog from '../dialog/ModalDialog.svelte';
+  import {
+    describeFolderMismatch,
+    type FolderMismatch,
+  } from './folderMismatch';
 
   interface Props {
-    open: boolean;
+    mismatch: FolderMismatch | undefined;
     onanswer: (accepted: boolean) => void;
   }
 
-  const { open, onanswer }: Props = $props();
+  const { mismatch, onanswer }: Props = $props();
+
+  const text = $derived(mismatch && describeFolderMismatch(mismatch));
 </script>
 
 <ModalDialog
-  {open}
+  open={mismatch !== undefined}
   testId="folder-mismatch-dialog"
   labelledBy="folder-mismatch-question"
   onClose={(value) => onanswer(value === 'accept')}
 >
-  <form method="dialog">
-    <p id="folder-mismatch-question">
-      This folder isn't the one this archive was made from. Use it anyway?
-    </p>
-    <button value="cancel">Cancel</button>
-    <button class="primary" value="accept" data-testid="folder-mismatch-accept">
-      Use this folder
-    </button>
-  </form>
+  {#if text}
+    <form method="dialog">
+      <p id="folder-mismatch-question">{text.question}</p>
+      <button value="cancel">{text.decline}</button>
+      <button
+        class="primary"
+        value="accept"
+        data-testid="folder-mismatch-accept"
+      >
+        {text.accept}
+      </button>
+    </form>
+  {/if}
 </ModalDialog>

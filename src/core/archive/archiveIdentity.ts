@@ -18,16 +18,15 @@ export function archiveSlug(rootName: string): string {
   return slug || FALLBACK_SLUG;
 }
 
-export async function resolveArchiveId<R extends RememberedArchive>(
+/** The first of `slug`, `slug-2`, `slug-3`, … that no remembered archive uses. */
+export function freeArchiveId(
   rootName: string,
-  remembered: readonly R[],
-  isSameFolder: (record: R) => Promise<boolean>,
-): Promise<{ id: string; existing?: R }> {
+  remembered: readonly RememberedArchive[],
+): string {
   const slug = archiveSlug(rootName);
+  const used = new Set(remembered.map(({ id }) => id));
   for (let suffix = 1; ; suffix++) {
     const id = suffix === 1 ? slug : `${slug}-${suffix}`;
-    const record = remembered.find((r) => r.id === id);
-    if (!record) return { id };
-    if (await isSameFolder(record)) return { id, existing: record };
+    if (!used.has(id)) return id;
   }
 }

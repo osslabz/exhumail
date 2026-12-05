@@ -2,29 +2,40 @@ import 'fake-indexeddb/auto';
 import type * as Comlink from 'comlink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../../src/core/archive/model.ts';
-import { listArchives } from '../../../../src/ui/archives/archiveStore.ts';
+import { scanFingerprint } from '../../../../src/core/archive/scanFingerprint.ts';
+import {
+  listArchives,
+  saveArchive,
+} from '../../../../src/ui/archives/archiveStore.ts';
 import {
   openFolder,
   reopenFolder,
 } from '../../../../src/ui/archives/openFolder.ts';
 import type { AppWorkerApi, FolderSource } from '../../../../src/worker/api.ts';
-import { counts } from '../../helpers/counts.ts';
+import { detectedMailbox, scanOf, scanWith } from '../../helpers/scans.ts';
 
 const source: FolderSource = { kind: 'files', rootName: 'mail', files: [] };
 
-const scanWith = (mailboxes: number): ScanResult => ({
-  rootName: 'mail',
-  mailboxes: [],
-  tree: { name: 'mail', path: '', mailboxes: [], children: [] },
-  counts: counts({ mailboxes }),
-  unreadablePaths: [],
-  unlistedPaths: [],
-});
-
 const workerReturning = (
   scanFolder: AppWorkerApi['scanFolder'],
+  assignScan = vi.fn<AppWorkerApi['assignScan']>(() => Promise.resolve()),
 ): Comlink.Remote<AppWorkerApi> =>
-  ({ scanFolder }) as unknown as Comlink.Remote<AppWorkerApi>;
+  ({ scanFolder, assignScan }) as unknown as Comlink.Remote<AppWorkerApi>;
+
+// Cloneable, so fake-indexeddb stores it like a real handle; the method stays out of the clone.
+const handleNamed = (
+  name: string,
+  sameEntry: boolean | ((other: FileSystemHandle) => Promise<boolean>),
+) => {
+  const handle = { kind: 'directory', name };
+  Object.defineProperty(handle, 'isSameEntry', {
+    value:
+      typeof sameEntry === 'function'
+        ? sameEntry
+        : () => Promise.resolve(sameEntry),
+  });
+  return handle as unknown as FileSystemDirectoryHandle;
+};
 
 function deleteDatabase(): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -56,13 +67,15 @@ describe('openFolder', () => {
     expect(outcome).toHaveProperty('record', remembered[0]);
   });
 
-  it('keeps one record when the same folder is opened again', async () => {
+  it('keeps one record when a folder with the same name and mailboxes is opened again', async () => {
     const worker = workerReturning(() => Promise.resolve(scanWith(2)));
+    const confirmSameName = vi.fn(() => Promise.resolve(false));
 
-    await openFolder(worker, source);
-    await openFolder(worker, source);
+    await openFolder(worker, source, { confirmSameName });
+    await openFolder(worker, source, { confirmSameName });
 
     expect(await listArchives()).toHaveLength(1);
+    expect(confirmSameName).not.toHaveBeenCalled();
   });
 
   it('keeps the stored handle when the same folder is dropped later', async () => {
@@ -157,19 +170,342 @@ describe('openFolder', () => {
     expect(second).toMatchObject({ archiveId: 'archive-a' });
   });
 
+  describe('a folder with a remembered name', () => {
+    const A = scanOf([
+      detectedMailbox('Inbox', 100),
+      detectedMailbox('Sent', 50),
+    ]);
+    const archive = scanOf([detectedMailbox('Archive', 70)]);
+
+    /** Remembers `source` with the mailboxes of `A`; every later scan finds `next`. */
+    async function rememberA(next: ScanResult) {
+      const scanFolder = vi
+        .fn<AppWorkerApi['scanFolder']>(() => Promise.resolve(next))
+        .mockResolvedValueOnce(A);
+      const assignScan = vi.fn<AppWorkerApi['assignScan']>(() =>
+        Promise.resolve(),
+      );
+      const worker = workerReturning(scanFolder, assignScan);
+      await openFolder(worker, source);
+      return { worker, assignScan };
+    }
+
+    it('keeps both when the user declines', async () => {
+      const scanFolder = vi
+        .fn<AppWorkerApi['scanFolder']>()
+        .mockResolvedValueOnce(A)
+        .mockResolvedValueOnce(archive);
+      const assignScan = vi.fn<AppWorkerApi['assignScan']>(() =>
+        Promise.resolve(),
+      );
+      const worker = workerReturning(scanFolder, assignScan);
+      await openFolder(worker, source);
+
+      const outcome = await openFolder(worker, source, {
+        confirmSameName: () => Promise.resolve(false),
+      });
+
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+      expect(scanFolder.mock.calls[1]?.[1]).toBe('mail');
+      expect(assignScan).toHaveBeenCalledExactlyOnceWith('mail-2');
+      const records = await listArchives();
+      expect(records.map(({ id }) => id).sort()).toEqual(['mail', 'mail-2']);
+      expect(records.find(({ id }) => id === 'mail')?.fingerprint).toEqual(
+        scanFingerprint(A.mailboxes),
+      );
+    });
+
+    it('opens a folder that gained mail and mailboxes as the same archive without asking', async () => {
+      const grown = scanOf([
+        detectedMailbox('Inbox', 120),
+        detectedMailbox('Sent', 50),
+        detectedMailbox('Projects', 10),
+      ]);
+      const { worker } = await rememberA(grown);
+      const confirmSameName = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await openFolder(worker, source, { confirmSameName });
+
+      expect(confirmSameName).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(scanFingerprint(grown.mailboxes));
+    });
+
+    it('asks before updating an archive whose mailboxes shrank', async () => {
+      const shrunk = scanOf([
+        detectedMailbox('Inbox', 90),
+        detectedMailbox('Sent', 50),
+      ]);
+      const { worker, assignScan } = await rememberA(shrunk);
+      const confirmSameName = vi.fn(() => Promise.resolve(true));
+
+      const outcome = await openFolder(worker, source, { confirmSameName });
+
+      expect(confirmSameName).toHaveBeenCalledExactlyOnceWith('mail');
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+      expect(assignScan).not.toHaveBeenCalled();
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(
+        scanFingerprint(shrunk.mailboxes),
+      );
+    });
+
+    it('keeps only the scanned mailboxes after an update', async () => {
+      const changed = {
+        ...scanOf([detectedMailbox('Inbox', 90)]),
+        unreadablePaths: ['Sent'],
+      };
+      const { worker } = await rememberA(changed);
+
+      await openFolder(worker, source, {
+        confirmSameName: () => Promise.resolve(true),
+      });
+
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(
+        scanFingerprint(changed.mailboxes),
+      );
+    });
+
+    it('asks once after a mailbox shrank, then not again after the update', async () => {
+      const { worker } = await rememberA(
+        scanOf([detectedMailbox('Inbox', 90), detectedMailbox('Sent', 50)]),
+      );
+      const confirmSameName = vi.fn(() => Promise.resolve(true));
+
+      await openFolder(worker, source, { confirmSameName });
+      const outcome = await openFolder(worker, source, { confirmSameName });
+
+      expect(confirmSameName).toHaveBeenCalledOnce();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+    });
+
+    it('asks before updating an archive that lost a mailbox', async () => {
+      const { worker } = await rememberA(
+        scanOf([detectedMailbox('Inbox', 100)]),
+      );
+      const confirmSameName = vi.fn(() => Promise.resolve(true));
+
+      await openFolder(worker, source, { confirmSameName });
+
+      expect(confirmSameName).toHaveBeenCalledExactlyOnceWith('mail');
+    });
+
+    it('opens the same folder with a mailbox it cannot read as the same archive without asking', async () => {
+      const { worker, assignScan } = await rememberA({
+        ...scanOf([detectedMailbox('Inbox', 100)]),
+        unreadablePaths: ['Sent'],
+      });
+      const confirmSameName = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await openFolder(worker, source, { confirmSameName });
+
+      expect(confirmSameName).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+      expect(assignScan).not.toHaveBeenCalled();
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(scanFingerprint(A.mailboxes));
+    });
+
+    it('asks about a remembered archive with an empty fingerprint', async () => {
+      await saveArchive({
+        id: 'mail',
+        rootName: 'mail',
+        fingerprint: [],
+        lastOpenedAt: 1,
+      });
+      const confirmSameName = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await openFolder(
+        workerReturning(() => Promise.resolve(A)),
+        source,
+        { confirmSameName },
+      );
+
+      expect(confirmSameName).toHaveBeenCalledExactlyOnceWith('mail');
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+    });
+
+    it('keeps both without asking when nobody can be asked', async () => {
+      const { worker } = await rememberA(archive);
+
+      const outcome = await openFolder(worker, source);
+
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+    });
+
+    it('matches the same-named archive whose mailboxes match', async () => {
+      await saveArchive({
+        id: 'mail',
+        rootName: 'mail',
+        fingerprint: scanFingerprint(A.mailboxes),
+        lastOpenedAt: 1,
+      });
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        fingerprint: scanFingerprint(archive.mailboxes),
+        lastOpenedAt: 2,
+      });
+      const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+        Promise.resolve(A),
+      );
+      const assignScan = vi.fn<AppWorkerApi['assignScan']>(() =>
+        Promise.resolve(),
+      );
+      const confirmSameName = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await openFolder(
+        workerReturning(scanFolder, assignScan),
+        source,
+        { confirmSameName },
+      );
+
+      expect(confirmSameName).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+      expect(scanFolder).toHaveBeenCalledExactlyOnceWith(source, 'mail-2');
+      expect(assignScan).toHaveBeenCalledExactlyOnceWith('mail');
+    });
+
+    it('finds a same-named archive past a removed one', async () => {
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        fingerprint: scanFingerprint(A.mailboxes),
+        lastOpenedAt: 1,
+      });
+      const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+        Promise.resolve(A),
+      );
+      const assignScan = vi.fn<AppWorkerApi['assignScan']>(() =>
+        Promise.resolve(),
+      );
+
+      const outcome = await openFolder(
+        workerReturning(scanFolder, assignScan),
+        source,
+      );
+
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+      expect(scanFolder).toHaveBeenCalledExactlyOnceWith(source, 'mail-2');
+      expect(assignScan).not.toHaveBeenCalled();
+      expect(await listArchives()).toHaveLength(1);
+    });
+
+    it('treats a remembered archive without a fingerprint as matching and stores one', async () => {
+      await saveArchive({ id: 'mail', rootName: 'mail', lastOpenedAt: 1 });
+      const other = scanOf([detectedMailbox('Other', 1)]);
+      const confirmSameName = vi.fn(() => Promise.resolve(false));
+
+      const outcome = await openFolder(
+        workerReturning(() => Promise.resolve(other)),
+        source,
+        { confirmSameName },
+      );
+
+      expect(confirmSameName).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail' });
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(scanFingerprint(other.mailboxes));
+    });
+
+    it('gives a same-named folder with another handle its own id without asking', async () => {
+      const scanFolder = vi
+        .fn<AppWorkerApi['scanFolder']>()
+        .mockResolvedValueOnce(A)
+        .mockResolvedValueOnce(archive);
+      const worker = workerReturning(scanFolder);
+      await openFolder(worker, {
+        kind: 'handle',
+        handle: handleNamed('mail', true),
+      });
+      const confirmSameName = vi.fn(() => Promise.resolve(true));
+
+      const outcome = await openFolder(
+        worker,
+        { kind: 'handle', handle: handleNamed('mail', false) },
+        { confirmSameName },
+      );
+
+      expect(confirmSameName).not.toHaveBeenCalled();
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+    });
+
+    it("finds a folder bound to another name by its handle and keeps the archive's name", async () => {
+      await saveArchive({
+        id: 'reader-cases',
+        rootName: 'reader-cases',
+        handle: {
+          kind: 'directory',
+          name: 'thebat-mail',
+        } as unknown as FileSystemDirectoryHandle,
+        lastOpenedAt: 1,
+      });
+      const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+        Promise.resolve(scanWith(2, 'thebat-mail')),
+      );
+      const bound: FolderSource = {
+        kind: 'handle',
+        handle: handleNamed('thebat-mail', true),
+      };
+
+      const outcome = await openFolder(workerReturning(scanFolder), bound);
+
+      expect(scanFolder).toHaveBeenCalledExactlyOnceWith(bound, 'reader-cases');
+      expect(outcome).toMatchObject({
+        kind: 'opened',
+        archiveId: 'reader-cases',
+      });
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.rootName).toBe('reader-cases');
+    });
+
+    it('remembers a folder found by its handle past one it could not compare', async () => {
+      await saveArchive({
+        id: 'mail',
+        rootName: 'mail',
+        handle: handleNamed('unreachable', false),
+        lastOpenedAt: 2,
+      });
+      await saveArchive({
+        id: 'mail-2',
+        rootName: 'mail',
+        handle: handleNamed('mail', true),
+        lastOpenedAt: 1,
+      });
+      const picked = handleNamed('mail', (other) =>
+        other.name === 'mail'
+          ? Promise.resolve(true)
+          : Promise.reject(new Error('gone')),
+      );
+      const scanFolder = vi.fn<AppWorkerApi['scanFolder']>(() =>
+        Promise.resolve(A),
+      );
+
+      const outcome = await openFolder(workerReturning(scanFolder), {
+        kind: 'handle',
+        handle: picked,
+      });
+
+      expect(scanFolder.mock.calls[0]?.[1]).toBe('mail-2');
+      expect(outcome).toMatchObject({ kind: 'opened', archiveId: 'mail-2' });
+      const saved = (await listArchives()).find(({ id }) => id === 'mail-2');
+      expect(saved?.lastOpenedAt).toBeGreaterThan(1);
+      expect(saved?.fingerprint).toEqual(scanFingerprint(A.mailboxes));
+    });
+  });
+
   describe('reopening the folder of an archive', () => {
     const archiveSource: FolderSource = {
       ...source,
       rootName: 'Archive A',
-    };
-
-    // Cloneable, so fake-indexeddb stores it like a real handle; the method stays out of the clone.
-    const handleNamed = (name: string, sameEntry: boolean) => {
-      const handle = { kind: 'directory', name };
-      Object.defineProperty(handle, 'isSameEntry', {
-        value: () => Promise.resolve(sameEntry),
-      });
-      return handle as unknown as FileSystemDirectoryHandle;
     };
 
     async function rememberArchiveA() {
@@ -288,6 +624,61 @@ describe('openFolder', () => {
         rootName: 'Archive A',
       });
       expect(records[0]?.handle).toMatchObject({ name: 'Other' });
+    });
+
+    it('stores the fingerprint of the folder it binds', async () => {
+      const { worker, scanFolder } = await rememberArchiveA();
+      const bound = scanOf([detectedMailbox('Archive', 70)], 'Other');
+      scanFolder.mockResolvedValueOnce(bound);
+
+      await reopenFolder(
+        worker,
+        { kind: 'handle', handle: handleNamed('Other', false) },
+        'archive-a',
+        () => Promise.resolve(true),
+      );
+
+      const records = await listArchives();
+      expect(records).toHaveLength(1);
+      expect(records[0]?.fingerprint).toEqual(scanFingerprint(bound.mailboxes));
+    });
+
+    describe('with a remembered mailbox it cannot read', () => {
+      const unreadableBox2 = {
+        ...scanWith(1, 'Archive A'),
+        unreadablePaths: ['box-2'],
+      };
+
+      it('keeps the remembered mailbox for its own folder', async () => {
+        const { worker, scanFolder } = await rememberArchiveA();
+        scanFolder.mockResolvedValueOnce(unreadableBox2);
+
+        await reopenFolder(worker, archiveSource, 'archive-a', () =>
+          Promise.resolve(false),
+        );
+
+        const [record] = await listArchives();
+        expect(record?.fingerprint).toEqual(
+          scanFingerprint(scanWith(2).mailboxes),
+        );
+      });
+
+      it('keeps only the scanned mailboxes for a confirmed other folder', async () => {
+        const { worker, scanFolder } = await rememberArchiveA();
+        scanFolder.mockResolvedValueOnce(unreadableBox2);
+
+        await reopenFolder(
+          worker,
+          { kind: 'handle', handle: handleNamed('Other', false) },
+          'archive-a',
+          () => Promise.resolve(true),
+        );
+
+        const [record] = await listArchives();
+        expect(record?.fingerprint).toEqual(
+          scanFingerprint(unreadableBox2.mailboxes),
+        );
+      });
     });
   });
 

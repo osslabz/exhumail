@@ -233,6 +233,30 @@ export function writeTwoMessageArchive(parentDir: string): string {
   return archiveDir;
 }
 
+function writeKeeperMail(
+  parentDir: string,
+  year: string,
+  mailbox: string,
+): string {
+  const archiveDir = createArchiveDir(
+    createArchiveDir(parentDir, year),
+    'Mail',
+  );
+  writeFileSync(join(archiveDir, mailbox), twoMessageMailbox(false));
+  return archiveDir;
+}
+
+/** `2015/Mail` with an Inbox of `Keeper` and `2019/Mail` with an Archive of `Keeper`: two folders of one name and other mailboxes. */
+export function writeSameNamedFolders(parentDir: string): {
+  first: string;
+  second: string;
+} {
+  return {
+    first: writeKeeperMail(parentDir, '2015', 'Inbox'),
+    second: writeKeeperMail(parentDir, '2019', 'Archive'),
+  };
+}
+
 export const HUGE_MESSAGE_BYTES = 6_000_000;
 
 /** An Inbox with one message of about `HUGE_MESSAGE_BYTES`, more than the Source view shows. */

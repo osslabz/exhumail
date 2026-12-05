@@ -75,6 +75,8 @@ export interface AppWorkerApi {
   initStorage(): Promise<StorageStatus>;
   /** `archiveId` is the archive the folder belongs to; `startIndex` refuses the scan for any other open index. */
   scanFolder(source: FolderSource, archiveId: string): Promise<ScanResult>;
+  /** Gives the latest scan to `archiveId` once the UI has decided which archive the folder is; rejects without a fresh scan. */
+  assignScan(archiveId: string): Promise<void>;
   openIndex(
     archiveId: string,
     options?: OpenIndexOptions,

@@ -1,7 +1,8 @@
 import type { DetectedMailbox } from '../archive/model';
+import { treeWalkOf, type TreeWalk } from '../archive/scanCoverage';
 import { isSkippedDirectory } from '../archive/skipLists';
 import type { SourceEntry, SourceTree } from '../source/sourceTree';
-import type { IndexSource, TreeWalk } from './types';
+import type { IndexSource } from './types';
 
 const missingFromTree = (): Promise<never> =>
   Promise.reject(new Error('File is no longer in the folder'));
@@ -58,11 +59,5 @@ export function pairIndexSources(
           blob: () => entry.blob(),
         };
   });
-  const unreadable = new Set(unreadablePaths);
-  const walk: TreeWalk = {
-    isUnreadable: (path) => unreadable.has(path),
-    isUnlisted: (path) =>
-      unlistedPaths.some((directory) => path.startsWith(`${directory}/`)),
-  };
-  return { sources, walk };
+  return { sources, walk: treeWalkOf(unreadablePaths, unlistedPaths) };
 }

@@ -55,13 +55,24 @@ describe('archive store', () => {
     expect(await listArchives()).toEqual([saved]);
   });
 
+  it('keeps the fingerprint', async () => {
+    const saved = {
+      ...record('mail', 1),
+      fingerprint: [{ path: 'Inbox', size: 1 }],
+    };
+    await saveArchive(saved);
+    expect(await listArchives()).toEqual([saved]);
+  });
+
   it("keeps the record without its handle when the handle can't be stored", async () => {
+    const fingerprint = [{ path: 'Inbox', size: 1 }];
     await saveArchive({
       ...record('mail', 1),
       handle: (() => {}) as unknown as FileSystemDirectoryHandle,
+      fingerprint,
     });
     const [stored] = await listArchives();
-    expect(stored).toEqual(record('mail', 1));
+    expect(stored).toEqual({ ...record('mail', 1), fingerprint });
     expect('handle' in stored).toBe(false);
   });
 

@@ -18,6 +18,8 @@ export function messageDocument(
   return (
     '<!doctype html><html><head><meta charset="utf-8">' +
     `<meta http-equiv="Content-Security-Policy" content="${messageFrameCsp(options.allowRemoteImages)}">` +
+    // The policy leaves DNS prefetch of link hosts open, which may tell a resolver the mail was opened.
+    '<meta http-equiv="x-dns-prefetch-control" content="off">' +
     '<meta name="color-scheme" content="light">' +
     `${head}</head><body>${body}</body></html>`
   );

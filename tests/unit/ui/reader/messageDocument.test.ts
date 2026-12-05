@@ -19,7 +19,7 @@ describe('messageFrameCsp', () => {
 });
 
 describe('messageDocument', () => {
-  it('puts the policy first in the head', () => {
+  it('puts the policy first and turns DNS prefetch off', () => {
     expect(
       messageDocument(
         { head: '<style>p{}</style>', body: '<p>x</p>' },
@@ -28,6 +28,7 @@ describe('messageDocument', () => {
     ).toBe(
       '<!doctype html><html><head><meta charset="utf-8">' +
         '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'; font-src data:">' +
+        '<meta http-equiv="x-dns-prefetch-control" content="off">' +
         '<meta name="color-scheme" content="light">' +
         '<style>p{}</style></head><body><p>x</p></body></html>',
     );

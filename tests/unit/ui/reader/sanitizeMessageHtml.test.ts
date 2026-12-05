@@ -86,6 +86,20 @@ describe('sanitizeMessageHtml', () => {
     expect(out).toContain('text');
   });
 
+  it('drops prefetch controls and resource hints in head and body', () => {
+    const hints =
+      '<meta http-equiv="x-dns-prefetch-control" content="on">' +
+      '<link rel="dns-prefetch" href="https://remote.exhumail.test/">' +
+      '<link rel="preconnect" href="https://remote.exhumail.test/">' +
+      '<link rel="prefetch" href="https://remote.exhumail.test/p.png">' +
+      '<link rel="prerender" href="https://remote.exhumail.test/page">';
+    const { head, body } = sanitize(
+      `<html><head>${hints}</head><body><p>text</p>${hints}</body></html>`,
+    );
+    expect(head).toBe('');
+    expect(body).toBe('<p>text</p>');
+  });
+
   it('opens every link in a new browsing context', () => {
     const body = bodyOf(
       '<a id="a" href="https://remote.exhumail.test/x" target="_self" rel="opener">a</a>' +

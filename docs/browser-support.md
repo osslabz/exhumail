@@ -152,6 +152,8 @@ Both builds also allow what the message frame needs. The reader renders mail HTM
 
 No `frame-src` source was needed. A `srcdoc` frame is governed by `default-src` and rendered without a `frame-src` or `child-src` report in the hosted build in Chromium, Firefox and WebKit, and in the single-file build in Chromium.
 
+The frame also sets `x-dns-prefetch-control` to off, which takes effect where the browser offers that control, and the sanitizer drops resource hints (`dns-prefetch`, `preconnect`, `prefetch`, `prerender`).
+
 The single-file build needed these additions, because everything is inlined:
 
 - `script-src 'unsafe-inline'`: the app script is inlined in the HTML.

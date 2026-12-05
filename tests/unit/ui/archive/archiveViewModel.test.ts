@@ -5,6 +5,7 @@ import {
 } from '../../../../src/core/archive/model.ts';
 import type { IndexedMailbox } from '../../../../src/core/index/indexReport.ts';
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
 import type { FolderCount } from '../../../../src/core/query/folderCounts.ts';
 import type {
@@ -37,6 +38,7 @@ import type {
   StartIndexOptions,
 } from '../../../../src/worker/indexSession.ts';
 import { counts } from '../../helpers/counts.ts';
+import { defined } from '../../helpers/defined.ts';
 import { rowWith } from '../../helpers/messageRow.ts';
 import { REFUSAL } from '../../helpers/refusedReadError.ts';
 
@@ -202,6 +204,14 @@ function modelWith({ openOutcome, ...options }: ModelSetup = {}) {
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
+/** Fails at the call when the newest fake call the test settles was never made. */
+function newest<T>(calls: readonly T[], count: number): T {
+  if (calls.length !== count) {
+    throw new Error(`expected ${count} calls, got ${calls.length}`);
+  }
+  return elementAt(calls, count - 1);
+}
+
 /** A scanned folder of `mailboxBytes` whose tree holds an Inbox. */
 const scanWith = (mailboxBytes = 0): ScanResult => ({
   rootName: 'mail',
@@ -241,8 +251,8 @@ const fakeStorage = () => ({
 async function listedModel(setup: ModelSetup = {}) {
   const fixture = modelWith(setup);
   await fixture.openIndex();
-  fixture.worker.searches[0]?.resolve();
-  fixture.worker.folderCalls[0]?.resolve([]);
+  elementAt(fixture.worker.searches, 0).resolve();
+  elementAt(fixture.worker.folderCalls, 0).resolve([]);
   await settle();
   return fixture;
 }
@@ -402,7 +412,9 @@ describe('ArchiveViewModel', () => {
     expect(worker.searches.at(-1)?.request).toMatchObject({
       includeDeleted: true,
     });
-    worker.folderCalls.at(-1)?.resolve([{ folderPath: 'Inbox', messages: 3 }]);
+    newest(worker.folderCalls, 2).resolve([
+      { folderPath: 'Inbox', messages: 3 },
+    ]);
     await settle();
     expect(model.state.folderCounts).toEqual(new Map([['Inbox', 3]]));
   });
@@ -412,9 +424,13 @@ describe('ArchiveViewModel', () => {
     await openIndex();
     model.setIncludeDeleted(true);
     const [first, second] = worker.folderCalls;
-    second?.resolve([{ folderPath: 'Inbox', messages: 5 }]);
+    defined(second, 'the second folder count').resolve([
+      { folderPath: 'Inbox', messages: 5 },
+    ]);
     await settle();
-    first?.resolve([{ folderPath: 'Inbox', messages: 2 }]);
+    defined(first, 'the first folder count').resolve([
+      { folderPath: 'Inbox', messages: 2 },
+    ]);
     await settle();
     expect(model.state.folderCounts).toEqual(new Map([['Inbox', 5]]));
   });
@@ -422,10 +438,12 @@ describe('ArchiveViewModel', () => {
   it('keeps the last counts when counting fails', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
-    worker.folderCalls[0]?.resolve([{ folderPath: 'Inbox', messages: 2 }]);
+    elementAt(worker.folderCalls, 0).resolve([
+      { folderPath: 'Inbox', messages: 2 },
+    ]);
     await settle();
     model.setIncludeDeleted(true);
-    worker.folderCalls[1]?.reject(new Error('locked'));
+    elementAt(worker.folderCalls, 1).reject(new Error('locked'));
     await settle();
     expect(model.state.folderCounts).toEqual(new Map([['Inbox', 2]]));
   });
@@ -434,7 +452,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
     const before = model.state.list;
-    worker.searches[0]?.resolve();
+    elementAt(worker.searches, 0).resolve();
     await settle();
     expect(model.state.list.total).toBe(1000);
     expect(model.state.list.rowAt(0)?.id).toBe(0);
@@ -444,10 +462,12 @@ describe('ArchiveViewModel', () => {
   it('keeps the list state when only the counts change', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
-    worker.searches[0]?.resolve();
+    elementAt(worker.searches, 0).resolve();
     await settle();
     const list = model.state.list;
-    worker.folderCalls[0]?.resolve([{ folderPath: 'Inbox', messages: 3 }]);
+    elementAt(worker.folderCalls, 0).resolve([
+      { folderPath: 'Inbox', messages: 3 },
+    ]);
     await settle();
     expect(model.state.folderCounts).toEqual(new Map([['Inbox', 3]]));
     expect(model.state.list).toBe(list);
@@ -456,7 +476,7 @@ describe('ArchiveViewModel', () => {
   it('shows no count and no warnings while a different filter loads', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();
-    worker.searches[0]?.resolve({ warnings: [WARNING] });
+    elementAt(worker.searches, 0).resolve({ warnings: [WARNING] });
     await settle();
     expect(model.state.resultCount).toBe(describeMessageCount(1000));
     expect(model.state.warnings).toEqual([WARNING]);
@@ -542,7 +562,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);
     model.setQuery('b');
-    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_THREE });
     await settle();
     expect(model.state.list.rowAt(8)?.id).toBe(5);
     expect(model.followSelectedRow()).toBe(0);
@@ -552,7 +572,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);
     void model.refreshList();
-    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_THREE });
     await settle();
     expect(model.followSelectedRow()).toBe(3);
   });
@@ -561,21 +581,21 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel();
     model.showRows({ start: 250, end: 260 });
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
-    worker.searches.at(-1)?.resolve();
+    newest(worker.searches, 2).resolve();
     await settle();
     model.select(250, 250);
 
     // Three new messages arrive at the top while only the first page is on screen.
     model.showRows({ start: 0, end: 10 });
     void model.refreshList();
-    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    newest(worker.searches, 3).resolve({ rows: ROWS_SHIFTED_BY_THREE });
     await settle();
     expect(model.followSelectedRow()).toBe(0);
 
     const moved = model.moveSelection('next-message', 10);
     await settle();
     expect(worker.searches.at(-1)?.request).toMatchObject({ offset: 200 });
-    worker.searches.at(-1)?.resolve({
+    newest(worker.searches, 4).resolve({
       rows: Array.from({ length: PAGE_SIZE }, (_, i) => rowWith(197 + i)),
     });
     await expect(moved).resolves.toBe(251);
@@ -586,7 +606,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);
     void model.refreshList();
-    worker.searches.at(-1)?.resolve({ rows: ROWS_SHIFTED_BY_THREE });
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_THREE });
     await settle();
     const listener = vi.fn();
     model.subscribe(listener);
@@ -602,7 +622,7 @@ describe('ArchiveViewModel', () => {
 
     model.dispose();
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
 
     expect(worker.messages.map(({ id }) => id)).toEqual([7]);
@@ -619,8 +639,10 @@ describe('ArchiveViewModel', () => {
 
     model.dispose();
     await vi.advanceTimersByTimeAsync(FOLDER_KEY_DELAY_MS);
-    worker.searches[0]?.resolve();
-    worker.folderCalls[0]?.resolve([{ folderPath: 'Inbox', messages: 3 }]);
+    elementAt(worker.searches, 0).resolve();
+    elementAt(worker.folderCalls, 0).resolve([
+      { folderPath: 'Inbox', messages: 3 },
+    ]);
     await settle();
 
     expect(worker.searches).toHaveLength(searches);
@@ -643,17 +665,17 @@ describe('ArchiveViewModel', () => {
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
     model.reader.toggleSource();
     model.setIncludeDeleted(true);
-    worker.searches.at(-1)?.resolve();
+    newest(worker.searches, 2).resolve();
     await settle();
-    worker.runs[0]?.onProgress(PROGRESS);
-    worker.searches.at(-1)?.resolve();
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
+    newest(worker.searches, 3).resolve();
     await settle();
     await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS);
     // Waits in the list's refresh throttle.
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     model.select(3, 3);
     void model.moveSelection('last-message', 10);
-    const moveSearch = worker.searches.at(-1);
+    const moveSearch = newest(worker.searches, 4);
     void model.refreshList();
     void model.refreshList();
     model.showRows({ start: 300, end: 330 });
@@ -666,16 +688,16 @@ describe('ArchiveViewModel', () => {
 
     model.dispose();
     // Once another archive is open, the worker refuses what this one still has in flight.
-    worker.searches.at(-1)?.reject(REFUSAL);
+    newest(worker.searches, 5).reject(REFUSAL);
     worker.sources.forEach((source) => source.reject(REFUSAL));
-    moveSearch?.resolve();
+    moveSearch.resolve();
     worker.searches.forEach((search) => search.resolve());
     worker.folderCalls.forEach((call) =>
       call.resolve([{ folderPath: 'Inbox', messages: 3 }]),
     );
     worker.messages.forEach((message) => message.resolve(NOT_FOUND));
-    worker.runs[0]?.onProgress(PROGRESS);
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
     model.select(9, 9);
@@ -709,7 +731,7 @@ describe('ArchiveViewModel', () => {
     // A failed run leaves nothing going, so only the disposed check holds back a retry.
     const failed = modelWith({ scan: scanWith() });
     await failed.openIndex();
-    failed.worker.runs[0]?.reject(new Error('boom'));
+    elementAt(failed.worker.runs, 0).reject(new Error('boom'));
     await settle();
     failed.model.dispose();
     failed.model.startIndexing();
@@ -722,7 +744,7 @@ describe('ArchiveViewModel', () => {
     await openIndex();
     model.select(7, 0);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
 
     model.reader.toggleSource();
@@ -802,7 +824,7 @@ describe('ArchiveViewModel', () => {
       storage: persistent,
     });
     await model.open();
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
     model.startIndexing();
     await settle();
@@ -854,7 +876,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = modelWith({ scan: scanWith() });
     await model.open();
     expect(model.state.showMemoryWarning).toBe(false);
-    worker.runs[0]?.resolve({
+    elementAt(worker.runs, 0).resolve({
       kind: 'needs-memory-confirmation',
       mailboxBytes: 5,
     });
@@ -873,12 +895,12 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(5, 5);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
 
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
 
     expect(model.state.index.state).toEqual({ kind: 'complete' });
@@ -891,7 +913,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(5, 5);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
@@ -905,7 +927,7 @@ describe('ArchiveViewModel', () => {
     expect(worker.folderCalls).toHaveLength(folderCalls);
     expect(worker.searches).toHaveLength(searches);
 
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
 
     expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
@@ -917,12 +939,12 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(5, 5);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
 
-    worker.runs[0]?.resolve({
+    elementAt(worker.runs, 0).resolve({
       kind: 'needs-memory-confirmation',
       mailboxBytes: 5,
     });
@@ -937,12 +959,12 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
     model.select(5, 5);
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
-    worker.messages[0]?.resolve(NOT_FOUND);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
     await settle();
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
 
-    worker.runs[0]?.resolve({ kind: 'already-running' });
+    elementAt(worker.runs, 0).resolve({ kind: 'already-running' });
     await settle();
 
     expect(model.state.index.state).toEqual({
@@ -956,11 +978,11 @@ describe('ArchiveViewModel', () => {
 
   it('starts a new run when a failed one is tried again', async () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
-    worker.runs[0]?.reject(new Error('boom'));
+    elementAt(worker.runs, 0).reject(new Error('boom'));
     await settle();
     expect(model.state.index.state.kind).toBe('failed');
-    worker.searches.at(-1)?.resolve();
-    worker.folderCalls.at(-1)?.resolve([]);
+    newest(worker.searches, 2).resolve();
+    newest(worker.folderCalls, 2).resolve([]);
     await settle();
     const searches = worker.searches.length;
     const folderCalls = worker.folderCalls.length;
@@ -971,7 +993,7 @@ describe('ArchiveViewModel', () => {
     expect(worker.folderCalls).toHaveLength(folderCalls);
     expect(worker.searches).toHaveLength(searches);
 
-    worker.runs[1]?.resolve(FINISHED);
+    elementAt(worker.runs, 1).resolve(FINISHED);
     await settle();
 
     expect(worker.runs).toHaveLength(2);
@@ -984,14 +1006,14 @@ describe('ArchiveViewModel', () => {
     const { worker } = await listedModel({ scan: scanWith() });
     const searches = worker.searches.length;
 
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     expect(worker.searches).toHaveLength(searches + 1);
-    worker.searches.at(-1)?.resolve();
+    newest(worker.searches, 2).resolve();
     await settle();
     await vi.advanceTimersByTimeAsync(500);
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     await vi.advanceTimersByTimeAsync(500);
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     await vi.advanceTimersByTimeAsync(LIST_REFRESH_MS - 1000 - 1);
     expect(worker.searches).toHaveLength(searches + 1);
     await vi.advanceTimersByTimeAsync(1);
@@ -1000,17 +1022,17 @@ describe('ArchiveViewModel', () => {
 
   it('refreshes the list once when a run ends while a progress refresh waits', async () => {
     const { worker } = await listedModel({ scan: scanWith() });
-    worker.runs[0]?.onProgress(PROGRESS);
-    worker.searches.at(-1)?.resolve();
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
+    newest(worker.searches, 2).resolve();
     await settle();
     await vi.advanceTimersByTimeAsync(PROGRESS_INTERVAL_MS);
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     const searches = worker.searches.length;
 
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
     expect(worker.searches).toHaveLength(searches + 1);
-    worker.searches.at(-1)?.resolve();
+    newest(worker.searches, 3).resolve();
     await settle();
     await vi.advanceTimersByTimeAsync(LIST_REFRESH_MS);
 
@@ -1019,18 +1041,18 @@ describe('ArchiveViewModel', () => {
 
   it('refreshes the list at once on the first progress of the next run', async () => {
     const { model, worker } = await listedModel({ scan: scanWith() });
-    worker.runs[0]?.onProgress(PROGRESS);
-    worker.searches.at(-1)?.resolve();
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
+    newest(worker.searches, 2).resolve();
     await settle();
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
-    worker.searches.at(-1)?.resolve();
-    worker.folderCalls.at(-1)?.resolve([]);
+    newest(worker.searches, 3).resolve();
+    newest(worker.folderCalls, 2).resolve([]);
     await settle();
     model.startIndexing();
     const searches = worker.searches.length;
 
-    worker.runs[1]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 1).onProgress(PROGRESS);
 
     expect(worker.searches).toHaveLength(searches + 1);
   });
@@ -1041,14 +1063,14 @@ describe('ArchiveViewModel', () => {
     const report = index.report;
     expect(report).toBeDefined();
 
-    worker.runs[0]?.onProgress(PROGRESS);
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
     expect(model.state.index).not.toBe(index);
     expect(model.state.index.progress).toEqual(PROGRESS);
     expect(model.state.index.report).toBe(report);
     expect(model.state.searchFolders).toBe(searchFolders);
     expect(model.state.emptyList).toBe(emptyList);
 
-    worker.runs[0]?.resolve(FINISHED);
+    elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
     expect(model.state.index.report).toEqual(report);
     expect(model.state.index.report).not.toBe(report);
@@ -1103,7 +1125,7 @@ describe('ArchiveViewModel', () => {
     model.setQuery('x');
     model.selectFolder('Inbox');
     await model.open();
-    worker.searches.at(-1)?.resolve({ rows: [], total: 0 });
+    newest(worker.searches, 1).resolve({ rows: [], total: 0 });
     await settle();
     expect(model.state.emptyList).toEqual({
       text: 'No messages match this search in Inbox.',
@@ -1115,7 +1137,7 @@ describe('ArchiveViewModel', () => {
       text: 'No messages match this search in Inbox.',
       offerAllFolders: true,
     });
-    worker.searches.at(-1)?.resolve({ rows: [], total: 0 });
+    newest(worker.searches, 2).resolve({ rows: [], total: 0 });
     await settle();
     expect(model.state.index.state).toEqual({ kind: 'running' });
     expect(model.state.emptyList).toEqual({

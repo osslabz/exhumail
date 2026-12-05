@@ -94,7 +94,9 @@ function fakeConnections(...workers: ReturnType<typeof fakeWorker>[]) {
     };
   };
   const failWorker = (index = 0) =>
-    connections[index]?.onFailure(new WorkerFailedError(WORKER_STOPPED));
+    elementAt(connections, index).onFailure(
+      new WorkerFailedError(WORKER_STOPPED),
+    );
   return { connect, connections, failWorker };
 }
 

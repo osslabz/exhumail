@@ -139,7 +139,9 @@ const expectations: Record<
   duplicates: {
     count: 3,
     check: ({ raw, hashes }) => {
-      expect(hashes[0]).toBe(hashes[1]);
+      expect(defined(hashes[0], 'the first hash')).toBe(
+        defined(hashes[1], 'the second hash'),
+      );
       expect(hashes[2]).not.toBe(hashes[0]);
       expect(elementAt(raw, 0).offset).not.toBe(elementAt(raw, 1).offset);
     },

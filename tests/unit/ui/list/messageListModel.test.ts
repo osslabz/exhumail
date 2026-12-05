@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
 import type { SearchResponse } from '../../../../src/core/query/searchMessages.ts';
 import {
@@ -86,7 +87,7 @@ describe('MessageListModel', () => {
     const model = new MessageListModel(fetchPage, () => {});
     const done = model.setFilter(filterOf(), { start: 0, end: 0 });
     expect(calls.map((c) => [c.offset, c.withTotal])).toEqual([[0, true]]);
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await done;
     expect(model.total).toBe(1000);
   });
@@ -95,12 +96,12 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 50 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const a = model.load({ start: 90, end: 150 });
     const b = model.load({ start: 100, end: 150 });
     expect(calls).toHaveLength(2);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await Promise.all([a, b]);
     await model.load({ start: 100, end: 150 });
     expect(calls).toHaveLength(2);
@@ -117,7 +118,7 @@ describe('MessageListModel', () => {
     });
     const done = model.setFilter(filter, { start: 0, end: 10 });
     expect(calls[0]?.filter).toEqual(filter);
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await done;
     expect(model.filter).toEqual(filter);
   });
@@ -127,19 +128,19 @@ describe('MessageListModel', () => {
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 50 });
     expect(calls.map((c) => c.withTotal)).toEqual([true]);
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     expect([model.total, model.hiddenDeleted]).toEqual([1000, 3]);
 
     const second = model.load({ start: 100, end: 150 });
     expect(calls.map((c) => c.withTotal)).toEqual([true, false]);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await second;
     expect([model.total, model.hiddenDeleted]).toEqual([1000, 3]);
 
     const refreshed = model.refresh({ start: 0, end: 50 });
     expect(calls[2]?.withTotal).toBe(true);
-    calls[2]?.resolve({ total: 1001, hiddenDeleted: 4 });
+    elementAt(calls, 2).resolve({ total: 1001, hiddenDeleted: 4 });
     await refreshed;
     expect([model.total, model.hiddenDeleted]).toEqual([1001, 4]);
   });
@@ -158,7 +159,7 @@ describe('MessageListModel', () => {
     const onChange = vi.fn();
     const model = new MessageListModel(fetchPage, onChange);
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     onChange.mockClear();
 
@@ -168,7 +169,7 @@ describe('MessageListModel', () => {
     });
     expect(model.rowAt(0)?.id).toBe(0);
     expect(model.filter?.query).toBe('');
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await next;
     expect(model.rowAt(0)?.id).toBe(100_000);
     expect(model.filter?.query).toBe('b');
@@ -183,7 +184,7 @@ describe('MessageListModel', () => {
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
     expect(model.busy).toBe(true);
     expect(onChange).toHaveBeenCalledTimes(1);
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     expect(model.busy).toBe(false);
 
@@ -193,7 +194,7 @@ describe('MessageListModel', () => {
     });
     expect(model.busy).toBe(true);
     expect(model.rowAt(0)?.id).toBe(0);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await next;
     expect(model.busy).toBe(false);
   });
@@ -209,10 +210,10 @@ describe('MessageListModel', () => {
       start: 0,
       end: 10,
     });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await slow;
     expect(model.busy).toBe(true);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await fast;
     expect(model.busy).toBe(false);
   });
@@ -225,12 +226,12 @@ describe('MessageListModel', () => {
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
       expect(model.searching).toBe(false);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
 
       const next = model.setFilter(filterOf({ query: 'b' }), visible);
       expect(model.searching).toBe(true);
-      calls[1]?.resolve();
+      elementAt(calls, 1).resolve();
       await next;
       expect(model.searching).toBe(false);
     });
@@ -243,7 +244,7 @@ describe('MessageListModel', () => {
       const { calls, fetchPage } = deferredFetcher();
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
 
       void model.setFilter(filterOf(change), visible);
@@ -254,13 +255,13 @@ describe('MessageListModel', () => {
       const { calls, fetchPage } = deferredFetcher();
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
 
       const refresh = model.refresh(visible);
       expect(model.busy).toBe(true);
       expect(model.searching).toBe(false);
-      calls[1]?.resolve();
+      elementAt(calls, 1).resolve();
       await refresh;
     });
 
@@ -268,7 +269,7 @@ describe('MessageListModel', () => {
       const { calls, fetchPage } = deferredFetcher();
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
 
       void model.setFilter(filterOf({ query: 'b' }), visible);
@@ -281,11 +282,11 @@ describe('MessageListModel', () => {
       const { calls, fetchPage } = deferredFetcher();
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), visible);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
 
       const failing = model.setFilter(filterOf({ query: 'b' }), visible);
-      calls[1]?.reject(new Error('boom'));
+      elementAt(calls, 1).reject(new Error('boom'));
       await failing;
       expect(model.searching).toBe(false);
     });
@@ -295,7 +296,7 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const failing = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.reject(new Error('boom'));
+    elementAt(calls, 0).reject(new Error('boom'));
     await failing;
     expect(model.busy).toBe(false);
   });
@@ -327,9 +328,9 @@ describe('MessageListModel', () => {
       start: 0,
       end: 10,
     });
-    calls[1]?.resolve({ total: 7, warnings: [] });
+    elementAt(calls, 1).resolve({ total: 7, warnings: [] });
     await fast;
-    calls[0]?.resolve({ total: 999, warnings: [warning] });
+    elementAt(calls, 0).resolve({ total: 999, warnings: [warning] });
     await slow;
     expect(model.rowAt(0)?.id).toBe(100_000);
     expect(model.total).toBe(7);
@@ -342,7 +343,7 @@ describe('MessageListModel', () => {
     const model = new MessageListModel(fetchPage, () => {});
     const warning: QueryWarning = { kind: 'empty-term', token: 'x' };
     const done = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve({ warnings: [warning] });
+    elementAt(calls, 0).resolve({ warnings: [warning] });
     await done;
     expect(model.warnings).toEqual([warning]);
   });
@@ -358,7 +359,7 @@ describe('MessageListModel', () => {
     expect(calls).toHaveLength(3);
     expect(calls[2]?.offset).toBe(100);
     expect(calls[2]?.filter).toEqual(filter);
-    calls[2]?.resolve();
+    elementAt(calls, 2).resolve();
     await refreshed;
     expect(model.rowAt(100)?.id).toBe(100_100);
   });
@@ -374,11 +375,11 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher(120);
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const loading = model.load({ start: 100, end: 400 });
     expect(calls.map((c) => c.offset)).toEqual([0, 100]);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await loading;
     expect(model.rowAt(119)?.id).toBe(119);
     expect(model.rowAt(120)).toBeUndefined();
@@ -388,14 +389,14 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher(1_000_000);
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     for (let page = 1; page < 25; page++) {
       const loading = model.load({
         start: page * PAGE_SIZE,
         end: page * PAGE_SIZE + 10,
       });
-      calls[page]?.resolve();
+      elementAt(calls, page).resolve();
       await loading;
     }
     const cached = Array.from({ length: 25 }, (_, page) =>
@@ -414,7 +415,7 @@ describe('MessageListModel', () => {
     const onChange = vi.fn();
     const model = new MessageListModel(fetchPage, onChange);
     const done = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.reject(new Error('boom'));
+    elementAt(calls, 0).reject(new Error('boom'));
     await done;
     expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.filter).toEqual(filterOf());
@@ -425,7 +426,7 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, vi.fn());
     const done = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.reject(
+    elementAt(calls, 0).reject(
       Object.assign(new Error('x'), { name: 'QueryTooComplexError' }),
     );
     await done;
@@ -436,11 +437,11 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const failed = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.reject(new Error('boom'));
+    elementAt(calls, 0).reject(new Error('boom'));
     await failed;
     const retry = model.refresh({ start: 0, end: 10 });
     expect(calls[1]?.withTotal).toBe(true);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await retry;
     expect(model.error).toBeUndefined();
     expect(model.total).toBe(1000);
@@ -450,13 +451,13 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const next = model.setFilter(filterOf({ query: 'b' }), {
       start: 0,
       end: 10,
     });
-    calls[1]?.reject(new Error('boom'));
+    elementAt(calls, 1).reject(new Error('boom'));
     await next;
     expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.filter?.query).toBe('b');
@@ -474,9 +475,9 @@ describe('MessageListModel', () => {
       start: 0,
       end: 10,
     });
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await fast;
-    calls[0]?.reject(new Error('late'));
+    elementAt(calls, 0).reject(new Error('late'));
     await slow;
     expect(model.error).toBeUndefined();
     expect(model.rowAt(0)?.id).toBe(100_000);
@@ -486,10 +487,10 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const refreshed = model.refresh({ start: 0, end: 10 });
-    calls[1]?.reject(new Error('boom'));
+    elementAt(calls, 1).reject(new Error('boom'));
     await refreshed;
     expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
     expect(model.rowAt(0)?.id).toBe(0);
@@ -500,13 +501,13 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const failed = model.refresh({ start: 0, end: 10 });
-    calls[1]?.reject(new Error('boom'));
+    elementAt(calls, 1).reject(new Error('boom'));
     await failed;
     const retried = model.refresh({ start: 0, end: 10 });
-    calls[2]?.resolve();
+    elementAt(calls, 2).resolve();
     await retried;
     expect(model.error).toBeUndefined();
   });
@@ -515,7 +516,7 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const changed = model.setFilter(filterOf({ query: 'b' }), {
       start: 0,
@@ -523,11 +524,11 @@ describe('MessageListModel', () => {
     });
     const refreshed = model.refresh({ start: 0, end: 10 });
     expect(calls).toHaveLength(2);
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await changed;
     expect(calls).toHaveLength(3);
     expect(calls[2]?.filter.query).toBe('b');
-    calls[2]?.resolve();
+    elementAt(calls, 2).resolve();
     await refreshed;
     expect(model.filter?.query).toBe('b');
     expect(model.rowAt(0)?.id).toBe(100_000);
@@ -540,7 +541,7 @@ describe('MessageListModel', () => {
       const fetcher = deferredFetcher();
       const model = new MessageListModel(fetcher.fetchPage, () => {});
       const first = model.setFilter(filterOf(), r);
-      fetcher.calls[0]?.resolve();
+      elementAt(fetcher.calls, 0).resolve();
       await first;
       return { ...fetcher, model };
     }
@@ -550,11 +551,11 @@ describe('MessageListModel', () => {
       const slow = model.refresh(r);
       const next = model.refresh(r);
       expect(calls).toHaveLength(2);
-      calls[1]?.resolve({ total: 1001 });
+      elementAt(calls, 1).resolve({ total: 1001 });
       await slow;
       expect(model.total).toBe(1001);
       expect(calls).toHaveLength(3);
-      calls[2]?.resolve({ total: 1002 });
+      elementAt(calls, 2).resolve({ total: 1002 });
       await next;
       expect(model.total).toBe(1002);
     });
@@ -566,11 +567,11 @@ describe('MessageListModel', () => {
       const a = model.refresh({ start: 0, end: 10 });
       const b = model.refresh({ start: 200, end: 210 });
       expect(calls).toHaveLength(1);
-      calls[0]?.resolve();
+      elementAt(calls, 0).resolve();
       await first;
       expect(calls).toHaveLength(2);
       expect(calls[1]?.offset).toBe(200);
-      calls[1]?.resolve();
+      elementAt(calls, 1).resolve();
       await Promise.all([a, b]);
       expect(model.busy).toBe(false);
     });
@@ -581,8 +582,8 @@ describe('MessageListModel', () => {
       const waiting = model.refresh(r);
       const changed = model.setFilter(filterOf({ query: 'b' }), r);
       expect(calls).toHaveLength(3);
-      calls[1]?.resolve();
-      calls[2]?.resolve();
+      elementAt(calls, 1).resolve();
+      elementAt(calls, 2).resolve();
       await Promise.all([refreshing, waiting, changed]);
       expect(calls).toHaveLength(3);
       expect(model.filter?.query).toBe('b');
@@ -592,11 +593,11 @@ describe('MessageListModel', () => {
       const { calls, model } = await loadedModel();
       const failing = model.refresh(r);
       const waiting = model.refresh(r);
-      calls[1]?.reject(new Error('boom'));
+      elementAt(calls, 1).reject(new Error('boom'));
       await failing;
       expect(model.error).toEqual({ kind: 'failed', detail: 'boom' });
       expect(calls).toHaveLength(3);
-      calls[2]?.resolve();
+      elementAt(calls, 2).resolve();
       await waiting;
       expect(model.error).toBeUndefined();
     });
@@ -607,13 +608,13 @@ describe('MessageListModel', () => {
       const waiting = model.refresh(r);
       const loading = model.load({ start: 300, end: 310 });
       expect(calls).toHaveLength(3);
-      calls[2]?.resolve();
+      elementAt(calls, 2).resolve();
       await loading;
-      calls[1]?.resolve();
+      elementAt(calls, 1).resolve();
       await refreshing;
       expect(calls).toHaveLength(4);
       expect(calls[3]?.offset).toBe(3 * PAGE_SIZE);
-      calls[3]?.resolve();
+      elementAt(calls, 3).resolve();
       await waiting;
       expect(calls).toHaveLength(4);
     });
@@ -628,12 +629,12 @@ describe('MessageListModel', () => {
       };
       const model = new MessageListModel(fetchPage, () => {});
       const first = model.setFilter(filterOf(), r);
-      fetcher.calls[0]?.resolve();
+      elementAt(fetcher.calls, 0).resolve();
       await first;
       const refreshing = model.refresh(r);
       const waiting = model.refresh(r);
       isReleased = true;
-      fetcher.calls[1]?.resolve();
+      elementAt(fetcher.calls, 1).resolve();
       await refreshing;
       await expect(waiting).rejects.toBe(released);
     });
@@ -642,15 +643,15 @@ describe('MessageListModel', () => {
       const { calls, model } = await loadedModel();
       const refreshing = model.refresh(r);
       const waiting = model.refresh(r);
-      calls[1]?.resolve();
+      elementAt(calls, 1).resolve();
       await refreshing;
       expect(calls).toHaveLength(3);
       const chained = model.refresh(r);
       expect(calls).toHaveLength(3);
-      calls[2]?.resolve();
+      elementAt(calls, 2).resolve();
       await waiting;
       expect(calls).toHaveLength(4);
-      calls[3]?.resolve();
+      elementAt(calls, 3).resolve();
       await chained;
       expect(calls).toHaveLength(4);
       expect(model.busy).toBe(false);
@@ -661,16 +662,16 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const late = model.load({ start: 100, end: 110 });
     const next = model.setFilter(filterOf({ query: 'b' }), {
       start: 0,
       end: 10,
     });
-    calls[2]?.resolve();
+    elementAt(calls, 2).resolve();
     await next;
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await late;
     expect(model.rowAt(100)).toBeUndefined();
     expect(model.rowAt(0)?.id).toBe(100_000);
@@ -687,10 +688,10 @@ describe('MessageListModel', () => {
       start: 0,
       end: 10,
     });
-    calls[0]?.resolve({ total: 999 });
+    elementAt(calls, 0).resolve({ total: 999 });
     await slow;
     expect(model.filter).toBeUndefined();
-    calls[1]?.resolve({ total: 7 });
+    elementAt(calls, 1).resolve({ total: 7 });
     await fast;
     expect(model.total).toBe(7);
     expect(model.rowAt(0)?.id).toBe(100_000);
@@ -700,10 +701,10 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const failing = model.load({ start: 100, end: 110 });
-    calls[1]?.reject(new Error('boom'));
+    elementAt(calls, 1).reject(new Error('boom'));
     await failing;
     await model.load({ start: 100, end: 110 });
     expect(calls).toHaveLength(2);
@@ -714,13 +715,13 @@ describe('MessageListModel', () => {
     const { calls, fetchPage } = deferredFetcher();
     const model = new MessageListModel(fetchPage, () => {});
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const failing = model.load({ start: 100, end: 110 });
-    calls[1]?.reject(new Error('boom'));
+    elementAt(calls, 1).reject(new Error('boom'));
     await failing;
     const refreshed = model.refresh({ start: 100, end: 110 });
-    calls[2]?.resolve();
+    elementAt(calls, 2).resolve();
     await refreshed;
     expect(model.error).toBeUndefined();
     expect(model.rowAt(100)?.id).toBe(100);
@@ -731,16 +732,16 @@ describe('MessageListModel', () => {
     const onChange = vi.fn();
     const model = new MessageListModel(fetchPage, onChange);
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     onChange.mockClear();
     const loading = model.load({ start: 100, end: 310 });
-    calls[1]?.resolve();
+    elementAt(calls, 1).resolve();
     await settle();
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(model.rowAt(100)?.id).toBe(100);
-    calls[2]?.resolve();
-    calls[3]?.resolve();
+    elementAt(calls, 2).resolve();
+    elementAt(calls, 3).resolve();
     await loading;
   });
 
@@ -749,7 +750,7 @@ describe('MessageListModel', () => {
     const onChange = vi.fn();
     const model = new MessageListModel(fetchPage, onChange);
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     onChange.mockClear();
     await model.load({ start: 0, end: 10 });
@@ -761,7 +762,7 @@ describe('MessageListModel', () => {
     const onChange = vi.fn();
     const model = new MessageListModel(fetchPage, onChange);
     const first = model.setFilter(filterOf(), { start: 0, end: 10 });
-    calls[0]?.resolve();
+    elementAt(calls, 0).resolve();
     await first;
     const loading = model.load({ start: 100, end: 210 });
     const refreshed = model.refresh({ start: 0, end: 10 });

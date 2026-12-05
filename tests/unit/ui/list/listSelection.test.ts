@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import {
   ListSelection,
   type SelectableRows,
@@ -106,7 +107,7 @@ describe('ListSelection', () => {
     await settle();
     expect(selection.id).toBe(1009);
 
-    loads[0]?.resolve({ 10: 77 });
+    elementAt(loads, 0).resolve({ 10: 77 });
     await expect(moved).resolves.toBe(10);
     expect(selection.id).toBe(77);
   });
@@ -115,7 +116,7 @@ describe('ListSelection', () => {
     const { rows, loads } = fakeRows(idsOf(30, 10));
     const selection = new ListSelection(rows);
     const moved = selection.move('last-message', 10, NOTHING_VISIBLE);
-    loads[0]?.resolve();
+    elementAt(loads, 0).resolve();
     await settle();
     expect(loads.map(({ visible }) => visible)).toEqual([
       { start: 29, end: 30 },
@@ -123,7 +124,7 @@ describe('ListSelection', () => {
     ]);
     expect(selection.id).toBeNull();
 
-    loads[1]?.resolve({ 29: 77 });
+    elementAt(loads, 1).resolve({ 29: 77 });
     await expect(moved).resolves.toBe(29);
     expect(selection.id).toBe(77);
   });
@@ -133,9 +134,9 @@ describe('ListSelection', () => {
     const selection = new ListSelection(rows);
     selection.select(1009, 9);
     const moved = selection.move('next-message', 10, NOTHING_VISIBLE);
-    loads[0]?.resolve();
+    elementAt(loads, 0).resolve();
     await settle();
-    loads[1]?.resolve();
+    elementAt(loads, 1).resolve();
     await expect(moved).resolves.toBeUndefined();
     expect(loads).toHaveLength(2);
     expect(selection.id).toBe(1009);
@@ -152,8 +153,8 @@ describe('ListSelection', () => {
       { start: 2, end: 3 },
     ]);
 
-    loads[0]?.resolve({ 1: 71 });
-    loads[1]?.resolve({ 2: 72 });
+    elementAt(loads, 0).resolve({ 1: 71 });
+    elementAt(loads, 1).resolve({ 2: 72 });
     await expect(first).resolves.toBeUndefined();
     await expect(second).resolves.toBe(2);
     expect(selection.id).toBe(72);
@@ -166,7 +167,7 @@ describe('ListSelection', () => {
     const moved = selection.move('next-message', 10, NOTHING_VISIBLE);
     selection.select(1003, 3);
 
-    loads[0]?.resolve({ 10: 77 });
+    elementAt(loads, 0).resolve({ 10: 77 });
     await expect(moved).resolves.toBe(10);
     expect(selection.id).toBe(77);
   });

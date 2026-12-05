@@ -15,6 +15,7 @@ import {
   readNotice,
 } from '../../../build/bundledComponents.ts';
 import type { BuildFlavor } from '../../../src/buildFlavor.ts';
+import { defined } from '../helpers/defined.ts';
 
 const pkg = JSON.parse(
   readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
@@ -72,7 +73,10 @@ describe('bundledComponents', () => {
     expect(byName.get('dompurify')?.licenseFile).toMatch(
       /[\\/]dompurify[\\/]LICENSE$/,
     );
-    expect(byName.get('@sqlite.org/sqlite-wasm')?.licenseFile).toBeUndefined();
+    expect(
+      defined(byName.get('@sqlite.org/sqlite-wasm'), 'the SQLite component')
+        .licenseFile,
+    ).toBeUndefined();
   });
 });
 

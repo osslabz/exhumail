@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeError } from '../../../../src/core/errors.ts';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
 import type { ViewAttachment } from '../../../../src/core/parse/readMessage.ts';
 import {
   type ObjectUrls,
@@ -127,7 +128,7 @@ describe('ReaderModel', () => {
     model.show(7);
     expect(model.state).toMatchObject({ messageId: 7, outcome: undefined });
     expect(messages.map(({ id }) => id)).toEqual([7]);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     expect(model.state.outcome).toBe(LOADED);
   });
@@ -137,7 +138,7 @@ describe('ReaderModel', () => {
     const seen: (MessageOutcome | undefined)[] = [];
     model.subscribe(() => seen.push(model.state.outcome));
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     expect(seen.at(-1)).toBe(LOADED);
   });
@@ -145,7 +146,7 @@ describe('ReaderModel', () => {
   it('asks for the message and source of its archive', async () => {
     const { model, messages, sources } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
 
     model.toggleSource();
@@ -162,10 +163,10 @@ describe('ReaderModel', () => {
     const { model, messages } = readerWithFakes();
     model.show(1);
     model.show(2);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     expect(model.state).toMatchObject({ messageId: 2, outcome: undefined });
-    messages[1]?.resolve(NOT_FOUND);
+    elementAt(messages, 1).resolve(NOT_FOUND);
     await settle();
     expect(model.state.outcome).toBe(NOT_FOUND);
   });
@@ -174,7 +175,7 @@ describe('ReaderModel', () => {
     const { model, messages } = readerWithFakes();
     model.show(7);
     const error = new Error('gone');
-    messages[0]?.reject(error);
+    elementAt(messages, 0).reject(error);
     await settle();
     expect(model.state.outcome).toEqual({
       kind: 'unreadable',
@@ -195,9 +196,9 @@ describe('ReaderModel', () => {
   it('starts each message without source view or remote images', async () => {
     const { model, messages, sources } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     model.toggleSource();
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     model.allowRemoteImages();
     await settle();
     expect(model.state).toMatchObject({
@@ -216,7 +217,7 @@ describe('ReaderModel', () => {
   it('clears the reader for no message', async () => {
     const { model, messages, live } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.show(null);
     expect(model.state).toMatchObject({ messageId: null, outcome: undefined });
@@ -227,12 +228,12 @@ describe('ReaderModel', () => {
   it('keeps the message on screen while it reloads', async () => {
     const { model, messages } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.reload();
     expect(messages.map(({ id }) => id)).toEqual([7, 7]);
     expect(model.state.outcome).toBe(LOADED);
-    messages[1]?.resolve(NOT_FOUND);
+    elementAt(messages, 1).resolve(NOT_FOUND);
     await settle();
     expect(model.state.outcome).toBe(NOT_FOUND);
   });
@@ -249,11 +250,11 @@ describe('ReaderModel', () => {
   it('drops a reload of a message that is no longer shown', async () => {
     const { model, messages } = readerWithFakes();
     model.show(1);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.reload();
     model.show(2);
-    messages[1]?.resolve(LOADED); // the reload of 1
+    elementAt(messages, 1).resolve(LOADED); // the reload of 1
     await settle();
     expect(model.state).toMatchObject({ messageId: 2, outcome: undefined });
   });
@@ -261,12 +262,12 @@ describe('ReaderModel', () => {
   it('loads the source once when it is first shown', async () => {
     const { model, messages, sources } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.toggleSource();
     expect(sources.map(({ id }) => id)).toEqual([7]);
     expect(model.state.raw).toBeUndefined();
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     await settle();
     expect(model.state.raw).toBe(SOURCE);
     model.toggleSource();
@@ -280,7 +281,7 @@ describe('ReaderModel', () => {
     model.show(7);
     model.toggleSource();
     model.toggleSource();
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     await settle();
     expect(model.state.raw).toBeUndefined();
     model.toggleSource();
@@ -290,14 +291,14 @@ describe('ReaderModel', () => {
   it('loads the source again when the message reloads while it is shown', async () => {
     const { model, messages, sources } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     model.toggleSource();
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     await settle();
     model.reload();
     expect(model.state.raw).toBeUndefined();
     expect(sources.map(({ id }) => id)).toEqual([7, 7]);
-    sources[1]?.resolve(RELOADED_SOURCE);
+    elementAt(sources, 1).resolve(RELOADED_SOURCE);
     await settle();
     expect(model.state.raw).toBe(RELOADED_SOURCE);
   });
@@ -305,7 +306,7 @@ describe('ReaderModel', () => {
   it('keeps the source closed on reload when it was not shown', async () => {
     const { model, messages, sources } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.reload();
     expect(sources).toHaveLength(0);
@@ -317,7 +318,7 @@ describe('ReaderModel', () => {
     model.show(7);
     model.toggleSource();
     model.show(8);
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     await settle();
     expect(model.state).toMatchObject({ raw: undefined, showSource: false });
   });
@@ -327,7 +328,7 @@ describe('ReaderModel', () => {
     model.show(7);
     model.toggleSource();
     const error = new Error('gone');
-    sources[0]?.reject(error);
+    elementAt(sources, 0).reject(error);
     await settle();
     expect(model.state.raw).toEqual({
       kind: 'unreadable',
@@ -344,7 +345,7 @@ describe('ReaderModel', () => {
   it('links each listed attachment', async () => {
     const { model, messages, blobs } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     expect(model.state.attachments).toEqual([
       { filename: 'a.pdf', size: 3, url: 'blob:1' },
@@ -355,7 +356,7 @@ describe('ReaderModel', () => {
     );
 
     model.show(8);
-    messages[1]?.resolve({
+    elementAt(messages, 1).resolve({
       ...LOADED,
       message: {
         subject: 'Html',
@@ -376,7 +377,7 @@ describe('ReaderModel', () => {
   it('links the stored message as .eml when it loaded or failed to parse', async () => {
     const { model, messages, blobs } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     const eml = model.state.eml;
     expect(eml).toEqual({ filename: emlFilename('Hello'), url: 'blob:2' });
@@ -390,7 +391,7 @@ describe('ReaderModel', () => {
     );
 
     model.show(8);
-    messages[1]?.resolve({
+    elementAt(messages, 1).resolve({
       kind: 'parse-failed',
       reason: 'broken',
       content: Uint8Array.of(4),
@@ -400,7 +401,7 @@ describe('ReaderModel', () => {
     expect(model.state.eml?.filename).toBe(emlFilename(''));
 
     model.show(9);
-    messages[2]?.resolve({ kind: 'stale', locations: [] });
+    elementAt(messages, 2).resolve({ kind: 'stale', locations: [] });
     await settle();
     expect(model.state.eml).toBeNull();
   });
@@ -408,18 +409,18 @@ describe('ReaderModel', () => {
   it('revokes the links of a message that is replaced', async () => {
     const { model, messages, live } = readerWithFakes();
     model.show(7);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     const first = linksOf(model);
     expect(first).toHaveLength(2);
     model.show(8);
     expect(first.filter((url) => live.has(url))).toEqual([]);
 
-    messages[1]?.resolve(LOADED);
+    elementAt(messages, 1).resolve(LOADED);
     await settle();
     const second = linksOf(model);
     model.reload();
-    messages[2]?.resolve(LOADED);
+    elementAt(messages, 2).resolve(LOADED);
     await settle();
     expect(second.filter((url) => live.has(url))).toEqual([]);
     expect([...live]).toEqual(linksOf(model));
@@ -428,14 +429,14 @@ describe('ReaderModel', () => {
   it('revokes every link and ignores answers after dispose', async () => {
     const { model, messages, sources, live } = readerWithFakes();
     model.show(1);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     await settle();
     model.show(2);
     model.toggleSource();
     model.dispose();
-    messages[1]?.resolve(LOADED);
+    elementAt(messages, 1).resolve(LOADED);
     // Once another archive is open, the worker refuses the source still in flight.
-    sources[0]?.reject(REFUSAL);
+    elementAt(sources, 0).reject(REFUSAL);
     await settle();
     expect(live.size).toBe(0);
     expect(model.state.messageId).toBe(2);
@@ -446,12 +447,12 @@ describe('ReaderModel', () => {
   it('revokes the links of the shown message on dispose', async () => {
     const { model, messages, sources, live } = readerWithFakes();
     model.show(1);
-    messages[0]?.resolve(LOADED);
+    elementAt(messages, 0).resolve(LOADED);
     model.toggleSource();
     await settle();
     expect(live.size).toBe(2);
     model.dispose();
-    sources[0]?.resolve(SOURCE);
+    elementAt(sources, 0).resolve(SOURCE);
     await settle();
     expect(live.size).toBe(0);
     expect(model.state.raw).toBeUndefined();

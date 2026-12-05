@@ -93,10 +93,10 @@ async function emptyCornerOfFrame(
   };
 }
 
-async function boxOf(locator: Locator) {
+async function boxOf(locator: Locator, what: string) {
   const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  return defined(box, 'a bounding box');
+  expect(box, `a box for ${what}`).not.toBeNull();
+  return defined(box, `a box for ${what}`);
 }
 
 test('shows the headers of the HTML showcase', async ({ page, appUrl }) => {
@@ -488,9 +488,18 @@ test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await openMessage(page, 'HTML showcase');
 
-  const link = await boxOf(page.getByTestId('attachment-link'));
-  const toggle = await boxOf(page.getByTestId('toggle-source'));
-  const body = await boxOf(page.getByTestId('message-body'));
+  const link = await boxOf(
+    page.getByTestId('attachment-link'),
+    'the attachment link',
+  );
+  const toggle = await boxOf(
+    page.getByTestId('toggle-source'),
+    'the source toggle',
+  );
+  const body = await boxOf(
+    page.getByTestId('message-body'),
+    'the message body',
+  );
   expect(link.y + link.height).toBeLessThanOrEqual(body.y);
   expect(Math.abs(toggle.y - link.y)).toBeLessThanOrEqual(4);
 });
@@ -555,8 +564,14 @@ test.describe('generated archives', () => {
       'background-color',
       'rgb(16, 32, 48)',
     );
-    const wrapper = await boxOf(copy.locator('xpath=..'));
-    const frameBox = await boxOf(page.getByTestId('message-body'));
+    const wrapper = await boxOf(
+      copy.locator('xpath=..'),
+      'the newsletter wrapper',
+    );
+    const frameBox = await boxOf(
+      page.getByTestId('message-body'),
+      'the message body',
+    );
     expect(wrapper.height).toBeGreaterThanOrEqual(frameBox.height - 17);
   });
 

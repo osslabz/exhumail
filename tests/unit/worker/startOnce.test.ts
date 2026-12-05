@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { elementAt } from '../../../src/core/indexedAccess.ts';
 import { startOnce } from '../../../src/worker/startOnce.ts';
 
 function deferred<T>() {
@@ -30,7 +31,7 @@ describe('startOnce', () => {
 
     const first = storage();
     const second = storage();
-    queue[0]?.resolve('pool');
+    elementAt(queue, 0).resolve('pool');
 
     expect(start).toHaveBeenCalledOnce();
     expect(await first).toBe('pool');
@@ -40,7 +41,7 @@ describe('startOnce', () => {
   it('keeps a started value', async () => {
     const { queue, start } = attempts(1);
     const storage = startOnce(start);
-    queue[0]?.resolve('pool');
+    elementAt(queue, 0).resolve('pool');
     await storage();
 
     const third = storage();
@@ -53,11 +54,11 @@ describe('startOnce', () => {
     const { queue, start } = attempts(2);
     const storage = startOnce(start);
     const failure = new Error('wasm');
-    queue[0]?.reject(failure);
+    elementAt(queue, 0).reject(failure);
     await expect(storage()).rejects.toBe(failure);
 
     const again = storage();
-    queue[1]?.resolve('pool');
+    elementAt(queue, 1).resolve('pool');
 
     expect(start).toHaveBeenCalledTimes(2);
     expect(await again).toBe('pool');
@@ -70,13 +71,13 @@ describe('startOnce', () => {
 
     const first = storage();
     const second = storage();
-    queue[0]?.reject(failure);
+    elementAt(queue, 0).reject(failure);
     await Promise.all([
       expect(first).rejects.toBe(failure),
       expect(second).rejects.toBe(failure),
     ]);
     const third = storage();
-    queue[1]?.resolve('pool');
+    elementAt(queue, 1).resolve('pool');
 
     expect(start).toHaveBeenCalledTimes(2);
     expect(await third).toBe('pool');

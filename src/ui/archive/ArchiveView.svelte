@@ -382,13 +382,13 @@
   }
 
   .app-name {
-    font-size: 1rem;
+    font-size: var(--text-md);
     font-weight: 600;
   }
 
   h1 {
     margin: 0;
-    font-size: 1rem;
+    font-size: var(--text-md);
   }
 
   .banner,

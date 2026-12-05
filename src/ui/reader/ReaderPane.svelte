@@ -361,7 +361,7 @@
 
   h2 {
     margin: 0 0 0.5rem;
-    font-size: 1.25rem;
+    font-size: var(--text-xl);
     overflow-wrap: anywhere;
   }
 
@@ -389,7 +389,7 @@
 
   h3 {
     margin: 0 0 0.25rem;
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
     color: var(--muted);
   }
 
@@ -435,7 +435,7 @@
     display: inline-block;
     padding: 0.125rem 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-chip);
     color: var(--accent);
     text-decoration: none;
   }

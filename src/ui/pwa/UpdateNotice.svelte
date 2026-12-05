@@ -37,7 +37,7 @@
   p {
     margin: 0;
     padding: 0.25rem 1rem;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     color: var(--muted);
     border-bottom: 1px solid var(--border);
   }

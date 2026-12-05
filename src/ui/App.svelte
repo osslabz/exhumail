@@ -136,7 +136,7 @@
 
   footer {
     padding: 0.25rem 1rem;
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     border-top: 1px solid var(--border);
   }
 </style>

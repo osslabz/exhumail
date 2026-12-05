@@ -418,7 +418,7 @@
     scrollbar-gutter: stable;
     border-bottom: 1px solid var(--border);
     color: var(--muted);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
   }
 
   .columns button[aria-pressed='true'] {

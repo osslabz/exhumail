@@ -255,9 +255,9 @@
     max-width: 14rem;
     padding: 0.05rem 0.375rem 0.05rem 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 1rem;
+    border-radius: var(--radius-chip);
     background: var(--pane);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
     white-space: nowrap;
   }
 
@@ -290,7 +290,7 @@
     border: 0;
     background: none;
     outline: none;
-    font-size: 0.95rem;
+    font-size: var(--text-md);
   }
 
   [aria-expanded='true'] {
@@ -307,7 +307,7 @@
     padding: 0.25rem 0.5rem;
     border: 1px solid var(--border);
     background: var(--pane);
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     list-style: none;
   }
 </style>

@@ -297,7 +297,7 @@
 
   .tagline {
     margin: 0.5rem 0 0;
-    font-size: 1.125rem;
+    font-size: var(--text-lg);
     color: var(--muted);
   }
 
@@ -313,13 +313,13 @@
   .notice {
     padding: 0.5rem 0.75rem;
     border: 1px solid var(--border);
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
   }
 
   .drop-zone {
     padding: 2rem 1rem;
     border: 2px dashed var(--muted);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     background: var(--pane);
     text-align: center;
   }
@@ -333,7 +333,7 @@
   .drop-zone :global(.open-folder) {
     min-height: 2.5rem;
     padding: 0 1.5rem;
-    font-size: 1rem;
+    font-size: var(--text-md);
   }
 
   .drop-hint {
@@ -347,7 +347,7 @@
 
   h2 {
     margin: 0 0 0.5rem;
-    font-size: 1.125rem;
+    font-size: var(--text-lg);
   }
 
   .archives {
@@ -355,7 +355,7 @@
     padding: 0;
     list-style: none;
     border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
   }
 
   .archives li {
@@ -378,7 +378,7 @@
     border: 0;
     background: none;
     color: var(--accent);
-    font-size: 1rem;
+    font-size: var(--text-md);
     font-weight: 600;
     text-align: left;
     overflow-wrap: anywhere;
@@ -387,7 +387,7 @@
   .hint {
     grid-column: 1;
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 
   .remove {
@@ -399,7 +399,7 @@
     margin-top: 2rem;
     text-align: center;
     color: var(--muted);
-    font-size: 0.875rem;
+    font-size: var(--text-sm);
   }
 
   footer a {

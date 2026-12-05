@@ -195,6 +195,6 @@
   .count {
     flex: none;
     color: var(--muted);
-    font-size: 0.8rem;
+    font-size: var(--text-xs);
   }
 </style>

@@ -51,7 +51,7 @@
     padding: 0.05rem 0.4rem;
     font-family: inherit;
     border: 1px solid var(--border);
-    border-radius: 0.25rem;
+    border-radius: var(--radius-sm);
   }
 
   .note {

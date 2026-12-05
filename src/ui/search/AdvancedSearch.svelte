@@ -224,7 +224,7 @@
     margin-top: 0.25rem;
     padding: 0.75rem;
     border: 1px solid var(--border);
-    border-radius: 0.5rem;
+    border-radius: var(--radius-lg);
     background: var(--pane);
     box-shadow: 0 4px 16px var(--backdrop);
   }
@@ -268,7 +268,7 @@
 
   output {
     font-family: ui-monospace, monospace;
-    font-size: 0.85rem;
+    font-size: var(--text-sm);
     overflow-wrap: anywhere;
   }
 

@@ -17,14 +17,14 @@ import {
   type BatchEntry,
   type IssueEntry,
   type ParseOutcome,
-  type StoredSource,
+  type StoredMailbox,
 } from './indexStore';
 import type {
   IndexProgress,
   IndexRunSummary,
-  IndexSource,
-  SourceOutcome,
-  SourceReport,
+  MailboxFile,
+  MailboxOutcome,
+  MailboxReport,
 } from './types';
 
 export const DEFAULT_BATCH_SIZE = 500;
@@ -58,7 +58,7 @@ interface RunContext {
 /** Marks an error from the reader or the byte source, as opposed to one of ours. */
 class ReadFailure extends ExhumailError {}
 
-function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
+function emptyReport(path: string, outcome: MailboxOutcome): MailboxReport {
   return {
     path,
     outcome,
@@ -70,7 +70,7 @@ function emptyReport(path: string, outcome: SourceOutcome): SourceReport {
 }
 
 /** A stored source the walk could not rule out: it is tried again and fails, so its data stays. */
-function unverifiedSource(row: StoredSource, walk: TreeWalk): IndexSource {
+function unverifiedSource(row: StoredMailbox, walk: TreeWalk): MailboxFile {
   const reason = walk.isUnreadable(row.path)
     ? 'File could not be read'
     : 'Folder could not be listed';
@@ -87,13 +87,13 @@ function unverifiedSource(row: StoredSource, walk: TreeWalk): IndexSource {
 
 /** The sources to index and the stored paths to remove, as decided by the tree walk. */
 function reconcileStored(
-  sources: readonly IndexSource[],
-  stored: readonly StoredSource[],
+  sources: readonly MailboxFile[],
+  stored: readonly StoredMailbox[],
   walk?: TreeWalk,
-): { sources: IndexSource[]; removed: StoredSource[] } {
+): { sources: MailboxFile[]; removed: StoredMailbox[] } {
   const present = new Set(sources.map(({ path }) => path));
   const all = [...sources];
-  const removed: StoredSource[] = [];
+  const removed: StoredMailbox[] = [];
   for (const row of stored) {
     if (present.has(row.path)) continue;
     if (walk && (walk.isUnreadable(row.path) || walk.isUnlisted(row.path))) {
@@ -105,7 +105,7 @@ function reconcileStored(
   return { sources: all, removed };
 }
 
-function isUnchanged(source: IndexSource, stored: StoredSource): boolean {
+function isUnchanged(source: MailboxFile, stored: StoredMailbox): boolean {
   return (
     stored.indexedComplete &&
     stored.size === source.size &&
@@ -203,7 +203,7 @@ async function tryParse(
   }
 }
 
-class SourceBatch {
+class MailboxBatch {
   entries: BatchEntry[] = [];
   issues: IssueEntry[] = [];
   bytes = 0;
@@ -218,22 +218,22 @@ class SourceBatch {
   }
 }
 
-class SourceIndexing {
-  readonly report: SourceReport;
-  private batch = new SourceBatch();
+class MailboxIndexing {
+  readonly report: MailboxReport;
+  private batch = new MailboxBatch();
   private consumedBytes = 0;
   private committedBytes = 0;
   private sourceId = 0;
 
   constructor(
-    private readonly source: IndexSource,
-    private readonly existing: StoredSource | undefined,
+    private readonly source: MailboxFile,
+    private readonly existing: StoredMailbox | undefined,
     private readonly context: RunContext,
   ) {
     this.report = emptyReport(source.path, 'indexed');
   }
 
-  async run(): Promise<SourceReport> {
+  async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
     tracker.startSource(this.source.path, Math.max(this.source.size, 0));
@@ -352,17 +352,17 @@ class SourceIndexing {
       entries.length,
       parseFailures.length + anomalies,
     );
-    this.batch = new SourceBatch();
+    this.batch = new MailboxBatch();
   }
 }
 
 export async function indexArchive(
-  sources: readonly IndexSource[],
+  sources: readonly MailboxFile[],
   deps: IndexerDeps,
   options: IndexRunOptions = {},
 ): Promise<IndexRunSummary> {
   const store = new IndexStore(deps.db);
-  const reports: SourceReport[] = [];
+  const reports: MailboxReport[] = [];
   let status: IndexRunSummary['status'] = 'completed';
   let bytesRead: number;
   try {
@@ -395,12 +395,16 @@ export async function indexArchive(
         status = 'cancelled';
         break;
       }
-      const report = await new SourceIndexing(source, stored.get(source.path), {
-        store,
-        deps,
-        tracker,
-        options,
-      }).run();
+      const report = await new MailboxIndexing(
+        source,
+        stored.get(source.path),
+        {
+          store,
+          deps,
+          tracker,
+          options,
+        },
+      ).run();
       reports.push(report);
       if (report.outcome === 'cancelled') {
         status = 'cancelled';

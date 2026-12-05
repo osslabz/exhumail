@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type {
-  IndexedSource,
+  IndexedMailbox,
   IndexReport,
 } from '../../../../src/core/index/indexReport.ts';
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
@@ -18,7 +18,7 @@ import type { IndexOutcome } from '../../../../src/worker/indexSession.ts';
 
 const EMPTY_REPORT: IndexReport = { sources: [] };
 
-const sourceWithProblem: IndexedSource = {
+const sourceWithProblem: IndexedMailbox = {
   path: 'Inbox',
   format: 'mbox',
   size: 10,

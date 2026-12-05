@@ -3,8 +3,8 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { detectArchive } from '../../../../src/core/archive/detectArchive';
 import { indexArchive } from '../../../../src/core/index/indexer';
-import { collectIndexSources } from '../../../../src/core/index/indexSources';
-import type { IndexSource } from '../../../../src/core/index/types';
+import { collectMailboxFiles } from '../../../../src/core/index/mailboxFiles';
+import type { MailboxFile } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { TBB_BASES } from '../../../../scripts/fixtures/tbb';
 import { testDeps } from '../../helpers/corpusMessage';
@@ -52,7 +52,7 @@ describe('indexing The Bat! message bases', () => {
     db = await openTestDatabase();
     const tree = await nodeSourceTree(CASES_DIR);
     const { scan } = await detectArchive(tree);
-    const { sources, walk } = await collectIndexSources(
+    const { sources, walk } = await collectMailboxFiles(
       tree,
       scan.mailboxes,
       scan.unreadablePaths,
@@ -61,7 +61,7 @@ describe('indexing The Bat! message bases', () => {
     detectedPaths = sources.map(({ path }) => path);
     // Sniffing needs all six magic bytes, so the damaged file header is not detected.
     const damaged = TBB_BASES['bad-file-header-length']().bytes;
-    const undetected: IndexSource = {
+    const undetected: MailboxFile = {
       path: BAD_FILE_HEADER,
       format: 'tbb',
       size: damaged.length,

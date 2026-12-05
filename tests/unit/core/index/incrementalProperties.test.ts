@@ -2,7 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { indexArchive } from '../../../../src/core/index/indexer';
-import type { IndexSource } from '../../../../src/core/index/types';
+import type { MailboxFile } from '../../../../src/core/index/types';
 import {
   corpusMessage,
   mbox,
@@ -73,7 +73,7 @@ function poolMessage({ pool, flagged }: Entry): Uint8Array {
   });
 }
 
-function sourcesOf(mailboxes: ReadonlyMap<string, Mailbox>): IndexSource[] {
+function sourcesOf(mailboxes: ReadonlyMap<string, Mailbox>): MailboxFile[] {
   return [...mailboxes].map(([path, { entries, mtime }]) =>
     memorySource(path, mbox(...entries.map(poolMessage)), {
       lastModified: mtime,

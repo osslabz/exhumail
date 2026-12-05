@@ -8,7 +8,7 @@ import type {
 } from './messageLocations';
 
 /** Resolves to `undefined` when the file isn't available in this session. */
-export type OpenSource = (path: string) => Promise<ByteSource | undefined>;
+export type OpenMailboxFile = (path: string) => Promise<ByteSource | undefined>;
 
 export type LoadedMessageBytes =
   | {
@@ -31,7 +31,7 @@ type LocationOutcome =
 async function tryLocation(
   stored: StoredMessageLocations,
   location: StoredLocation,
-  openSource: OpenSource,
+  openSource: OpenMailboxFile,
   hash: HashFunction,
 ): Promise<LocationOutcome> {
   try {
@@ -60,7 +60,7 @@ async function tryLocation(
 /** Tries the locations in order and returns the first whose bytes still hash to the stored value. */
 export async function loadMessageBytes(
   stored: StoredMessageLocations,
-  openSource: OpenSource,
+  openSource: OpenMailboxFile,
   hash: HashFunction,
 ): Promise<LoadedMessageBytes> {
   let unreadable: { kind: 'unreadable'; reason: string } | undefined;

@@ -3,7 +3,7 @@ import {
   MEMORY_MODE_LIMIT_BYTES,
   type ScanResult,
 } from '../../../../src/core/archive/model.ts';
-import type { IndexedSource } from '../../../../src/core/index/indexReport.ts';
+import type { IndexedMailbox } from '../../../../src/core/index/indexReport.ts';
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
 import type { QueryWarning } from '../../../../src/core/query/ast.ts';
 import type { FolderCount } from '../../../../src/core/query/folderCounts.ts';
@@ -107,7 +107,7 @@ function fakeWorker(total = 1000, openOutcome: OpenIndexOutcome = OPENED) {
   const runs: PendingRun[] = [];
   const reports: string[] = [];
   let cancels = 0;
-  const report = { sources: [] as IndexedSource[] };
+  const report = { sources: [] as IndexedMailbox[] };
   const worker: ArchiveViewWorker = {
     openIndex: (...args) => {
       opens.push(args);
@@ -219,8 +219,8 @@ const scanWith = (mailboxBytes = 0): ScanResult => ({
 
 const sourceIn = (
   folderPath: string,
-  overrides: Partial<IndexedSource> = {},
-): IndexedSource => ({
+  overrides: Partial<IndexedMailbox> = {},
+): IndexedMailbox => ({
   path: `${folderPath}.mbox`,
   format: 'mbox',
   size: 10,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type {
-  IndexedSource,
+  IndexedMailbox,
   IndexReport,
 } from '../../../../src/core/index/indexReport.ts';
 import type { IndexProgress } from '../../../../src/core/index/types.ts';
@@ -27,8 +27,8 @@ const progress = (sourcesTotal: number, messages: number): IndexProgress => ({
 
 const source = (
   path: string,
-  issues: IndexedSource['issues'],
-): IndexedSource => ({
+  issues: IndexedMailbox['issues'],
+): IndexedMailbox => ({
   path,
   format: 'mbox',
   size: 0,

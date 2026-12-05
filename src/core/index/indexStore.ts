@@ -7,7 +7,7 @@ import type { MessageFlags } from '../readers/types';
 import { encodeLocationFlags } from './locationFlags';
 import { senderSortKey, subjectSortKey } from './sortKeys';
 import { inTransaction } from './transaction';
-import type { IndexSource, IssueKind } from './types';
+import type { MailboxFile, IssueKind } from './types';
 
 /** `parsed` is `undefined` for a duplicate of a stored hash and `null` when parsing failed. */
 export type ParseOutcome =
@@ -29,7 +29,7 @@ export interface IssueEntry {
   detail: string;
 }
 
-export interface StoredSource {
+export interface StoredMailbox {
   id: number;
   path: string;
   format: MailboxFormat;
@@ -160,7 +160,7 @@ export class IndexStore {
     return this.first(this.hasMessageStatement, [hash]) !== undefined;
   }
 
-  listSources(): StoredSource[] {
+  listSources(): StoredMailbox[] {
     return this.db
       .selectObjects(
         `SELECT id, path, format, folder_path, size, mtime, indexed_complete FROM source ORDER BY path`,
@@ -182,7 +182,7 @@ export class IndexStore {
    * their messages are read again and by `completeSource` for the rest. Parse errors follow
    * their location the same way; the issues the read itself records are cleared here.
    */
-  prepareSource(source: IndexSource, existing?: StoredSource): number {
+  prepareSource(source: MailboxFile, existing?: StoredMailbox): number {
     this.db.exec(
       `DELETE FROM temp.stale_location; DELETE FROM temp.stale_parse_error`,
     );

@@ -2,7 +2,7 @@ import type { Database } from '@sqlite.org/sqlite-wasm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MessageParseError } from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
-import type { IndexSource } from '../../../../src/core/index/types';
+import type { MailboxFile } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
 import {
@@ -71,7 +71,7 @@ describe('indexArchive failures', () => {
   });
 
   it('fails a source that cannot be opened, alone', async () => {
-    const unopenable: IndexSource = {
+    const unopenable: MailboxFile = {
       ...memorySource('a.mbox', simple('x')),
       blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
     };

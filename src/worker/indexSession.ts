@@ -9,17 +9,17 @@ import {
 } from '../core/errors';
 import { indexArchive, type IndexerDeps } from '../core/index/indexer';
 import {
-  collectIndexSources,
-  pairIndexSources,
-  type CollectedIndexSources,
-} from '../core/index/indexSources';
+  collectMailboxFiles,
+  pairMailboxFiles,
+  type CollectedMailboxFiles,
+} from '../core/index/mailboxFiles';
 import { LOCATION_FLAG } from '../core/index/locationFlags';
 import { readIndexReport, type IndexReport } from '../core/index/indexReport';
 import { prepareSchema } from '../core/index/schema';
 import type {
   IndexProgress,
   IndexRunSummary,
-  IndexSource,
+  MailboxFile,
 } from '../core/index/types';
 import {
   loadMessageBytes,
@@ -159,7 +159,7 @@ const LOST_MAILBOX: ByteSource = {
   arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
 };
 
-function sourceMapOf(sources: IndexSource[]): Map<string, IndexSource> {
+function sourceMapOf(sources: MailboxFile[]): Map<string, MailboxFile> {
   return new Map(sources.map((source) => [source.path, source]));
 }
 
@@ -167,10 +167,10 @@ function collectFrom({
   tree,
   scan,
   scanEntries,
-}: ScannedFolder): Promise<CollectedIndexSources> {
+}: ScannedFolder): Promise<CollectedMailboxFiles> {
   if (scanEntries !== undefined) {
     return Promise.resolve(
-      pairIndexSources(
+      pairMailboxFiles(
         scanEntries,
         scan.mailboxes,
         scan.unreadablePaths,
@@ -178,7 +178,7 @@ function collectFrom({
       ),
     );
   }
-  return collectIndexSources(
+  return collectMailboxFiles(
     tree,
     scan.mailboxes,
     scan.unreadablePaths,
@@ -191,7 +191,7 @@ export class IndexSession {
   private folder: ScannedFolder | undefined;
   private folderIsFresh = false;
   // Memoised, so reads after a scan collect the sources once.
-  private sources: Promise<Map<string, IndexSource>> | undefined;
+  private sources: Promise<Map<string, MailboxFile>> | undefined;
   private running: RunningIndex | undefined;
   // Later pages of a query read from this list; every change to the index or the open archive drops it.
   private hitList: HitList | undefined;
@@ -501,7 +501,7 @@ export class IndexSession {
 
   private collectedSources(
     archiveId: string,
-  ): Promise<Map<string, IndexSource>> | undefined {
+  ): Promise<Map<string, MailboxFile>> | undefined {
     const folder = this.folder;
     // A scan for another archive can sit beside the open index until that archive opens.
     if (folder === undefined || folder.archiveId !== archiveId) {

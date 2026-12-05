@@ -6,7 +6,7 @@ import {
   type ParseFunction,
 } from '../../src/core/index/indexer.ts';
 import { trackTransactions } from '../../src/core/index/transaction.ts';
-import type { IndexSource } from '../../src/core/index/types.ts';
+import type { MailboxFile } from '../../src/core/index/types.ts';
 import { normalisedHashInput } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
@@ -93,7 +93,7 @@ function addToGroup(group: ParseGroup, bytes: number, seconds: number): void {
 function toIndexSources(
   archiveDir: string,
   mailboxes: readonly { path: string; folderPath: string }[],
-): IndexSource[] {
+): MailboxFile[] {
   return mailboxes.map(({ path, folderPath }) => {
     const file = join(archiveDir, path);
     const { size, mtimeMs } = statSync(file);
@@ -153,7 +153,7 @@ function planOf(db: Database, { query, sort }: BenchQuery): string[] {
 }
 
 async function readerOnlyPass(
-  sources: readonly IndexSource[],
+  sources: readonly MailboxFile[],
   totalBytes: number,
 ): Promise<NodeAttribution['readerOnly']> {
   const reading = new Stopwatch();
@@ -201,7 +201,7 @@ function startsWithFromSpaceInline(line: Uint8Array): boolean {
 /** Times the separator check over every line of one mailbox, against an inlined prefix test over the same lines. */
 function separatorCheckPass(
   archiveDir: string,
-  source: IndexSource,
+  source: MailboxFile,
 ): NodeAttribution['separatorCheck'] {
   const bytes = readFileSync(join(archiveDir, source.path));
   const best = (visit: (line: Uint8Array) => void) => {

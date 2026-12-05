@@ -1,4 +1,4 @@
-import type { IndexSource } from '../../../src/core/index/types';
+import type { MailboxFile } from '../../../src/core/index/types';
 import type { ByteSource } from '../../../src/core/source/sourceTree';
 import { memorySource } from './corpusMessage';
 
@@ -6,8 +6,8 @@ import { memorySource } from './corpusMessage';
 export function failingOnRead(
   bytes: Uint8Array,
   failingCall: number,
-  overrides: Partial<Pick<IndexSource, 'lastModified'>> = {},
-): IndexSource {
+  overrides: Partial<Pick<MailboxFile, 'lastModified'>> = {},
+): MailboxFile {
   let calls = 0;
   const wrap = (start: number, end: number): ByteSource => ({
     size: end - start,

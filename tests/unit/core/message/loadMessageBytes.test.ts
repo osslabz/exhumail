@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MailboxFormat } from '../../../../src/core/archive/model';
 import {
   loadMessageBytes,
-  type OpenSource,
+  type OpenMailboxFile,
 } from '../../../../src/core/message/loadMessageBytes';
 import type {
   StoredLocation,
@@ -45,7 +45,7 @@ async function storedOf(
   };
 }
 
-function opening(files: Record<string, ByteSource>): OpenSource {
+function opening(files: Record<string, ByteSource>): OpenMailboxFile {
   return (path) => Promise.resolve(files[path]);
 }
 

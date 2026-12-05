@@ -2,13 +2,13 @@ import type { DetectedMailbox } from '../archive/model';
 import { treeWalkOf, type TreeWalk } from '../archive/scanCoverage';
 import { isSkippedDirectory } from '../archive/skipLists';
 import type { SourceEntry, SourceTree } from '../source/sourceTree';
-import type { IndexSource } from './types';
+import type { MailboxFile } from './types';
 
 const missingFromTree = (): Promise<never> =>
   Promise.reject(new Error('File is no longer in the folder'));
 
-export interface CollectedIndexSources {
-  sources: IndexSource[];
+export interface CollectedMailboxFiles {
+  sources: MailboxFile[];
   walk: TreeWalk;
 }
 
@@ -18,12 +18,12 @@ export interface CollectedIndexSources {
  * treating it as removed from the archive. The walk tells the indexer which stored sources
  * the scan or this walk could not check.
  */
-export async function collectIndexSources(
+export async function collectMailboxFiles(
   tree: SourceTree,
   mailboxes: readonly DetectedMailbox[],
   unreadablePaths: readonly string[],
   scanUnlistedPaths: readonly string[],
-): Promise<CollectedIndexSources> {
+): Promise<CollectedMailboxFiles> {
   const entries: SourceEntry[] = [];
   const unlistedDirectories = [...scanUnlistedPaths];
   for await (const entry of tree.entries({
@@ -32,7 +32,7 @@ export async function collectIndexSources(
   })) {
     entries.push(entry);
   }
-  return pairIndexSources(
+  return pairMailboxFiles(
     entries,
     mailboxes,
     unreadablePaths,
@@ -40,13 +40,13 @@ export async function collectIndexSources(
   );
 }
 
-/** Pairs each detected mailbox with its entry from one walk, as `collectIndexSources` does after its own walk. */
-export function pairIndexSources(
+/** Pairs each detected mailbox with its entry from one walk, as `collectMailboxFiles` does after its own walk. */
+export function pairMailboxFiles(
   entries: readonly SourceEntry[],
   mailboxes: readonly DetectedMailbox[],
   unreadablePaths: readonly string[],
   unlistedPaths: readonly string[],
-): CollectedIndexSources {
+): CollectedMailboxFiles {
   const entryByPath = new Map(entries.map((entry) => [entry.path, entry]));
   const sources = mailboxes.map((mailbox) => {
     const entry = entryByPath.get(mailbox.path);

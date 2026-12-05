@@ -1,7 +1,7 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import type { MailboxFormat } from '../../../src/core/archive/model';
 import type { IndexerDeps } from '../../../src/core/index/indexer';
-import type { IndexSource } from '../../../src/core/index/types';
+import type { MailboxFile } from '../../../src/core/index/types';
 import { parseMessage } from '../../../src/core/parse/parseMessage';
 import { MAILBOX_FORMATS } from '../../../src/core/readers/mailboxFormats';
 import type {
@@ -85,9 +85,9 @@ export function memorySource(
   path: string,
   bytes: Uint8Array,
   overrides: Partial<
-    Pick<IndexSource, 'format' | 'lastModified' | 'folderPath'>
+    Pick<MailboxFile, 'format' | 'lastModified' | 'folderPath'>
   > = {},
-): IndexSource {
+): MailboxFile {
   return {
     path,
     format: 'mbox',

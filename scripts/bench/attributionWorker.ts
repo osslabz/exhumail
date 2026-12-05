@@ -1,8 +1,8 @@
 import * as Comlink from 'comlink';
 import { detectArchive } from '../../src/core/archive/detectArchive.ts';
 import { indexArchive } from '../../src/core/index/indexer.ts';
-import { collectIndexSources } from '../../src/core/index/indexSources.ts';
-import type { IndexSource } from '../../src/core/index/types.ts';
+import { collectMailboxFiles } from '../../src/core/index/mailboxFiles.ts';
+import type { MailboxFile } from '../../src/core/index/types.ts';
 import { contentHash } from '../../src/core/parse/contentHash.ts';
 import { messageContent } from '../../src/core/parse/messageContent.ts';
 import { parseMessage } from '../../src/core/parse/parseMessage.ts';
@@ -52,7 +52,7 @@ function countFtsTriRows(db: IndexDeps['db']): number {
 
 /** The box's bytes plus one new message in the box's own line ending. */
 async function withAppendedMessage(
-  source: IndexSource,
+  source: MailboxFile,
   eol: Eol,
 ): Promise<Blob> {
   const appended = mboxFile([
@@ -76,7 +76,7 @@ async function withAppendedMessage(
 
 /** The reader pass over the box plus the content and hash step per message, without the store. */
 async function readAndHash(
-  source: IndexSource,
+  source: MailboxFile,
   deps: IndexDeps,
 ): Promise<number> {
   const blob = await source.blob();
@@ -94,13 +94,13 @@ async function readAndHash(
  */
 async function reindexAppendedBox(
   deps: IndexDeps,
-  sources: readonly IndexSource[],
+  sources: readonly MailboxFile[],
   box: string,
 ): Promise<ReindexReport> {
   const original = sources.find((source) => source.path.endsWith(`/${box}`));
   if (original === undefined) throw new Error(`No mailbox ${box}`);
   const grown = await withAppendedMessage(original, boxEol(box));
-  const appended: IndexSource = {
+  const appended: MailboxFile = {
     ...original,
     size: grown.size,
     lastModified: original.lastModified + 1,
@@ -160,7 +160,7 @@ async function attribute(folder: PickedFolder): Promise<ChromiumAttribution> {
     prepareBenchSchema(db);
     const tree = listSourceTree(folder.rootName, folder.files);
     const { scan } = await detectArchive(tree);
-    const { sources } = await collectIndexSources(
+    const { sources } = await collectMailboxFiles(
       tree,
       scan.mailboxes,
       scan.unreadablePaths,

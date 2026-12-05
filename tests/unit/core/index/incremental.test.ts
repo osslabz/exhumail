@@ -5,7 +5,7 @@ import { mboxReader } from '../../../../src/core/readers/mbox/mboxReader';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { readIndexReport } from '../../../../src/core/index/indexReport';
 import type { TreeWalk } from '../../../../src/core/archive/scanCoverage';
-import type { IndexSource } from '../../../../src/core/index/types';
+import type { MailboxFile } from '../../../../src/core/index/types';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
 import type { MailboxReader } from '../../../../src/core/readers/types';
 import { utf8 } from '../../../../scripts/fixtures/mboxCases';
@@ -490,7 +490,7 @@ describe('incremental indexing', () => {
   });
 
   describe('a source that cannot be opened', () => {
-    const unopenable = (source: IndexSource): IndexSource => ({
+    const unopenable = (source: MailboxFile): MailboxFile => ({
       ...source,
       lastModified: 2,
       blob: () => Promise.reject(new DOMException('gone', 'NotFoundError')),
@@ -821,7 +821,7 @@ describe('incremental indexing', () => {
             `SELECT s.path, i.kind, i.byte_offset, i.detail FROM index_issue i JOIN source s ON s.id = i.source_id ORDER BY s.path, i.byte_offset`,
           )
           .filter(([, kind]) => kind === 'parse-error');
-      const indexFresh = async (...sources: IndexSource[]) => {
+      const indexFresh = async (...sources: MailboxFile[]) => {
         const fresh = await openTestDatabase();
         try {
           await indexArchive(sources, failingDeps(fresh));

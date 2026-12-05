@@ -7,7 +7,7 @@ export interface IssueCount {
   count: number;
 }
 
-export interface IndexedSource {
+export interface IndexedMailbox {
   path: string;
   format: MailboxFormat;
   size: number;
@@ -22,7 +22,7 @@ export interface IndexedSource {
 
 export interface IndexReport {
   /** Sorted by path. */
-  sources: IndexedSource[];
+  sources: IndexedMailbox[];
 }
 
 export function readIndexReport(db: Database): IndexReport {
@@ -41,7 +41,7 @@ export function readIndexReport(db: Database): IndexReport {
         (SELECT count(*) FROM message_location l WHERE l.source_id = s.id) AS messages
       FROM source s ORDER BY s.path`,
     )
-    .map((row): IndexedSource => ({
+    .map((row): IndexedMailbox => ({
       path: row.path as string,
       format: row.format as MailboxFormat,
       size: row.size as number,

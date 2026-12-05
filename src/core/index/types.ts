@@ -2,7 +2,7 @@ import type { DetectedMailbox } from '../archive/model';
 import type { ReaderAnomalyKind } from '../readers/mailboxFormats';
 import type { ByteSource } from '../source/sourceTree';
 
-export interface IndexSource extends Readonly<DetectedMailbox> {
+export interface MailboxFile extends Readonly<DetectedMailbox> {
   blob(): Promise<ByteSource>;
 }
 
@@ -19,12 +19,12 @@ export interface IndexProgress {
   total: ProgressCounts & { sourcesDone: number; sourcesTotal: number };
 }
 
-export type SourceOutcome =
+export type MailboxOutcome =
   'indexed' | 'unchanged' | 'removed' | 'failed' | 'cancelled';
 
-export interface SourceReport {
+export interface MailboxReport {
   path: string;
-  outcome: SourceOutcome;
+  outcome: MailboxOutcome;
   /** Raw messages committed, duplicates included. */
   messages: number;
   /** Messages that were already in the index, from this source or another. */
@@ -36,7 +36,7 @@ export interface SourceReport {
 
 export interface IndexRunSummary {
   status: 'completed' | 'cancelled';
-  sources: SourceReport[];
+  sources: MailboxReport[];
   messagesRead: number;
   messagesAdded: number;
   bytesRead: number;

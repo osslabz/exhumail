@@ -29,7 +29,7 @@ test.beforeEach(({ origin }) => {
 const chromiumOnly = (name: string) =>
   test.skip(
     ({ browserName }) => browserName !== 'chromium',
-    `${name}: the plan scopes it to Chromium (installability needs its CDP)`,
+    `${name}: installability needs Chromium's CDP`,
   );
 
 /** The first visit installs the worker; the reload is the first page it controls. */

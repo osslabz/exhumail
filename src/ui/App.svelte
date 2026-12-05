@@ -87,8 +87,8 @@
             sourceKind={view.sourceKind}
             folderUnavailable={view.folderUnavailable}
             storageMode={storage.mode}
-            onclose={(onLeave: () => void) => session.close(onLeave)}
-            onpickfolder={(source: FolderSource) =>
+            onClose={(onLeave: () => void) => session.close(onLeave)}
+            onPickFolder={(source: FolderSource) =>
               session.reopen(source, archiveId)}
           />
         {/key}
@@ -99,14 +99,14 @@
           noArchive={view.kind === 'start' ? view.noArchive : undefined}
           scanningName={view.kind === 'scanning' ? view.rootName : undefined}
           storageMode={storage.mode}
-          onopen={(source: FolderSource) => session.open(source)}
-          onopenindexed={(record: ArchiveRecord) => session.openIndexed(record)}
-          onreopen={(
+          onOpen={(source: FolderSource) => session.open(source)}
+          onOpenIndexed={(record: ArchiveRecord) => session.openIndexed(record)}
+          onReopen={(
             record: ArchiveRecord,
             handle: FileSystemDirectoryHandle,
           ) => session.reopenRemembered(record, handle)}
-          onnotice={(notice: StartNotice) => session.showNotice(notice)}
-          onremove={(record: ArchiveRecord) => session.remove(record)}
+          onNotice={(notice: StartNotice) => session.showNotice(notice)}
+          onRemove={(record: ArchiveRecord) => session.remove(record)}
         />
         <footer>
           Storage: <span data-testid="storage-mode">{storage.mode}</span>
@@ -114,7 +114,7 @@
       {/if}
       <FolderMismatchDialog
         mismatch={folderMismatch}
-        onanswer={(accepted: boolean) => session.answerFolderMismatch(accepted)}
+        onAnswer={(accepted: boolean) => session.answerFolderMismatch(accepted)}
       />
     </div>
   {/if}

@@ -24,14 +24,14 @@
     noArchive?: NoArchiveResult;
     scanningName?: string;
     storageMode: StorageMode;
-    onopen: (source: FolderSource) => void;
-    onopenindexed: (record: ArchiveRecord) => void;
-    onreopen: (
+    onOpen: (source: FolderSource) => void;
+    onOpenIndexed: (record: ArchiveRecord) => void;
+    onReopen: (
       record: ArchiveRecord,
       handle: FileSystemDirectoryHandle,
     ) => void;
-    onnotice: (notice: StartNotice) => void;
-    onremove: (record: ArchiveRecord) => Promise<void>;
+    onNotice: (notice: StartNotice) => void;
+    onRemove: (record: ArchiveRecord) => Promise<void>;
   }
 
   const {
@@ -40,11 +40,11 @@
     noArchive,
     scanningName,
     storageMode,
-    onopen,
-    onopenindexed,
-    onreopen,
-    onnotice,
-    onremove,
+    onOpen,
+    onOpenIndexed,
+    onReopen,
+    onNotice,
+    onRemove,
   }: Props = $props();
 
   const NO_FOLDER_NAME = 'the selected folder';
@@ -62,7 +62,7 @@
     try {
       await read();
     } catch (error) {
-      onnotice({ kind: 'unreadable', rootName, reason: describeError(error) });
+      onNotice({ kind: 'unreadable', rootName, reason: describeError(error) });
     }
   }
 
@@ -73,14 +73,14 @@
   function reopen(record: ArchiveRecord) {
     const { handle } = record;
     if (indexOnly(record)) {
-      onopenindexed(record);
+      onOpenIndexed(record);
       return;
     }
     if (!handle) {
       picker?.choose();
       return;
     }
-    onreopen(record, handle);
+    onReopen(record, handle);
   }
 
   const rowButton = (kind: 'reopen' | 'remove', id: string) =>
@@ -101,7 +101,7 @@
     removing = true;
     const idsBefore = remembered.map(({ id }) => id);
     try {
-      await onremove(record);
+      await onRemove(record);
       await tick();
     } finally {
       removing = false;
@@ -128,8 +128,8 @@
     const entries = entriesFromDrop(event.dataTransfer.items);
     void reading(NO_FOLDER_NAME, async () => {
       const folder = await readDroppedFolder(entries);
-      if (folder) onopen({ kind: 'files', ...folder });
-      else onnotice({ kind: 'not-a-single-folder' });
+      if (folder) onOpen({ kind: 'files', ...folder });
+      else onNotice({ kind: 'not-a-single-folder' });
     });
   }
 </script>
@@ -201,11 +201,11 @@
       inputTestId="folder-input"
       class="primary open-folder"
       disabled={scanningName !== undefined}
-      onPick={onopen}
+      onPick={onOpen}
       onEmpty={() =>
-        onopen({ kind: 'files', rootName: NO_FOLDER_NAME, files: [] })}
+        onOpen({ kind: 'files', rootName: NO_FOLDER_NAME, files: [] })}
       onFailure={(reason: string) =>
-        onnotice({ kind: 'unreadable', rootName: NO_FOLDER_NAME, reason })}
+        onNotice({ kind: 'unreadable', rootName: NO_FOLDER_NAME, reason })}
     />
     <p class="drop-hint">or drop a folder here</p>
   </div>
@@ -270,7 +270,7 @@
   name={asking?.rootName ?? ''}
   {storageMode}
   open={asking !== undefined}
-  onanswer={answerRemoval}
+  onAnswer={answerRemoval}
 />
 
 <style>

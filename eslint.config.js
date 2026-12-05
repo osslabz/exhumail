@@ -6,6 +6,8 @@ import tseslint from 'typescript-eslint';
 
 const TEST_ID_MESSAGE =
   'Test ids are for tests; give production code an attribute of its own.';
+const CALLBACK_PROP_MESSAGE =
+  'Callback props are camelCase (onPick); lowercase names are for DOM events.';
 
 function restrictImports(group, message) {
   return {
@@ -72,6 +74,16 @@ export default defineConfig(
         {
           selector: "ObjectPattern > Property[key.name='testid']",
           message: TEST_ID_MESSAGE,
+        },
+        {
+          selector:
+            "TSInterfaceDeclaration[id.name='Props'] > TSInterfaceBody > TSPropertySignature[key.name=/^on[a-z]/]:has(TSFunctionType)",
+          message: CALLBACK_PROP_MESSAGE,
+        },
+        {
+          selector:
+            "VariableDeclarator[init.callee.name='$props'] > ObjectPattern > TSTypeAnnotation > TSTypeLiteral > TSPropertySignature[key.name=/^on[a-z]/]:has(TSFunctionType)",
+          message: CALLBACK_PROP_MESSAGE,
         },
       ],
     },

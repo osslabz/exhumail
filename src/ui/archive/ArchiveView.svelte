@@ -61,8 +61,8 @@
     folderUnavailable?: FolderUnavailable;
     storageMode: StorageMode;
     /** Asks to close; `onLeave` runs once the close is taken. */
-    onclose: (onLeave: () => void) => void;
-    onpickfolder: (source: FolderSource) => void;
+    onClose: (onLeave: () => void) => void;
+    onPickFolder: (source: FolderSource) => void;
   }
 
   const {
@@ -73,8 +73,8 @@
     sourceKind,
     folderUnavailable,
     storageMode,
-    onclose,
-    onpickfolder,
+    onClose,
+    onPickFolder,
   }: Props = $props();
 
   const preferenceStore = browserPreferenceStore();
@@ -147,7 +147,7 @@
 
   // Stopped before the worker closes the archive, so no late read reaches it; an ignored close keeps the view working.
   function close() {
-    onclose(() => model.dispose());
+    onClose(() => model.dispose());
   }
 
   onMount(() => {
@@ -270,7 +270,7 @@
         <FolderPicker
           testId="open-folder-again"
           label="Open folder"
-          onPick={onpickfolder}
+          onPick={onPickFolder}
         />
       </p>
     {:else if folderUnavailable}
@@ -279,7 +279,7 @@
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
-          onPick={onpickfolder}
+          onPick={onPickFolder}
         />
       </p>
     {:else if indexUnfinished}
@@ -288,7 +288,7 @@
         <FolderPicker
           testId="open-folder-again"
           label="Open folder again"
-          onPick={onpickfolder}
+          onPick={onPickFolder}
         />
       </p>
     {/if}
@@ -339,7 +339,7 @@
       {query}
       {reindexNeedsFolder}
       onReindex={() => model.startIndexing()}
-      onPickFolder={onpickfolder}
+      {onPickFolder}
       onSelectFolder={(path: string) => model.selectFolder(path)}
     />
   {/snippet}
@@ -351,10 +351,10 @@
           {progress}
           {problemCount}
           hasDetails={report !== undefined || reportError !== undefined}
-          oncancel={() => model.cancelIndexing()}
-          onresume={() => model.startIndexing()}
-          onretry={() => model.startIndexing()}
-          onshowdetails={() => (detailsOpen = true)}
+          onCancel={() => model.cancelIndexing()}
+          onResume={() => model.startIndexing()}
+          onRetry={() => model.startIndexing()}
+          onShowDetails={() => (detailsOpen = true)}
         />
       {/snippet}
       {#snippet storageUsage()}

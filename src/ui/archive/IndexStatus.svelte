@@ -13,10 +13,10 @@
     progress?: IndexProgress;
     problemCount: number;
     hasDetails: boolean;
-    oncancel: () => void;
-    onresume: () => void;
-    onretry: () => void;
-    onshowdetails: () => void;
+    onCancel: () => void;
+    onResume: () => void;
+    onRetry: () => void;
+    onShowDetails: () => void;
   }
 
   const {
@@ -24,10 +24,10 @@
     progress,
     problemCount,
     hasDetails,
-    oncancel,
-    onresume,
-    onretry,
-    onshowdetails,
+    onCancel,
+    onResume,
+    onRetry,
+    onShowDetails,
   }: Props = $props();
 </script>
 
@@ -68,7 +68,7 @@
     type="button"
     class="compact"
     data-testid="cancel-index"
-    onclick={oncancel}
+    onclick={onCancel}
   >
     Cancel
   </button>
@@ -77,7 +77,7 @@
     type="button"
     class="compact"
     data-testid="resume-index"
-    onclick={onresume}
+    onclick={onResume}
   >
     Resume indexing
   </button>
@@ -86,7 +86,7 @@
     type="button"
     class="compact"
     data-testid="retry-index"
-    onclick={onretry}
+    onclick={onRetry}
   >
     Try again
   </button>
@@ -101,7 +101,7 @@
     type="button"
     class="compact"
     data-testid="open-index-details"
-    onclick={onshowdetails}
+    onclick={onShowDetails}
   >
     Index details
   </button>

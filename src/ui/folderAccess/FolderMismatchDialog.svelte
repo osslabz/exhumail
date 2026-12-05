@@ -7,10 +7,10 @@
 
   interface Props {
     mismatch: FolderMismatch | undefined;
-    onanswer: (accepted: boolean) => void;
+    onAnswer: (accepted: boolean) => void;
   }
 
-  const { mismatch, onanswer }: Props = $props();
+  const { mismatch, onAnswer }: Props = $props();
 
   const text = $derived(mismatch && describeFolderMismatch(mismatch));
 </script>
@@ -19,7 +19,7 @@
   open={mismatch !== undefined}
   testId="folder-mismatch-dialog"
   labelledBy="folder-mismatch-question"
-  onClose={(value) => onanswer(value === 'accept')}
+  onClose={(value) => onAnswer(value === 'accept')}
 >
   {#if text}
     <form method="dialog">

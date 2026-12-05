@@ -6,10 +6,10 @@
     name: string;
     storageMode: StorageMode;
     open: boolean;
-    onanswer: (accepted: boolean) => void;
+    onAnswer: (accepted: boolean) => void;
   }
 
-  const { name, storageMode, open, onanswer }: Props = $props();
+  const { name, storageMode, open, onAnswer }: Props = $props();
 </script>
 
 <ModalDialog
@@ -17,7 +17,7 @@
   testId="remove-archive-dialog"
   labelledBy="remove-archive-question"
   describedBy="remove-archive-explanation"
-  onClose={(value) => onanswer(value === 'remove')}
+  onClose={(value) => onAnswer(value === 'remove')}
 >
   <form method="dialog">
     <p id="remove-archive-question">

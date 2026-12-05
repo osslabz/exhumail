@@ -161,7 +161,7 @@ test('the drop card still takes a drop', async ({
   expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
   if (reportsDropEffect(browserName)) expect(dropEffect).not.toBe('none');
   await expect(page.getByTestId('start-notice')).toHaveText(
-    'Drop a single folder.',
+    'Drop one folder. Exhumail opens the folder that holds your mail.',
   );
 });
 

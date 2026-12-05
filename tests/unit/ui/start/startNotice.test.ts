@@ -20,7 +20,7 @@ describe('describeStartNotice', () => {
 
   it('asks for a single folder', () => {
     expect(describeStartNotice({ kind: 'not-a-single-folder' })).toBe(
-      'Drop a single folder.',
+      'Drop one folder. Exhumail opens the folder that holds your mail.',
     );
   });
 

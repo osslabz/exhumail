@@ -24,7 +24,7 @@ export function describeStartNotice(notice: StartNotice): string {
     case 'unknown-archive':
       return `No remembered archive "${notice.archiveId}".`;
     case 'not-a-single-folder':
-      return 'Drop a single folder.';
+      return 'Drop one folder. Exhumail opens the folder that holds your mail.';
     case 'no-permission':
       return `Exhumail has no permission to read ${displayName(notice.rootName)}.`;
     case 'close-failed':

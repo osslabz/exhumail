@@ -100,6 +100,84 @@ describe('sanitizeMessageHtml', () => {
     expect(body.querySelector('#js')?.hasAttribute('href')).toBe(false);
   });
 
+  it('drops link hrefs that are not absolute web, mail or phone URLs', () => {
+    const body = bodyOf(
+      '<a id="relative" href="other.html">Other</a><a id="path" href="/exhumail/">App</a>' +
+        '<a id="query" href="?archive=mail">Query</a><a id="fragment" href="#top">Top</a>' +
+        '<a id="protocol" href="//example.com/a">Host</a><a id="ftp" href="ftp://example.com/">Files</a>' +
+        '<map name="m"><area id="area" href="other.html"></map>' +
+        '<svg width="9" height="9"><a id="svg" xlink:href="other.html"><rect width="9" height="9"/></a></svg>',
+    );
+    for (const id of [
+      'relative',
+      'path',
+      'query',
+      'fragment',
+      'protocol',
+      'ftp',
+      'area',
+    ]) {
+      const link = body.querySelector(`#${id}`);
+      expect(link?.hasAttribute('href'), id).toBe(false);
+      expect(link?.hasAttribute('target'), id).toBe(false);
+      expect(link?.hasAttribute('rel'), id).toBe(false);
+    }
+    expect(body.querySelector('#svg')?.hasAttribute('xlink:href')).toBe(false);
+    expect(body.querySelector('#relative')?.textContent).toBe('Other');
+  });
+
+  it('writes a kept link href in its parsed form', () => {
+    const body = bodyOf(
+      '<a id="a" href="https:example.com/a">a</a>' +
+        '<map name="m"><area id="area" href="HTTPS://Example.COM/b"></map>' +
+        '<svg width="9" height="9"><a id="svg" xlink:href="https:\\\\example.com\\c"><rect width="9" height="9"/></a></svg>',
+    );
+    expect(body.querySelector('#a')?.getAttribute('href')).toBe(
+      'https://example.com/a',
+    );
+    expect(body.querySelector('#area')?.getAttribute('href')).toBe(
+      'https://example.com/b',
+    );
+    expect(body.querySelector('#svg')?.getAttribute('xlink:href')).toBe(
+      'https://example.com/c',
+    );
+  });
+
+  it.each([
+    [
+      'a relative MathML href',
+      '<math><mi id="x" href="other.html">x</mi></math>',
+    ],
+    [
+      'an absolute MathML href',
+      '<math><mi id="x" href="https://example.com/">x</mi></math>',
+    ],
+    [
+      'a MathML xlink:href',
+      '<math><mi id="x" xlink:href="other.html">x</mi></math>',
+    ],
+    ['an href on an HTML element', '<div id="x" href="other.html">x</div>'],
+    [
+      'an href on an SVG shape',
+      '<svg width="9" height="9"><rect id="x" width="9" height="9" href="other.html"/></svg>',
+    ],
+    [
+      'a fragment href on an SVG element',
+      '<svg><linearGradient id="x" href="#g"></linearGradient></svg>',
+    ],
+    [
+      'an xlink:href on an HTML element',
+      '<div id="x" xlink:href="other.html">x</div>',
+    ],
+  ])('drops %s, which is no link', (_name, html) => {
+    const element = bodyOf(html).querySelector('#x');
+    expect(element).not.toBeNull();
+    expect(element?.hasAttribute('href')).toBe(false);
+    expect(element?.hasAttribute('xlink:href')).toBe(false);
+    expect(element?.hasAttribute('target')).toBe(false);
+    expect(element?.hasAttribute('rel')).toBe(false);
+  });
+
   it('opens SVG links in a new browsing context too', () => {
     const body = bodyOf(
       `<svg width="20" height="20"><a id="x" xlink:href="${REMOTE}/phish"><rect width="20" height="20"/></a>` +

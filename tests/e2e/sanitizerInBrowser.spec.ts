@@ -318,6 +318,56 @@ test('opens an SVG link without navigating the frame', async ({ page }) => {
   await expect(frame.locator('#l')).toBeAttached();
 });
 
+const LINK_HREFS: [href: string, expected: string | null][] = [
+  ['HTTPS://Example.COM/a', 'https://example.com/a'],
+  ['https:example.com/b', 'https://example.com/b'],
+  ['https:\\\\example.com\\c', 'https://example.com/c'],
+  ['ht&#9;tps://example.com/d', 'https://example.com/d'],
+  ['mailto:alice@example.com', 'mailto:alice@example.com'],
+  ['tel:+4930123456', 'tel:+4930123456'],
+  ['other.html', null],
+  ['//example.com/e', null],
+  ['\\\\example.com\\f', null],
+  ['javascript:alert(1)', null],
+];
+
+test('keeps only absolute web, mail and phone links', async ({ page }) => {
+  const { frame } = await render(
+    page,
+    LINK_HREFS.map(
+      ([href], index) => `<a id="l${index}" href="${href}">l${index}</a>`,
+    ).join(''),
+    { allowRemoteImages: false },
+  );
+  for (const [index, [, expected]] of LINK_HREFS.entries()) {
+    const link = frame.locator(`#l${index}`);
+    if (expected === null) await expect(link).not.toHaveAttribute('href');
+    else await expect(link).toHaveAttribute('href', expected);
+    // The engine's own resolution is where a click goes; clicking would reach a real host.
+    expect(
+      await link.evaluate((anchor: HTMLAnchorElement) => anchor.href),
+    ).toBe(expected ?? '');
+  }
+});
+
+test('drops MathML hrefs, which some engines follow as links', async ({
+  page,
+}) => {
+  const { frame } = await render(
+    page,
+    '<math><mi id="m" href="https://example.com/">x</mi><mi id="r" href="other.html">y</mi></math>',
+    { allowRemoteImages: false },
+  );
+  for (const id of ['#m', '#r']) {
+    const element = frame.locator(id);
+    await expect(element).not.toHaveAttribute('href');
+    expect(
+      await element.evaluate((node) => node.matches(':any-link')),
+      id,
+    ).toBe(false);
+  }
+});
+
 test('does not mark text inside SVG', async ({ page }) => {
   const { frame } = await render(
     page,

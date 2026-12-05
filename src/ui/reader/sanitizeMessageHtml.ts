@@ -3,6 +3,7 @@ import {
   findHighlightRanges,
   type TextRange,
 } from '../../core/query/highlightTerms';
+import { allowedLinkHref } from './allowedLinkHref';
 import { resolveCidUrl } from './cidImages';
 import type { MessageDocumentParts } from './messageDocument';
 import {
@@ -63,11 +64,9 @@ const REMOTE_IMAGE_URL = /^https?:/i;
 // The URL parser reads `\` as `/`, so each of these reaches another host.
 const PROTOCOL_RELATIVE_URL = /^[\\/]{2}/;
 const ABSOLUTE_OR_PROTOCOL_RELATIVE_URL = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
-// Attributes whose value the browser may fetch or navigate to, other than the image ones.
+// Attributes whose value the browser may fetch or navigate to, other than the image and link ones.
 const URL_ATTRIBUTES = new Set([
   'src',
-  'href',
-  'xlink:href',
   'action',
   'formaction',
   'data',
@@ -119,8 +118,7 @@ function isImageAttribute(tag: string, name: string): boolean {
     name === 'srcset' ||
     (name === 'src' && (tag === 'img' || tag === 'input')) ||
     (name === 'poster' && tag === 'video') ||
-    ((name === 'href' || name === 'xlink:href') &&
-      (tag === 'image' || tag === 'feimage'))
+    (isHref(name) && (tag === 'image' || tag === 'feimage'))
   );
 }
 
@@ -129,8 +127,8 @@ function leavesDocument(value: string): boolean {
   return !FRAGMENT_REFERENCE.test(value) && mayFetch(value);
 }
 
-function isLinkHref(tag: string, name: string): boolean {
-  return LINK_TAGS.has(tag) && (name === 'href' || name === 'xlink:href');
+function isHref(name: string): boolean {
+  return name === 'href' || name === 'xlink:href';
 }
 
 interface SrcsetCandidate {
@@ -269,9 +267,13 @@ class ImagePolicy {
       event.forceKeepAttr = true;
       const attribute = node.getAttributeNode(name);
       if (attribute) attribute.value = vetted;
+    } else if (isHref(name)) {
+      // Other elements lose it, since Firefox and WebKit follow a MathML href without target or rel.
+      const href = LINK_TAGS.has(tag) ? allowedLinkHref(value) : undefined;
+      if (href === undefined) event.keepAttr = false;
+      else event.attrValue = href;
     } else if (
       URL_ATTRIBUTES.has(name) &&
-      !isLinkHref(tag, name) &&
       ABSOLUTE_OR_PROTOCOL_RELATIVE_URL.test(compactUrl(value))
     ) {
       event.keepAttr = false;

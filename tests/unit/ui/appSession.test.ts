@@ -549,13 +549,18 @@ describe('AppSession', () => {
 
     describe('a reopen that finds no mail', () => {
       it('closes the archive when a reopen finds no mailboxes', async () => {
+        const closing = deferred<void>();
         const { session, worker, shownParams } = await openedArchive();
         worker.scanFolder.mockResolvedValueOnce(scanWith(0));
-        const before = worker.closeArchive.mock.calls.length;
+        worker.closeArchive.mockImplementationOnce(() => closing.promise);
 
-        await session.reopen(source, 'mail');
+        const reopening = session.reopen(source, 'mail');
+        await vi.waitFor(() => expect(worker.closeArchive).toHaveBeenCalled());
 
-        expect(worker.closeArchive.mock.calls.length).toBe(before + 1);
+        expect(session.state.view.kind).not.toBe('start');
+        closing.resolve();
+        await reopening;
+        expect(worker.closeArchive).toHaveBeenCalledOnce();
         expect(session.state.view).toEqual({
           kind: 'start',
           noArchive: { rootName: 'mail', counts: scanWith(0).counts },

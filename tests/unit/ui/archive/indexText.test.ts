@@ -27,7 +27,7 @@ const progress = (mailboxesTotal: number, messages: number): IndexProgress => ({
   },
 });
 
-const source = (
+const mailbox = (
   path: string,
   issues: IndexedMailbox['issues'],
 ): IndexedMailbox => ({
@@ -72,8 +72,8 @@ describe('summarizeIssues', () => {
   it('sums issues over sources', () => {
     const report: IndexReport = {
       mailboxes: [
-        source('a', [{ kind: 'parse-error', count: 1 }]),
-        source('b', [{ kind: 'parse-error', count: 2 }]),
+        mailbox('a', [{ kind: 'parse-error', count: 1 }]),
+        mailbox('b', [{ kind: 'parse-error', count: 2 }]),
       ],
     };
 
@@ -85,9 +85,9 @@ describe('summarizeIssues', () => {
   it('sorts by kind', () => {
     const report: IndexReport = {
       mailboxes: [
-        source('a', [{ kind: 'read-error', count: 1 }]),
-        source('b', [{ kind: 'anomaly:bad-record-magic', count: 1 }]),
-        source('c', [{ kind: 'parse-error', count: 1 }]),
+        mailbox('a', [{ kind: 'read-error', count: 1 }]),
+        mailbox('b', [{ kind: 'anomaly:bad-record-magic', count: 1 }]),
+        mailbox('c', [{ kind: 'parse-error', count: 1 }]),
       ],
     };
 
@@ -99,12 +99,12 @@ describe('summarizeIssues', () => {
   });
 
   it('is empty without issues', () => {
-    expect(summarizeIssues({ mailboxes: [source('a', [])] })).toEqual([]);
+    expect(summarizeIssues({ mailboxes: [mailbox('a', [])] })).toEqual([]);
   });
 });
 
 describe('isIndexUnfinished', () => {
-  const source = (complete: boolean) => ({
+  const mailbox = (complete: boolean) => ({
     path: 'Inbox',
     format: 'mbox' as const,
     size: 1,
@@ -121,12 +121,12 @@ describe('isIndexUnfinished', () => {
 
   it('holds when any source is incomplete', () => {
     expect(
-      isIndexUnfinished({ mailboxes: [source(true), source(false)] }),
+      isIndexUnfinished({ mailboxes: [mailbox(true), mailbox(false)] }),
     ).toBe(true);
   });
 
   it('does not hold when every source is complete', () => {
-    expect(isIndexUnfinished({ mailboxes: [source(true)] })).toBe(false);
+    expect(isIndexUnfinished({ mailboxes: [mailbox(true)] })).toBe(false);
   });
 });
 

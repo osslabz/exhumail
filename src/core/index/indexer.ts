@@ -238,22 +238,22 @@ class MailboxIndexing {
   private sourceId = 0;
 
   constructor(
-    private readonly source: MailboxFile,
+    private readonly mailbox: MailboxFile,
     private readonly existing: StoredMailbox | undefined,
     private readonly context: RunContext,
   ) {
-    this.report = emptyReport(source.path, 'indexed');
+    this.report = emptyReport(mailbox.path, 'indexed');
   }
 
   async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
     // An unverified source has size -1 and reads nothing.
-    tracker.startMailbox(this.source.path, Math.max(this.source.size, 0));
-    await this.open(deps.formats[this.source.format].reader);
+    tracker.startMailbox(this.mailbox.path, Math.max(this.mailbox.size, 0));
+    await this.open(deps.formats[this.mailbox.format].reader);
     tracker.finishMailbox({
       bytesRead:
         this.report.outcome === 'indexed'
-          ? this.source.size
+          ? this.mailbox.size
           : this.committedBytes,
       errors: this.report.outcome === 'failed' ? 1 : 0,
       done: this.report.outcome !== 'cancelled',
@@ -263,21 +263,21 @@ class MailboxIndexing {
 
   // An existing source keeps its data and stored state; a new one gets a row to hang the issue on.
   private keepSource(): number {
-    return this.existing?.id ?? this.context.store.prepareSource(this.source);
+    return this.existing?.id ?? this.context.store.prepareSource(this.mailbox);
   }
 
   // The blob comes first: a source that cannot be opened keeps its stored data.
   private async open(reader: MailboxReader): Promise<void> {
     let blob: ByteSource;
     try {
-      blob = await this.source.blob();
+      blob = await this.mailbox.blob();
     } catch (error) {
       this.sourceId = this.keepSource();
       this.fail(describeErrorForLog(error));
       return;
     }
     this.sourceId = this.context.store.prepareSource(
-      this.source,
+      this.mailbox,
       this.existing,
     );
     await this.read(reader, blob);
@@ -319,7 +319,7 @@ class MailboxIndexing {
 
   private async toEntry(raw: RawMessage): Promise<BatchEntry> {
     const { store, deps } = this.context;
-    const content = deps.formats[this.source.format].messageContent(raw.bytes);
+    const content = deps.formats[this.mailbox.format].messageContent(raw.bytes);
     const hash = await contentHash(content, deps.hash);
     const entry: BatchEntry = {
       offset: raw.offset,

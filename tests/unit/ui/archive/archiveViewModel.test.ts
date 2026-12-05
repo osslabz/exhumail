@@ -217,7 +217,7 @@ const scanWith = (mailboxBytes = 0): ScanResult => ({
   unlistedPaths: [],
 });
 
-const sourceIn = (
+const mailboxIn = (
   folderPath: string,
   overrides: Partial<IndexedMailbox> = {},
 ): IndexedMailbox => ({
@@ -1058,7 +1058,7 @@ describe('ArchiveViewModel', () => {
     const { model, worker } = modelWith({
       record: { id: 'mail', rootName: 'Old mail', lastOpenedAt: 0 },
     });
-    worker.report.mailboxes = [sourceIn('Inbox')];
+    worker.report.mailboxes = [mailboxIn('Inbox')];
     expect(model.state.rootName).toBe('Old mail');
     expect(model.state.tree).toMatchObject({ name: 'Old mail', children: [] });
 
@@ -1076,7 +1076,7 @@ describe('ArchiveViewModel', () => {
   it('shows the scan tree for an open folder', async () => {
     const scan = scanWith();
     const { model, worker } = modelWith({ scan });
-    worker.report.mailboxes = [sourceIn('Elsewhere')];
+    worker.report.mailboxes = [mailboxIn('Elsewhere')];
     expect(model.state.rootName).toBe('mail');
     expect(model.state.tree).toBe(scan.tree);
     await model.open();
@@ -1127,8 +1127,8 @@ describe('ArchiveViewModel', () => {
   it('counts the problems of the report', async () => {
     const { model, worker } = modelWith();
     worker.report.mailboxes = [
-      sourceIn('Inbox', { issues: [{ kind: 'parse-error', count: 2 }] }),
-      sourceIn('Sent', { issues: [{ kind: 'read-error', count: 1 }] }),
+      mailboxIn('Inbox', { issues: [{ kind: 'parse-error', count: 2 }] }),
+      mailboxIn('Sent', { issues: [{ kind: 'read-error', count: 1 }] }),
     ];
     expect(model.state.problemCount).toBe(0);
     await model.open();
@@ -1138,20 +1138,20 @@ describe('ArchiveViewModel', () => {
   it('marks an unfinished index only without the folder', async () => {
     const indexOnly = modelWith();
     indexOnly.worker.report.mailboxes = [
-      sourceIn('Inbox', { complete: false }),
+      mailboxIn('Inbox', { complete: false }),
     ];
     expect(indexOnly.model.state.indexUnfinished).toBe(false);
     await indexOnly.model.open();
     expect(indexOnly.model.state.indexUnfinished).toBe(true);
 
     const finished = modelWith();
-    finished.worker.report.mailboxes = [sourceIn('Inbox')];
+    finished.worker.report.mailboxes = [mailboxIn('Inbox')];
     await finished.model.open();
     expect(finished.model.state.indexUnfinished).toBe(false);
 
     const withFolder = modelWith({ scan: scanWith() });
     withFolder.worker.report.mailboxes = [
-      sourceIn('Inbox', { complete: false }),
+      mailboxIn('Inbox', { complete: false }),
     ];
     await withFolder.model.open();
     expect(withFolder.model.state.indexUnfinished).toBe(false);

@@ -31,11 +31,11 @@ type LocationOutcome =
 async function tryLocation(
   stored: StoredMessageLocations,
   location: StoredLocation,
-  openSource: OpenMailboxFile,
+  openMailboxFile: OpenMailboxFile,
   hash: HashFunction,
 ): Promise<LocationOutcome> {
   try {
-    const source = await openSource(location.path);
+    const source = await openMailboxFile(location.path);
     if (source === undefined) return { kind: 'unavailable' };
     const end = location.offset + location.length;
     if (end > source.size) return { kind: 'stale' };
@@ -59,13 +59,13 @@ async function tryLocation(
 /** Tries the locations in order and returns the first whose bytes still hash to the stored value. */
 export async function loadMessageBytes(
   stored: StoredMessageLocations,
-  openSource: OpenMailboxFile,
+  openMailboxFile: OpenMailboxFile,
   hash: HashFunction,
 ): Promise<LoadedMessageBytes> {
   let unreadable: { kind: 'unreadable'; reason: string } | undefined;
   let stale = false;
   for (const location of stored.locations) {
-    const outcome = await tryLocation(stored, location, openSource, hash);
+    const outcome = await tryLocation(stored, location, openMailboxFile, hash);
     if (outcome.kind === 'loaded') return outcome;
     if (outcome.kind === 'unreadable') unreadable ??= outcome;
     if (outcome.kind === 'stale') stale = true;

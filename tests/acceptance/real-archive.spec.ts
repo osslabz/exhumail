@@ -26,6 +26,7 @@ import { archiveParam } from '../e2e/helpers/rememberedRecords';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countFolders, readArchive, type OracleFolder } from './oracle';
+import { progressCounts } from './progressCounts';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
@@ -813,7 +814,8 @@ test('opens, indexes, samples and searches a real archive', async ({
       .getByTestId('index-progress')
       .textContent({ timeout: 1000 })
       .then((text) => {
-        if (text) console.log(text);
+        const counts = text === null ? undefined : progressCounts(text);
+        if (counts) console.log(counts);
       })
       .catch(() => undefined);
   }, PROGRESS_INTERVAL_MS);

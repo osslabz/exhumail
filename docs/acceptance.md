@@ -20,7 +20,7 @@ Only counts, timings and error classes are recorded. Subjects, addresses, bodies
 ## What it checks
 
 1. The oracle reads the archive before the app opens it.
-2. The folder is opened through `folder-input`. The spec records the scan time and waits for `Index complete.` without a timeout, printing the progress counts every 30 seconds.
+2. The folder is opened through `folder-input`. The spec records the scan time and waits for `Index complete.` without a timeout. Every 30 seconds it prints the counts of the progress text, such as `3 of 12 mailboxes, 840 messages, 1.2 GB of 13.0 GB`, and never the folder the text names.
 3. The mailbox count of the scan summary equals the oracle's. The index details are read twice, with `Show deleted` off and on. Every folder is `complete`, and each folder's message count equals the oracle's count for the same NFC folder path. A folder on one side only counts as a mismatch. The counts load after `Index complete.`, so a mismatch counts only when it lasts five seconds. A folder holding a The Bat! base whose records the oracle cannot follow has no oracle count and is listed as `withoutOracle`. With deleted messages shown, so is a folder holding a deleted message without a live copy the oracle has read, as long as such a base exists.
 4. With `Show deleted` on, the spec opens the rows at index 0, n/2 and n-1 of every folder that has messages, and the Source view of each folder's first row. It classifies reader errors as `read`, `parse`, `not-found`, `stale` or `files-unavailable`. Any error fails the run.
 5. Page errors and CSP violations are counted. Neither may occur.

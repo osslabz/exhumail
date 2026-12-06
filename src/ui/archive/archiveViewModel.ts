@@ -239,7 +239,11 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         if (this.list.filter !== this.state.list.filter) {
           this.selection.forgetIndex();
         }
-        this.publish(this.listParts());
+        // The reader would keep a message that no row of the list shows.
+        this.publish({
+          ...this.listParts(),
+          ...(this.list.total === 0 && this.clearSelection()),
+        });
       },
     );
     const { list } = this;
@@ -467,6 +471,13 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     const row = this.list.rowAt(index);
     this.publish({ selectedId: id });
     this.showSelectedLater(id, row?.id === id ? row : undefined);
+  }
+
+  private clearSelection(): Pick<ArchiveViewState, 'selectedId' | 'readerRow'> {
+    this.selection.clear();
+    this.showSelectedLater.cancel();
+    this.reader.show(null);
+    return { selectedId: null, readerRow: undefined };
   }
 
   private changeFilter(change: Partial<ArchiveViewState>): void {

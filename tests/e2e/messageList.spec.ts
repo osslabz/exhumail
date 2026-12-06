@@ -204,6 +204,23 @@ test('searches as the user types', async ({ page, appUrl }) => {
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
 });
 
+test('clears the reader when a search finds nothing', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await rowBySubject(page, 'Plain text note').click();
+  await expect(page.getByTestId('header-subject')).toHaveText(
+    'Plain text note',
+  );
+
+  await search(page, 'zzzz');
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  await expect(page.getByTestId('reader-placeholder')).toHaveText(
+    'Select a message to read it.',
+  );
+});
+
 test('marks search hits in senders and subjects', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const count = page.getByTestId('message-count');

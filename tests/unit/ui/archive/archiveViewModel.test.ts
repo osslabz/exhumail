@@ -666,6 +666,44 @@ describe('ArchiveViewModel', () => {
     expect(model.reader.state.messageId).toBe(1);
   });
 
+  it('clears the selection and the reader when a search finds nothing', async () => {
+    const { model, worker } = await listedModel();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
+    await settle();
+    model.select(8, 1);
+
+    model.setQuery('zzz');
+    newest(worker.searches, 2).resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.selectedId).toBeNull();
+    expect(model.state.readerRow).toBeUndefined();
+    expect(model.reader.state.messageId).toBeNull();
+    expect(model.selectedIndex()).toBeNull();
+
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.reader.state.messageId).toBeNull();
+    expect(worker.messages.map(({ id }) => id)).toEqual([7]);
+  });
+
+  it('keeps the selection when a search finds messages without it', async () => {
+    const { model, worker } = await listedModel();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
+    await settle();
+
+    model.setQuery('b');
+    newest(worker.searches, 2).resolve({
+      rows: [rowWith(100), rowWith(101)],
+      total: 2,
+    });
+    await settle();
+    expect(model.state.selectedId).toBe(7);
+    expect(model.reader.state.messageId).toBe(7);
+  });
+
   it("forgets the selected row's index when the list shows another filter", async () => {
     const { model, worker } = await listedModel();
     model.select(5, 5);

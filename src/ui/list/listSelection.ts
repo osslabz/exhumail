@@ -35,6 +35,14 @@ export class ListSelection {
     this.lastIndex = index;
   }
 
+  /** Nothing is selected any more; a pending move selects nothing. */
+  clear(): void {
+    this.selectedId = null;
+    this.lastIndex = null;
+    this.pendingTarget = null;
+    this.moveCount++;
+  }
+
   /** The list shows another filter, so the selected row's index means nothing any more. */
   forgetIndex(): void {
     this.lastIndex = null;

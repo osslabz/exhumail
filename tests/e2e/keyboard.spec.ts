@@ -168,17 +168,24 @@ test('keeps keys for the input method while composing', async ({
 });
 
 test('ignores shortcuts while typing', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
+  await page.goto(appUrl);
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
   await row(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
+  // Held timers keep the search for the typed text, which finds nothing, from clearing the reader.
+  await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
   await searchInput(page).focus();
   await page.keyboard.type('j?/o');
 
   await expect(searchInput(page)).toHaveValue('j?/o');
   await expect(dialog(page)).toHaveJSProperty('open', false);
   await expect(searchInput(page)).toBeFocused();
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Plain text note');
+  await page.clock.resume();
 });
 
 test('ignores shortcuts in the search options', async ({ page, appUrl }) => {

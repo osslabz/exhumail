@@ -172,6 +172,20 @@ describe('ListSelection', () => {
     expect(selection.id).toBe(77);
   });
 
+  it('selects nothing after clear', async () => {
+    const { rows, loads } = fakeRows(idsOf(30, 10));
+    const selection = new ListSelection(rows);
+    selection.select(5, 5);
+    const moved = selection.move('last-message', 10, NOTHING_VISIBLE);
+    selection.clear();
+    expect(selection.id).toBeNull();
+    expect(selection.index).toBeNull();
+
+    elementAt(loads, 0).resolve({ 29: 77 });
+    await expect(moved).resolves.toBeUndefined();
+    expect(selection.id).toBeNull();
+  });
+
   it('moves nowhere in an empty list', async () => {
     const { rows, loads } = fakeRows([]);
     const selection = new ListSelection(rows);

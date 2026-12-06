@@ -10,11 +10,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FIXTURE_DIRS, openViaInput } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 
 const LARGE_MAILBOX_BYTES = 1_100_000_000;
 const MESSAGE_COUNT = 1000;
@@ -44,8 +40,6 @@ test.beforeAll(() => {
 test.afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
-
-skipFileOriginOutsideChromium();
 
 test('warns before indexing a large archive in memory mode', async ({
   page,

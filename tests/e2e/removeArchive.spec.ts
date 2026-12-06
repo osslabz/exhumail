@@ -6,11 +6,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import {
   expectIndexGone,
@@ -19,8 +15,6 @@ import {
   reopenFromIndex,
 } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
-
-skipFileOriginOutsideChromium();
 
 test.use({
   locale: 'de-DE',

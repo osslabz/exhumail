@@ -11,11 +11,7 @@ import {
 import { collectCspViolations } from './helpers/cspViolations';
 import { defined } from '../shared/defined';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   twoMessageMailbox,
   writeSameNamedFolders,
@@ -34,8 +30,6 @@ import {
   rememberWithoutIndex,
   setLastOpened,
 } from './helpers/rememberedRecords';
-
-skipFileOriginOutsideChromium();
 
 const INDEX_ONLY_HINT =
   'Messages are listed from the index. Open the folder again to read them.';
@@ -317,10 +311,9 @@ test('Reopen without a stored handle asks for the folder again', async ({
 });
 
 test.describe('remembered with a directory handle', () => {
-  // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   test.beforeEach(async ({ page, appUrl }) => {

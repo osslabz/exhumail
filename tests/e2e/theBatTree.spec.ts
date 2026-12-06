@@ -5,11 +5,8 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { SKIP_REASON } from './helpers/engineSupport';
+import { expect, test } from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -20,8 +17,6 @@ import {
   THEBAT_ROOT_NAME,
   writeTheBatTree,
 } from './helpers/theBatTree';
-
-skipFileOriginOutsideChromium();
 
 let tree: ReturnType<typeof writeTheBatTree>;
 
@@ -61,10 +56,9 @@ test('indexes every base of a deep tree opened through the input', async ({
 });
 
 test.describe('through the directory picker', () => {
-  // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   test('finds the same folders as the input', async ({

@@ -7,11 +7,7 @@ import {
   readFolderOutline,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,
   writeLargeArchive,
@@ -33,8 +29,6 @@ import {
   reopenFromIndex,
 } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
-
-skipFileOriginOutsideChromium();
 
 test.use({
   locale: 'de-DE',
@@ -468,10 +462,9 @@ test.describe('after canceled indexing', () => {
 });
 
 test.describe('with the directory picker', () => {
-  // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   test('opens the folder through the picker and reads the message', async ({
@@ -513,8 +506,8 @@ async function bindTheBatToReaderCases(page: Page, appUrl: string) {
 
 test.describe('with the directory picker and another folder', () => {
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   test('stores the handle of an accepted folder and keeps the name', async ({

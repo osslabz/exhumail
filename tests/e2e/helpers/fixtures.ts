@@ -37,10 +37,3 @@ export const test = base.extend<
 });
 
 export { expect } from '@playwright/test';
-
-/** Only Chromium can open the single-file build from file://. */
-export function skipFileOriginOutsideChromium(): void {
-  test.beforeEach(({ browserName, origin }) => {
-    test.skip(origin === 'file' && browserName !== 'chromium');
-  });
-}

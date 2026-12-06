@@ -13,12 +13,8 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { SKIP_REASON, STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
+import { expect, test } from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -47,8 +43,6 @@ test.beforeAll(() => {
 test.afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
-
-skipFileOriginOutsideChromium();
 
 const folderRowIn = (dialog: Locator, folderPath: string) =>
   dialog.locator(
@@ -464,10 +458,9 @@ test.describe('closing while indexing', () => {
 });
 
 test.describe('reloading while indexing', () => {
-  // OPFS handles stand in for the native picker, which only Chromium over http can stub here.
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   test('opens the archive again every time', async ({ page, appUrl }) => {

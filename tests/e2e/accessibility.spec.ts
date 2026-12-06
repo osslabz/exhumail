@@ -12,11 +12,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   MANY_FOLDERS,
   READER_EDGE_SUBJECTS,
@@ -29,8 +25,6 @@ import {
 } from './helpers/rememberedRecords';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
-
-skipFileOriginOutsideChromium();
 
 // Axe's rules do not depend on the engine.
 test.skip(({ browserName }) => browserName !== 'chromium');

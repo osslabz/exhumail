@@ -18,6 +18,7 @@ test('indexes, searches, reads and exports from disk', async ({
   page,
   appUrl,
   browserName,
+  support,
 }) => {
   const violations = await collectCspViolations(page);
   // The main thread reads picked files only when the worker relays its reads (WebKit).
@@ -39,8 +40,8 @@ test('indexes, searches, reads and exports from disk', async ({
       (window as unknown as { mainThreadBlobReads: { count: number } })
         .mainThreadBlobReads.count,
   );
-  if (browserName === 'webkit') expect(mainThreadReads).toBeGreaterThan(0);
-  else expect(mainThreadReads).toBe(0);
+  if (support.workerReadsBlobs) expect(mainThreadReads).toBe(0);
+  else expect(mainThreadReads).toBeGreaterThan(0);
 
   await control(page, 'search').fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
@@ -90,11 +91,11 @@ const NETWORK_ATTEMPTS = `[
 test('refuses the Blob reads it cannot relay, and reads normally elsewhere', async ({
   page,
   appUrl,
-  browserName,
+  support,
 }) => {
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);
-  const relaying = browserName === 'webkit';
+  const relaying = !support.workerReadsBlobs;
   const worker = page.workers()[0];
   if (!worker) throw new Error('The app worker is not running');
 

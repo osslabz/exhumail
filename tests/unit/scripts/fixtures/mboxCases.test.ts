@@ -139,6 +139,7 @@ describe('MBOX_CASES', () => {
       'eof-without-newline',
       'truncated-attachment',
       'truncated-headers',
+      'broken-mime',
       'empty/Inbox',
       'empty/Inbox.msf',
     ]);
@@ -167,6 +168,7 @@ describe('MBOX_CASES', () => {
     ['eof-without-newline', 2],
     ['truncated-attachment', 2],
     ['truncated-headers', 2],
+    ['broken-mime', 5],
   ])(
     '%s holds %i messages and no body line that looks like a separator',
     (path, count) => {
@@ -213,6 +215,16 @@ describe('MBOX_CASES', () => {
     const lines = text(bytesOf('truncated-headers')).split('\n');
     expect(lines.at(-2)).toBe('Subject: cut headers');
     expect(lines.at(-1)).toMatch(/^Date: \S/);
+  });
+
+  it('keeps every defect in broken-mime', () => {
+    const content = text(bytesOf('broken-mime'));
+    expect(content).toContain('Content-Type: multipart/mixed\n');
+    expect(content).toContain('boundary="alt"');
+    expect(content).not.toContain('--alt--');
+    expect(content).toMatch(/^[A-Za-z0-9+/]+!![A-Za-z0-9+/]+=*$/m);
+    expect(content).toContain('=ZZ mimeecho');
+    expect(content).toContain('Content-Transfer-Encoding: x-unknown\n');
   });
 
   it('writes a NUL byte in nul-in-body', () => {

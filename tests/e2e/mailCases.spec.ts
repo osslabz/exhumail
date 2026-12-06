@@ -17,6 +17,14 @@ const EAST_ASIAN_BODIES = [
   ['body big5', '中文郵件'],
 ] as const;
 
+const BROKEN_MIME_MARKERS = [
+  ['mime no boundary', 'mimealpha'],
+  ['mime missing close', 'mimebravo'],
+  ['mime bad base64', 'mimedelta'],
+  ['mime bad quoted-printable', 'mimeecho'],
+  ['mime unknown encoding', 'mimefoxtrot'],
+] as const;
+
 /** Opens fixtures/mbox-cases through the file input; the result reads the CSP violations so far. */
 async function openMboxCases(
   page: Page,
@@ -62,6 +70,18 @@ test('finds East Asian words', async ({ page, appUrl }) => {
   await expectSearchLists(page, '日本', ['body shift_jis', 'body iso-2022-jp']);
   await expectSearchLists(page, '한국', ['body euc-kr']);
   await expectSearchLists(page, '中文', ['body gb2312', 'body big5']);
+
+  expect(await violations()).toEqual([]);
+});
+
+test('opens every broken MIME message', async ({ page, appUrl }) => {
+  const violations = await openMboxCases(page, appUrl);
+
+  for (const [subject, marker] of BROKEN_MIME_MARKERS) {
+    await expectSearchLists(page, marker, [subject]);
+    await openMessage(page, subject);
+    await expect(page.getByTestId('reader-error')).toHaveCount(0);
+  }
 
   expect(await violations()).toEqual([]);
 });

@@ -1,0 +1,64 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: mime no boundary
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <mime-no-boundary@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed
+
+mimealpha on a plain line
+and another plain line
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: mime missing close
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <mime-missing-close@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+mimebravo in the only part
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: mime bad base64
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <mime-bad-base64@example.org>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+bWltZWRlbH!!RhIGhlcmU=
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: mime bad quoted-printable
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <mime-bad-quoted-printable@example.org>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+=ZZ mimeecho after a bad escape
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: mime unknown encoding
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <mime-unknown-encoding@example.org>
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: x-unknown
+
+mimefoxtrot in plain text
+

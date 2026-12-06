@@ -267,7 +267,12 @@ export type FixtureMessageName =
   | 'escapedFrom'
   | 'unescapedFromBody'
   | 'nulInBody'
-  | 'headersOnly';
+  | 'headersOnly'
+  | 'mimeNoBoundary'
+  | 'mimeMissingClose'
+  | 'mimeBadBase64'
+  | 'mimeBadQuotedPrintable'
+  | 'mimeUnknownEncoding';
 
 export const FIXTURE_MESSAGES: Readonly<
   Record<FixtureMessageName, (eol?: Eol) => Uint8Array>
@@ -495,6 +500,51 @@ export const FIXTURE_MESSAGES: Readonly<
     }),
   headersOnly: (eol = 'crlf') =>
     messageBytes(['Subject: s', 'From: a@example.org'], eol),
+
+  mimeNoBoundary: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'mime no boundary',
+      eol,
+      extraHeaders: ['MIME-Version: 1.0', 'Content-Type: multipart/mixed'],
+      body: ['mimealpha on a plain line', 'and another plain line'],
+    }),
+  mimeMissingClose: (eol = 'crlf') =>
+    plainMessage({
+      subject: 'mime missing close',
+      eol,
+      extraHeaders: [
+        'MIME-Version: 1.0',
+        'Content-Type: multipart/alternative; boundary="alt"',
+      ],
+      body: ['--alt', ...plainPart('mimebravo in the only part')],
+    }),
+  mimeBadBase64: (eol = 'crlf') => {
+    const base64 = Buffer.from('mimedelta here').toString('base64');
+    const middle = Math.floor(base64.length / 2);
+    return textMessage(
+      'mime bad base64',
+      'utf-8',
+      `${base64.slice(0, middle)}!!${base64.slice(middle)}`,
+      eol,
+      'base64',
+    );
+  },
+  mimeBadQuotedPrintable: (eol = 'crlf') =>
+    textMessage(
+      'mime bad quoted-printable',
+      'utf-8',
+      '=ZZ mimeecho after a bad escape',
+      eol,
+      'quoted-printable',
+    ),
+  mimeUnknownEncoding: (eol = 'crlf') =>
+    textMessage(
+      'mime unknown encoding',
+      'utf-8',
+      'mimefoxtrot in plain text',
+      eol,
+      'x-unknown',
+    ),
 };
 
 export function bogusCharsetMessage(
@@ -855,6 +905,21 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
   ],
   ['truncated-attachment', cutOffMbox('complete one', cutAttachmentMessage())],
   ['truncated-headers', cutOffMbox('complete two', cutHeadersMessage())],
+  [
+    'broken-mime',
+    rawMboxFile(
+      entries(
+        SEPARATORS.dash,
+        lfMessages([
+          'mimeNoBoundary',
+          'mimeMissingClose',
+          'mimeBadBase64',
+          'mimeBadQuotedPrintable',
+          'mimeUnknownEncoding',
+        ]),
+      ),
+    ),
+  ],
   ['empty/Inbox', new Uint8Array(0)],
   ['empty/Inbox.msf', MORK_HEADER],
 ];

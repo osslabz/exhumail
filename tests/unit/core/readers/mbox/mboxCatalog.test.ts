@@ -156,6 +156,7 @@ const expectations: Record<
   'eof-without-newline': { count: 2 },
   'truncated-attachment': { count: 2 },
   'truncated-headers': { count: 2 },
+  'broken-mime': { count: 5 },
   'large-message': {
     count: 1,
     check: ({ parsed }) => {

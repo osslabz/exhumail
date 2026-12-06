@@ -50,6 +50,9 @@ test.use({
   viewport: { width: 1600, height: 900 },
 });
 
+// Each test opens its own archive in its own context, so the tests need not wait for one another.
+test.describe.configure({ mode: 'parallel' });
+
 // Large enough that indexing still runs while axe scans.
 const LARGE_ARCHIVE_MESSAGES = 5000;
 

@@ -141,7 +141,7 @@ const htmlMessage = (subject: string, messageId: string, html: string) =>
     html,
   );
 
-/** Inbox: a newsletter on a colored body, HTML with remote CSS only, one with hostile base elements, remote images. */
+/** Inbox: a newsletter on a colored body, remote CSS only, hostile base elements, remote images, a right-to-left body. */
 export function writeNewsletterArchive(
   parentDir: string,
   remoteOrigin: string,
@@ -185,6 +185,13 @@ export function writeNewsletterArchive(
             `<p><img id="sized" src="${remoteOrigin}/sized.png" width="120" height="40" alt="Logo"></p>` +
             `<table><tr><td><img id="cell" src="${remoteOrigin}/cell.png" width="120" height="40" alt="Logo"></td></tr></table>` +
             '</body></html>',
+        ),
+      ),
+      entryOf(
+        htmlMessage(
+          'Right to left',
+          '<right-to-left@example.org>',
+          '<html><body dir="rtl"><p id="copy">Hello</p></body></html>',
         ),
       ),
     ]),

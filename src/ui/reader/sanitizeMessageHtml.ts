@@ -8,6 +8,7 @@ import { resolveCidUrl } from './cidImages';
 import {
   BLOCKED_IMAGE_ATTRIBUTE,
   type MessageDocumentParts,
+  type TextDirection,
 } from './messageDocument';
 import {
   backgroundImageDeclaration,
@@ -56,6 +57,7 @@ function emptyResult(): SanitizedHtml {
     head: '',
     body: '',
     bodyStyle: '',
+    direction: '',
     heldBackUrls: 0,
     loadableImages: 0,
   };
@@ -87,8 +89,9 @@ const URL_ATTRIBUTES = new Set([
   'dynsrc',
 ]);
 const LINK_TAGS = new Set(['a', 'area']);
-// Their attributes never reach the output; the body keeps only its presentation, on a wrapper.
+// Their attributes never reach the output; the frame carries the body's presentation and the text direction.
 const DISCARDED_ATTRIBUTE_TAGS = new Set(['html', 'head', 'body']);
+const TEXT_DIRECTIONS: readonly string[] = ['ltr', 'rtl', 'auto'];
 const UNMARKED_TEXT_PARENTS = new Set([
   'style',
   'title',
@@ -169,10 +172,22 @@ function parseSrcset(value: string): SrcsetCandidate[] {
   return candidates;
 }
 
+function isTextDirection(value: string): value is TextDirection {
+  return TEXT_DIRECTIONS.includes(value);
+}
+
+/** The direction a `dir` value names, or undefined for a value the sanitizer does not keep. */
+function textDirection(value: string): TextDirection | undefined {
+  const direction = value.trim().toLowerCase();
+  return isTextDirection(direction) ? direction : undefined;
+}
+
 class ImagePolicy {
   private readonly held = new Set<string>();
   private readonly heldImages = new Set<string>();
   private bodyDeclarations: string[] = [];
+  private htmlDirection: TextDirection | undefined;
+  private bodyDirection: TextDirection | undefined;
 
   get heldBackUrls(): number {
     return this.held.size;
@@ -185,6 +200,10 @@ class ImagePolicy {
   /** The declarations that stand in for the presentational attributes of the source body. */
   get bodyStyle(): string {
     return this.bodyDeclarations.join(' ');
+  }
+
+  get direction(): TextDirection | '' {
+    return this.bodyDirection ?? this.htmlDirection ?? '';
   }
 
   constructor(private readonly options: SanitizeOptions) {}
@@ -223,7 +242,14 @@ class ImagePolicy {
     return kept.length === 0 ? undefined : kept.join(', ');
   }
 
-  /** Keeps `bgcolor`, `text` and `style` of the body, which the output otherwise drops with the element. */
+  /** Keeps `dir` of the html element, which the output otherwise drops with the element. */
+  htmlAttribute(event: UponSanitizeAttributeHookEvent): void {
+    if (event.attrName === 'dir') {
+      this.htmlDirection = textDirection(event.attrValue);
+    }
+  }
+
+  /** Keeps `bgcolor`, `text`, `style` and `dir` of the body, which the output otherwise drops with the element. */
   bodyAttribute(event: UponSanitizeAttributeHookEvent): void {
     const { attrName: name, attrValue: value } = event;
     const color = value.trim();
@@ -237,6 +263,8 @@ class ImagePolicy {
     } else if (name === 'style') {
       const css = this.counted(neutralizeDeclarations(value));
       if (css !== undefined) this.bodyDeclarations.push(css);
+    } else if (name === 'dir') {
+      this.bodyDirection = textDirection(value);
     }
   }
 
@@ -368,6 +396,7 @@ export function sanitizeMessageHtml(
     // Only the sanitizer marks an image as blocked, so the mail cannot style its own images that way.
     if (event.attrName === BLOCKED_IMAGE_ATTRIBUTE) event.keepAttr = false;
     else if (tag === 'body') policy.bodyAttribute(event);
+    else if (tag === 'html') policy.htmlAttribute(event);
     else if (!DISCARDED_ATTRIBUTE_TAGS.has(tag))
       policy.attribute(node, event, tag);
   });
@@ -402,6 +431,7 @@ export function sanitizeMessageHtml(
       .join(''),
     body: body?.innerHTML ?? '',
     bodyStyle: policy.bodyStyle,
+    direction: policy.direction,
     heldBackUrls: policy.heldBackUrls,
     loadableImages: policy.loadableImages,
   };

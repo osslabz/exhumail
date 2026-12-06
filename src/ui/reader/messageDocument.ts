@@ -1,11 +1,15 @@
 export const MESSAGE_FRAME_SANDBOX =
   'allow-popups allow-popups-to-escape-sandbox';
 
+export type TextDirection = 'ltr' | 'rtl' | 'auto';
+
 export interface MessageDocumentParts {
   head: string;
   body: string;
   /** Declarations standing in for the source body's bgcolor, text, background and style; '' for none. */
   bodyStyle: string;
+  /** The direction the source body or html declares, the body's first; '' for none. */
+  direction: TextDirection | '';
 }
 
 /** Set by the sanitizer on an image whose every source it dropped; the mail cannot set it. */
@@ -38,12 +42,16 @@ function bodyStartTag(bodyStyle: string): string {
   return `<body style="${attribute}">`;
 }
 
+function rootStartTag(direction: TextDirection | ''): string {
+  return direction === '' ? '<html>' : `<html dir="${direction}">`;
+}
+
 export function messageDocument(
-  { head, body, bodyStyle }: MessageDocumentParts,
+  { head, body, bodyStyle, direction }: MessageDocumentParts,
   options: { allowRemoteImages: boolean },
 ): string {
   return (
-    '<!doctype html><html><head><meta charset="utf-8">' +
+    `<!doctype html>${rootStartTag(direction)}<head><meta charset="utf-8">` +
     `<meta http-equiv="Content-Security-Policy" content="${messageFrameCsp(options.allowRemoteImages)}">` +
     // The policy leaves DNS prefetch of link hosts open, which may tell a resolver the mail was opened.
     '<meta http-equiv="x-dns-prefetch-control" content="off">' +

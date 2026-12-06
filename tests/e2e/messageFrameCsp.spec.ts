@@ -37,7 +37,7 @@ test('renders inline styles and data images under the app policy', async ({
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head: HEAD, body: BODY, bodyStyle: '' },
+      { head: HEAD, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: false },
     ),
   );
@@ -52,7 +52,7 @@ test('blocks a remote image by default', async ({ page, appUrl }) => {
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head: HEAD, body: BODY, bodyStyle: '' },
+      { head: HEAD, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: false },
     ),
   );
@@ -66,7 +66,7 @@ test('loads a remote image after the opt-in', async ({ page, appUrl }) => {
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head: HEAD, body: BODY, bodyStyle: '' },
+      { head: HEAD, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: true },
     ),
   );
@@ -87,7 +87,7 @@ test('keeps remote stylesheets and fonts blocked after the opt-in', async ({
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head, body: BODY, bodyStyle: '' },
+      { head, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: true },
     ),
   );
@@ -106,7 +106,7 @@ test('does not report in-frame violations to the app document', async ({
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head: HEAD, body: BODY, bodyStyle: '' },
+      { head: HEAD, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: false },
     ),
   );
@@ -125,7 +125,7 @@ test('blocks remote stylesheets before and after the opt-in', async ({
   const blocked = await injectMessageFrame(
     page,
     messageDocument(
-      { head, body: BODY, bodyStyle: '' },
+      { head, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: false },
     ),
   );
@@ -134,7 +134,7 @@ test('blocks remote stylesheets before and after the opt-in', async ({
   const opted = await injectMessageFrame(
     page,
     messageDocument(
-      { head, body: BODY, bodyStyle: '' },
+      { head, body: BODY, bodyStyle: '', direction: '' },
       { allowRemoteImages: true },
     ),
   );
@@ -159,7 +159,7 @@ test('runs no script in the frame', async ({ page, appUrl }) => {
   const frame = await injectMessageFrame(
     page,
     messageDocument(
-      { head: '', body, bodyStyle: '' },
+      { head: '', body, bodyStyle: '', direction: '' },
       { allowRemoteImages: true },
     ),
   );

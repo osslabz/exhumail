@@ -479,6 +479,7 @@ describe('sanitizeMessageHtml', () => {
       head: '',
       body: '',
       bodyStyle: '',
+      direction: '',
       heldBackUrls: 0,
       loadableImages: 0,
     });
@@ -717,6 +718,68 @@ describe('sanitizeMessageHtml', () => {
         highlightTerms: ['strom'],
       });
       expect(result.body).toContain('<mark>Strom</mark>rechnung');
+    });
+  });
+
+  describe('text direction', () => {
+    it('carries the direction of the html or the body element', () => {
+      expect(
+        sanitize('<html dir="rtl"><body><p>x</p></body></html>'),
+      ).toMatchObject({ direction: 'rtl', body: '<p>x</p>' });
+      expect(sanitize('<body dir="rtl"><p>x</p></body>')).toMatchObject({
+        direction: 'rtl',
+        body: '<p>x</p>',
+      });
+    });
+
+    it('accepts ltr, rtl and auto in any case and with spaces around', () => {
+      expect(sanitize('<body dir=" RTL "><p>x</p></body>').direction).toBe(
+        'rtl',
+      );
+      expect(sanitize('<body dir="Auto"><p>x</p></body>').direction).toBe(
+        'auto',
+      );
+      expect(sanitize('<html dir="LTR"><p>x</p></html>').direction).toBe('ltr');
+    });
+
+    it('reads an entity-encoded value as the browser does', () => {
+      expect(sanitize('<body dir="&#114;tl"><p>x</p></body>').direction).toBe(
+        'rtl',
+      );
+    });
+
+    it('drops any other value', () => {
+      for (const value of ['', 'up', 'rtl;color:red', 'r tl']) {
+        expect(sanitize(`<body dir="${value}"><p>x</p></body>`).direction).toBe(
+          '',
+        );
+      }
+    });
+
+    it('lets the body direction win over the html direction', () => {
+      expect(
+        sanitize('<html dir="ltr"><body dir="rtl"><p>x</p></body></html>')
+          .direction,
+      ).toBe('rtl');
+      expect(
+        sanitize('<html dir="rtl"><body dir="ltr"><p>x</p></body></html>')
+          .direction,
+      ).toBe('ltr');
+    });
+
+    it('keeps the html direction when the body direction is not valid', () => {
+      expect(
+        sanitize('<html dir="rtl"><body dir="up"><p>x</p></body></html>')
+          .direction,
+      ).toBe('rtl');
+    });
+
+    it('has no direction when the mail sets none', () => {
+      expect(sanitize('<p dir="rtl">x</p>').direction).toBe('');
+    });
+
+    it('keeps the dir attribute of an element in the body', () => {
+      expect(sanitize('<p dir="rtl">x</p>').body).toBe('<p dir="rtl">x</p>');
     });
   });
 

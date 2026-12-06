@@ -5,6 +5,7 @@ import {
   BLOCKED_IMAGE_ATTRIBUTE,
   messageDocument,
   messageFrameCsp,
+  type MessageDocumentParts,
 } from '../../../../src/ui/reader/messageDocument';
 
 const THEME = join(import.meta.dirname, '../../../../src/ui/theme.css');
@@ -18,7 +19,12 @@ function lightToken(name: string): string {
   return value[1].trim();
 }
 
-const EMPTY_PARTS = { head: '', body: '', bodyStyle: '' };
+const EMPTY_PARTS: MessageDocumentParts = {
+  head: '',
+  body: '',
+  bodyStyle: '',
+  direction: '',
+};
 
 describe('messageFrameCsp', () => {
   it('builds the blocking frame policy', () => {
@@ -38,7 +44,12 @@ describe('messageDocument', () => {
   it('puts the policy first and turns DNS prefetch off', () => {
     expect(
       messageDocument(
-        { head: '<style>p{}</style>', body: '<p>x</p>', bodyStyle: '' },
+        {
+          head: '<style>p{}</style>',
+          body: '<p>x</p>',
+          bodyStyle: '',
+          direction: '',
+        },
         { allowRemoteImages: false },
       ),
     ).toBe(
@@ -59,12 +70,22 @@ describe('messageDocument', () => {
           head: '',
           body: '<p>x</p>',
           bodyStyle: 'font-family: "a&b"; color: red;',
+          direction: '',
         },
         { allowRemoteImages: false },
       ),
     ).toMatch(
       /<body style="font-family: &quot;a&amp;b&quot;; color: red;"><p>x<\/p><\/body><\/html>$/,
     );
+  });
+
+  it('writes the text direction of the mail on the frame root', () => {
+    expect(
+      messageDocument(
+        { ...EMPTY_PARTS, direction: 'rtl' },
+        { allowRemoteImages: false },
+      ),
+    ).toMatch(/^<!doctype html><html dir="rtl"><head>/);
   });
 
   it('marks a blocked image with the light theme colors, since the frame is always light', () => {

@@ -688,6 +688,19 @@ test.describe('generated archives', () => {
     ).toBe('BODY');
   });
 
+  test('keeps the text direction the mail body declares', async ({
+    page,
+    appUrl,
+  }) => {
+    await routeRemoteContent(page);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    await openMessage(page, 'Right to left');
+
+    await expect(frame(page).locator('#copy')).toHaveCSS('direction', 'rtl');
+  });
+
   test('lists two copies in one folder', async ({ page, appUrl }) => {
     await routeRemoteContent(page);
     await page.goto(appUrl);

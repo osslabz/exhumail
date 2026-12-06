@@ -206,11 +206,16 @@ function addressLeaf(field: AddressField, value: string): Fragment {
   };
 }
 
+/** The folded text `folder:` matches inside a stored folded path. */
+export function folderMatchText(value: string): string {
+  return foldCase(cleaned(value));
+}
+
 function substringLeaf({ field, value }: SubstringAtom): Fragment {
   if (field !== 'folder') return addressLeaf(field, cleaned(value));
   return {
     sql: messagesInSources(`folder_path_folded LIKE ? ESCAPE '\\'`),
-    params: [likePattern(foldCase(cleaned(value)))],
+    params: [likePattern(folderMatchText(value))],
   };
 }
 

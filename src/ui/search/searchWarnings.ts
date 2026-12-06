@@ -11,6 +11,7 @@ const LABELS: Record<QueryWarningKind, string> = {
   'invalid-value': 'Unknown value',
   'unsearchable-term': 'Needs a letter, a digit or three symbols',
   'unmatched-parenthesis': 'Unmatched parenthesis',
+  'unknown-folder': 'No such folder',
 };
 
 export function describeQueryWarning({ kind, token }: QueryWarning): string {

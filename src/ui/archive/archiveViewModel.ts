@@ -4,8 +4,10 @@ import {
   type ScanResult,
 } from '../../core/archive/model';
 import type { IndexReport } from '../../core/index/indexReport';
+import { elementAt } from '../../core/indexedAccess';
 import type { QueryWarning } from '../../core/query/ast';
 import { hasRankedTerms, type SearchSort } from '../../core/query/compileQuery';
+import { unknownFolderWarnings } from '../../core/query/folderWarnings';
 import { highlightTermsOf } from '../../core/query/highlightTerms';
 import { parseQuery } from '../../core/query/parseQuery';
 import type { MessageRow } from '../../core/query/searchMessages';
@@ -53,13 +55,35 @@ export const PROGRESS_INTERVAL_MS = 100;
 const FIRST_ROW = { start: 0, end: 1 };
 const NO_MAILBOXES: IndexReport = { mailboxes: [] };
 
+function holdsSameItems<T>(
+  previous: readonly T[],
+  next: readonly T[],
+  isSame: (a: T, b: T) => boolean = (a, b) => a === b,
+): boolean {
+  return (
+    previous.length === next.length &&
+    previous.every((item, index) => isSame(item, elementAt(next, index)))
+  );
+}
+
 // The reader sanitizes the open message again whenever it gets another array.
 function keepSameWords(
   previous: readonly string[],
   next: readonly string[],
 ): readonly string[] {
-  return previous.length === next.length &&
-    previous.every((word, index) => word === next[index])
+  return holdsSameItems(previous, next) ? previous : next;
+}
+
+// The search bar draws its warnings again whenever it gets another array.
+function keepSameWarnings(
+  previous: QueryWarning[],
+  next: QueryWarning[],
+): QueryWarning[] {
+  return holdsSameItems(
+    previous,
+    next,
+    (a, b) => a.kind === b.kind && a.token === b.token,
+  )
     ? previous
     : next;
 }
@@ -144,7 +168,11 @@ type ReportParts = Pick<
 
 type ViewParts = Pick<
   ArchiveViewState,
-  'scopeName' | 'showMemoryWarning' | 'emptyList' | 'rowHighlightTerms'
+  | 'scopeName'
+  | 'showMemoryWarning'
+  | 'emptyList'
+  | 'rowHighlightTerms'
+  | 'warnings'
 >;
 
 export type ListControls = Pick<
@@ -480,10 +508,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     );
   }
 
-  private listParts(): Pick<
-    ArchiveViewState,
-    'list' | 'resultCount' | 'warnings'
-  > {
+  private listParts(): Pick<ArchiveViewState, 'list' | 'resultCount'> {
     const { list } = this;
     const { total, searching } = list;
     return {
@@ -498,7 +523,6 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       },
       resultCount:
         total === undefined || searching ? null : describeMessageCount(total),
-      warnings: searching ? [] : list.warnings,
     };
   }
 
@@ -523,7 +547,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     };
   }
 
-  /** The parts derived from the rest of the state; an unchanged empty-list text or row words keep their identity. */
+  /** The parts derived from the rest of the state; an unchanged empty-list text, row words or warnings keep their identity. */
   private viewParts(
     state: Omit<ArchiveViewState, keyof ViewParts>,
     previous?: ViewParts,
@@ -559,6 +583,25 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
           ? state.highlightTerms
           : highlightTermsOf(parseQuery(rowQuery).ast),
       ),
+      warnings: keepSameWarnings(
+        previous?.warnings ?? [],
+        this.queryWarnings(list, state.searchFolders),
+      ),
     };
+  }
+
+  /** The list's warnings, then one per folder term no folder matches; none while a different filter loads. */
+  private queryWarnings(
+    { filter, searching }: ListState,
+    searchFolders: readonly FolderOption[],
+  ): QueryWarning[] {
+    if (searching || filter === undefined) return [];
+    return [
+      ...this.list.warnings,
+      ...unknownFolderWarnings(
+        parseQuery(filter.query).ast,
+        searchFolders.map(({ value }) => value),
+      ),
+    ];
   }
 }

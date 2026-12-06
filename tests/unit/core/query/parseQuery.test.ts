@@ -188,6 +188,15 @@ describe('parseQuery', () => {
     });
   }
 
+  it('reads in: as folder:', () => {
+    expect(parseQuery('in:Inbox').ast).toEqual(parseQuery('folder:Inbox').ast);
+    expect(parseQuery('IN:Inbox').ast).toEqual(parseQuery('folder:Inbox').ast);
+    expect(parseQuery('constructor:x __proto__:x')).toEqual({
+      ast: { clauses: [[t('constructor:x')], [t('__proto__:x')]] },
+      warnings: [],
+    });
+  });
+
   it('warns about an unmatched parenthesis', () => {
     const open = w('unmatched-parenthesis', '(');
     const close = w('unmatched-parenthesis', ')');

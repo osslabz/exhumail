@@ -32,7 +32,8 @@ export type QueryWarningKind =
   | 'invalid-date'
   | 'invalid-value'
   | 'unsearchable-term'
-  | 'unmatched-parenthesis';
+  | 'unmatched-parenthesis'
+  | 'unknown-folder';
 
 export interface QueryWarning {
   kind: QueryWarningKind;
@@ -58,6 +59,11 @@ export const OPERATOR_FIELDS = [
 ] as const;
 
 export type OperatorField = (typeof OPERATOR_FIELDS)[number];
+
+/** Other names users type for an operator. */
+export const OPERATOR_ALIASES: Readonly<Record<string, OperatorField>> = {
+  in: 'folder',
+};
 
 export function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();

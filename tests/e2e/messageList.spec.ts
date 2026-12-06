@@ -241,6 +241,19 @@ test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
   );
 });
 
+test('warns about a folder that does not exist', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await search(page, 'in:nowhere');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'No such folder: nowhere',
+  );
+
+  await search(page, 'in:Archiv');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(page.getByTestId('search-warning')).toHaveCount(0);
+});
+
 test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const list = page.getByTestId('message-list');

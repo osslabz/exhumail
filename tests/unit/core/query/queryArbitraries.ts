@@ -15,6 +15,7 @@ const trickyValue = fc.constantFrom(
   'from:x',
   'IS:unread',
   'FROM:x',
+  'in:x',
   'a*',
   '*',
   '-',

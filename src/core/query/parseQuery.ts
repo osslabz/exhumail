@@ -1,4 +1,5 @@
 import {
+  OPERATOR_ALIASES,
   OPERATOR_FIELDS,
   daysInMonth,
   type Atom,
@@ -35,6 +36,12 @@ interface BuiltAtom {
 
 function isOperatorField(name: string): name is OperatorField {
   return (OPERATOR_FIELDS as readonly string[]).includes(name);
+}
+
+function operatorFieldOf(name: string): OperatorField | null {
+  if (Object.hasOwn(OPERATOR_ALIASES, name))
+    return OPERATOR_ALIASES[name] ?? null;
+  return isOperatorField(name) ? name : null;
 }
 
 function dateAtom(bound: 'before' | 'after', value: string): Atom | null {
@@ -131,9 +138,10 @@ export function parseQuery(text: string): ParsedQuery {
     const match = FIELD_PREFIX.exec(text);
     if (!match) return null;
     const written = capture(match, 1);
-    if (!isOperatorField(written.toLowerCase())) return null;
+    const name = operatorFieldOf(written.toLowerCase());
+    if (name === null) return null;
     pos += match[0].length;
-    return { name: written.toLowerCase() as OperatorField, written };
+    return { name, written };
   };
 
   const readQuoted = () => {

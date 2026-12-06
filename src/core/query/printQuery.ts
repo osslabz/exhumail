@@ -1,7 +1,16 @@
-import { OPERATOR_FIELDS, type Atom, type QueryAst, type Term } from './ast';
+import {
+  OPERATOR_ALIASES,
+  OPERATOR_FIELDS,
+  type Atom,
+  type QueryAst,
+  type Term,
+} from './ast';
 
 const WHITESPACE_OR_QUOTE = /[\s"]/;
-const STARTS_WITH_FIELD = new RegExp(`^(?:${OPERATOR_FIELDS.join('|')}):`, 'i');
+const STARTS_WITH_FIELD = new RegExp(
+  `^(?:${[...OPERATOR_FIELDS, ...Object.keys(OPERATOR_ALIASES)].join('|')}):`,
+  'i',
+);
 
 function printValue(value: string, quote: boolean): string {
   return quote ? `"${value}"` : value;

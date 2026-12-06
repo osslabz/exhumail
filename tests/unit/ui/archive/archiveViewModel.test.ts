@@ -526,6 +526,31 @@ describe('ArchiveViewModel', () => {
     expect(model.state.warnings).toEqual([]);
   });
 
+  it('warns about a folder the archive lacks', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    model.setQuery('in:nowhere');
+    newest(worker.searches, 2).resolve();
+    await settle();
+    const warnings = model.state.warnings;
+    expect(warnings).toEqual([{ kind: 'unknown-folder', token: 'nowhere' }]);
+    model.select(0, 0);
+    expect(model.state.warnings).toBe(warnings);
+
+    model.setQuery('in:inbox');
+    expect(model.state.warnings).toEqual([]);
+    newest(worker.searches, 3).resolve();
+    await settle();
+    expect(model.state.warnings).toEqual([]);
+
+    model.setQuery('in:nowhere "abc');
+    newest(worker.searches, 4).resolve({ warnings: [WARNING] });
+    await settle();
+    expect(model.state.warnings).toEqual([
+      WARNING,
+      { kind: 'unknown-folder', token: 'nowhere' },
+    ]);
+  });
+
   it('publishes nothing when the rows on screen change', async () => {
     const { model } = await listedModel();
     const listener = vi.fn();

@@ -22,6 +22,12 @@ describe('highlightTermsOf', () => {
     expect(highlightTermsOf(ast)).toEqual(['Müller']);
   });
 
+  it('leaves out folder values', () => {
+    expect(
+      highlightTermsOf(parseQuery('folder:archiv in:inbox x').ast),
+    ).toEqual(['x']);
+  });
+
   it('leaves out terms the search cannot answer', () => {
     expect(highlightTermsOf(parseQuery('meeting OR !! $$$').ast)).toEqual([
       'meeting',

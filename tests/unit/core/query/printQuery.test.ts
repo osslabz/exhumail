@@ -51,6 +51,7 @@ describe('printQuery', () => {
     ],
     ['text that looks like a field', [[text('before:x')]], '"before:x"'],
     ['text that starts with a dash', [[text('-x')]], '"-x"'],
+    ['text that looks like an alias', [[text('in:x')]], '"in:x"'],
     ['text with a parenthesis', [[text('(a')]], '"(a"'],
     ['text with a closing parenthesis', [[text(':)')]], '":)"'],
     [

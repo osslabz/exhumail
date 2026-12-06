@@ -28,6 +28,8 @@ import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
+import { openMessage } from './helpers/messageList';
+import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 
 const test = base.extend<{ parentDir: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
@@ -59,22 +61,15 @@ const violationsOfApp = async (page: Page): Promise<string[]> => {
   );
 };
 
-async function openHtmlShowcase(page: Page, appUrl: string): Promise<void> {
+async function openReaderCasesAtFixtureTime(
+  page: Page,
+  appUrl: string,
+): Promise<void> {
   await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-  await page
-    .getByTestId('message-row')
-    .filter({
-      has: page
-        .getByTestId('row-subject')
-        .getByText('HTML showcase', { exact: true }),
-    })
-    .click();
-  await expect(page.getByTestId('header-subject')).toHaveText('HTML showcase');
-  await expect(page.getByTestId('message-body')).toBeVisible();
 }
 
 async function expectNoViolationsInEveryState(page: Page): Promise<void> {
@@ -256,7 +251,9 @@ test('the archive view has no axe violations in light mode', async ({
   appUrl,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await openHtmlShowcase(page, appUrl);
+  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openMessage(page, READER_SUBJECTS.html);
+  await expect(page.getByTestId('message-body')).toBeVisible();
 
   await expectNoViolationsInEveryState(page);
 });
@@ -266,7 +263,9 @@ test('the archive view has no axe violations in dark mode', async ({
   appUrl,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await openHtmlShowcase(page, appUrl);
+  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openMessage(page, READER_SUBJECTS.html);
+  await expect(page.getByTestId('message-body')).toBeVisible();
 
   await expectNoViolationsInEveryState(page);
 });
@@ -317,7 +316,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 390, height: 844 });
-    await openHtmlShowcase(page, appUrl);
+    await openReaderCasesAtFixtureTime(page, appUrl);
+    await openMessage(page, READER_SUBJECTS.html);
+    await expect(page.getByTestId('message-body')).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
 
     await page.getByRole('button', { name: 'Messages', exact: true }).click();
@@ -384,7 +385,9 @@ test('exposes tree, listbox and splitters with their roles', async ({
   page,
   appUrl,
 }) => {
-  await openHtmlShowcase(page, appUrl);
+  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openMessage(page, READER_SUBJECTS.html);
+  await expect(page.getByTestId('message-body')).toBeVisible();
 
   await expect(page.getByRole('tree', { name: 'Folders' })).toHaveCount(1);
   await expect(page.getByRole('treeitem')).toHaveCount(6);

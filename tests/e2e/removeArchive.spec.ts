@@ -18,6 +18,7 @@ import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
+import { rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -31,11 +32,6 @@ const POOL_EXPLANATION =
   'Exhumail deletes its index and forgets the folder in this browser. Your mail files are not touched.';
 const MEMORY_EXPLANATION =
   'Exhumail forgets the folder in this browser. Your mail files are not touched.';
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 async function seed(
   page: Page,

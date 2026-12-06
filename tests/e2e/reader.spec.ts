@@ -48,6 +48,7 @@ import {
 import { routeRemoteContent } from './helpers/remoteContent';
 import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../shared/defined';
+import { openMessage, rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -62,22 +63,12 @@ const HUGE_MESSAGE_TIMEOUT_MS = 30_000;
 
 const REPORT_PDF = Buffer.from(REPORT_PDF_BASE64, 'base64');
 
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
-
 async function openReaderCases(page: Page, appUrl: string): Promise<void> {
   await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
-async function openMessage(page: Page, subject: string): Promise<void> {
-  await rowBySubject(page, subject).click();
-  await expect(page.getByTestId('header-subject')).toHaveText(subject);
 }
 
 const frame = (page: Page) => page.frameLocator('[data-testid="message-body"]');

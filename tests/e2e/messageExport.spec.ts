@@ -19,6 +19,7 @@ import {
 } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
 import { defined } from '../shared/defined';
+import { rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -37,11 +38,6 @@ const KUNDEN_BASE = join(
   'Kunden',
   'MESSAGES.v20180429-1a2b3c4d.tbb',
 );
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 async function firstMessageWith(
   reader: MailboxReader,

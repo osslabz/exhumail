@@ -9,6 +9,7 @@ import {
   test,
 } from './helpers/fixtures';
 import { writeNewYearArchive } from './helpers/generatedArchives';
+import { rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -29,9 +30,6 @@ test.use({
   timezoneId: 'Europe/Berlin',
   viewport: { width: 1600, height: 900 },
 });
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({ hasText: subject });
 
 async function openNewYearArchive(page: Page, appUrl: string): Promise<void> {
   await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));

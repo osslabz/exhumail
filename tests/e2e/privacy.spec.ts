@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test';
+import type { Request } from '@playwright/test';
 import {
   FIXTURE_DIRS,
   openViaInput,
@@ -13,6 +13,7 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './helpers/opfsFolder';
+import { rowBySubject } from './helpers/messageList';
 
 const NETWORK_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
 const APP_WORKER_SCRIPT = /\/assets\/appWorker-[^/]+\.js$/;
@@ -34,11 +35,6 @@ const WRITING_CALLS: ReadonlySet<FolderAccessCall['call']> = new Set([
   'getFileHandle',
   'getDirectoryHandle',
 ]);
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 // The service worker precaches the same WASM file, so only the referrer marks the app worker's own fetch.
 function isFromAppWorker(request: Request): boolean {
@@ -70,28 +66,14 @@ test.describe('over http', () => {
 
     await page.getByTestId('search-input').fill('Stromrechnung');
     await expect(page.getByTestId('message-count')).toHaveText('2 messages');
-    await page
-      .getByTestId('message-row')
-      .filter({
-        has: page
-          .getByTestId('row-subject')
-          .getByText('HTML showcase', { exact: true }),
-      })
-      .click();
+    await rowBySubject(page, 'HTML showcase').click();
     const body = page.frameLocator('[data-testid="message-body"]');
     await expect(body.locator('#styled')).toBeVisible();
     await expect
       .poll(() => body.locator(':root').evaluate(() => document.readyState))
       .toBe('complete');
     await expect(page.getByTestId('load-remote')).toBeVisible();
-    await page
-      .getByTestId('message-row')
-      .filter({
-        has: page
-          .getByTestId('row-subject')
-          .getByText('Plain text note', { exact: true }),
-      })
-      .click();
+    await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'Plain text note',
     );

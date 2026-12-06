@@ -18,6 +18,7 @@ import {
   NFD_ROOT_NAME,
   writeNfdNamedArchive,
 } from './helpers/generatedArchives';
+import { rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -34,11 +35,6 @@ async function openIndexedReaderCases(page: Page, appUrl: string) {
   await waitForIndex(page);
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
 }
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();

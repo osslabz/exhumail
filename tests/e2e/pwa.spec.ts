@@ -12,6 +12,8 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { DIST, serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
+import { openMessage } from './helpers/messageList';
+import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
 
 const SUBPATH_URL = 'http://localhost:8086/exhumail/';
@@ -53,18 +55,6 @@ async function openReaderCases(page: Page): Promise<void> {
   await waitForIndex(page);
 }
 
-async function openHtmlShowcase(page: Page): Promise<void> {
-  await page
-    .getByTestId('message-row')
-    .filter({
-      has: page
-        .getByTestId('row-subject')
-        .getByText('HTML showcase', { exact: true }),
-    })
-    .click();
-  await expect(page.getByTestId('header-subject')).toHaveText('HTML showcase');
-}
-
 async function expectStarts(page: Page): Promise<void> {
   await expect(page.getByTestId('storage-mode')).toBeVisible();
 }
@@ -80,7 +70,7 @@ async function worksOfflineFrom(
   await page.reload();
   await expectStarts(page);
   await openReaderCases(page);
-  await openHtmlShowcase(page);
+  await openMessage(page, READER_SUBJECTS.html);
   expect(await violations()).toEqual([]);
 }
 
@@ -121,7 +111,7 @@ test('caches app files only', async ({ page, context, appUrl }) => {
   const remote = await routeRemoteContent(context);
   await becomeControlled(page, appUrl);
   await openReaderCases(page);
-  await openHtmlShowcase(page);
+  await openMessage(page, READER_SUBJECTS.html);
   await page.getByTestId('load-remote').click();
   await expect.poll(() => remote.count('/pixel.png')).toBe(1);
 
@@ -318,7 +308,7 @@ test.describe('in Chromium', () => {
       await page.getByTestId('search-input').fill('HTML showcase');
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('message-count')).toHaveText('1 message');
-      await openHtmlShowcase(page);
+      await openMessage(page, READER_SUBJECTS.html);
 
       const chunk = readdirSync(join(DIST, 'assets')).find((file) =>
         file.startsWith('workbox-window'),

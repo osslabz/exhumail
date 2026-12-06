@@ -9,6 +9,7 @@ import {
   skipFileOriginOutsideChromium,
   test,
 } from './helpers/fixtures';
+import { rowAt, searchInput } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -18,11 +19,7 @@ test.use({
   viewport: { width: 1600, height: 900 },
 });
 
-const row = (page: Page, index: number) =>
-  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
-
 const list = (page: Page) => page.getByTestId('message-list');
-const searchInput = (page: Page) => page.getByTestId('search-input');
 const dialog = (page: Page) => page.getByTestId('shortcuts-dialog');
 const emptyList = (page: Page) => page.getByRole('group', { name: 'Messages' });
 
@@ -168,10 +165,10 @@ test('moves through messages with j and k, and the reader follows', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await row(page, 0).click();
+  await rowAt(page, 0).click();
   await page.keyboard.press('j');
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
-  const id = await row(page, 1).getAttribute('data-message-id');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
+  const id = await rowAt(page, 1).getAttribute('data-message-id');
   await expect(list(page)).toHaveAttribute(
     'aria-activedescendant',
     `message-row-${id}`,
@@ -179,7 +176,7 @@ test('moves through messages with j and k, and the reader follows', async ({
   await expectSubject(page, 'Plain text note');
 
   await page.keyboard.press('k');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Shared message');
 
   await page.keyboard.press('ArrowDown');
@@ -199,18 +196,18 @@ test('reads a message with Enter or o and returns with Esc or u', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await row(page, 1).click();
+  await rowAt(page, 1).click();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
 
   await page.keyboard.press('Escape');
   await expect(list(page)).toBeFocused();
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
 
   await page.keyboard.press('o');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
   await page.keyboard.press('j');
-  await expect(row(page, 2)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 2)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
 
   await page.keyboard.press('u');
@@ -222,18 +219,18 @@ test('moves through messages with j and k from a checkbox or a button', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  await row(page, 0).click();
+  await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
   await page.getByTestId('show-deleted').focus();
   await page.keyboard.press('j');
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('show-deleted')).toBeFocused();
   await expectSubject(page, 'Plain text note');
 
   await page.getByTestId('sort-date').focus();
   await page.keyboard.press('k');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('sort-date')).toBeFocused();
   await expectSubject(page, 'Shared message');
 });
@@ -243,18 +240,18 @@ test('moves focus from a control of the message to the reading pane with j and k
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  await row(page, 0).click();
+  await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
   await page.getByTestId('toggle-source').focus();
   await page.keyboard.press('j');
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Plain text note');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
 
   await page.getByTestId('toggle-source').focus();
   await page.keyboard.press('k');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Shared message');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
 });
@@ -295,7 +292,7 @@ test('keeps keys for the input method while composing', async ({
 
 test('ignores shortcuts while typing', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl, { controlTimers: true });
-  await row(page, 1).click();
+  await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
   // Held timers keep the search for the typed text, which finds nothing, from clearing the reader.
@@ -306,14 +303,14 @@ test('ignores shortcuts while typing', async ({ page, appUrl }) => {
   await expect(searchInput(page)).toHaveValue('j?/o');
   await expect(dialog(page)).toHaveJSProperty('open', false);
   await expect(searchInput(page)).toBeFocused();
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Plain text note');
   await page.clock.resume();
 });
 
 test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await row(page, 1).click();
+  await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
   await page.getByTestId('advanced-search-toggle').click();
@@ -331,7 +328,7 @@ test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
 
 test('moves between panes with Tab', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await row(page, 1).click();
+  await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
   await page.locator('[role="treeitem"][aria-selected="true"]').focus();
@@ -380,8 +377,8 @@ test('shows the shortcut sheet with ?', async ({ page, appUrl }) => {
 
 test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await row(page, 0).click();
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await rowAt(page, 0).click();
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
   await page.getByTestId('open-shortcuts').click();
   await expect(dialog(page)).toHaveJSProperty('open', true);
@@ -392,8 +389,8 @@ test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
   await page.keyboard.press('Escape');
   await expect(dialog(page)).toHaveJSProperty('open', false);
 
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'false');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'false');
   await expect(searchInput(page)).not.toBeFocused();
 });
 

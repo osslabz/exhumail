@@ -33,6 +33,7 @@ import {
   test,
 } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
+import { rowAt, rowBySubject, searchInput } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -62,18 +63,10 @@ const NEWEST_SUBJECTS = [
   'Archived only',
 ];
 
-const row = (page: Page, index: number) =>
-  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
-
 const subjectsOfRows = (page: Page, count: number) =>
   Promise.all(
     Array.from({ length: count }, (_, index) =>
-      row(page, index).getByTestId('row-subject').textContent(),
+      rowAt(page, index).getByTestId('row-subject').textContent(),
     ),
   );
 
@@ -107,22 +100,24 @@ test('lists the newest messages first', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
   expect(await subjectsOfRows(page, 4)).toEqual(NEWEST_SUBJECTS);
-  await expect(row(page, 0).getByTestId('row-date')).toHaveText('07:00');
-  await expect(row(page, 0).getByTestId('row-date')).toHaveAttribute(
+  await expect(rowAt(page, 0).getByTestId('row-date')).toHaveText('07:00');
+  await expect(rowAt(page, 0).getByTestId('row-date')).toHaveAttribute(
     'datetime',
     '2020-03-13T07:00:00.000Z',
   );
-  await expect(row(page, 0).getByTestId('row-locations')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-locations')).toHaveText(
     '2 copies',
   );
-  await expect(row(page, 1).getByTestId('row-date')).toHaveText('11.03.2020');
-  await expect(row(page, 1).getByTestId('row-sender')).toHaveText(
+  await expect(rowAt(page, 1).getByTestId('row-date')).toHaveText('11.03.2020');
+  await expect(rowAt(page, 1).getByTestId('row-sender')).toHaveText(
     'Jürgen Müller',
   );
   for (const index of [0, 1, 3]) {
-    await expect(row(page, index).getByTestId('row-attachment')).toHaveCount(0);
+    await expect(rowAt(page, index).getByTestId('row-attachment')).toHaveCount(
+      0,
+    );
   }
-  await expect(row(page, 2).getByTestId('row-attachment')).toHaveAttribute(
+  await expect(rowAt(page, 2).getByTestId('row-attachment')).toHaveAttribute(
     'aria-label',
     'Has attachments',
   );
@@ -150,7 +145,7 @@ test('marks unread and flagged messages', async ({ page, appUrl }) => {
     'Flagged',
   );
   for (const index of [0, 1, 2]) {
-    await expect(row(page, index).getByTestId('row-flag')).toHaveCount(0);
+    await expect(rowAt(page, index).getByTestId('row-flag')).toHaveCount(0);
   }
 });
 
@@ -200,13 +195,13 @@ test('renders only the visible rows of a long list', async ({
   await openReaderCases(page, appUrl);
 
   expect(await page.getByTestId('message-row').count()).toBeLessThan(100);
-  await expect(row(page, 0)).toHaveAttribute('aria-setsize', '1204');
-  await expect(row(page, 0)).toHaveAttribute('aria-posinset', '1');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-setsize', '1204');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-posinset', '1');
 
   await page
     .getByTestId('message-list')
     .evaluate((list) => (list.scrollTop = list.scrollHeight));
-  const last = row(page, 1203);
+  const last = rowAt(page, 1203);
   await expect(last).toHaveAttribute('aria-posinset', '1204');
   await expect(last.getByTestId('row-subject')).toHaveText('Bulk message 0001');
 });
@@ -315,41 +310,41 @@ test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const list = page.getByTestId('message-list');
 
-  await row(page, 0).click();
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await rowAt(page, 0).click();
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
   await page.keyboard.press('ArrowDown');
-  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
-  const id = await row(page, 1).getAttribute('data-message-id');
+  await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
+  const id = await rowAt(page, 1).getAttribute('data-message-id');
   await expect(list).toHaveAttribute(
     'aria-activedescendant',
     `message-row-${id}`,
   );
 
   await page.keyboard.press('ArrowUp');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
-  await expect(row(page, 2)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 2)).toHaveAttribute('aria-selected', 'true');
 
   await page.keyboard.press('End');
-  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
-  await expectInside(row(page, 1203), list);
+  await expect(rowAt(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await expectInside(rowAt(page, 1203), list);
 
   await page.keyboard.press('Home');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
   const pageRows = await list.evaluate((el) =>
     Math.floor(el.clientHeight / 28),
   );
   await page.keyboard.press('PageDown');
-  await expect(row(page, pageRows)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, pageRows)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('PageUp');
-  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('End');
   await page.keyboard.press('PageDown');
-  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1203)).toHaveAttribute('aria-selected', 'true');
   await expect(list).toBeFocused();
 });
 
@@ -360,14 +355,14 @@ test('keeps the selection when the list was scrolled away', async ({
   await openReaderCases(page, appUrl);
   const list = page.getByTestId('message-list');
 
-  await row(page, 5).click();
+  await rowAt(page, 5).click();
   await list.hover();
   await page.mouse.wheel(0, 100_000);
-  await expect(row(page, 1203)).toBeVisible();
+  await expect(rowAt(page, 1203)).toBeVisible();
 
   await page.keyboard.press('ArrowDown');
-  await expect(row(page, 6)).toHaveAttribute('aria-selected', 'true');
-  await expectInside(row(page, 6), list);
+  await expect(rowAt(page, 6)).toHaveAttribute('aria-selected', 'true');
+  await expectInside(rowAt(page, 6), list);
 });
 
 test('navigates the folder tree with arrow keys', async ({ page, appUrl }) => {
@@ -475,13 +470,13 @@ test('lists The Bat! messages', async ({ page, appUrl }) => {
   await waitForIndex(page);
 
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Synthetic message 1',
   );
-  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 1).getByTestId('row-subject')).toHaveText(
     'Synthetic message 0',
   );
-  await expect(row(page, 1).getByTestId('row-locations')).toHaveText(
+  await expect(rowAt(page, 1).getByTestId('row-locations')).toHaveText(
     '3 copies',
   );
 });
@@ -522,12 +517,12 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
   await byDate.click();
   await expect(byDate).toHaveAttribute('data-direction', 'oldest');
   await expect(byDate).toHaveAccessibleName('Date, sort newest first');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Bulk message 0001',
   );
   await byDate.click();
   await expect(byDate).toHaveAttribute('data-direction', 'newest');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Shared message',
   );
 
@@ -539,18 +534,18 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
 
   await byDate.click();
   await expect(byDate).toHaveAttribute('data-direction', 'newest');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Plain text note',
   );
-  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 1).getByTestId('row-subject')).toHaveText(
     'HTML showcase',
   );
   await byDate.click();
   await expect(byDate).toHaveAttribute('data-direction', 'oldest');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'HTML showcase',
   );
-  await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 1).getByTestId('row-subject')).toHaveText(
     'Plain text note',
   );
 });
@@ -566,24 +561,24 @@ test('sorts by sender and subject from the column headers', async ({
   await expect(from).toHaveAccessibleName('From, sort A to Z');
   await from.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'ascending');
-  await expect(row(page, 0).getByTestId('row-sender')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(
     'Ada Example',
   );
   await expect(from).toHaveAccessibleName('From, sort Z to A');
   await from.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'descending');
-  await expect(row(page, 0).getByTestId('row-sender')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(
     'Jürgen Müller',
   );
 
   const subject = page.getByRole('button', { name: /^Subject, sort/ });
   await subject.click();
   await expect(fromHeader).not.toHaveAttribute('aria-sort');
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Archived only',
   );
   await subject.click();
-  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Shared message',
   );
 
@@ -631,7 +626,7 @@ test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
 
   await page.getByTestId('show-deleted').check();
   await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
-  const deleted = row(page, 1);
+  const deleted = rowAt(page, 1);
   await expect(deleted.getByTestId('row-subject')).toHaveText('Deleted draft');
   await expect(deleted).toHaveAttribute('data-deleted', 'true');
   await expect(deleted.getByTestId('row-subject')).toHaveCSS(
@@ -720,7 +715,7 @@ test('counts copies, not folders, in the location marker', async ({
   await openViaInput(page, writeDuplicateArchive(tempDir));
   await waitForIndex(page);
 
-  const marker = row(page, 0).getByTestId('row-locations');
+  const marker = rowAt(page, 0).getByTestId('row-locations');
   await expect(marker).toHaveText('2 copies');
   await expect(marker).not.toHaveAttribute('title');
 });
@@ -804,17 +799,16 @@ test('outlines the selected row and folder while they are not focused', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  const searchInput = page.getByTestId('search-input');
 
-  await row(page, 0).click();
-  await searchInput.focus();
-  await expectOutline(row(page, 0), 'rgb(89, 99, 110)');
+  await rowAt(page, 0).click();
+  await searchInput(page).focus();
+  await expectOutline(rowAt(page, 0), 'rgb(89, 99, 110)');
   await page.getByTestId('message-list').focus();
-  await expectOutline(row(page, 0), 'rgb(9, 105, 218)');
+  await expectOutline(rowAt(page, 0), 'rgb(9, 105, 218)');
 
   const inbox = folderItem(page, 'Inbox');
   await folderRow(page, 'Inbox').click();
-  await searchInput.focus();
+  await searchInput(page).focus();
   await expectOutline(folderRow(page, 'Inbox'), 'rgb(89, 99, 110)');
   // The focus ring shows for keyboard focus only.
   for (let presses = 0; presses < 10; presses++) {

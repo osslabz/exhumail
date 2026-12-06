@@ -21,6 +21,7 @@ import {
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
+import { rowAt, rowBySubject } from './helpers/messageList';
 
 let tempDir: string;
 
@@ -49,14 +50,6 @@ const back = (page: Page, label: string) =>
 
 const pageWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
-
-const row = (page: Page, index: number) =>
-  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
 
 const selectedFolder = (page: Page) =>
   page.locator('[role="treeitem"][aria-selected="true"]');
@@ -278,9 +271,7 @@ test('keeps the list where it was after reading a message', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  const lastRow = page.locator(
-    '[data-testid="message-row"][data-index="1203"]',
-  );
+  const lastRow = rowAt(page, 1203);
 
   await page.getByTestId('message-list').focus();
   await page.keyboard.press('End');
@@ -326,7 +317,7 @@ async function leaveScrolledList(page: Page) {
   await page.getByTestId('message-list').evaluate((list) => {
     list.scrollTop = 6000;
   });
-  await expect(row(page, 0)).not.toBeInViewport();
+  await expect(rowAt(page, 0)).not.toBeInViewport();
   await back(page, 'Folders').click();
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
@@ -335,7 +326,7 @@ async function leaveScrolledList(page: Page) {
 async function leaveListAtLastRow(page: Page) {
   await page.getByTestId('message-list').focus();
   await page.keyboard.press('End');
-  await expect(row(page, 1203)).toHaveAttribute('aria-selected', 'true');
+  await expect(rowAt(page, 1203)).toHaveAttribute('aria-selected', 'true');
   await back(page, 'Folders').click();
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
@@ -357,7 +348,7 @@ test('lists a folder picked on the folders screen from the top', async ({
   await folderRow(page, 'Bulk').click();
   await expect(page.getByTestId('list-pane')).toBeVisible();
   await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
-  await expect(row(page, 0)).toBeInViewport();
+  await expect(rowAt(page, 0)).toBeInViewport();
 });
 
 test('lists a folder picked by keyboard on the folders screen from the top', async ({
@@ -372,7 +363,7 @@ test('lists a folder picked by keyboard on the folders screen from the top', asy
   await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('list-pane')).toBeVisible();
-  await expect(row(page, 0)).toBeInViewport();
+  await expect(rowAt(page, 0)).toBeInViewport();
 });
 
 test('lists a folder picked after reading the last message from the top', async ({
@@ -385,7 +376,7 @@ test('lists a folder picked after reading the last message from the top', async 
   await folderRow(page, 'Bulk').click();
   await expect(page.getByTestId('list-pane')).toBeVisible();
   await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
-  await expect(row(page, 0)).toBeInViewport();
+  await expect(rowAt(page, 0)).toBeInViewport();
 });
 
 test('lists a folder picked by keyboard after reading the last message from the top', async ({
@@ -399,7 +390,7 @@ test('lists a folder picked by keyboard after reading the last message from the 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('list-pane')).toBeVisible();
   await expect(page.getByTestId('message-count')).toHaveText('1200 messages');
-  await expect(row(page, 0)).toBeInViewport();
+  await expect(rowAt(page, 0)).toBeInViewport();
 });
 
 test('has no sideways scroll on any screen', async ({ page, appUrl }) => {
@@ -446,8 +437,8 @@ test('keeps the results and every search option in reach on a short screen', asy
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
     450,
   );
-  await expect(row(page, 0)).toBeInViewport({ ratio: 1 });
-  await expect(row(page, 1)).toBeInViewport({ ratio: 1 });
+  await expect(rowAt(page, 0)).toBeInViewport({ ratio: 1 });
+  await expect(rowAt(page, 1)).toBeInViewport({ ratio: 1 });
   const search = page.getByTestId('adv-search');
   await expect(search).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId('adv-clear')).toBeInViewport({ ratio: 1 });
@@ -467,7 +458,7 @@ test('keeps the results and every search option in reach on a short screen', asy
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 1000);
   await expect(query).toBeInViewport({ ratio: 1 });
-  await expect(row(page, 1)).toBeInViewport({ ratio: 1 });
+  await expect(rowAt(page, 1)).toBeInViewport({ ratio: 1 });
 });
 
 test('shortens long names instead of scrolling sideways', async ({
@@ -590,8 +581,8 @@ test.describe('by keyboard', () => {
 
     await expect(page.getByTestId('list-pane')).toBeVisible();
     await expect(page.getByTestId('message-list')).toBeFocused();
-    await expect(row(page, 40)).toHaveAttribute('aria-selected', 'true');
-    await expect(row(page, 40)).toBeInViewport();
+    await expect(rowAt(page, 40)).toHaveAttribute('aria-selected', 'true');
+    await expect(rowAt(page, 40)).toBeInViewport();
   });
 
   test('opens a folder and a message with Enter and returns with Escape and u', async ({
@@ -616,7 +607,7 @@ test.describe('by keyboard', () => {
     await expect(folders).toBeHidden();
 
     await page.keyboard.press('ArrowDown');
-    await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+    await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
     await page.keyboard.press('Enter');
     await expect(reader).toBeVisible();
     await expect(reader).toBeFocused();

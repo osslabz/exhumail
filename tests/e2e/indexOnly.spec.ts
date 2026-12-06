@@ -34,6 +34,7 @@ import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
+import { rowBySubject } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -51,11 +52,6 @@ const INDEX_ONLY_COPY =
 
 const READER_POINTS_TO_BANNER =
   'Open the folder again from the bar above to read this message.';
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 test.describe('with a persistent index', () => {
   test.skip(({ browserName, origin }) => !keepsIndex({ browserName, origin }));

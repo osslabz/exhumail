@@ -8,15 +8,11 @@ import {
 import { collectCspViolations } from './helpers/cspViolations';
 import { expect, test } from './helpers/fixtures';
 import { expectIndexGone } from './helpers/rememberedRecords';
+import { rowBySubject } from './helpers/messageList';
 
 test.skip(({ origin }) => origin !== 'file');
 
 test.use({ viewport: { width: 1600, height: 900 } });
-
-const rowBySubject = (page: Page, subject: string) =>
-  page.getByTestId('message-row').filter({
-    has: page.getByTestId('row-subject').getByText(subject, { exact: true }),
-  });
 
 async function openReaderCases(page: Page, appUrl: string): Promise<void> {
   await page.goto(appUrl);

@@ -12,6 +12,7 @@ import {
   skipFileOriginOutsideChromium,
   test,
 } from './helpers/fixtures';
+import { rowAt, searchInput } from './helpers/messageList';
 
 skipFileOriginOutsideChromium();
 
@@ -24,7 +25,6 @@ test.use({
 const ARCHIV = 'Mail/Local Folders/Inbox/Archiv';
 
 const panel = (page: Page) => page.getByTestId('advanced-search');
-const searchInput = (page: Page) => page.getByTestId('search-input');
 const toggle = (page: Page) => page.getByTestId('advanced-search-toggle');
 
 async function openReaderCases(page: Page, appUrl: string): Promise<void> {
@@ -131,11 +131,9 @@ test('builds the query from the form and searches live', async ({
   await expect(searchInput(page)).toHaveValue(text);
   await expect(page.getByTestId('adv-query')).toHaveText(text);
   await expect(page.getByTestId('message-count')).toHaveText('1 message');
-  await expect(
-    page
-      .locator('[data-testid="message-row"][data-index="0"]')
-      .getByTestId('row-subject'),
-  ).toHaveText('HTML showcase');
+  await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
+    'HTML showcase',
+  );
   await expect(panel(page)).toBeVisible();
 });
 

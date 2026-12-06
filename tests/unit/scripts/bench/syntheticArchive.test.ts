@@ -79,6 +79,7 @@ describe('syntheticMailboxes', () => {
     expect(second.startsWith(`${SEPARATORS.dash}\r\n`)).toBe(false);
   });
 
+  // The tolerances need 2,000 messages, about 1.6 s alone; the margin covers a loaded machine.
   it('mixes the specified features', async () => {
     const texts = await readTexts(generate(2000));
     const percent = (predicate: (text: string) => boolean) =>
@@ -101,7 +102,7 @@ describe('syntheticMailboxes', () => {
     expect(ids).not.toContain(undefined);
     const duplicates = (100 * (ids.length - new Set(ids).size)) / ids.length;
     expect(Math.abs(duplicates - 2)).toBeLessThan(1.5);
-  });
+  }, 30_000);
 
   it('sizes attachments from 10 to 200 KB and names them <word>-<n>.pdf', async () => {
     const withAttachment = (await readTexts(generate(400))).filter((text) =>

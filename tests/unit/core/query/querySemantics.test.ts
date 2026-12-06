@@ -139,6 +139,7 @@ describe('compiled query semantics', () => {
     return new Set([...result].filter((id) => live.has(id)));
   }
 
+  // 300 runs of several queries each take about 1.2 s alone; the margin covers a loaded machine.
   it('equals the set algebra of its terms', () => {
     fc.assert(
       fc.property(ast, fc.boolean(), (query, includeDeleted) => {
@@ -148,7 +149,7 @@ describe('compiled query semantics', () => {
       }),
       runs,
     );
-  });
+  }, 30_000);
 
   it('lists deleted messages and live matches for is:deleted OR terms', () => {
     const deletedFlag = {

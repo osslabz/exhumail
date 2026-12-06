@@ -63,73 +63,16 @@ const violationsOfApp = async (page: Page): Promise<string[]> => {
   );
 };
 
-async function expectNoViolationsInEveryState(page: Page): Promise<void> {
-  expect(await violationsOfApp(page)).toEqual([]);
-
-  await control(page, 'advancedSearchToggle').click();
-  await expect(page.getByTestId('advanced-search')).toBeVisible();
-  expect(await violationsOfApp(page)).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('advanced-search')).toBeHidden();
-
-  const search = control(page, 'search');
-  const count = page.getByTestId('message-count');
-  await search.fill('showcase');
-  await expect(count).toHaveText('1 message');
-  expect(await violationsOfApp(page)).toEqual([]);
-  await page.getByTestId('message-list').focus();
-  expect(await violationsOfApp(page)).toEqual([]);
-  await control(page, 'showDeleted').check();
-  await search.fill('deleted draft');
-  await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
-  expect(await violationsOfApp(page)).toEqual([]);
-  await page.getByTestId('message-row').click();
-  await expect(page.getByTestId('message-row')).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
-  expect(await violationsOfApp(page)).toEqual([]);
-  await search.focus();
-  expect(await violationsOfApp(page)).toEqual([]);
-  await control(page, 'showDeleted').uncheck();
-  await search.fill('zzzz');
-  await page.keyboard.press('Escape');
-  await expect(count).toHaveText('No messages');
-  await expect(page.getByRole('group', { name: 'Messages' })).toBeFocused();
-  expect(await violationsOfApp(page)).toEqual([]);
-  await search.fill('');
-  await expect(count).toHaveText(READER_CASES_COUNT_TEXT);
-
-  const inbox = folderItem(page, 'Inbox');
-  await folderRow(page, 'Inbox').click();
-  await expect(inbox).toHaveAttribute('aria-selected', 'true');
-  await search.focus();
-  expect(await violationsOfApp(page)).toEqual([]);
-  await inbox.focus();
-  expect(await violationsOfApp(page)).toEqual([]);
-
-  await control(page, 'sortSenderAToZ').click();
-  await expect(
-    page.getByRole('columnheader', { name: /^From/ }),
-  ).toHaveAttribute('aria-sort', 'ascending');
-  expect(await violationsOfApp(page)).toEqual([]);
-  await control(page, 'sortDateNewestFirst').click();
-  await expect(control(page, 'sortDateOldestFirst')).toHaveAttribute(
-    'data-direction',
-    'newest',
-  );
-
-  const details = await openIndexDetails(page);
-  expect(await violationsOfApp(page)).toEqual([]);
-  await details.getByRole('button', { name: 'Close' }).click();
-  await expect(details).toHaveJSProperty('open', false);
-
-  await control(page, 'openShortcuts').click();
-  const shortcuts = page.getByTestId('shortcuts-dialog');
-  await expect(shortcuts).toHaveJSProperty('open', true);
-  expect(await violationsOfApp(page)).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(shortcuts).toHaveJSProperty('open', false);
+/** Opens reader-cases in this colour scheme with the HTML showcase in the reader. */
+async function openArchiveView(
+  page: Page,
+  appUrl: string,
+  colorScheme: 'light' | 'dark',
+): Promise<void> {
+  await page.emulateMedia({ colorScheme });
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
+  await openMessage(page, READER_SUBJECTS.html);
+  await expect(page.getByTestId('message-body')).toBeVisible();
 }
 
 test('the start screen has no axe violations', async ({ page, appUrl }) => {
@@ -279,18 +222,100 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the archive view has no axe violations in ${colorScheme} mode`, async ({
+  test(`the archive view and its search have no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
   }) => {
-    // Thirteen axe scans of 1 to 3.7 s each make this test take 20 to 48 s with four workers.
-    test.setTimeout(90_000);
-    await page.emulateMedia({ colorScheme });
-    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-    await openMessage(page, READER_SUBJECTS.html);
-    await expect(page.getByTestId('message-body')).toBeVisible();
+    await openArchiveView(page, appUrl, colorScheme);
+    expect(await violationsOfApp(page)).toEqual([]);
 
-    await expectNoViolationsInEveryState(page);
+    await control(page, 'advancedSearchToggle').click();
+    await expect(page.getByTestId('advanced-search')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('advanced-search')).toBeHidden();
+
+    await control(page, 'search').fill('showcase');
+    await expect(page.getByTestId('message-count')).toHaveText('1 message');
+    expect(await violationsOfApp(page)).toEqual([]);
+    await page.getByTestId('message-list').focus();
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the archive view's selected and empty results have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openArchiveView(page, appUrl, colorScheme);
+    const search = control(page, 'search');
+    const count = page.getByTestId('message-count');
+
+    await control(page, 'showDeleted').check();
+    await search.fill('deleted draft');
+    await expect(count).toHaveText('1 message');
+    await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
+    expect(await violationsOfApp(page)).toEqual([]);
+    await page.getByTestId('message-row').click();
+    await expect(page.getByTestId('message-row')).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(await violationsOfApp(page)).toEqual([]);
+    await search.focus();
+    expect(await violationsOfApp(page)).toEqual([]);
+    await control(page, 'showDeleted').uncheck();
+    await search.fill('zzzz');
+    await page.keyboard.press('Escape');
+    await expect(count).toHaveText('No messages');
+    await expect(page.getByRole('group', { name: 'Messages' })).toBeFocused();
+    expect(await violationsOfApp(page)).toEqual([]);
+    await search.fill('');
+    await expect(count).toHaveText(READER_CASES_COUNT_TEXT);
+  });
+
+  test(`the archive view's folder and sort states have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openArchiveView(page, appUrl, colorScheme);
+
+    const inbox = folderItem(page, 'Inbox');
+    await folderRow(page, 'Inbox').click();
+    await expect(inbox).toHaveAttribute('aria-selected', 'true');
+    await control(page, 'search').focus();
+    expect(await violationsOfApp(page)).toEqual([]);
+    await inbox.focus();
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await control(page, 'sortSenderAToZ').click();
+    await expect(
+      page.getByRole('columnheader', { name: /^From/ }),
+    ).toHaveAttribute('aria-sort', 'ascending');
+    expect(await violationsOfApp(page)).toEqual([]);
+    await control(page, 'sortDateNewestFirst').click();
+    await expect(control(page, 'sortDateOldestFirst')).toHaveAttribute(
+      'data-direction',
+      'newest',
+    );
+  });
+
+  test(`the archive view's dialogs have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openArchiveView(page, appUrl, colorScheme);
+
+    const details = await openIndexDetails(page);
+    expect(await violationsOfApp(page)).toEqual([]);
+    await details.getByRole('button', { name: 'Close' }).click();
+    await expect(details).toHaveJSProperty('open', false);
+
+    await control(page, 'openShortcuts').click();
+    const shortcuts = page.getByTestId('shortcuts-dialog');
+    await expect(shortcuts).toHaveJSProperty('open', true);
+    expect(await violationsOfApp(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(shortcuts).toHaveJSProperty('open', false);
   });
 }
 

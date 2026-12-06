@@ -12,9 +12,12 @@ import {
 } from '../../src/ui/reader/messageDocument';
 import {
   FIXTURE_DIRS,
+  FIXTURE_NOW,
   folderItem,
   folderRow,
+  openReaderCases,
   openViaInput,
+  READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
@@ -63,14 +66,6 @@ const HUGE_MESSAGE_TIMEOUT_MS = 30_000;
 
 const REPORT_PDF = Buffer.from(REPORT_PDF_BASE64, 'base64');
 
-async function openReaderCases(page: Page, appUrl: string): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
 const frame = (page: Page) => page.frameLocator('[data-testid="message-body"]');
 
 /** The pixel in the bottom right corner of the frame, below the short message. */
@@ -104,7 +99,7 @@ async function boxOf(locator: Locator, what: string) {
 
 test('shows the headers of the HTML showcase', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   await expect(
@@ -143,7 +138,7 @@ test('renders the sanitized HTML body in a sandboxed frame', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   await expect(page.getByTestId('message-body')).toHaveAttribute(
@@ -179,7 +174,7 @@ test('blocks remote images until the user loads them for this message', async ({
 }) => {
   const remote = await routeRemoteContent(page);
   const violations = await collectCspViolations(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   const body = frame(page);
@@ -237,7 +232,7 @@ test('keeps focus in the reader after loading remote images', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   await page.getByRole('button', { name: 'Load remote images' }).focus();
@@ -255,7 +250,7 @@ test('downloads an attachment without opening it', async ({
   context,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   const link = page.getByTestId('attachment-link');
@@ -278,7 +273,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await routeRemoteContent(page);
-    await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await openMessage(page, 'HTML showcase');
     const link = page.getByTestId('attachment-link');
     await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -307,7 +302,7 @@ test('builds a download only when it is clicked', async ({ page, appUrl }) => {
       () => (window as unknown as { __objectUrls: number }).__objectUrls,
     );
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
   const before = await objectUrls();
 
@@ -326,11 +321,11 @@ test('renders a text body escaped and highlights the search', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.getByTestId('search-input').fill('Stromrechnung');
   // The unfiltered list stays on screen until the search answers, and a click would land on it.
   await expect(page.getByTestId('message-count')).not.toHaveText(
-    '1204 messages',
+    READER_CASES_COUNT_TEXT,
   );
   await openMessage(page, 'Plain text note');
 
@@ -348,7 +343,7 @@ test('keeps the message frame while the search words stay the same', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.getByTestId('search-input').fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await openMessage(page, 'HTML showcase');
@@ -398,7 +393,7 @@ test('keeps the message frame while the search words stay the same', async ({
 
 test('shows the raw source', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Plain text note');
 
   const toggle = page.getByTestId('toggle-source');
@@ -422,7 +417,7 @@ test('drops a Source press made before the selected message shows', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Plain text note');
 
   // Both clicks land inside the delay before the reader switches to the new selection.
@@ -456,7 +451,7 @@ test('lists the other locations of a shared message', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Shared message');
 
   const locations = page.getByTestId('message-locations');
@@ -477,7 +472,7 @@ test('marks the shown copy for assistive technology', async ({
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Shared message');
 
   const copies = page.getByTestId('message-location');
@@ -492,7 +487,7 @@ test('marks the shown copy for assistive technology', async ({
 
 test("selects a copy's folder from the reader", async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Shared message');
 
   await page
@@ -593,7 +588,7 @@ test("names a deleted copy's folder without linking to it", async ({
 
 test('reads a deleted message', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.getByTestId('show-deleted').check();
   await openMessage(page, 'Deleted draft');
 
@@ -603,7 +598,7 @@ test('reads a deleted message', async ({ page, appUrl }) => {
 test('keeps the message frame light in dark mode', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
   await page.emulateMedia({ colorScheme: 'dark' });
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   await expect(frame(page).locator('#styled')).toBeVisible();
@@ -619,7 +614,7 @@ test('keeps the message frame light in dark mode', async ({ page, appUrl }) => {
 
 test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   const link = await boxOf(
@@ -643,7 +638,7 @@ test('tabs through the attachments, the download, Source, then the remote images
   appUrl,
 }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
   await page.getByTestId('attachment-link').focus();
@@ -657,7 +652,7 @@ test('tabs through the attachments, the download, Source, then the remote images
 
 test('the reading pane is a focusable region', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   const pane = page.getByTestId('reader-pane');
   await expect(

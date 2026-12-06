@@ -3,11 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test as base } from './helpers/fixtures';
-import {
-  FIXTURE_DIRS,
-  openViaInput,
-  waitForIndex,
-} from './helpers/archiveFixtures';
+import { indexReaderCases, openViaInput } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { DIST, serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
@@ -50,11 +46,6 @@ async function becomeControlled(page: Page, url: string): Promise<void> {
     .toBe(true);
 }
 
-async function openReaderCases(page: Page): Promise<void> {
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-}
-
 async function expectStarts(page: Page): Promise<void> {
   await expect(page.getByTestId('storage-mode')).toBeVisible();
 }
@@ -69,7 +60,7 @@ async function worksOfflineFrom(
   await context.setOffline(true);
   await page.reload();
   await expectStarts(page);
-  await openReaderCases(page);
+  await indexReaderCases(page);
   await openMessage(page, READER_SUBJECTS.html);
   expect(await violations()).toEqual([]);
 }
@@ -95,7 +86,7 @@ test('starts and works offline after the first visit', async ({
 test('reopens an archive url offline', async ({ page, context, appUrl }) => {
   const violations = await collectCspViolations(page);
   await becomeControlled(page, appUrl);
-  await openReaderCases(page);
+  await indexReaderCases(page);
   await expect(page).toHaveURL(/#archive=/);
 
   await context.setOffline(true);
@@ -110,7 +101,7 @@ test('caches app files only', async ({ page, context, appUrl }) => {
   const violations = await collectCspViolations(page);
   const remote = await routeRemoteContent(context);
   await becomeControlled(page, appUrl);
-  await openReaderCases(page);
+  await indexReaderCases(page);
   await openMessage(page, READER_SUBJECTS.html);
   await page.getByTestId('load-remote').click();
   await expect.poll(() => remote.count('/pixel.png')).toBe(1);
@@ -301,7 +292,7 @@ test.describe('in Chromium', () => {
     }) => {
       const violations = await collectCspViolations(page);
       await becomeControlled(page, distServer.url);
-      await openReaderCases(page);
+      await indexReaderCases(page);
       await requestUpdate(page, distServer);
 
       await context.setOffline(true);
@@ -332,7 +323,7 @@ test.describe('in Chromium', () => {
     }) => {
       const violations = await collectCspViolations(page);
       await becomeControlled(page, distServer.url);
-      await openReaderCases(page);
+      await indexReaderCases(page);
       await requestUpdate(page, distServer);
 
       const heights = await page.evaluate(() => ({

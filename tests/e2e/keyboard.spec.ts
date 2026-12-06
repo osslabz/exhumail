@@ -1,9 +1,5 @@
 import type { Page } from '@playwright/test';
-import {
-  FIXTURE_DIRS,
-  openViaInput,
-  waitForIndex,
-} from './helpers/archiveFixtures';
+import { FIXTURE_NOW, openReaderCases } from './helpers/archiveFixtures';
 import {
   expect,
   skipFileOriginOutsideChromium,
@@ -23,21 +19,6 @@ const list = (page: Page) => page.getByTestId('message-list');
 const dialog = (page: Page) => page.getByTestId('shortcuts-dialog');
 const emptyList = (page: Page) => page.getByRole('group', { name: 'Messages' });
 
-/** With controlTimers, a test can hold the app's timers with page.clock.pauseAt. */
-async function openReaderCases(
-  page: Page,
-  appUrl: string,
-  { controlTimers = false } = {},
-): Promise<void> {
-  const time = new Date('2020-03-13T12:00:00Z');
-  if (controlTimers) await page.clock.install({ time });
-  else await page.clock.setFixedTime(time);
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
 async function expectSubject(page: Page, subject: string): Promise<void> {
   await expect(page.getByTestId('header-subject')).toHaveText(subject);
 }
@@ -49,7 +30,7 @@ test('focuses the search with / and Ctrl or Cmd+K', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await page.getByTestId('message-count').click();
   await page.keyboard.press('/');
@@ -74,7 +55,7 @@ test('moves to the empty list with Escape after a search that finds nothing', as
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.getByTestId('message-count').click();
   await page.keyboard.press('/');
   await page.keyboard.type('abc');
@@ -90,7 +71,7 @@ test('moves to the list with Escape after a search that finds messages', async (
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.keyboard.press('/');
   await page.keyboard.type('Stromrechnung');
   await page.keyboard.press('Escape');
@@ -102,7 +83,10 @@ test('moves to the list with Escape when the list was empty before', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl, { controlTimers: true });
+  await openReaderCases(page, appUrl, {
+    now: FIXTURE_NOW,
+    controlTimers: true,
+  });
   await page.keyboard.press('/');
   await page.keyboard.type('zzzz');
   await expect(page.getByTestId('message-count')).toHaveText('No messages');
@@ -121,7 +105,10 @@ for (const key of ['Escape', 'ArrowDown']) {
     page,
     appUrl,
   }) => {
-    await openReaderCases(page, appUrl, { controlTimers: true });
+    await openReaderCases(page, appUrl, {
+      now: FIXTURE_NOW,
+      controlTimers: true,
+    });
     await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
     await searchInput(page).focus();
     await page.keyboard.type('Stromrechnung');
@@ -140,7 +127,10 @@ for (const [place, testId] of [
     page,
     appUrl,
   }) => {
-    await openReaderCases(page, appUrl, { controlTimers: true });
+    await openReaderCases(page, appUrl, {
+      now: FIXTURE_NOW,
+      controlTimers: true,
+    });
     await page
       .getByTestId('message-row')
       .filter({ hasText: 'Plain text note' })
@@ -163,7 +153,7 @@ test('moves through messages with j and k, and the reader follows', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await rowAt(page, 0).click();
   await page.keyboard.press('j');
@@ -194,7 +184,7 @@ test('reads a message with Enter or o and returns with Esc or u', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await rowAt(page, 1).click();
   await page.keyboard.press('Enter');
@@ -218,7 +208,7 @@ test('moves through messages with j and k from a checkbox or a button', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
@@ -239,7 +229,7 @@ test('moves focus from a control of the message to the reading pane with j and k
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
@@ -257,7 +247,7 @@ test('moves focus from a control of the message to the reading pane with j and k
 });
 
 test('moves from the search box into the list', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await searchInput(page).focus();
   await page.keyboard.press('ArrowDown');
@@ -269,7 +259,7 @@ test('keeps keys for the input method while composing', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await searchInput(page).focus();
 
   await searchInput(page).evaluate((input) => {
@@ -291,7 +281,10 @@ test('keeps keys for the input method while composing', async ({
 });
 
 test('ignores shortcuts while typing', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl, { controlTimers: true });
+  await openReaderCases(page, appUrl, {
+    now: FIXTURE_NOW,
+    controlTimers: true,
+  });
   await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
@@ -309,7 +302,7 @@ test('ignores shortcuts while typing', async ({ page, appUrl }) => {
 });
 
 test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
@@ -327,7 +320,7 @@ test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
 });
 
 test('moves between panes with Tab', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
@@ -351,7 +344,7 @@ test('moves between panes with Tab', async ({ page, appUrl }) => {
 });
 
 test('shows the shortcut sheet with ?', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await list(page).focus();
   await page.keyboard.press('?');
@@ -376,7 +369,7 @@ test('shows the shortcut sheet with ?', async ({ page, appUrl }) => {
 });
 
 test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowAt(page, 0).click();
   await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
@@ -403,7 +396,7 @@ test.describe('when a pane collapses', () => {
     page,
     appUrl,
   }) => {
-    await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await page.locator('[role="treeitem"][aria-selected="true"]').focus();
 
     await toggle(page, 'toggle-folders');
@@ -416,7 +409,7 @@ test.describe('when a pane collapses', () => {
     page,
     appUrl,
   }) => {
-    await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await page.getByTestId('reader-pane').focus();
 
     await toggle(page, 'toggle-reader');
@@ -429,7 +422,7 @@ test.describe('when a pane collapses', () => {
     page,
     appUrl,
   }) => {
-    await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await list(page).focus();
 
     await toggle(page, 'toggle-folders');

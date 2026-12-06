@@ -1,10 +1,5 @@
 import type { Page } from '@playwright/test';
-import {
-  FIXTURE_DIRS,
-  openViaInput,
-  readFolderOutline,
-  waitForIndex,
-} from './archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './archiveFixtures';
 import { expect } from './fixtures';
 
 // WebKit keeps the index in memory, so only Chromium and Firefox over http persist it.
@@ -151,24 +146,15 @@ export const setLastOpened = (
     { archiveId: id, openedAt: lastOpenedAt },
   );
 
-export async function openReaderCases(
-  page: Page,
-  appUrl: string,
-): Promise<string[]> {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-  return readFolderOutline(page);
-}
-
 export async function reopenFromIndex(
   page: Page,
   appUrl: string,
 ): Promise<void> {
   await page.goto(appUrl);
   await page.getByRole('button', { name: 'Reopen reader-cases' }).click();
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 }
 
 /** Remembers the archive again without an index: reopening finds one only if removal left a file in the pool. */

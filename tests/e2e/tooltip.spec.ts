@@ -7,6 +7,7 @@ import {
   FIXTURE_DIRS,
   folderItem,
   folderRow,
+  openReaderCases,
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
@@ -37,12 +38,6 @@ skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
-async function openArchive(page: Page, appUrl: string) {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await expect(page.getByTestId('folders-pane')).toBeVisible();
-}
-
 async function openWithHeldTimers(page: Page, appUrl: string, dir: string) {
   await page.clock.install();
   await page.goto(appUrl);
@@ -57,7 +52,7 @@ test('shows the label after hovering an icon button', async ({
   page,
   appUrl,
 }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
 
   await page.getByTestId('toggle-folders').hover();
 
@@ -69,7 +64,7 @@ test('shows the shortcut for the shortcuts button', async ({
   page,
   appUrl,
 }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   const button = page.getByTestId('open-shortcuts');
 
   await button.hover();
@@ -81,7 +76,7 @@ test('shows the shortcut for the shortcuts button', async ({
 });
 
 test('shows at once on keyboard focus', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   const target = page.getByTestId('toggle-folders');
   await page.getByTestId('search-input').focus();
 
@@ -97,7 +92,7 @@ test('shows at once on keyboard focus', async ({ page, appUrl }) => {
 });
 
 test('hides on Escape', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   await page.getByTestId('toggle-folders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
@@ -107,7 +102,7 @@ test('hides on Escape', async ({ page, appUrl }) => {
 });
 
 test('hides when the pointer leaves the button', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   await page.getByTestId('toggle-folders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
@@ -117,8 +112,7 @@ test('hides when the pointer leaves the button', async ({ page, appUrl }) => {
 });
 
 test('hides when Escape moves focus to the list', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
-  await waitForIndex(page);
+  await openReaderCases(page, appUrl);
   await page.getByTestId('toggle-folders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
   await page.getByTestId('search-input').focus();
@@ -133,7 +127,7 @@ test('stays inside the viewport at the right edge', async ({
   page,
   appUrl,
 }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
 
   await page.getByTestId('close-archive').hover();
 
@@ -146,7 +140,7 @@ test('stays inside the viewport at the right edge', async ({
 });
 
 test('goes away when its button goes away', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   await page.getByTestId('close-archive').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
@@ -158,7 +152,7 @@ test('goes away when its button goes away', async ({ page, appUrl }) => {
 });
 
 test('keeps the accessible names', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
 
   for (const name of [
     'Folder pane',
@@ -171,7 +165,7 @@ test('keeps the accessible names', async ({ page, appUrl }) => {
 });
 
 test('labels the search options button', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
 
   await page.getByTestId('advanced-search-toggle').hover();
 
@@ -179,7 +173,7 @@ test('labels the search options button', async ({ page, appUrl }) => {
 });
 
 test('labels the scope clear button', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
   await folderRow(page, 'Archiv').click();
 
   await page.getByTestId('clear-scope').hover();
@@ -188,7 +182,7 @@ test('labels the scope clear button', async ({ page, appUrl }) => {
 });
 
 test('makes the search field at least 36px tall', async ({ page, appUrl }) => {
-  await openArchive(page, appUrl);
+  await openReaderCases(page, appUrl);
 
   const box = await page.getByTestId('search-box').boundingBox();
 

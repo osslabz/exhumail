@@ -61,6 +61,41 @@ export async function waitForIndex(page: Page): Promise<void> {
   });
 }
 
+/** Messages fixtures/reader-cases lists with deleted ones hidden. */
+export const READER_CASES_MESSAGES = 1204;
+export const READER_CASES_COUNT_TEXT = `${READER_CASES_MESSAGES} messages`;
+
+/** Noon on the day of the newest reader-cases message, so list dates read the same in every run. */
+export const FIXTURE_NOW = new Date('2020-03-13T12:00:00Z');
+
+/** Opens the file input on reader-cases in the current page and waits for the full index. */
+export async function indexReaderCases(page: Page): Promise<void> {
+  await openViaInput(page, FIXTURE_DIRS.readerCases);
+  await waitForIndex(page);
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
+}
+
+export interface ReaderCasesOptions {
+  /** Fixes the page clock at this time before the app loads. */
+  now?: Date;
+  /** Installs the clock at `now` instead, so a test can hold the app's timers with page.clock.pauseAt. */
+  controlTimers?: boolean;
+}
+
+/** Goes to the app and indexes reader-cases; `now` fixes the page clock first. */
+export async function openReaderCases(
+  page: Page,
+  appUrl: string,
+  { now, controlTimers = false }: ReaderCasesOptions = {},
+): Promise<void> {
+  if (controlTimers) await page.clock.install({ time: now });
+  else if (now) await page.clock.setFixedTime(now);
+  await page.goto(appUrl);
+  await indexReaderCases(page);
+}
+
 export async function openIndexDetails(page: Page): Promise<Locator> {
   await page.getByTestId('open-index-details').click();
   const dialog = page.getByTestId('index-details-dialog');

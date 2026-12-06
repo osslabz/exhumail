@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  openReaderCases,
   openViaInput,
+  READER_CASES_COUNT_TEXT,
   readFolderOutline,
   waitForIndex,
 } from './helpers/archiveFixtures';
@@ -28,7 +30,6 @@ import {
   archiveParam,
   keepsIndex,
   MISMATCH_QUESTION,
-  openReaderCases,
   OTHER_MAILBOXES_QUESTION,
   readRecords,
   rememberWithoutIndex,
@@ -60,7 +61,8 @@ test.describe('with a persistent index', () => {
     page,
     appUrl,
   }) => {
-    const outline = await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
+    const outline = await readFolderOutline(page);
 
     await page.goto(appUrl);
     await expect(page.getByTestId('remembered-archive')).toContainText(
@@ -69,7 +71,9 @@ test.describe('with a persistent index', () => {
     await page.getByRole('button', { name: 'Reopen reader-cases' }).click();
 
     await expect(page.getByTestId('archive-name')).toHaveText('reader-cases');
-    await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+    await expect(page.getByTestId('message-count')).toHaveText(
+      READER_CASES_COUNT_TEXT,
+    );
     expect(await readFolderOutline(page)).toEqual(outline);
     expect(archiveParam(page)).toBe('reader-cases');
     await expect(page.getByTestId('index-progress')).toHaveCount(0);
@@ -384,7 +388,9 @@ test.describe('with a persistent index', () => {
       .setInputFiles(FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
 
-    await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+    await expect(page.getByTestId('message-count')).toHaveText(
+      READER_CASES_COUNT_TEXT,
+    );
     await expect(page.getByTestId('index-missing')).toHaveCount(0);
   });
 

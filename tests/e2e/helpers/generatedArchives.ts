@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mboxFile, simpleMessage } from '../../../scripts/fixtures/mbox';
+import { FIXTURE_NOW } from './archiveFixtures';
 
 const PADDING_HEADER_LINES = 2_200;
 const PADDING_HEADER_VALUE = 'a'.repeat(1_000);
@@ -11,11 +12,7 @@ function createArchiveDir(parentDir: string, archiveName: string): string {
   return archiveDir;
 }
 
-const message = (
-  subject: string,
-  messageId: string,
-  date = new Date('2020-03-13T12:00:00Z'),
-) =>
+const message = (subject: string, messageId: string, date = FIXTURE_NOW) =>
   simpleMessage({
     from: 'sender@example.org',
     to: 'reader@example.org',
@@ -28,7 +25,7 @@ const message = (
 const entryOf = (text: string) => ({
   dialect: 'dash-date' as const,
   eol: 'lf' as const,
-  envelopeDate: new Date('2020-03-13T12:00:00Z'),
+  envelopeDate: FIXTURE_NOW,
   message: text,
 });
 
@@ -321,7 +318,7 @@ export function writeNoSenderArchive(parentDir: string): string {
     from: '',
     to: 'reader@example.org',
     subject: 'Without sender',
-    date: new Date('2020-03-13T12:00:00Z'),
+    date: FIXTURE_NOW,
     messageId: '<no-sender@example.org>',
     body: 'Body.',
   });

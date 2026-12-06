@@ -2,7 +2,11 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openViaInput, waitForIndex } from './helpers/archiveFixtures';
+import {
+  FIXTURE_NOW,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
 import {
   expect,
   skipFileOriginOutsideChromium,
@@ -32,7 +36,7 @@ test.use({
 });
 
 async function openNewYearArchive(page: Page, appUrl: string): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+  await page.clock.setFixedTime(FIXTURE_NOW);
   await page.goto(appUrl);
   await openViaInput(page, archiveDir);
   await waitForIndex(page);

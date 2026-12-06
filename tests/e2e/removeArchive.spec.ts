@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  openReaderCases,
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
@@ -13,7 +14,6 @@ import {
 import {
   expectIndexGone,
   keepsIndex,
-  openReaderCases,
   readRecords,
   rememberWithoutIndex,
   reopenFromIndex,

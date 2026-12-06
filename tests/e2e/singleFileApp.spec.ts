@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
 import {
-  FIXTURE_DIRS,
-  openViaInput,
-  waitForIndex,
+  openReaderCases,
+  READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { expect, test } from './helpers/fixtures';
@@ -13,13 +11,6 @@ import { rowBySubject } from './helpers/messageList';
 test.skip(({ origin }) => origin !== 'file');
 
 test.use({ viewport: { width: 1600, height: 900 } });
-
-async function openReaderCases(page: Page, appUrl: string): Promise<void> {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
 
 test('indexes, searches, reads and exports from disk', async ({
   page,
@@ -153,7 +144,9 @@ test('keeps the index across a reload in Firefox', async ({
   await page.goto(appUrl);
   await page.getByRole('button', { name: 'Reopen reader-cases' }).click();
 
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
   await expect(page.getByTestId('index-progress')).toHaveCount(0);
   expect(await violations()).toEqual([]);
 });

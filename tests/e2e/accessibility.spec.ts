@@ -5,10 +5,13 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  FIXTURE_NOW,
   folderItem,
   folderRow,
   openIndexDetails,
+  openReaderCases,
   openViaInput,
+  READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
@@ -24,7 +27,6 @@ import {
   writeReaderEdgeArchive,
 } from './helpers/generatedArchives';
 import {
-  openReaderCases,
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
@@ -61,17 +63,6 @@ const violationsOfApp = async (page: Page): Promise<string[]> => {
   );
 };
 
-async function openReaderCasesAtFixtureTime(
-  page: Page,
-  appUrl: string,
-): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
 async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   expect(await violationsOfApp(page)).toEqual([]);
 
@@ -107,7 +98,7 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await expect(page.getByRole('group', { name: 'Messages' })).toBeFocused();
   expect(await violationsOfApp(page)).toEqual([]);
   await search.fill('');
-  await expect(count).toHaveText('1204 messages');
+  await expect(count).toHaveText(READER_CASES_COUNT_TEXT);
 
   const inbox = folderItem(page, 'Inbox');
   await folderRow(page, 'Inbox').click();
@@ -251,7 +242,7 @@ test('the archive view has no axe violations in light mode', async ({
   appUrl,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, READER_SUBJECTS.html);
   await expect(page.getByTestId('message-body')).toBeVisible();
 
@@ -263,7 +254,7 @@ test('the archive view has no axe violations in dark mode', async ({
   appUrl,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
-  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, READER_SUBJECTS.html);
   await expect(page.getByTestId('message-body')).toBeVisible();
 
@@ -316,7 +307,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 390, height: 844 });
-    await openReaderCasesAtFixtureTime(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await openMessage(page, READER_SUBJECTS.html);
     await expect(page.getByTestId('message-body')).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
@@ -385,7 +376,7 @@ test('exposes tree, listbox and splitters with their roles', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCasesAtFixtureTime(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, READER_SUBJECTS.html);
   await expect(page.getByTestId('message-body')).toBeVisible();
 

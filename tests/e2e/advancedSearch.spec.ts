@@ -1,9 +1,9 @@
 import type { Locator, Page } from '@playwright/test';
 import {
-  FIXTURE_DIRS,
+  FIXTURE_NOW,
   folderItem,
-  openViaInput,
-  waitForIndex,
+  openReaderCases,
+  READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { defined } from '../shared/defined';
@@ -27,14 +27,6 @@ const ARCHIV = 'Mail/Local Folders/Inbox/Archiv';
 const panel = (page: Page) => page.getByTestId('advanced-search');
 const toggle = (page: Page) => page.getByTestId('advanced-search-toggle');
 
-async function openReaderCases(page: Page, appUrl: string): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
 async function boxOf(locator: Locator, what: string) {
   const box = await locator.boundingBox();
   expect(box, `a box for ${what}`).not.toBeNull();
@@ -50,7 +42,7 @@ test('opens from the search box and closes with Escape', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await expect(toggle(page)).toHaveAttribute('aria-label', 'Search options');
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
@@ -70,7 +62,7 @@ test('opens from the search box and closes with Escape', async ({
 });
 
 test('says whether the search options are open', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const options = page.getByRole('button', {
     name: 'Search options',
     exact: true,
@@ -86,7 +78,7 @@ test('says whether the search options are open', async ({ page, appUrl }) => {
 });
 
 test('labels every field', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   const labelled: [string, string][] = [
@@ -119,7 +111,7 @@ test('builds the query from the form and searches live', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-from').fill('ada');
@@ -141,7 +133,7 @@ test('searches as soon as a checkbox is the only change', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-attachment').check();
@@ -151,7 +143,7 @@ test('searches as soon as a checkbox is the only change', async ({
 });
 
 test('fills the form from the typed query', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await searchInput(page).fill('from:carol -bulk is:flagged');
   await openPanel(page);
@@ -167,7 +159,7 @@ test('keeps unrepresentable terms in Has the words', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await searchInput(page).fill('from:ada OR from:carol text');
   await openPanel(page);
@@ -186,7 +178,7 @@ test('keeps unrepresentable terms in Has the words', async ({
 });
 
 test('follows edits of the search box while open', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
   await page.getByTestId('adv-from').fill('ada');
 
@@ -203,7 +195,7 @@ test('keeps quotes, spaces, colons and umlauts in every field', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-from').fill('a"b c:d');
@@ -226,7 +218,7 @@ const words = (count: number) =>
   Array.from({ length: count }, () => 'w').join(' ');
 
 test('runs a query of 499 terms', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-words').fill(words(499));
@@ -242,7 +234,7 @@ test('does not build a query of 500 terms or more', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
   await page.getByTestId('adv-from').fill('ada');
   await expect(searchInput(page)).toHaveValue('from:ada');
@@ -265,7 +257,7 @@ test('keeps the panel open while the form has too many terms', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
   await page.getByTestId('adv-from').fill('ada');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
@@ -289,9 +281,11 @@ test('shows the live result count next to the query', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
-  await expect(page.getByTestId('adv-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('adv-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 
   await page.getByTestId('adv-from').fill('ada');
 
@@ -302,9 +296,11 @@ test('blanks the result count while the new query is in flight', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
-  await expect(page.getByTestId('adv-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('adv-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
   await page.getByTestId('adv-count').evaluate((count) => {
     const seen = [count.textContent];
     count.dataset.seen = JSON.stringify(seen);
@@ -318,14 +314,18 @@ test('blanks the result count while the new query is in flight', async ({
 
   await expect(page.getByTestId('adv-count')).toHaveText('2 messages');
   const seen = await page.getByTestId('adv-count').getAttribute('data-seen');
-  expect(JSON.parse(seen ?? '[]')).toEqual(['1204 messages', '', '2 messages']);
+  expect(JSON.parse(seen ?? '[]')).toEqual([
+    READER_CASES_COUNT_TEXT,
+    '',
+    '2 messages',
+  ]);
 });
 
 test('keeps the results visible below the search options', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   const options = await boxOf(panel(page), 'the search options');
@@ -349,7 +349,7 @@ test('keeps the results visible below the search options', async ({
 
 test('keeps Search in view on a laptop screen', async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await openPanel(page);
 
@@ -361,7 +361,7 @@ test('shows search warnings above the search options', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await searchInput(page).fill('(showcase');
   await expect(page.getByTestId('search-warning')).toHaveText(
     'Unmatched parenthesis: (',
@@ -378,7 +378,7 @@ test('shows search warnings above the search options', async ({
 });
 
 test('keeps the panel in the page while closed', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await expect(toggle(page)).toHaveAttribute(
     'aria-controls',
@@ -389,7 +389,7 @@ test('keeps the panel in the page while closed', async ({ page, appUrl }) => {
 });
 
 test('closes with Escape from the search input', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await searchInput(page).click();
@@ -400,7 +400,7 @@ test('closes with Escape from the search input', async ({ page, appUrl }) => {
 });
 
 test('closes with Escape from the toggle', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await toggle(page).focus();
@@ -414,7 +414,7 @@ test('stays open when the search input is clicked', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await searchInput(page).click();
@@ -424,7 +424,7 @@ test('stays open when the search input is clicked', async ({
 });
 
 test('sets the folder scope from Search in', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-folder').selectOption(ARCHIV);
@@ -445,7 +445,7 @@ test('lists the folders in tree order with display labels', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   const options = page.getByTestId('adv-folder').locator('option');
@@ -465,7 +465,7 @@ test('Search closes the panel and focuses the list', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-from').fill('ada');
@@ -480,7 +480,7 @@ test('Enter in a field searches and focuses the list', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('adv-from').fill('ada');
@@ -492,7 +492,7 @@ test('Enter in a field searches and focuses the list', async ({
 });
 
 test('Clear empties the form and the query', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
   await page.getByTestId('adv-from').fill('ada');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
@@ -502,11 +502,13 @@ test('Clear empties the form and the query', async ({ page, appUrl }) => {
   await expect(page.getByTestId('adv-from')).toHaveValue('');
   await expect(searchInput(page)).toHaveValue('');
   await expect(page.getByTestId('adv-query')).toHaveText('(empty)');
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 });
 
 test('closes on a click outside', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
 
   await page.getByTestId('status-bar').click({ position: { x: 4, y: 4 } });
@@ -519,7 +521,7 @@ test('closes on a click outside', async ({ page, appUrl }) => {
 
 test('the panel causes no CSP violations', async ({ page, appUrl }) => {
   const violations = await collectCspViolations(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openPanel(page);
   await page.getByTestId('adv-from').fill('ada');
   await page.getByTestId('adv-date-from').fill('2020-03-01');

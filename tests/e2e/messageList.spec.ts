@@ -1,10 +1,14 @@
 import type { Locator, Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  FIXTURE_NOW,
   folderCount,
   folderItem,
   folderRow,
+  openReaderCases,
   openViaInput,
+  READER_CASES_COUNT_TEXT,
+  READER_CASES_MESSAGES,
   readFolderOutline,
   waitForIndex,
 } from './helpers/archiveFixtures';
@@ -70,14 +74,6 @@ const subjectsOfRows = (page: Page, count: number) =>
     ),
   );
 
-async function openReaderCases(page: Page, appUrl: string): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
-
 const search = (page: Page, text: string) =>
   page.getByTestId('search-input').fill(text);
 
@@ -97,7 +93,7 @@ async function expectInside(inner: Locator, outer: Locator): Promise<void> {
 }
 
 test('lists the newest messages first', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   expect(await subjectsOfRows(page, 4)).toEqual(NEWEST_SUBJECTS);
   await expect(rowAt(page, 0).getByTestId('row-date')).toHaveText('07:00');
@@ -124,7 +120,7 @@ test('lists the newest messages first', async ({ page, appUrl }) => {
 });
 
 test('marks unread and flagged messages', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   const plain = rowBySubject(page, 'Plain text note');
   await expect(plain).toHaveAttribute('data-unread', 'true');
@@ -150,7 +146,7 @@ test('marks unread and flagged messages', async ({ page, appUrl }) => {
 });
 
 test('names unread and deleted rows', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   const plain = rowBySubject(page, 'Plain text note');
   await expect(plain).toHaveAccessibleName(/^Unread, Jürgen Müller/);
@@ -166,7 +162,9 @@ test('names unread and deleted rows', async ({ page, appUrl }) => {
     'Unread, Jürgen Müller Plain text note 11.03.2020',
   );
   await search(page, '');
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 
   await page.getByTestId('show-deleted').check();
   await expect(
@@ -192,22 +190,28 @@ test('renders only the visible rows of a long list', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   expect(await page.getByTestId('message-row').count()).toBeLessThan(100);
-  await expect(rowAt(page, 0)).toHaveAttribute('aria-setsize', '1204');
+  await expect(rowAt(page, 0)).toHaveAttribute(
+    'aria-setsize',
+    String(READER_CASES_MESSAGES),
+  );
   await expect(rowAt(page, 0)).toHaveAttribute('aria-posinset', '1');
 
   await page
     .getByTestId('message-list')
     .evaluate((list) => (list.scrollTop = list.scrollHeight));
   const last = rowAt(page, 1203);
-  await expect(last).toHaveAttribute('aria-posinset', '1204');
+  await expect(last).toHaveAttribute(
+    'aria-posinset',
+    String(READER_CASES_MESSAGES),
+  );
   await expect(last.getByTestId('row-subject')).toHaveText('Bulk message 0001');
 });
 
 test('searches as the user types', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await search(page, 'Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
@@ -223,14 +227,16 @@ test('searches as the user types', async ({ page, appUrl }) => {
   );
 
   await search(page, '');
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 });
 
 test('clears the reader when a search finds nothing', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await rowBySubject(page, 'Plain text note').click();
   await expect(page.getByTestId('header-subject')).toHaveText(
     'Plain text note',
@@ -244,11 +250,11 @@ test('clears the reader when a search finds nothing', async ({
 });
 
 test('marks search hits in senders and subjects', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const count = page.getByTestId('message-count');
 
   await search(page, 'showcase Ada');
-  await expect(count).not.toHaveText('1204 messages');
+  await expect(count).not.toHaveText(READER_CASES_COUNT_TEXT);
   const showcase = rowBySubject(page, 'HTML showcase');
   const subject = showcase.getByTestId('row-subject');
   await expect(subject.locator('mark')).toHaveText('showcase');
@@ -258,12 +264,12 @@ test('marks search hits in senders and subjects', async ({ page, appUrl }) => {
   await expect(subject).toHaveAttribute('title', 'HTML showcase');
 
   await search(page, '');
-  await expect(count).toHaveText('1204 messages');
+  await expect(count).toHaveText(READER_CASES_COUNT_TEXT);
   await expect(page.getByTestId('message-list').locator('mark')).toHaveCount(0);
 });
 
 test('shows query warnings', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await search(page, 'is:foo');
   await expect(page.getByTestId('search-warning')).toHaveText(
@@ -275,7 +281,7 @@ test('announces query warnings in a region that is always there', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const region = page.getByRole('status', { name: 'Search warnings' });
   await expect(region).toBeAttached();
   await expect(region).toHaveText('');
@@ -285,7 +291,7 @@ test('announces query warnings in a region that is always there', async ({
 });
 
 test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await search(page, '(Stromrechnung');
   await expect(page.getByTestId('search-warning')).toHaveText(
@@ -294,7 +300,7 @@ test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
 });
 
 test('warns about a folder that does not exist', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await search(page, 'in:nowhere');
   await expect(page.getByTestId('search-warning')).toHaveText(
@@ -307,7 +313,7 @@ test('warns about a folder that does not exist', async ({ page, appUrl }) => {
 });
 
 test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const list = page.getByTestId('message-list');
 
   await rowAt(page, 0).click();
@@ -352,7 +358,7 @@ test('keeps the selection when the list was scrolled away', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const list = page.getByTestId('message-list');
 
   await rowAt(page, 5).click();
@@ -366,7 +372,7 @@ test('keeps the selection when the list was scrolled away', async ({
 });
 
 test('navigates the folder tree with arrow keys', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await page.getByTestId('folder-select').first().click();
   await page.keyboard.press('ArrowDown');
@@ -398,7 +404,7 @@ test('navigates the folder tree with arrow keys', async ({ page, appUrl }) => {
 });
 
 test('filters by folder', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await expect(folderCount(page, 'Inbox')).toHaveText('3');
   await expect(folderCount(page, 'Archiv')).toHaveText('2');
@@ -417,12 +423,14 @@ test('filters by folder', async ({ page, appUrl }) => {
   ]);
 
   await page.getByTestId('folder-select').first().click();
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
   await expect(page.getByTestId('search-scope')).toHaveText('All folders');
 });
 
 test('scopes the search to the selected folder', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Inbox').click();
   await search(page, 'text');
@@ -441,7 +449,7 @@ test('offers to search all folders when a folder has no match', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Archiv').click();
   await search(page, 'Stromrechnung');
@@ -487,7 +495,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     appUrl,
   }) => {
     await page.emulateMedia({ colorScheme });
-    await openReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
     const bySubject = page.getByTestId('sort-subject');
     await expect(bySubject).toHaveCSS(
@@ -507,7 +515,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 test('sorts by date and by relevance', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const byDate = page.getByTestId('sort-date');
   const byRelevance = page.getByTestId('sort-relevance');
 
@@ -554,7 +562,7 @@ test('sorts by sender and subject from the column headers', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const from = page.getByRole('button', { name: /^From, sort/ });
   const fromHeader = page.getByRole('columnheader', { name: /^From/ });
 
@@ -594,7 +602,7 @@ test('sorts by sender and subject from the column headers', async ({
 });
 
 test('collapses folders and remembers it', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const outline = await readFolderOutline(page);
 
   await folderRow(page, 'Local Folders').getByTestId('folder-toggle').click();
@@ -622,7 +630,7 @@ test('collapses folders and remembers it', async ({ page, appUrl }) => {
 });
 
 test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await page.getByTestId('show-deleted').check();
   await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
@@ -636,11 +644,13 @@ test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
   await expect(folderCount(page, 'Inbox')).toHaveText('4');
 
   await page.getByTestId('show-deleted').uncheck();
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 });
 
 test('says how many deleted messages are hidden', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await expect(page.getByTestId('deleted-hidden')).toHaveText(
     '1 deleted hidden',
@@ -652,7 +662,7 @@ test('says how many deleted messages are hidden', async ({ page, appUrl }) => {
 
 test('the list page has no CSP violations', async ({ page, appUrl }) => {
   const readViolations = await collectCspViolations(page);
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await page
     .getByTestId('message-list')
@@ -670,8 +680,8 @@ test('runs the search after 200 ms, or at once on Enter', async ({
   page,
   appUrl,
 }) => {
-  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
-  await openReaderCases(page, appUrl);
+  await page.clock.install({ time: FIXTURE_NOW });
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await page.clock.pauseAt(new Date('2020-03-13T13:00:00Z'));
   const count = page.getByTestId('message-count');
 
@@ -687,7 +697,7 @@ test('runs the search after 200 ms, or at once on Enter', async ({
 });
 
 test('shows a failed search and recovers', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   // SQLite refuses 500 terms or more in a compound select.
   await search(page, Array.from({ length: 500 }, () => '-zz').join(' '));
@@ -699,11 +709,15 @@ test('shows a failed search and recovers', async ({ page, appUrl }) => {
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
 
   await search(page, Array.from({ length: 499 }, () => '-zz').join(' '));
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
   await expect(error).toHaveCount(0);
 
   await search(page, '');
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
   await expect(error).toHaveCount(0);
 });
 
@@ -778,7 +792,7 @@ test('returns focus to the search box after searching all folders', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Archiv').click();
   await search(page, 'Stromrechnung');
@@ -798,7 +812,7 @@ test('outlines the selected row and folder while they are not focused', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await rowAt(page, 0).click();
   await searchInput(page).focus();
@@ -820,7 +834,7 @@ test('outlines the selected row and folder while they are not focused', async ({
 });
 
 test('moves focus to the collapsed folder', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Inbox').click();
   await folderRow(page, 'Local Folders').getByTestId('folder-toggle').click();
@@ -828,7 +842,7 @@ test('moves focus to the collapsed folder', async ({ page, appUrl }) => {
 });
 
 test('ignores tree keys with modifiers', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Local Folders').click();
   await page.keyboard.press('Alt+ArrowLeft');
@@ -839,7 +853,7 @@ test('ignores tree keys with modifiers', async ({ page, appUrl }) => {
 });
 
 test('finds a folder by typing its name', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Mail').click();
   await page.keyboard.type('i');
@@ -886,7 +900,7 @@ test('keeps ? for the shortcut sheet in the folder tree', async ({
 });
 
 test('announces the result count after a search', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const status = page.getByTestId('list-announcement');
 
   await search(page, 'Stromrechnung');
@@ -899,7 +913,7 @@ test('shows the empty text of the filter on screen', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
   await folderRow(page, 'Archiv').click();
   await search(page, 'Stromrechnung');
@@ -978,7 +992,7 @@ test('shows Searching in place of the old count while a query is in flight', asy
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const pane = page.getByTestId('message-pane');
   await pane.evaluate((element) => {
     const summary = () =>
@@ -1010,7 +1024,7 @@ test('shows Searching in place of the old count while a query is in flight', asy
   const { seen, dimmed } = JSON.parse(
     (await pane.getAttribute('data-seen')) ?? '{}',
   ) as { seen: string[]; dimmed: boolean[] };
-  expect(seen).toEqual(['1204 messages', 'Searching…', '2 messages']);
+  expect(seen).toEqual([READER_CASES_COUNT_TEXT, 'Searching…', '2 messages']);
   expect(dimmed).toContain(true);
   await expect(pane).not.toHaveAttribute('data-searching', 'true');
   await expect(page.getByTestId('list-searching')).toHaveCount(0);
@@ -1020,7 +1034,7 @@ test('marks the list busy while a search and a folder click load', async ({
   page,
   appUrl,
 }) => {
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   const pane = page.getByTestId('message-pane');
   await expect(pane).toHaveAttribute('aria-busy', 'false');
   await recordBusy(page);

@@ -4,11 +4,13 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
 import {
-  FIXTURE_DIRS,
+  FIXTURE_NOW,
   folderItem,
   folderRow,
   openIndexDetails,
+  openReaderCases,
   openViaInput,
+  READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
 import {
@@ -36,14 +38,6 @@ test.afterAll(() => {
 skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-// The shared openReaderCases waits for a visible folder tree, which the narrow layout hides.
-async function openReaderCases(page: Page, appUrl: string) {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
 
 const back = (page: Page, label: string) =>
   page.getByRole('button', { name: label, exact: true });
@@ -220,8 +214,10 @@ test('returns to the empty list when a search clears the open message', async ({
   page,
   appUrl,
 }) => {
-  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
-  await openReaderCases(page, appUrl);
+  await openReaderCases(page, appUrl, {
+    now: FIXTURE_NOW,
+    controlTimers: true,
+  });
   const reader = page.getByTestId('reader-pane');
   await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
   await page.getByTestId('search-input').focus();
@@ -429,7 +425,9 @@ test('keeps the results and every search option in reach on a short screen', asy
   await expect(page.getByTestId('search-warning')).toHaveText(
     'No such folder: nowhere',
   );
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+  await expect(page.getByTestId('message-count')).toHaveText(
+    READER_CASES_COUNT_TEXT,
+  );
 
   await page.getByTestId('advanced-search-toggle').click();
   const options = page.getByTestId('advanced-search');

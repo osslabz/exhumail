@@ -5,8 +5,8 @@ import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
 import {
   FIXTURE_DIRS,
+  openReaderCases,
   openViaInput,
-  waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import {
@@ -23,18 +23,6 @@ import { rowBySubject } from './helpers/messageList';
 skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
-
-async function openReaderCases(page: Page, appUrl: string) {
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await expect(page.getByTestId('folders-pane')).toBeVisible();
-}
-
-async function openIndexedReaderCases(page: Page, appUrl: string) {
-  await openReaderCases(page, appUrl);
-  await waitForIndex(page);
-  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
-}
 
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
@@ -413,7 +401,7 @@ test.describe('message list columns', () => {
       appUrl,
     }) => {
       await page.setViewportSize({ width, height: 900 });
-      await openIndexedReaderCases(page, appUrl);
+      await openReaderCases(page, appUrl);
       const row = rowBySubject(page, 'Plain text note');
       await expect(row).toBeVisible();
       const box = await boxOf(row);
@@ -434,7 +422,7 @@ test.describe('message list columns', () => {
     appUrl,
   }) => {
     await page.setViewportSize({ width: 1024, height: 900 });
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     const row = rowBySubject(page, 'Shared message');
     await expect(row).toBeVisible();
     const box = await boxOf(row);
@@ -455,7 +443,7 @@ test.describe('message list columns', () => {
     appUrl,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     for (const [subjectText, marker] of [
       ['HTML showcase', 'row-attachment'],
       ['Shared message', 'row-locations'],
@@ -485,7 +473,7 @@ test.describe('a collapsed reading pane', () => {
   }
 
   test('opens for a message read with Enter', async ({ page, appUrl }) => {
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     const reader = page.getByTestId('reader-pane');
     await collapseReader(page);
 
@@ -510,7 +498,7 @@ test.describe('a collapsed reading pane', () => {
   });
 
   test('opens for a message double-clicked', async ({ page, appUrl }) => {
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     const reader = page.getByTestId('reader-pane');
     await collapseReader(page);
 
@@ -525,7 +513,7 @@ test.describe('a collapsed reading pane', () => {
   });
 
   test('selects no row text on a double-click', async ({ page, appUrl }) => {
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     await collapseReader(page);
     const subject = rowBySubject(page, 'Plain text note').getByTestId(
       'row-subject',
@@ -544,7 +532,7 @@ test.describe('a collapsed reading pane', () => {
     page,
     appUrl,
   }) => {
-    await openIndexedReaderCases(page, appUrl);
+    await openReaderCases(page, appUrl);
     const reader = page.getByTestId('reader-pane');
     await collapseReader(page);
 

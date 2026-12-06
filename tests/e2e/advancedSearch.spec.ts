@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
   folderItem,
@@ -6,6 +6,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { defined } from '../unit/helpers/defined';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
 skipFileOriginOutsideChromium();
@@ -28,6 +29,12 @@ async function openReaderCases(page: Page, appUrl: string): Promise<void> {
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+}
+
+async function boxOf(locator: Locator, what: string) {
+  const box = await locator.boundingBox();
+  expect(box, `a box for ${what}`).not.toBeNull();
+  return defined(box, `a box for ${what}`);
 }
 
 async function openPanel(page: Page): Promise<void> {
@@ -297,6 +304,62 @@ test('blanks the result count while the new query is in flight', async ({
   await expect(page.getByTestId('adv-count')).toHaveText('2 messages');
   const seen = await page.getByTestId('adv-count').getAttribute('data-seen');
   expect(JSON.parse(seen ?? '[]')).toEqual(['1204 messages', '', '2 messages']);
+});
+
+test('keeps the results visible below the search options', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await openPanel(page);
+
+  const options = await boxOf(panel(page), 'the search options');
+  const list = await boxOf(page.getByTestId('message-pane'), 'the list');
+  expect(options.y + options.height).toBeLessThanOrEqual(list.y + 1);
+  await expect(page.getByTestId('message-list')).toBeVisible();
+  const close = await boxOf(
+    page.getByRole('button', { name: 'Close archive' }),
+    'the close button',
+  );
+  const box = await boxOf(page.getByTestId('search-box'), 'the search box');
+  expect(
+    Math.abs(close.y + close.height / 2 - (box.y + box.height / 2)),
+  ).toBeLessThanOrEqual(1);
+
+  await page.getByTestId('adv-subject').fill('showcase');
+
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+  await expect(panel(page)).toBeVisible();
+});
+
+test('keeps Search in view on a laptop screen', async ({ page, appUrl }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await openReaderCases(page, appUrl);
+
+  await openPanel(page);
+
+  await expect(page.getByTestId('adv-search')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('adv-count')).toBeInViewport({ ratio: 1 });
+});
+
+test('shows search warnings above the search options', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await searchInput(page).fill('(showcase');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'Unmatched parenthesis: (',
+  );
+
+  await openPanel(page);
+
+  const warnings = await boxOf(
+    page.getByTestId('search-warnings'),
+    'the warnings',
+  );
+  const options = await boxOf(panel(page), 'the search options');
+  expect(warnings.y + warnings.height).toBeLessThanOrEqual(options.y);
 });
 
 test('keeps the panel in the page while closed', async ({ page, appUrl }) => {

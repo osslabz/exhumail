@@ -193,40 +193,43 @@
       {queryText || '(empty)'}
     </output>
   </div>
-  <div class="row">
-    <span>Results</span>
-    <span data-testid="adv-count">{resultCount ?? ''}</span>
-  </div>
-  <div class="actions">
-    <button type="button" data-testid="adv-clear" onclick={clear}>Clear</button>
-    <button
-      type="button"
-      class="primary"
-      data-testid="adv-search"
-      disabled={tooManyTerms}
-      onclick={onSearch}
-    >
-      Search
-    </button>
+  <div class="footer">
+    <div class="row">
+      <span>Results</span>
+      <span data-testid="adv-count">{resultCount ?? ''}</span>
+    </div>
+    <div class="actions">
+      <button type="button" data-testid="adv-clear" onclick={clear}>
+        Clear
+      </button>
+      <button
+        type="button"
+        class="primary"
+        data-testid="adv-search"
+        disabled={tooManyTerms}
+        onclick={onSearch}
+      >
+        Search
+      </button>
+    </div>
   </div>
 </div>
 
 <style>
   .panel {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 2;
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+    box-sizing: border-box;
+    /* Room for the bars, a warning and two list rows at 720 x 450; 8rem keeps it usable when shorter. */
+    max-height: max(8rem, calc(100vh - 18.5rem));
+    max-height: max(8rem, calc(100dvh - 18.5rem));
+    overflow-y: auto;
     margin-top: 0.25rem;
-    padding: 0.75rem;
+    padding: 0.75rem 0.75rem 0;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--pane);
-    box-shadow: 0 4px 16px var(--backdrop);
   }
 
   .panel[hidden] {
@@ -276,6 +279,18 @@
   .problem {
     margin: 0;
     font-weight: 600;
+  }
+
+  /* Keeps the count and the buttons in view while the fields above them scroll. */
+  .footer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem 0 0.75rem;
+    border-top: 1px solid var(--border);
+    background: var(--pane);
   }
 
   .actions {

@@ -211,7 +211,6 @@
 
 <style>
   .search {
-    position: relative;
     flex: 1;
     min-width: 0;
   }
@@ -221,7 +220,7 @@
     gap: 0.5rem;
     align-items: center;
     box-sizing: border-box;
-    min-height: 2.25rem;
+    min-height: var(--search-box-height);
     padding: 0 0.25rem 0 0.625rem;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -292,11 +291,6 @@
   }
 
   .warnings {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 1;
     margin: 0.25rem 0 0;
     padding: 0.25rem 0.5rem;
     border: 1px solid var(--border);

@@ -378,6 +378,48 @@ test('fits a 200% zoom of a 1440 px window', async ({ page, appUrl }) => {
   await expectEveryScreenFits(page, 720);
 });
 
+test('keeps the results and every search option in reach on a short screen', async ({
+  page,
+  appUrl,
+}) => {
+  await page.setViewportSize({ width: 720, height: 450 });
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('search-input').fill('-in:nowhere');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'No such folder: nowhere',
+  );
+  await expect(page.getByTestId('message-count')).toHaveText('1204 messages');
+
+  await page.getByTestId('advanced-search-toggle').click();
+  const options = page.getByTestId('advanced-search');
+  await expect(page.getByTestId('adv-from')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
+    450,
+  );
+  await expect(row(page, 0)).toBeInViewport({ ratio: 1 });
+  await expect(row(page, 1)).toBeInViewport({ ratio: 1 });
+  const search = page.getByTestId('adv-search');
+  await expect(search).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('adv-clear')).toBeInViewport({ ratio: 1 });
+
+  for (let presses = 0; presses < 30; presses++) {
+    if (await search.evaluate((button) => button === document.activeElement))
+      break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport({ ratio: 1 });
+
+  await options.evaluate((panel) => panel.scrollTo(0, 0));
+  const query = page.getByTestId('adv-query');
+  await expect(query).not.toBeInViewport();
+  const box = await boxOf(options);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 1000);
+  await expect(query).toBeInViewport({ ratio: 1 });
+  await expect(row(page, 1)).toBeInViewport({ ratio: 1 });
+});
+
 test('shortens long names instead of scrolling sideways', async ({
   page,
   appUrl,

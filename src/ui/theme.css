@@ -99,8 +99,10 @@ mark {
   background: var(--control-hover);
 }
 
+/* Muted text is too faint on the dark pressed fill. */
 :where(button:active:not(:disabled)) {
   background: var(--control-active);
+  color: var(--fg);
 }
 
 :where(button[aria-pressed='true']) {

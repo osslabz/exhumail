@@ -28,6 +28,7 @@ import {
   writeUnreadDeletedArchive,
 } from './generatedArchives';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { tokenColor } from './themeTokens';
 
 skipFileOriginOutsideChromium();
 
@@ -480,6 +481,31 @@ test('lists The Bat! messages', async ({ page, appUrl }) => {
     '3 copies',
   );
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`shows a pressed column header in the full text color in ${colorScheme}`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await openReaderCases(page, appUrl);
+
+    const bySubject = page.getByTestId('sort-subject');
+    await expect(bySubject).toHaveCSS(
+      'color',
+      await tokenColor(page, '--muted'),
+    );
+    await bySubject.hover();
+    await page.mouse.down();
+    await expect(bySubject).toHaveCSS(
+      'background-color',
+      await tokenColor(page, '--control-active'),
+    );
+    await expect(bySubject).toHaveCSS('color', await tokenColor(page, '--fg'));
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+  });
+}
 
 test('sorts by date and by relevance', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);

@@ -42,6 +42,7 @@ import {
   writeOpfsFile,
 } from './opfsFolder';
 import { routeRemoteContent } from './remoteContent';
+import { tokenColor } from './themeTokens';
 import { defined } from '../unit/helpers/defined';
 
 skipFileOriginOutsideChromium();
@@ -284,25 +285,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await routeRemoteContent(page);
     await openReaderCases(page, appUrl);
     await openMessage(page, 'HTML showcase');
-    const tokenColor = (token: string) =>
-      page.evaluate((name) => {
-        const probe = document.createElement('span');
-        probe.style.color = `var(${name})`;
-        document.body.append(probe);
-        const { color } = getComputedStyle(probe);
-        probe.remove();
-        return color;
-      }, token);
-
     const link = page.getByTestId('attachment-link');
     await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-    await expect(link).toHaveCSS('color', await tokenColor('--accent'));
+    await expect(link).toHaveCSS('color', await tokenColor(page, '--accent'));
     await link.hover();
     await expect(link).toHaveCSS(
       'background-color',
-      await tokenColor('--control-hover'),
+      await tokenColor(page, '--control-hover'),
     );
-    await expect(link).toHaveCSS('color', await tokenColor('--fg'));
+    await expect(link).toHaveCSS('color', await tokenColor(page, '--fg'));
   });
 }
 

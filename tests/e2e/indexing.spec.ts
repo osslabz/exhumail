@@ -77,6 +77,40 @@ async function treeCountMatchingList(
   return count;
 }
 
+type CountedStorageMethod = 'estimate' | 'persist';
+type StorageCallCounts = Window & {
+  __storageCalls?: Partial<Record<CountedStorageMethod, number>>;
+};
+
+/** Counts the page's calls to a StorageManager method, which still answers; undefined means the patch never ran. */
+async function countStorageCalls(
+  page: Page,
+  method: CountedStorageMethod,
+): Promise<() => Promise<number | undefined>> {
+  await page.addInitScript((method) => {
+    const counts = ((window as StorageCallCounts).__storageCalls ??= {});
+    counts[method] = 0;
+    const real: (this: StorageManager) => Promise<unknown> = Reflect.get(
+      StorageManager.prototype,
+      method,
+    );
+    // WebKit may collect navigator.storage's wrapper, and a property set on it, before the app reads it.
+    Reflect.set(
+      StorageManager.prototype,
+      method,
+      function (this: StorageManager) {
+        counts[method] = (counts[method] ?? 0) + 1;
+        return real.call(this);
+      },
+    );
+  }, method);
+  return () =>
+    page.evaluate(
+      (method) => (window as StorageCallCounts).__storageCalls?.[method],
+      method,
+    );
+}
+
 test('indexes the opened folder and reports completion', async ({
   page,
   appUrl,
@@ -374,26 +408,12 @@ test.describe('cancel and resume', () => {
 });
 
 test.describe('storage usage', () => {
-  type EstimateCounter = Window & { __estimateCalls?: number };
-
   test('reads the storage usage once per index report', async ({
     page,
     appUrl,
   }) => {
     test.setTimeout(180_000);
-    await page.addInitScript(() => {
-      const counter = window as EstimateCounter;
-      counter.__estimateCalls = 0;
-      const estimate: () => Promise<StorageEstimate> = Reflect.get(
-        StorageManager.prototype,
-        'estimate',
-      );
-      // WebKit may collect navigator.storage's wrapper, and a property set on it, before the app reads it.
-      StorageManager.prototype.estimate = function (this: StorageManager) {
-        counter.__estimateCalls = (counter.__estimateCalls ?? 0) + 1;
-        return estimate.call(this);
-      };
-    });
+    const estimateCalls = await countStorageCalls(page, 'estimate');
     await page.goto(appUrl);
     await openViaInput(
       page,
@@ -409,9 +429,7 @@ test.describe('storage usage', () => {
     );
 
     // On mount, for the opened index's report, for the finished run's report.
-    expect(
-      await page.evaluate(() => (window as EstimateCounter).__estimateCalls),
-    ).toBe(3);
+    expect(await estimateCalls()).toBe(3);
   });
 });
 
@@ -509,29 +527,12 @@ test.describe('a second tab', () => {
 });
 
 test.describe('persistent storage', () => {
-  type PersistCounter = Window & { __persistCalls?: number };
-
-  const persistCalls = (page: Page) =>
-    page.evaluate(() => (window as PersistCounter).__persistCalls);
-
   test('requests persistent storage once when indexing starts', async ({
     page,
     appUrl,
     support,
   }) => {
-    await page.addInitScript(() => {
-      const counter = window as PersistCounter;
-      counter.__persistCalls = 0;
-      const persist: () => Promise<boolean> = Reflect.get(
-        StorageManager.prototype,
-        'persist',
-      );
-      // WebKit may collect navigator.storage's wrapper, and a property set on it, before the app reads it.
-      StorageManager.prototype.persist = function (this: StorageManager) {
-        counter.__persistCalls = (counter.__persistCalls ?? 0) + 1;
-        return persist.call(this);
-      };
-    });
+    const persistCalls = await countStorageCalls(page, 'persist');
     await page.goto(appUrl);
     expect(await page.evaluate(() => navigator.storage.persisted())).toBe(
       false,
@@ -543,12 +544,12 @@ test.describe('persistent storage', () => {
     // An index in memory is gone with the page, so the app asks only for the pool.
     const requests = support.storageMode === 'opfs-sahpool' ? 1 : 0;
     await indexReaderCases(page);
-    expect(await persistCalls(page)).toBe(requests);
+    expect(await persistCalls()).toBe(requests);
 
     await page.getByTestId('close-archive').click();
     await indexReaderCases(page);
 
-    expect(await persistCalls(page)).toBe(requests);
+    expect(await persistCalls()).toBe(requests);
     const granted = await page.evaluate(() => navigator.storage.persisted());
     const usage = page.getByTestId('storage-usage');
     await expect(usage).toBeVisible();

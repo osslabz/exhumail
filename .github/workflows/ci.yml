@@ -12,6 +12,31 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run build:single
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-single
+          path: dist-single/
+          if-no-files-found: error
+          retention-days: 1
+
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -25,21 +50,14 @@ jobs:
       - run: npm run lint
       - run: npm run format:check
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-      - run: npm run build:single
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dist
-          path: dist/
-          if-no-files-found: error
-          retention-days: 1
+      - run: npm run test:coverage
 
   e2e:
     name: e2e (${{ matrix.project }})
+    needs: build
     runs-on: ubuntu-latest
-    # A project takes about 5 to 8 minutes; one job per project keeps the margin wide.
-    timeout-minutes: 15
+    # The slowest project takes about 10 to 11 minutes; one job per project keeps the margin wide.
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -57,9 +75,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-single
+          path: dist-single/
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      # playwright.config.ts builds dist/ itself, which takes seconds, so no artifact round trip.
       - run: npx playwright test --project=${{ matrix.project }}
+        env:
+          EXHUMAIL_PREBUILT: '1'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -76,7 +103,7 @@ jobs:
           retention-days: 14
 
   deploy:
-    needs: [check, e2e]
+    needs: [build, check, e2e]
     timeout-minutes: 10
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { textRuns } from '../../../../src/ui/reader/textSegments.ts';
-import { growthRatio, MAX_LINEAR_GROWTH_RATIO } from '../../growthRatio';
+import {
+  growthRatio,
+  MAX_LINEAR_GROWTH_RATIO,
+} from '../../helpers/growthRatio';
 
 // Runs in the `timing` Vitest project, alone, so other test files cannot distort the clock.
 describe('textRuns', () => {

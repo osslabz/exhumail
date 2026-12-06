@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { isSkippedDirectory } from '../../../src/core/archive/skipLists.ts';
+import { isSkippedDirectory } from '../../../../src/core/archive/skipLists.ts';
 import {
   listSourceTree,
   type SourceTree,
   type SourceTreeOptions,
-} from '../../../src/core/source/sourceTree.ts';
-import { directorySourceTree } from '../../../src/worker/source/directorySourceTree.ts';
-import { collect } from '../helpers/collect.ts';
-import { defined } from '../../shared/defined.ts';
-import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
+} from '../../../../src/core/source/sourceTree.ts';
+import { directorySourceTree } from '../../../../src/worker/source/directorySourceTree.ts';
+import { collect } from '../../helpers/collect.ts';
+import { defined } from '../../../shared/defined.ts';
+import { fakeDirectoryHandle } from '../../helpers/fakeDirectoryHandle.ts';
 
 const bothTrees = (shape: Record<string, string>) => ({
   fromList: listSourceTree(

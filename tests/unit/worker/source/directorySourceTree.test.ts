@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { elementAt } from '../../../src/core/indexedAccess.ts';
-import { directorySourceTree } from '../../../src/worker/source/directorySourceTree.ts';
-import { collect } from '../helpers/collect.ts';
-import { fakeDirectoryHandle } from '../helpers/fakeDirectoryHandle.ts';
+import { elementAt } from '../../../../src/core/indexedAccess.ts';
+import { directorySourceTree } from '../../../../src/worker/source/directorySourceTree.ts';
+import { collect } from '../../helpers/collect.ts';
+import { fakeDirectoryHandle } from '../../helpers/fakeDirectoryHandle.ts';
 
 describe('directorySourceTree', () => {
   it("yields nested files with '/'-joined paths relative to the root", async () => {

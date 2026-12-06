@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { htmlToText } from '../../../../src/core/parse/htmlToText.ts';
-import { growthRatio, MAX_LINEAR_GROWTH_RATIO } from '../../growthRatio.ts';
+import {
+  growthRatio,
+  MAX_LINEAR_GROWTH_RATIO,
+} from '../../helpers/growthRatio.ts';
 
 // Runs in the `timing` Vitest project, alone, so other test files cannot distort the clock.
 describe('htmlToText', () => {

@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { elementAt } from '../../../src/core/indexedAccess';
-import { contentHash } from '../../../src/core/parse/contentHash';
-import { messageContent } from '../../../src/core/parse/messageContent';
+import { elementAt } from '../../../../../src/core/indexedAccess';
+import { contentHash } from '../../../../../src/core/parse/contentHash';
+import { messageContent } from '../../../../../src/core/parse/messageContent';
 import {
   parseMessage,
   type ParsedMessage,
-} from '../../../src/core/parse/parseMessage';
-import { UNKNOWN_FLAGS } from '../../../src/core/readers/mbox/mozillaStatus';
+} from '../../../../../src/core/parse/parseMessage';
+import { UNKNOWN_FLAGS } from '../../../../../src/core/readers/mbox/mozillaStatus';
 import type {
   MessageFlags,
   RawMessage,
   ReaderAnomaly,
-} from '../../../src/core/readers/types';
+} from '../../../../../src/core/readers/types';
 import {
   MBOX_CASES,
   NON_SEPARATOR_FROM_LINES,
   largeMessageMbox,
-} from '../../../scripts/fixtures/mboxCases';
-import { defined } from '../../shared/defined';
-import { readAll } from '../helpers/readAll';
-import { sha256 } from '../helpers/sha256';
+} from '../../../../../scripts/fixtures/mboxCases';
+import { defined } from '../../../../shared/defined';
+import { readAll } from '../../../helpers/readAll';
+import { sha256 } from '../../../helpers/sha256';
 
 interface CaseResult {
   raw: RawMessage[];

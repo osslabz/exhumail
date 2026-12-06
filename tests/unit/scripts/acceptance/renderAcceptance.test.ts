@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { elementAt } from '../../../src/core/indexedAccess';
+import { elementAt } from '../../../../src/core/indexedAccess';
 import {
   renderAcceptance,
   type AcceptanceResult,
-} from '../../../scripts/acceptance/renderAcceptance';
+} from '../../../../scripts/acceptance/renderAcceptance';
 
 function result(overrides: Partial<AcceptanceResult>): AcceptanceResult {
   return {

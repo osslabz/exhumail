@@ -45,9 +45,25 @@ function fakeRows(ids: (number | undefined)[]) {
 const idsOf = (count: number, loaded = count) =>
   Array.from({ length: count }, (_, i) => (i < loaded ? 1000 + i : undefined));
 
+/** Ids 1000 + index for the rows from `start` to `end`, with `placed` ids at their indices. */
+const rowsFrom = (
+  start: number,
+  end: number,
+  placed: Record<number, number> = {},
+): Record<number, number> =>
+  Object.fromEntries(
+    Array.from({ length: end - start }, (_, i) => {
+      const index = start + i;
+      return [index, placed[index] ?? 1000 + index];
+    }),
+  );
+
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const NOTHING_VISIBLE = { start: 0, end: 0 };
+/** A viewport that shows rows from 30 on, drawn with ten rows of overscan around it. */
+const BELOW_THE_TOP = { start: 20, end: 50, firstInViewport: 30 };
+
+const NOTHING_VISIBLE = { start: 0, end: 0, firstInViewport: 0 };
 
 describe('ListSelection', () => {
   it('starts at the first row, or at the last for last-message', async () => {
@@ -83,7 +99,11 @@ describe('ListSelection', () => {
     selection.forgetIndex();
     rows.ids[12] = 50;
     await expect(
-      selection.move('next-message', 10, { start: 10, end: 20 }),
+      selection.move('next-message', 10, {
+        start: 10,
+        end: 20,
+        firstInViewport: 10,
+      }),
     ).resolves.toBe(13);
   });
 
@@ -92,7 +112,11 @@ describe('ListSelection', () => {
     const selection = new ListSelection(rows);
     selection.select(50, 5);
     await expect(
-      selection.move('next-message', 10, { start: 0, end: 30 }),
+      selection.move('next-message', 10, {
+        start: 0,
+        end: 30,
+        firstInViewport: 0,
+      }),
     ).resolves.toBe(6);
   });
 
@@ -219,6 +243,90 @@ describe('ListSelection', () => {
     expect(far.followSelectedRow()).toBe(0);
     rows.ids[209] = 60;
     expect(far.followSelectedRow()).toBe(199);
+  });
+
+  it('finds the selected row after a refresh moved it off the loaded rows', async () => {
+    const { rows, loads } = fakeRows(idsOf(250, 100));
+    const selection = new ListSelection(rows);
+    selection.select(50, 50);
+    const relocated = selection.relocate();
+    expect(loads.map(({ visible }) => visible)).toEqual([
+      { start: 0, end: 250 },
+    ]);
+
+    elementAt(loads, 0).resolve(rowsFrom(100, 250, { 180: 50 }));
+    await relocated;
+    expect(selection.followSelectedRow()).toBe(130);
+    expect(selection.index).toBe(180);
+  });
+
+  it('continues from the first row in the viewport when a refresh lost the selected row', async () => {
+    const { rows, loads } = fakeRows(idsOf(500, 100));
+    rows.ids[400] = 50;
+    const selection = new ListSelection(rows);
+    selection.select(50, 50);
+    const relocated = selection.relocate();
+    elementAt(loads, 0).resolve(rowsFrom(100, 250));
+    await relocated;
+    expect(loads).toHaveLength(1);
+    expect(selection.index).toBeNull();
+    expect(selection.id).toBe(50);
+
+    // Rows 20 to 29 are overscan above the viewport.
+    await expect(
+      selection.move('next-message', 10, BELOW_THE_TOP),
+    ).resolves.toBe(31);
+  });
+
+  it('starts at the top after a filter change, also when a refresh lost the row before', async () => {
+    const { rows, loads } = fakeRows(idsOf(500, 100));
+    const filtered = new ListSelection(rows);
+    filtered.select(50, 50);
+    filtered.forgetIndex();
+    await expect(
+      filtered.move('next-message', 10, BELOW_THE_TOP),
+    ).resolves.toBe(0);
+
+    const lostThenFiltered = new ListSelection(rows);
+    lostThenFiltered.select(50, 50);
+    const relocated = lostThenFiltered.relocate();
+    elementAt(loads, 0).resolve(rowsFrom(100, 250));
+    await relocated;
+    lostThenFiltered.forgetIndex();
+    await expect(
+      lostThenFiltered.move('next-message', 10, BELOW_THE_TOP),
+    ).resolves.toBe(0);
+  });
+
+  it('relocates without loading when the row is already loaded', async () => {
+    const { rows, loads } = fakeRows(idsOf(300));
+    rows.ids[53] = 50;
+    const selection = new ListSelection(rows);
+    selection.select(50, 50);
+    await selection.relocate();
+    expect(loads).toHaveLength(0);
+    expect(selection.followSelectedRow()).toBe(3);
+  });
+
+  it('relocates nothing without a selection or a known index', async () => {
+    const { rows, loads } = fakeRows(idsOf(300, 10));
+    await new ListSelection(rows).relocate();
+    const forgotten = new ListSelection(rows);
+    forgotten.select(50, 50);
+    forgotten.forgetIndex();
+    await forgotten.relocate();
+    expect(loads).toHaveLength(0);
+  });
+
+  it('keeps the index of a row selected while relocating', async () => {
+    const { rows, loads } = fakeRows(idsOf(300, 100));
+    const selection = new ListSelection(rows);
+    selection.select(50, 50);
+    const relocated = selection.relocate();
+    selection.select(1003, 3);
+    elementAt(loads, 0).resolve(rowsFrom(100, 250));
+    await relocated;
+    expect(selection.index).toBe(3);
   });
 
   it('knows where the selected row was last seen', async () => {

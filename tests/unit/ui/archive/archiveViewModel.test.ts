@@ -273,6 +273,19 @@ const ROWS_SHIFTED_BY_THREE = Array.from({ length: PAGE_SIZE }, (_, i) =>
   rowWith(i < 3 ? 900 + i : i - 3),
 );
 
+/** A first page that lacks id 5: forty new messages came in above the rest. */
+const ROWS_SHIFTED_BY_FORTY = Array.from({ length: PAGE_SIZE }, (_, i) =>
+  rowWith(i < 40 ? 900 + i : i + 60),
+);
+
+/** The second page with id 5 at index 145. */
+const ROWS_WITH_FIVE_AT_145 = Array.from({ length: PAGE_SIZE }, (_, i) =>
+  rowWith(i === 45 ? 5 : 100 + i),
+);
+
+/** A viewport that shows rows from 30 on, drawn with ten rows of overscan around it. */
+const BELOW_THE_TOP = { start: 20, end: 50, firstInViewport: 30 };
+
 describe('ArchiveViewModel', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -555,16 +568,16 @@ describe('ArchiveViewModel', () => {
     const { model } = await listedModel();
     const listener = vi.fn();
     model.subscribe(listener);
-    model.showRows({ start: 300, end: 330 });
+    model.showRows({ start: 300, end: 330, firstInViewport: 300 });
     expect(listener).not.toHaveBeenCalled();
   });
 
   it('loads the rows on screen 100 ms after they stop changing', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;
-    model.showRows({ start: 200, end: 230 });
+    model.showRows({ start: 200, end: 230, firstInViewport: 200 });
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS / 2);
-    model.showRows({ start: 300, end: 330 });
+    model.showRows({ start: 300, end: 330, firstInViewport: 300 });
     expect(worker.searches).toHaveLength(searches);
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS - 1);
     expect(worker.searches).toHaveLength(searches);
@@ -577,7 +590,7 @@ describe('ArchiveViewModel', () => {
   it('refreshes the rows on screen', async () => {
     const { model, worker } = await listedModel();
     const searches = worker.searches.length;
-    model.showRows({ start: 210, end: 240 });
+    model.showRows({ start: 210, end: 240, firstInViewport: 210 });
     void model.refreshList();
     expect(
       worker.searches.slice(searches).map(({ request }) => request),
@@ -733,29 +746,115 @@ describe('ArchiveViewModel', () => {
     expect(model.followSelectedRow()).toBe(3);
   });
 
-  it("moves from the stale index of a selected row a refresh did not reload (today's behaviour, fixed later)", async () => {
+  it('finds the selected row after a refresh while indexing', async () => {
     const { model, worker } = await listedModel();
-    model.showRows({ start: 250, end: 260 });
+    model.select(5, 5);
+    void model.refreshList();
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_FORTY });
+    await settle();
+    expect(worker.searches.slice(2).map(({ request }) => request)).toEqual([
+      expect.objectContaining({ offset: 100 }),
+      expect.objectContaining({ offset: 200 }),
+    ]);
+
+    newest(worker.searches, 4).resolve();
+    elementAt(worker.searches, 2).resolve({ rows: ROWS_WITH_FIVE_AT_145 });
+    await settle();
+    expect(model.followSelectedRow()).toBe(140);
+  });
+
+  it('starts at the first row after a filter change drops the selected row', async () => {
+    const { model, worker } = await listedModel();
+    model.showRows(BELOW_THE_TOP);
+    model.select(5, 5);
+    model.setQuery('b');
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_FORTY });
+    await settle();
+    await expect(model.moveSelection('next-message', 10)).resolves.toBe(0);
+  });
+
+  it('continues from the first row in the viewport after a refresh loses the selected row', async () => {
+    const { model, worker } = await listedModel();
+    model.showRows(BELOW_THE_TOP);
+    model.select(5, 5);
+    void model.refreshList();
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_FORTY });
+    await settle();
+    worker.searches.slice(2).forEach((page) => page.resolve());
+    await settle();
+    expect(model.selectedIndex()).toBeNull();
+
+    await expect(model.moveSelection('next-message', 10)).resolves.toBe(31);
+    expect(worker.searches).toHaveLength(4);
+  });
+
+  it('finds the selected row across overlapping refreshes', async () => {
+    const { model, worker } = await listedModel();
+    model.select(5, 5);
+    void model.refreshList();
+    void model.refreshList();
+    // Every page answers in request order, with id 5 at 145 once the first page no longer holds it.
+    for (let answered = 1; answered < worker.searches.length; answered++) {
+      const page = elementAt(worker.searches, answered);
+      page.resolve(
+        page.request.offset === 0
+          ? { rows: ROWS_SHIFTED_BY_FORTY }
+          : page.request.offset === 100
+            ? { rows: ROWS_WITH_FIVE_AT_145 }
+            : {},
+      );
+      await settle();
+    }
+    expect(model.selectedIndex()).toBe(5);
+    expect(model.followSelectedRow()).toBe(140);
+  });
+
+  it('moves from the first row in the viewport while the refresh looks for the selected row', async () => {
+    const { model, worker } = await listedModel();
+    model.showRows(BELOW_THE_TOP);
+    model.select(5, 5);
+    void model.refreshList();
+    newest(worker.searches, 2).resolve({ rows: ROWS_SHIFTED_BY_FORTY });
+    await settle();
+    expect(worker.searches).toHaveLength(4);
+
+    await expect(model.moveSelection('next-message', 10)).resolves.toBe(31);
+  });
+
+  it('moves from the selected row a refresh did not reload, found again near where it was', async () => {
+    const { model, worker } = await listedModel();
+    model.showRows({ start: 250, end: 260, firstInViewport: 250 });
     await vi.advanceTimersByTimeAsync(SCROLL_LOAD_DELAY_MS);
     newest(worker.searches, 2).resolve();
     await settle();
     model.select(250, 250);
 
     // Three new messages arrive at the top while only the first page is on screen.
-    model.showRows({ start: 0, end: 10 });
+    model.showRows({ start: 0, end: 10, firstInViewport: 0 });
     void model.refreshList();
     newest(worker.searches, 3).resolve({ rows: ROWS_SHIFTED_BY_THREE });
     await settle();
-    expect(model.followSelectedRow()).toBe(0);
-
-    const moved = model.moveSelection('next-message', 10);
+    const pages = worker.searches.slice(3);
+    expect(pages.map(({ request }) => request.offset)).toEqual([
+      100, 200, 300, 400,
+    ]);
+    pages.forEach((page) =>
+      page.resolve(
+        page.request.offset === 200
+          ? {
+              rows: Array.from({ length: PAGE_SIZE }, (_, i) =>
+                rowWith(197 + i),
+              ),
+            }
+          : {},
+      ),
+    );
     await settle();
-    expect(worker.searches.at(-1)?.request).toMatchObject({ offset: 200 });
-    newest(worker.searches, 4).resolve({
-      rows: Array.from({ length: PAGE_SIZE }, (_, i) => rowWith(197 + i)),
-    });
-    await expect(moved).resolves.toBe(251);
-    expect(model.state.selectedId).toBe(248);
+    expect(model.followSelectedRow()).toBe(3);
+
+    await expect(model.moveSelection('next-message', 10)).resolves.toBe(254);
+    expect(model.state.selectedId).toBe(251);
+    expect(worker.searches).toHaveLength(7);
   });
 
   it("hands out the selected row's index without publishing", async () => {
@@ -843,7 +942,7 @@ describe('ArchiveViewModel', () => {
     const moveSearch = newest(worker.searches, 4);
     void model.refreshList();
     void model.refreshList();
-    model.showRows({ start: 300, end: 330 });
+    model.showRows({ start: 300, end: 330, firstInViewport: 300 });
     const listener = vi.fn();
     model.subscribe(listener);
     const searches = worker.searches.length;
@@ -872,7 +971,7 @@ describe('ArchiveViewModel', () => {
     model.selectFolder('Inbox');
     model.setIncludeDeleted(false);
     model.setSort('oldest');
-    model.showRows({ start: 600, end: 630 });
+    model.showRows({ start: 600, end: 630, firstInViewport: 600 });
     model.startIndexing();
     model.confirmMemory();
     model.cancelIndexing();

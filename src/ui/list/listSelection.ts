@@ -1,7 +1,7 @@
 import type { MessageRow } from '../../core/query/searchMessages';
 import { moveSelection, type ListMove } from './listNavigation';
 import { PAGE_SIZE } from './messageListModel';
-import type { RowRange } from './visibleRange';
+import type { RenderedRows, RowRange } from './visibleRange';
 
 // How far around the last selected index the selected message is looked for.
 const SELECTION_SEARCH_ROWS = 2 * PAGE_SIZE;
@@ -16,8 +16,11 @@ export interface SelectableRows {
 export class ListSelection {
   private selectedId: number | null = null;
   private lastIndex: number | null = null;
+  /** A refresh moved the rows and relocate() has not found the selected row, so a move continues from the viewport. */
+  private indexStale = false;
   private pendingTarget: number | null = null;
   private moveCount = 0;
+  private relocations = 0;
 
   constructor(private readonly rows: SelectableRows) {}
 
@@ -33,12 +36,14 @@ export class ListSelection {
   select(id: number, index: number): void {
     this.selectedId = id;
     this.lastIndex = index;
+    this.indexStale = false;
   }
 
   /** Nothing is selected any more; a pending move selects nothing. */
   clear(): void {
     this.selectedId = null;
     this.lastIndex = null;
+    this.indexStale = false;
     this.pendingTarget = null;
     this.moveCount++;
   }
@@ -46,17 +51,20 @@ export class ListSelection {
   /** The list shows another filter, so the selected row's index means nothing any more. */
   forgetIndex(): void {
     this.lastIndex = null;
+    this.indexStale = false;
   }
 
   /** Selects the target row once loaded; resolves to its index, or undefined after a later move or if it is missing. */
   async move(
     direction: ListMove,
     pageRows: number,
-    visible: RowRange,
+    visible: RenderedRows,
   ): Promise<number | undefined> {
     // A key pressed while an earlier move still loads continues from that move's target.
     const from =
-      this.pendingTarget ?? this.indexOfSelected(visible) ?? this.lastIndex;
+      this.pendingTarget ??
+      this.indexOfSelected(visible) ??
+      (this.indexStale ? visible.firstInViewport : this.lastIndex);
     const target = moveSelection(from, direction, this.rows.total, pageRows);
     if (target === null) return undefined;
     this.pendingTarget = target;
@@ -79,6 +87,27 @@ export class ListSelection {
     return shift;
   }
 
+  /** After the rows changed under the selection: finds its row near where it was, loading those rows if needed; forgets the index when it is not there. */
+  async relocate(): Promise<void> {
+    const relocation = ++this.relocations;
+    const id = this.selectedId;
+    if (id === null || this.lastIndex === null) return;
+    const near = this.nearLastIndex();
+    // A found row keeps the old index, so followSelectedRow() reports the shift.
+    this.indexStale = this.findLoaded(id, near) === null;
+    if (!this.indexStale) return;
+    await this.rows.load(near);
+    // A later refresh replaced the rows this one loaded; only its relocation decides.
+    if (relocation !== this.relocations) return;
+    // A row selected while the rows loaded, or a filter change, decided the index meanwhile.
+    if (this.selectedId !== id || this.lastIndex === null) return;
+    if (this.findLoaded(id, this.nearLastIndex()) === null) {
+      this.lastIndex = null;
+    } else {
+      this.indexStale = false;
+    }
+  }
+
   private indexOfSelected(visible: RowRange): number | null {
     if (this.selectedId === null) return null;
     if (this.lastIndex !== null) {
@@ -91,8 +120,8 @@ export class ListSelection {
   private nearLastIndex(): RowRange {
     const center = this.lastIndex ?? 0;
     return {
-      start: center - SELECTION_SEARCH_ROWS,
-      end: center + SELECTION_SEARCH_ROWS,
+      start: Math.max(0, center - SELECTION_SEARCH_ROWS),
+      end: Math.min(this.rows.total, center + SELECTION_SEARCH_ROWS),
     };
   }
 

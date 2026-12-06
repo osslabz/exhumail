@@ -28,7 +28,7 @@ import {
   type ListFilter,
 } from '../list/messageListModel';
 import { describeMessageCount } from '../list/rowText';
-import type { RowRange } from '../list/visibleRange';
+import type { RenderedRows } from '../list/visibleRange';
 import { ReaderModel } from '../reader/readerModel';
 import { StateStore, type StateSource } from '../stateStore';
 import {
@@ -198,13 +198,13 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private delayNextFilter = false;
   private disposed = false;
   private folderCountsRequest = 0;
-  private visible: RowRange = { start: 0, end: 0 };
+  private visible: RenderedRows = { start: 0, end: 0, firstInViewport: 0 };
   private readonly applyFilterLater = debounce(
     () => this.applyFilter(),
     FOLDER_KEY_DELAY_MS,
   );
   private readonly loadLater = debounce(
-    (visible: RowRange) => void this.list.load(visible),
+    (visible: RenderedRows) => void this.list.load(visible),
     SCROLL_LOAD_DELAY_MS,
   );
   private readonly showSelectedLater = debounce(
@@ -369,14 +369,15 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   }
 
   /** Remembers the rows on screen and loads them once unchanged for SCROLL_LOAD_DELAY_MS. Publishes nothing. */
-  showRows(visible: RowRange): void {
+  showRows(visible: RenderedRows): void {
     this.visible = visible;
     this.loadLater(visible);
   }
 
-  /** Refetches the current filter for the rows on screen. */
-  refreshList(): Promise<void> {
-    return this.list.refresh(this.visible);
+  /** Refetches the current filter for the rows on screen, then finds the selected row again. */
+  async refreshList(): Promise<void> {
+    await this.list.refresh(this.visible);
+    await this.selection.relocate();
   }
 
   /** Selects a row; the reader follows after READER_SELECT_DELAY_MS, so a held key reads no message per row. */

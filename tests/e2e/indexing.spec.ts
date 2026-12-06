@@ -522,7 +522,7 @@ test.describe('a second tab', () => {
 });
 
 test.describe('persistent storage', () => {
-  test('requests persistent storage once when indexing starts', async ({
+  test('requests persistent storage once for a kept index, never for one in memory', async ({
     page,
     appUrl,
     support,
@@ -537,7 +537,7 @@ test.describe('persistent storage', () => {
       support.storageMode,
     );
     // An index in memory is gone with the page, so the app asks only for the pool.
-    const requests = support.storageMode === 'opfs-sahpool' ? 1 : 0;
+    const requests = keepsIndex(support) ? 1 : 0;
     await indexReaderCases(page);
     expect(await persistCalls()).toBe(requests);
 

@@ -13,7 +13,7 @@ import {
   renderSupportTable,
   type ProbeRun,
 } from '../../../../scripts/browserSupport/renderBrowserSupport';
-import { defined } from '../../helpers/defined';
+import { defined } from '../../../shared/defined';
 
 const CHECK_IDS: CheckId[] = [
   'worker.module',

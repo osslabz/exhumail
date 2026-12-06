@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capture, elementAt } from '../../../src/core/indexedAccess';
-import { defined } from '../helpers/defined';
+import { defined } from '../../shared/defined';
 
 describe('elementAt', () => {
   it('returns the element at an index inside the bounds', () => {

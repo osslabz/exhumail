@@ -10,7 +10,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { defined } from '../unit/helpers/defined';
+import { defined } from '../shared/defined';
 import {
   expect,
   skipFileOriginOutsideChromium,

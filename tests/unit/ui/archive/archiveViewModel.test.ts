@@ -39,7 +39,7 @@ import type {
   StartIndexOptions,
 } from '../../../../src/worker/indexSession.ts';
 import { counts } from '../../helpers/counts.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 import { rowWith } from '../../helpers/messageRow.ts';
 import { REFUSAL } from '../../helpers/refusedReadError.ts';
 

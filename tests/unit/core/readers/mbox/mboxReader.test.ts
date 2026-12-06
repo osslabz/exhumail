@@ -18,7 +18,7 @@ import {
   utf8,
 } from '../../../../../scripts/fixtures/mboxCases';
 import { collect } from '../../../helpers/collect';
-import { defined } from '../../../helpers/defined';
+import { defined } from '../../../../shared/defined';
 import { readAll, toBlob } from '../../../helpers/readAll';
 
 const text = (bytes: Uint8Array) =>

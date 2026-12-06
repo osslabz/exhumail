@@ -9,7 +9,7 @@ import type { MailboxFile } from '../../../../src/core/index/types';
 import { contentHash } from '../../../../src/core/parse/contentHash';
 import { TBB_BASES } from '../../../../scripts/fixtures/tbb';
 import { testDeps } from '../../helpers/corpusMessage';
-import { defined } from '../../helpers/defined';
+import { defined } from '../../../shared/defined';
 import { openTestDatabase } from '../../helpers/indexTestDb';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree';
 import { toBlob } from '../../helpers/readAll';

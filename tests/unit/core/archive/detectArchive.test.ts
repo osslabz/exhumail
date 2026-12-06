@@ -14,7 +14,7 @@ import {
   type SourceTree,
 } from '../../../../src/core/source/sourceTree.ts';
 import { counts } from '../../helpers/counts.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 import { nodeSourceTree } from '../../helpers/nodeSourceTree.ts';
 import { spySource } from '../../helpers/spySource.ts';
 

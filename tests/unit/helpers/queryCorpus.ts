@@ -12,7 +12,7 @@ import {
   testDeps,
   type CorpusMessageSpec,
 } from './corpusMessage';
-import { defined } from './defined';
+import { defined } from '../../shared/defined';
 import { openTestDatabase } from './indexTestDb';
 
 interface CorpusMailbox {

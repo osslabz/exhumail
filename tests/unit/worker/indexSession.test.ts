@@ -47,7 +47,7 @@ import {
 } from '../../../scripts/fixtures/mboxCases';
 import { tbbFile } from '../../../scripts/fixtures/tbb';
 import { corpusMessage, mbox } from '../helpers/corpusMessage';
-import { defined } from '../helpers/defined';
+import { defined } from '../../shared/defined';
 import { buildQueryCorpus, queryCorpusMailboxes } from '../helpers/queryCorpus';
 import { storeMeta } from '../helpers/indexTestDb';
 import { sha256 } from '../helpers/sha256';

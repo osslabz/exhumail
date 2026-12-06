@@ -15,7 +15,7 @@ import {
   readNotice,
 } from '../../../build/bundledComponents.ts';
 import type { BuildFlavor } from '../../../src/buildFlavor.ts';
-import { defined } from '../helpers/defined.ts';
+import { defined } from '../../shared/defined.ts';
 
 const pkg = JSON.parse(
   readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),

@@ -17,7 +17,7 @@ import {
   NON_SEPARATOR_FROM_LINES,
   largeMessageMbox,
 } from '../../../scripts/fixtures/mboxCases';
-import { defined } from '../helpers/defined';
+import { defined } from '../../shared/defined';
 import { readAll } from '../helpers/readAll';
 import { sha256 } from '../helpers/sha256';
 

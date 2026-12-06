@@ -5,7 +5,7 @@ import {
   type PendingUpdate,
   type RegisterServiceWorker,
 } from '../../../../src/ui/pwa/updates.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 
 type Options = Parameters<RegisterServiceWorker>[0];
 

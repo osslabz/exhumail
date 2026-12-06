@@ -47,7 +47,7 @@ import {
 } from './helpers/opfsFolder';
 import { routeRemoteContent } from './helpers/remoteContent';
 import { tokenColor } from './helpers/themeTokens';
-import { defined } from '../unit/helpers/defined';
+import { defined } from '../shared/defined';
 
 skipFileOriginOutsideChromium();
 

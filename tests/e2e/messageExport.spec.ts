@@ -18,7 +18,7 @@ import {
   test,
 } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
-import { defined } from '../unit/helpers/defined';
+import { defined } from '../shared/defined';
 
 skipFileOriginOutsideChromium();
 

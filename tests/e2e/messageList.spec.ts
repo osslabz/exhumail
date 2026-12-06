@@ -10,7 +10,7 @@ import {
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
-import { defined } from '../unit/helpers/defined';
+import { defined } from '../shared/defined';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

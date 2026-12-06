@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Page } from '@playwright/test';
-import { defined } from '../../unit/helpers/defined';
+import { defined } from '../../shared/defined';
 
 interface FixtureFile {
   path: string;

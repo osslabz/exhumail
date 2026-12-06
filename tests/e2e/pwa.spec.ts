@@ -12,7 +12,7 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { DIST, serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
-import { defined } from '../unit/helpers/defined';
+import { defined } from '../shared/defined';
 
 const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 const UPDATE_TEXT = 'A new version of Exhumail is available.';

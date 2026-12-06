@@ -6,7 +6,7 @@ import {
 import { pickedFolderFromFiles } from '../../../../src/ui/folderAccess/pickedFolder.ts';
 import { directorySourceTree } from '../../../../src/worker/source/directorySourceTree.ts';
 import { collect } from '../../helpers/collect.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 import { fakeDirectoryHandle } from '../../helpers/fakeDirectoryHandle.ts';
 
 function fileAt(webkitRelativePath: string): File {

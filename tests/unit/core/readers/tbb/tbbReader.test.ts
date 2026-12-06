@@ -28,7 +28,7 @@ import {
 } from '../../../../../scripts/fixtures/tbb';
 import { collect } from '../../../helpers/collect';
 import { countCopiedBytes } from '../../../helpers/copyCounter';
-import { defined } from '../../../helpers/defined';
+import { defined } from '../../../../shared/defined';
 import { gapSource } from '../../../helpers/gapSource';
 import { readAllWith, toBlob } from '../../../helpers/readAll';
 import { countSearchedBytes } from '../../../helpers/searchCounter';

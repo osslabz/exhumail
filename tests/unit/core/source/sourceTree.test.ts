@@ -6,7 +6,7 @@ import {
   type ListedFile,
 } from '../../../../src/core/source/sourceTree.ts';
 import { collect } from '../../helpers/collect.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 
 const listed = (path: string, content = 'x', lastModified = 1): ListedFile => ({
   path,

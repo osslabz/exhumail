@@ -9,7 +9,7 @@ import {
   listSourceTree,
   type ListedFile,
 } from '../../../../src/core/source/sourceTree';
-import { defined } from '../../helpers/defined';
+import { defined } from '../../../shared/defined';
 import { queryCorpusMailboxes } from '../../helpers/queryCorpus';
 
 function corpusFiles(): ListedFile[] {

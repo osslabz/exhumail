@@ -20,7 +20,7 @@ import {
   memoryMailboxFile,
   testDeps,
 } from '../../helpers/corpusMessage';
-import { defined } from '../../helpers/defined';
+import { defined } from '../../../shared/defined';
 import { failingOnRead } from '../../helpers/failingOnRead';
 import {
   initTestSqlite,

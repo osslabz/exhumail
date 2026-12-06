@@ -12,7 +12,7 @@ import type {
   MessageOutcome,
   RawMessageOutcome,
 } from '../../../../src/worker/api.ts';
-import { defined } from '../../helpers/defined.ts';
+import { defined } from '../../../shared/defined.ts';
 import { REFUSAL } from '../../helpers/refusedReadError.ts';
 
 function part(overrides: Partial<ViewAttachment>): ViewAttachment {

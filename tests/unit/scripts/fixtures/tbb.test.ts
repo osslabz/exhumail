@@ -21,7 +21,7 @@ import {
   type TbbItem,
   type TbbLayout,
 } from '../../../../scripts/fixtures/tbb';
-import { defined } from '../../helpers/defined';
+import { defined } from '../../../shared/defined';
 
 const messages = [
   { receivedAt: 1254396225, flags: 1, message: 'Subject: a\r\n\r\nfirst\r\n' },

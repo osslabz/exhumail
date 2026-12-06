@@ -4,7 +4,9 @@ export interface AcceptanceResult {
   browser: string;
   mailboxes: { app: number; oracle: number };
   folders: number;
-  locations: {
+  /** Per-folder counts of the index details against the oracle, with deleted messages hidden and shown. */
+  folderCounts: {
+    /** Folders each side lists. */
     app: number;
     oracle: number;
     compared: number;
@@ -18,8 +20,8 @@ export interface AcceptanceResult {
     sourceViews: number;
     errors: Record<string, number>;
   };
-  /** Closing and reopening the same folder: no mailbox may be read again. */
-  reopen: { indexSeconds: number; mailboxesRead: number };
+  /** Closing and reopening the same folder: every progress report of that run names a mailbox it reads. */
+  reopen: { indexSeconds: number; progressReports: number };
   /** Rows marked `×n` against the copies the reader lists. */
   dedup: { checked: number; mismatched: number };
   cspViolations: number;
@@ -67,8 +69,9 @@ const COLUMNS: { header: string; cell: (r: AcceptanceResult) => string }[] = [
   },
   { header: 'Folders', cell: (r) => String(r.folders) },
   {
-    header: 'Locations (app/oracle, compared, mismatched, no oracle)',
-    cell: ({ locations: l }) =>
+    header:
+      'Folder counts (folders app/oracle, compared, mismatched, no oracle)',
+    cell: ({ folderCounts: l }) =>
       `${l.app}/${l.oracle}, ${l.compared}, ${l.mismatched}, ${l.withoutOracle}`,
   },
   { header: 'Distinct messages', cell: (r) => String(r.distinctMessages) },
@@ -88,7 +91,10 @@ const COLUMNS: { header: string; cell: (r: AcceptanceResult) => string }[] = [
   { header: 'Scan s', cell: (r) => String(r.timings.scanSeconds) },
   { header: 'Index s', cell: (r) => String(r.timings.indexSeconds) },
   { header: 'Reopen s', cell: (r) => String(r.reopen.indexSeconds) },
-  { header: 'Reopen read', cell: (r) => String(r.reopen.mailboxesRead) },
+  {
+    header: 'Reopen progress reports',
+    cell: (r) => String(r.reopen.progressReports),
+  },
   {
     header: 'Open p50/p95 ms',
     cell: ({ timings: t }) => `${t.openP50Ms}/${t.openP95Ms}`,

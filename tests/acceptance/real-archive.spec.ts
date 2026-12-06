@@ -22,9 +22,10 @@ import { openIndexDetails } from '../e2e/helpers/archiveFixtures';
 import { control, CONTROLS } from '../e2e/helpers/controls';
 import { collectCspViolations } from '../e2e/helpers/cspViolations';
 import { rowAt, searchInput } from '../e2e/helpers/messageList';
+import { archiveParam } from '../e2e/helpers/rememberedRecords';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
-import { countArchive, type OracleMailbox } from './oracle';
+import { countFolders, readArchive, type OracleFolder } from './oracle';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
@@ -88,24 +89,29 @@ const digits = (text: string | null) =>
 const percentiles = (samples: number[], p: number) =>
   samples.length === 0 ? 0 : Math.round(percentile(samples, p));
 
-interface SourceRow {
-  path: string;
-  messages: number;
+interface FolderRow {
+  folderPath: string;
+  /** `null` until the folder counts load. */
+  messages: number | null;
   complete: boolean;
 }
 
-async function readSources(page: Page): Promise<SourceRow[]> {
-  return page.getByTestId('index-source').evaluateAll((rows) =>
-    rows.map((row) => ({
-      path: (row as HTMLElement).dataset.path ?? '',
-      messages: Number(
-        row.querySelector('[data-testid="index-source-messages"]')?.textContent,
-      ),
-      complete:
+async function readFolderRows(page: Page): Promise<FolderRow[]> {
+  return page.getByTestId('index-folder').evaluateAll((rows) =>
+    rows.map((row) => {
+      const messages =
         row
-          .querySelector('[data-testid="index-source-state"]')
-          ?.textContent?.trim() === 'complete',
-    })),
+          .querySelector('[data-testid="index-folder-messages"]')
+          ?.textContent?.trim() ?? '';
+      return {
+        folderPath: (row as HTMLElement).dataset.folderPath ?? '',
+        messages: messages === '' ? null : Number(messages),
+        complete:
+          row
+            .querySelector('[data-testid="index-folder-state"]')
+            ?.textContent?.trim() === 'complete',
+      };
+    }),
   );
 }
 
@@ -123,43 +129,95 @@ async function readProblems(page: Page): Promise<Record<string, number>> {
   );
 }
 
+type DeletedMessages = 'hidden' | 'shown';
+
+interface FolderMismatch {
+  folderPath: string;
+  deleted: DeletedMessages;
+  app: number | null;
+  oracle: number | null;
+}
+
+interface FolderReading {
+  deleted: DeletedMessages;
+  rows: FolderRow[];
+  oracle: OracleFolder[];
+}
+
+// A folder on one side only is a mismatch; one the oracle has no count for is not compared.
+function folderMismatches({
+  deleted,
+  rows,
+  oracle,
+}: FolderReading): FolderMismatch[] {
+  const nfc = (path: string) => path.normalize('NFC');
+  const app = new Map(rows.map((r) => [nfc(r.folderPath), r.messages]));
+  const expected = new Map(oracle.map((f) => [nfc(f.folderPath), f.messages]));
+  const mismatches: FolderMismatch[] = [];
+  for (const [folderPath, messages] of expected) {
+    if (messages === null) continue;
+    const listed = app.get(folderPath) ?? null;
+    if (listed !== messages) {
+      mismatches.push({ folderPath, deleted, app: listed, oracle: messages });
+    }
+  }
+  for (const [folderPath, messages] of app) {
+    if (!expected.has(folderPath)) {
+      mismatches.push({ folderPath, deleted, app: messages, oracle: null });
+    }
+  }
+  return mismatches;
+}
+
 interface Comparison {
-  locations: AcceptanceResult['locations'];
-  mismatches: { path: string; app: number | null; oracle: number | null }[];
+  folderCounts: AcceptanceResult['folderCounts'];
+  mismatches: FolderMismatch[];
 }
 
 function compareWithOracle(
-  sources: SourceRow[],
-  oracle: OracleMailbox[],
+  hidden: FolderReading,
+  shown: FolderReading,
 ): Comparison {
-  const nfc = (path: string) => path.normalize('NFC');
-  const app = new Map(sources.map((s) => [nfc(s.path), s.messages]));
-  const expected = new Map(oracle.map((m) => [nfc(m.path), m.messages]));
-  const mismatches: Comparison['mismatches'] = [];
-  let compared = 0;
-  for (const [path, messages] of expected) {
-    if (messages === null) continue;
-    compared++;
-    if (app.get(path) !== messages) {
-      mismatches.push({ path, app: app.get(path) ?? null, oracle: messages });
-    }
-  }
-  for (const [path, messages] of app) {
-    if (!expected.has(path))
-      mismatches.push({ path, app: messages, oracle: null });
-  }
-  const sum = (counts: Iterable<number | null>) =>
-    [...counts].reduce<number>((total, n) => total + (n ?? 0), 0);
+  const readings = [hidden, shown];
+  const mismatches = readings.flatMap(folderMismatches);
+  const oracleCounts = readings.flatMap(({ oracle }) =>
+    oracle.map(({ messages }) => messages),
+  );
   return {
-    locations: {
-      app: sum(app.values()),
-      oracle: sum(expected.values()),
-      compared,
+    folderCounts: {
+      app: hidden.rows.length,
+      oracle: hidden.oracle.length,
+      compared: oracleCounts.filter((n) => n !== null).length,
       mismatched: mismatches.length,
-      withoutOracle: [...expected.values()].filter((n) => n === null).length,
+      withoutOracle: oracleCounts.filter((n) => n === null).length,
     },
     mismatches,
   };
+}
+
+// The counts reload after the index status turns complete, so only a mismatch that outlasts BOUNDED_MS counts.
+async function readFolderCounts(
+  page: Page,
+  deleted: DeletedMessages,
+  oracle: OracleFolder[],
+): Promise<FolderReading> {
+  let reading: FolderReading = { deleted, rows: [], oracle };
+  await expect
+    .poll(
+      async () => {
+        reading = { deleted, rows: await readFolderRows(page), oracle };
+        return folderMismatches(reading).length;
+      },
+      { timeout: BOUNDED_MS },
+    )
+    .toBe(0)
+    .catch(() => undefined);
+  return reading;
+}
+
+async function closeIndexDetails(details: Locator): Promise<void> {
+  await details.getByRole('button', { name: 'Close' }).click();
+  await expect(details).toHaveJSProperty('open', false);
 }
 
 interface Settled {
@@ -648,9 +706,6 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   };
 }
 
-const archiveParam = (page: Page) =>
-  new URL(page.url()).searchParams.get('archive');
-
 declare global {
   interface Window {
     progressTexts: string[];
@@ -658,7 +713,7 @@ declare global {
   }
 }
 
-// An unchanged archive must not show a mailbox to read, however briefly. The status texts prove the observer was alive.
+// Every progress report names a mailbox the run reads, however briefly it shows. The status texts prove the observer was alive.
 const recordIndexProgress = () => {
   window.progressTexts = [];
   window.statusTexts = [];
@@ -703,14 +758,12 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
     texts: window.progressTexts,
     statuses: window.statusTexts,
   }));
-  const mailboxesRead = Math.max(
-    0,
-    ...texts.map((text) =>
-      digits(/ of ([\d.,]+) mailbox/.exec(text)?.[1] ?? '0'),
-    ),
-  );
+  // The run shows this until its first report.
+  const progressReports = texts.filter(
+    (text) => text.trim() !== 'Indexing…',
+  ).length;
   return {
-    reopen: { indexSeconds, mailboxesRead },
+    reopen: { indexSeconds, progressReports },
     sameArchive,
     observedCompletion: statuses.includes('Index complete.'),
   };
@@ -738,7 +791,7 @@ test('opens, indexes, samples and searches a real archive', async ({
   baseURL,
 }) => {
   const { archive, label } = readEnv();
-  const oracle = await countArchive(archive);
+  const oracle = await readArchive(archive);
 
   let pageErrors = 0;
   let consoleErrors = 0;
@@ -774,16 +827,33 @@ test('opens, indexes, samples and searches a real archive', async ({
   }
   const indexSeconds = seconds(Date.now() - indexStarted);
 
-  const details = await openIndexDetails(page);
-  const sources = await readSources(page);
+  const mailboxesScanned = digits(
+    /([\d.,]+) mailbox/.exec(
+      (await page.getByTestId('scan-summary').textContent()) ?? '',
+    )?.[1] ?? null,
+  );
+
+  let details = await openIndexDetails(page);
   const problems = await readProblems(page);
-  await details.getByRole('button', { name: 'Close' }).click();
-  await expect(details).toHaveJSProperty('open', false);
-  const { locations, mismatches } = compareWithOracle(sources, oracle);
+  const hidden = await readFolderCounts(
+    page,
+    'hidden',
+    countFolders(oracle, { includeDeleted: false }),
+  );
+  await closeIndexDetails(details);
 
   const distinctMessages = countOf(
     (await settleAfter(page, () => control(page, 'showDeleted').check())).text,
   );
+
+  details = await openIndexDetails(page);
+  const shown = await readFolderCounts(
+    page,
+    'shown',
+    countFolders(oracle, { includeDeleted: true }),
+  );
+  await closeIndexDetails(details);
+  const { folderCounts, mismatches } = compareWithOracle(hidden, shown);
 
   const sampling = await sampleFolders(page);
   const { ux, total, flawedQueries } = await runUxChecks(page);
@@ -798,9 +868,9 @@ test('opens, indexes, samples and searches a real archive', async ({
     label,
     ranAt: new Date().toISOString(),
     browser: `chromium ${/Chrome\/([\d.]+)/.exec(userAgent)?.[1] ?? 'unknown'}`,
-    mailboxes: { app: sources.length, oracle: oracle.length },
+    mailboxes: { app: mailboxesScanned, oracle: oracle.length },
     folders: sampling.foldersSampled,
-    locations,
+    folderCounts,
     distinctMessages,
     problems,
     reopen,
@@ -832,32 +902,36 @@ test('opens, indexes, samples and searches a real archive', async ({
     `${JSON.stringify(result, null, 2)}\n`,
   );
   // Paths name real folders: for local debugging only, never committed, reported or printed.
-  const incompleteSources = sources
-    .filter((source) => !source.complete)
-    .map((source) => source.path);
+  const incompleteFolders = hidden.rows
+    .filter((row) => !row.complete)
+    .map((row) => row.folderPath);
   writeFileSync(
     join(RESULTS_DIR, `${label}.mismatches.json`),
-    `${JSON.stringify({ mismatches, incompleteSources }, null, 2)}\n`,
+    `${JSON.stringify({ mismatches, incompleteFolders }, null, 2)}\n`,
   );
 
   await removeArchive(page);
 
   expect(result.mailboxes.app).toBe(result.mailboxes.oracle);
-  expect(result.locations.mismatched).toBe(0);
+  expect(result.folderCounts.mismatched).toBe(0);
   expect(result.sample.errors).toEqual({});
   expect(result.pageErrors).toBe(0);
   expect(result.cspViolations).toBe(0);
   expect(sameArchive, 'reopened the same archive').toBe(true);
   expect(observedCompletion, 'the reopen observer saw the status').toBe(true);
-  expect(result.reopen.mailboxesRead, 'mailboxes read on reopen').toBe(0);
+  expect(result.reopen.progressReports, 'progress reports on reopen').toBe(0);
   expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
-  if (locations.app > distinctMessages) {
+  const copies = oracle.reduce(
+    (sum, { messages }) => sum + (messages?.length ?? 0),
+    0,
+  );
+  if (copies > distinctMessages) {
     expect(
       result.dedup.checked,
       'copies checked where the archive holds duplicates',
     ).toBeGreaterThan(0);
   }
-  expect(incompleteSources.length, 'incomplete sources').toBe(0);
+  expect(incompleteFolders.length, 'incomplete folders').toBe(0);
   expect(
     sampling.sourceViews + sampling.firstRowErrors + sampling.sourceViewErrors,
     'folders with a source view or a classified error',

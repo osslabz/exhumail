@@ -18,8 +18,8 @@ import {
   test,
 } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
-import { defined } from '../shared/defined';
 import { rowBySubject } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
 
 skipFileOriginOutsideChromium();
 
@@ -145,13 +145,12 @@ test('sits left of the Source button', async ({ page, appUrl }) => {
   await rowBySubject(page, 'Plain text note').click();
   await expect(page.getByTestId('download-eml')).toBeVisible();
 
-  const link = await page.getByTestId('download-eml').boundingBox();
-  const toggle = await page.getByTestId('toggle-source').boundingBox();
+  const linkBox = await boxOf(page.getByTestId('download-eml'), 'the eml link');
+  const toggleBox = await boxOf(
+    page.getByTestId('toggle-source'),
+    'the source toggle',
+  );
 
-  expect(link).not.toBeNull();
-  expect(toggle).not.toBeNull();
-  const linkBox = defined(link, 'a box for the eml link');
-  const toggleBox = defined(toggle, 'a box for the source toggle');
   expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(toggleBox.x);
   expect(
     Math.abs(

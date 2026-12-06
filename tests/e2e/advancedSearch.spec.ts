@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   FIXTURE_NOW,
   folderItem,
@@ -6,13 +6,13 @@ import {
   READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { defined } from '../shared/defined';
 import {
   expect,
   skipFileOriginOutsideChromium,
   test,
 } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
 
 skipFileOriginOutsideChromium();
 
@@ -26,12 +26,6 @@ const ARCHIV = 'Mail/Local Folders/Inbox/Archiv';
 
 const panel = (page: Page) => page.getByTestId('advanced-search');
 const toggle = (page: Page) => page.getByTestId('advanced-search-toggle');
-
-async function boxOf(locator: Locator, what: string) {
-  const box = await locator.boundingBox();
-  expect(box, `a box for ${what}`).not.toBeNull();
-  return defined(box, `a box for ${what}`);
-}
 
 async function openPanel(page: Page): Promise<void> {
   await toggle(page).click();

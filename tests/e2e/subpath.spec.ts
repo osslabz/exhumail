@@ -1,8 +1,6 @@
 import { elementAt } from '../../src/core/indexedAccess';
-import { expect, test } from './helpers/fixtures';
+import { expect, SUBPATH_URL, test } from './helpers/fixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-
-const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 
 test.beforeEach(({ browserName, origin }) => {
   test.skip(browserName !== 'chromium' || origin !== 'http');

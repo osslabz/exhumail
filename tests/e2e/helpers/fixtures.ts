@@ -1,11 +1,14 @@
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test as base } from '@playwright/test';
+import { DIST_SINGLE } from './buildOutput';
 
 export type Origin = 'http' | 'file';
 
-export const SINGLE_FILE_PATH = fileURLToPath(
-  new URL('../../../dist-single/index.html', import.meta.url),
-);
+export const SINGLE_FILE_PATH = join(DIST_SINGLE, 'index.html');
+
+/** The hosted build as the sub-path server serves it. */
+export const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 
 export const test = base.extend<{ appUrl: string }, { origin: Origin }>({
   origin: ['http', { option: true, scope: 'worker' }],

@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
-import type { PaneLayout } from '../../src/ui/layout/paneLayout';
 import {
   FIXTURE_NOW,
   folderItem,
@@ -24,6 +23,8 @@ import {
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
 import { rowAt, rowBySubject } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
+import { dragBy, storedLayout } from './helpers/paneLayout';
 
 let tempDir: string;
 
@@ -47,29 +48,6 @@ const pageWidth = (page: Page) =>
 
 const selectedFolder = (page: Page) =>
   page.locator('[role="treeitem"][aria-selected="true"]');
-
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error('element has no box');
-  return box;
-}
-
-async function dragBy(page: Page, handle: Locator, dx: number) {
-  const box = await boxOf(handle);
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 5 });
-  await page.mouse.up();
-}
-
-async function storedLayout(page: Page): Promise<Partial<PaneLayout>> {
-  const raw = await page.evaluate(() =>
-    localStorage.getItem('exhumail:layout'),
-  );
-  return JSON.parse(raw ?? 'null') as Partial<PaneLayout>;
-}
 
 async function expectNoSidewaysScroll(locator: Locator) {
   const { scrollWidth, clientWidth } = await locator.evaluate((element) => ({
@@ -101,11 +79,19 @@ test('keeps the subject wider than the copies', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
   const shared = rowBySubject(page, 'Shared message');
-  expect((await boxOf(shared.getByTestId('row-locations'))).width).toBe(1);
+  expect(
+    (await boxOf(shared.getByTestId('row-locations'), 'the row locations'))
+      .width,
+  ).toBe(1);
   const copies = shared.getByTestId('row-locations-short');
   await expect(copies).toHaveText('×2');
-  const subject = await boxOf(shared.getByTestId('row-subject'));
-  expect(subject.width).toBeGreaterThan((await boxOf(copies)).width);
+  const subject = await boxOf(
+    shared.getByTestId('row-subject'),
+    'the row subject',
+  );
+  expect(subject.width).toBeGreaterThan(
+    (await boxOf(copies, 'the short copies')).width,
+  );
   await expect(shared).toHaveAccessibleName(/ Shared message 2 copies \d/);
 });
 
@@ -116,8 +102,8 @@ test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
   const bySubject = page.getByTestId('sort-subject');
   const expectRelevanceBeforeDate = async () => {
     const [relevanceBox, dateBox] = await Promise.all([
-      boxOf(relevance),
-      boxOf(byDate),
+      boxOf(relevance, 'the relevance sort'),
+      boxOf(byDate, 'the date sort'),
     ]);
     expect(relevanceBox.x + relevanceBox.width).toBeLessThanOrEqual(dateBox.x);
   };
@@ -140,7 +126,7 @@ test('shows the message list alone, full width, under a top bar', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  const list = await boxOf(page.getByTestId('list-pane'));
+  const list = await boxOf(page.getByTestId('list-pane'), 'the list pane');
   expect(list.x).toBe(0);
   expect(list.width).toBe(390);
   await expect(page.getByTestId('folders-pane')).toBeHidden();
@@ -151,7 +137,7 @@ test('shows the message list alone, full width, under a top bar', async ({
   await expect(page.getByTestId('search-input')).toBeVisible();
   await expect(back(page, 'Folders')).toBeVisible();
   for (const testId of ['close-archive', 'open-shortcuts', 'status-bar']) {
-    const box = await boxOf(page.getByTestId(testId));
+    const box = await boxOf(page.getByTestId(testId), testId);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
   expect(await pageWidth(page)).toBe(390);
@@ -166,7 +152,7 @@ test('goes back to the folders and into a chosen folder', async ({
   await back(page, 'Folders').click();
   const folders = page.getByTestId('folders-pane');
   await expect(folders).toBeVisible();
-  const box = await boxOf(folders);
+  const box = await boxOf(folders, 'the folders pane');
   expect(box.x).toBe(0);
   expect(box.width).toBe(390);
   await expect(page.getByTestId('list-pane')).toBeHidden();
@@ -193,7 +179,7 @@ test('opens a message from the list and goes back to it', async ({
 
   await row.click();
   await expect(reader).toBeVisible();
-  const box = await boxOf(reader);
+  const box = await boxOf(reader, 'the reader pane');
   expect(box.x).toBe(0);
   expect(box.width).toBe(390);
   await expect(page.getByTestId('header-subject')).toHaveText(
@@ -240,9 +226,12 @@ test('ignores the second click of a double-click that opened a message', async (
   await openReaderCases(page, appUrl);
   const row = rowBySubject(page, 'Plain text note');
   await row.click();
-  const link = await boxOf(page.getByTestId('download-eml'));
+  const link = await boxOf(
+    page.getByTestId('download-eml'),
+    'the download eml',
+  );
   await back(page, 'Messages').click();
-  const rowBox = await boxOf(row);
+  const rowBox = await boxOf(row, 'the row');
   const top = Math.max(link.y, rowBox.y);
   const bottom = Math.min(link.y + link.height, rowBox.y + rowBox.height);
   // The second click can only reach the Download link where it overlaps the row.
@@ -452,7 +441,7 @@ test('keeps the results and every search option in reach on a short screen', asy
   await options.evaluate((panel) => panel.scrollTo(0, 0));
   const query = page.getByTestId('adv-query');
   await expect(query).not.toBeInViewport();
-  const box = await boxOf(options);
+  const box = await boxOf(options, 'the search options');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 1000);
   await expect(query).toBeInViewport({ ratio: 1 });
@@ -472,7 +461,10 @@ test('shortens long names instead of scrolling sideways', async ({
   await expect(folders).toBeVisible();
   expect(await pageWidth(page)).toBe(390);
   await expectNoSidewaysScroll(folders);
-  const name = await boxOf(page.getByTestId('archive-name'));
+  const name = await boxOf(
+    page.getByTestId('archive-name'),
+    'the archive name',
+  );
   expect(name.x + name.width).toBeLessThanOrEqual(390);
 });
 
@@ -558,7 +550,9 @@ test("keeps the wide layout's pane sizes", async ({ page, appUrl }) => {
 
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect(page.getByTestId('reader-pane')).toBeHidden();
-  expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(340);
+  expect(
+    (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+  ).toBe(340);
   expect(await storedLayout(page)).toEqual(stored);
 });
 

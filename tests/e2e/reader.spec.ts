@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
 import { REMOTE_ORIGIN } from '../../scripts/fixtures/remoteContent';
 import { elementAt } from '../../src/core/indexedAccess';
@@ -52,6 +52,7 @@ import { routeRemoteContent } from './helpers/remoteContent';
 import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../shared/defined';
 import { openMessage, rowBySubject } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
 
 skipFileOriginOutsideChromium();
 
@@ -89,12 +90,6 @@ async function emptyCornerOfFrame(
     green: elementAt(pixel, 1),
     blue: elementAt(pixel, 2),
   };
-}
-
-async function boxOf(locator: Locator, what: string) {
-  const box = await locator.boundingBox();
-  expect(box, `a box for ${what}`).not.toBeNull();
-  return defined(box, `a box for ${what}`);
 }
 
 test('shows the headers of the HTML showcase', async ({ page, appUrl }) => {
@@ -758,7 +753,7 @@ test.describe('generated archives', () => {
     await openMessage(page, 'Blocked images');
 
     const image = (id: string) => frame(page).locator(`#${id}`);
-    const boxOf = (id: string) =>
+    const imageBox = (id: string) =>
       image(id).evaluate((element) => {
         const { width, height } = element.getBoundingClientRect();
         return {
@@ -783,17 +778,17 @@ test.describe('generated archives', () => {
     }
     await expect(image('banner')).toHaveAttribute('alt', 'Banner');
     for (const id of ['banner', 'letter', 'hero']) {
-      const box = await boxOf(id);
+      const box = await imageBox(id);
       expect(box.width, id).toBe(600);
       expect(box.height, id).toBeGreaterThan(0);
       expect(box.height, id).toBeLessThan(3 * box.em);
     }
     for (const id of ['spacer', 'bare']) {
-      expect((await boxOf(id)).height, id).toBe(0);
+      expect((await imageBox(id)).height, id).toBe(0);
     }
-    expect(await boxOf('tracker')).toMatchObject({ width: 0, height: 0 });
+    expect(await imageBox('tracker')).toMatchObject({ width: 0, height: 0 });
     for (const id of ['sized', 'cell']) {
-      expect(await boxOf(id), id).toMatchObject({ width: 120, height: 40 });
+      expect(await imageBox(id), id).toMatchObject({ width: 120, height: 40 });
     }
     await expect(image('sized')).toHaveCSS(
       'background-color',

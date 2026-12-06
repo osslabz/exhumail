@@ -14,7 +14,6 @@ import {
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
-import { defined } from '../shared/defined';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,6 +37,7 @@ import {
 } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
 import { rowAt, rowBySubject, searchInput } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
 
 skipFileOriginOutsideChromium();
 
@@ -78,14 +78,10 @@ const search = (page: Page, text: string) =>
   page.getByTestId('search-input').fill(text);
 
 async function expectInside(inner: Locator, outer: Locator): Promise<void> {
-  const [innerBox, outerBox] = await Promise.all([
-    inner.boundingBox(),
-    outer.boundingBox(),
+  const [innerEdges, outerEdges] = await Promise.all([
+    boxOf(inner, 'the inner element'),
+    boxOf(outer, 'the outer element'),
   ]);
-  expect(innerBox).not.toBeNull();
-  expect(outerBox).not.toBeNull();
-  const innerEdges = defined(innerBox, 'a box for the inner element');
-  const outerEdges = defined(outerBox, 'a box for the outer element');
   expect(innerEdges.y).toBeGreaterThanOrEqual(outerEdges.y);
   expect(innerEdges.y + innerEdges.height).toBeLessThanOrEqual(
     outerEdges.y + outerEdges.height + 1,
@@ -751,14 +747,11 @@ test('keeps the copies beside a long subject', async ({ page, appUrl }) => {
       .evaluate((element) => element.scrollWidth > element.clientWidth),
   ).toBe(true);
   await expectInside(copies, shared);
-  const [copiesBox, subjectBox, rowBox] = await Promise.all([
-    copies.boundingBox(),
-    shared.getByTestId('row-subject').boundingBox(),
-    shared.boundingBox(),
+  const [copiesEdges, subjectEdges, rowEdges] = await Promise.all([
+    boxOf(copies, 'the copies'),
+    boxOf(shared.getByTestId('row-subject'), 'the subject'),
+    boxOf(shared, 'the row'),
   ]);
-  const copiesEdges = defined(copiesBox, 'a box for the copies');
-  const subjectEdges = defined(subjectBox, 'a box for the subject');
-  const rowEdges = defined(rowBox, 'a box for the row');
   expect(copiesEdges.x).toBeGreaterThanOrEqual(
     subjectEdges.x + subjectEdges.width,
   );
@@ -777,14 +770,10 @@ test('keeps the clear button of a long folder name visible', async ({
 
   await folderRow(page, LONG_FOLDER_NAME).click();
   await expect(page.getByTestId('search-scope')).toHaveText(LONG_FOLDER_NAME);
-  const [clear, input] = await Promise.all([
-    page.getByTestId('clear-scope').boundingBox(),
-    page.getByTestId('search-input').boundingBox(),
+  const [clearBox, inputBox] = await Promise.all([
+    boxOf(page.getByTestId('clear-scope'), 'the scope clear button'),
+    boxOf(searchInput(page), 'the search input'),
   ]);
-  expect(clear).not.toBeNull();
-  expect(input).not.toBeNull();
-  const clearBox = defined(clear, 'a box for the scope clear button');
-  const inputBox = defined(input, 'a box for the search input');
   expect(clearBox.x + clearBox.width).toBeLessThanOrEqual(inputBox.x);
 });
 

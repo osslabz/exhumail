@@ -1,8 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Locator, Page } from '@playwright/test';
-import type { PaneLayout } from '../../src/ui/layout/paneLayout';
+import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
   openReaderCases,
@@ -19,33 +18,12 @@ import {
   writeNfdNamedArchive,
 } from './helpers/generatedArchives';
 import { rowBySubject } from './helpers/messageList';
+import { boxOf } from './helpers/boxes';
+import { dragBy, storedLayout } from './helpers/paneLayout';
 
 skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
-
-async function boxOf(locator: Locator) {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error('element has no box');
-  return box;
-}
-
-async function dragBy(page: Page, handle: Locator, dx: number) {
-  const box = await boxOf(handle);
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down();
-  await page.mouse.move(x + dx, y, { steps: 5 });
-  await page.mouse.up();
-}
-
-async function storedLayout(page: Page): Promise<Partial<PaneLayout>> {
-  const raw = await page.evaluate(() =>
-    localStorage.getItem('exhumail:layout'),
-  );
-  return JSON.parse(raw ?? 'null') as Partial<PaneLayout>;
-}
 
 test('shows three panes under the top bar and a status bar at the bottom', async ({
   page,
@@ -53,21 +31,30 @@ test('shows three panes under the top bar and a status bar at the bottom', async
 }) => {
   await openReaderCases(page, appUrl);
 
-  const folders = await boxOf(page.getByTestId('folders-pane'));
-  const list = await boxOf(page.getByTestId('list-pane'));
-  const reader = await boxOf(page.getByTestId('reader-pane'));
+  const folders = await boxOf(
+    page.getByTestId('folders-pane'),
+    'the folders pane',
+  );
+  const list = await boxOf(page.getByTestId('list-pane'), 'the list pane');
+  const reader = await boxOf(
+    page.getByTestId('reader-pane'),
+    'the reader pane',
+  );
   expect(folders.width).toBe(240);
   expect(list.width).toBe(520);
   expect(folders.x + folders.width).toBeLessThanOrEqual(list.x);
   expect(list.x + list.width).toBeLessThanOrEqual(reader.x);
 
   const status = page.getByTestId('status-bar');
-  const statusBox = await boxOf(status);
+  const statusBox = await boxOf(status, 'the status bar');
   expect(statusBox.y + statusBox.height).toBe(900);
   await expect(status.getByTestId('scan-summary')).toBeVisible();
   await expect(status.getByTestId('storage-mode')).toBeVisible();
 
-  const topBar = await boxOf(page.getByTestId('archive-name'));
+  const topBar = await boxOf(
+    page.getByTestId('archive-name'),
+    'the archive name',
+  );
   expect(topBar.y + topBar.height).toBeLessThanOrEqual(folders.y);
 });
 
@@ -80,14 +67,18 @@ test('resizes the folder pane by dragging and remembers it', async ({
 
   await dragBy(page, splitter, 100);
 
-  expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(340);
+  expect(
+    (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+  ).toBe(340);
   await expect(splitter).toHaveAttribute('aria-valuenow', '340');
   expect((await storedLayout(page)).foldersWidth).toBe(340);
 
   await page.getByTestId('close-archive').click();
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await expect(page.getByTestId('folders-pane')).toBeVisible();
-  expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(340);
+  expect(
+    (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+  ).toBe(340);
 });
 
 test('resizes with the keyboard', async ({ page, appUrl }) => {
@@ -98,11 +89,11 @@ test('resizes with the keyboard', async ({ page, appUrl }) => {
   await splitter.focus();
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
-  expect((await boxOf(folders)).width).toBe(272);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(272);
   await page.keyboard.press('Home');
-  expect((await boxOf(folders)).width).toBe(160);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(160);
   await page.keyboard.press('End');
-  expect((await boxOf(folders)).width).toBe(480);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(480);
 
   await expect(splitter).toHaveAttribute('aria-valuemin', '160');
   await expect(splitter).toHaveAttribute('aria-valuemax', '480');
@@ -120,13 +111,21 @@ test('keeps room for the reading pane when resizing the list', async ({
 
   await splitter.focus();
   await page.keyboard.press('End');
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(988);
-  expect((await boxOf(page.getByTestId('reader-pane'))).width).toBe(360);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(988);
+  expect(
+    (await boxOf(page.getByTestId('reader-pane'), 'the reader pane')).width,
+  ).toBe(360);
   await expect(splitter).toHaveAttribute('aria-valuenow', '988');
   await page.keyboard.press('Home');
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(320);
   await page.keyboard.press('Enter');
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(320);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(320);
 });
 
 test('collapses and restores panes', async ({ page, appUrl }) => {
@@ -143,7 +142,7 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   await expect(splitter).toHaveAttribute('aria-valuenow', '0');
   await page.keyboard.press('Enter');
   await expect(folders).toBeVisible();
-  expect((await boxOf(folders)).width).toBe(240);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(240);
 
   const reader = page.getByTestId('reader-pane');
   await page.getByTestId('toggle-reader').click();
@@ -152,10 +151,14 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
     'aria-pressed',
     'false',
   );
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(1348);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(1348);
   await page.getByTestId('toggle-reader').click();
   await expect(reader).toBeVisible();
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(520);
 });
 
 async function blockStorage(page: Page) {
@@ -186,7 +189,9 @@ test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await dragBy(page, page.getByTestId('splitter-folders'), 50);
 
-  expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(290);
+  expect(
+    (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+  ).toBe(290);
   expect(problems).toEqual([]);
 });
 
@@ -199,8 +204,12 @@ test('uses the default layout when storage is unavailable', async ({
 
   await openReaderCases(page, appUrl);
 
-  expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(240);
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
+  expect(
+    (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+  ).toBe(240);
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(520);
   expect(problems).toEqual([]);
 });
 
@@ -219,8 +228,12 @@ for (const [name, stored] of [
 
     await openReaderCases(page, appUrl);
 
-    expect((await boxOf(page.getByTestId('folders-pane'))).width).toBe(240);
-    expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(520);
+    expect(
+      (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
+    ).toBe(240);
+    expect(
+      (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+    ).toBe(520);
     expect(problems).toEqual([]);
   });
 }
@@ -234,7 +247,7 @@ test('keeps the folder width while the pane is collapsed', async ({
   const splitter = page.getByTestId('splitter-folders');
 
   await dragBy(page, splitter, 60);
-  expect((await boxOf(folders)).width).toBe(300);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(300);
   await splitter.focus();
   await page.keyboard.press('Enter');
   await expect(folders).toBeHidden();
@@ -247,7 +260,7 @@ test('keeps the folder width while the pane is collapsed', async ({
   await page.keyboard.press('Enter');
 
   await expect(folders).toBeVisible();
-  expect((await boxOf(folders)).width).toBe(300);
+  expect((await boxOf(folders, 'the folders pane')).width).toBe(300);
   expect((await storedLayout(page)).foldersWidth).toBe(300);
 });
 
@@ -276,8 +289,13 @@ test('keeps every pane on screen in a narrower window', async ({
     'offsetWidth',
     240,
   );
-  expect((await boxOf(page.getByTestId('list-pane'))).width).toBe(388);
-  const reader = await boxOf(page.getByTestId('reader-pane'));
+  expect(
+    (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
+  ).toBe(388);
+  const reader = await boxOf(
+    page.getByTestId('reader-pane'),
+    'the reader pane',
+  );
   expect(reader.width).toBe(360);
   expect(reader.x + reader.width).toBe(1000);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
@@ -291,13 +309,13 @@ test('shows one pane at a time below 1000 px', async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 999, height: 900 });
   await expect(page.getByTestId('folders-pane')).toBeHidden();
   await expect(page.getByTestId('reader-pane')).toBeHidden();
-  const list = await boxOf(page.getByTestId('list-pane'));
+  const list = await boxOf(page.getByTestId('list-pane'), 'the list pane');
   expect(list.x).toBe(0);
   expect(list.width).toBe(999);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     999,
   );
-  const status = await boxOf(page.getByTestId('status-bar'));
+  const status = await boxOf(page.getByTestId('status-bar'), 'the status bar');
   expect(status.x + status.width).toBe(999);
 });
 
@@ -306,7 +324,10 @@ test('saves a dragged width when the pointer is released', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  const box = await boxOf(page.getByTestId('splitter-folders'));
+  const box = await boxOf(
+    page.getByTestId('splitter-folders'),
+    'the splitter folders',
+  );
   const x = box.x + box.width / 2;
   const y = box.y + box.height / 2;
   const selection = () =>
@@ -362,8 +383,8 @@ test('shows the app name before an NFC archive name', async ({
     expect(archiveText).toBe(NFD_ROOT_NAME.normalize('NFC'));
     expect(archiveText).not.toBe(NFD_ROOT_NAME);
     const [appBox, archiveBox] = [
-      await boxOf(appName),
-      await boxOf(archiveName),
+      await boxOf(appName, 'the app name'),
+      await boxOf(archiveName, 'the archive name'),
     ];
     expect(appBox.x + appBox.width).toBeLessThanOrEqual(archiveBox.x);
     expect(await readViolations()).toEqual([]);
@@ -382,8 +403,8 @@ test('shows the logo left of the app name', async ({ page, appUrl }) => {
     .poll(() => logo.evaluate((img: HTMLImageElement) => img.naturalWidth))
     .toBeGreaterThan(0);
   const [logoBox, nameBox] = [
-    await boxOf(logo),
-    await boxOf(page.getByTestId('app-name')),
+    await boxOf(logo, 'the app logo'),
+    await boxOf(page.getByTestId('app-name'), 'the app name'),
   ];
   expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(nameBox.x);
   expect(logoBox.height).toBeGreaterThan(8);
@@ -404,10 +425,16 @@ test.describe('message list columns', () => {
       await openReaderCases(page, appUrl);
       const row = rowBySubject(page, 'Plain text note');
       await expect(row).toBeVisible();
-      const box = await boxOf(row);
-      const sender = await boxOf(row.getByTestId('row-sender'));
-      const subject = await boxOf(row.getByTestId('row-subject'));
-      const date = await boxOf(row.getByTestId('row-date'));
+      const box = await boxOf(row, 'the row');
+      const sender = await boxOf(
+        row.getByTestId('row-sender'),
+        'the row sender',
+      );
+      const subject = await boxOf(
+        row.getByTestId('row-subject'),
+        'the row subject',
+      );
+      const date = await boxOf(row.getByTestId('row-date'), 'the row date');
 
       expect(subject.width).toBeGreaterThan(sender.width);
       expect(subject.width).toBeGreaterThan(date.width);
@@ -425,11 +452,17 @@ test.describe('message list columns', () => {
     await openReaderCases(page, appUrl);
     const row = rowBySubject(page, 'Shared message');
     await expect(row).toBeVisible();
-    const box = await boxOf(row);
-    const sender = await boxOf(row.getByTestId('row-sender'));
-    const subject = await boxOf(row.getByTestId('row-subject'));
-    const subjectCell = await boxOf(row.getByTestId('row-subject-cell'));
-    const date = await boxOf(row.getByTestId('row-date'));
+    const box = await boxOf(row, 'the row');
+    const sender = await boxOf(row.getByTestId('row-sender'), 'the row sender');
+    const subject = await boxOf(
+      row.getByTestId('row-subject'),
+      'the row subject',
+    );
+    const subjectCell = await boxOf(
+      row.getByTestId('row-subject-cell'),
+      'the row subject cell',
+    );
+    const date = await boxOf(row.getByTestId('row-date'), 'the row date');
 
     expect(subject.width).toBeGreaterThan(sender.width);
     expect(subject.width).toBeGreaterThan(date.width);
@@ -449,16 +482,20 @@ test.describe('message list columns', () => {
       ['Shared message', 'row-locations'],
     ] as const) {
       const row = rowBySubject(page, subjectText);
-      const subject = await boxOf(row.getByTestId('row-subject'));
-      const mark = await boxOf(row.getByTestId(marker));
-      const date = await boxOf(row.getByTestId('row-date'));
+      const subject = await boxOf(
+        row.getByTestId('row-subject'),
+        'the row subject',
+      );
+      const mark = await boxOf(row.getByTestId(marker), marker);
+      const date = await boxOf(row.getByTestId('row-date'), 'the row date');
       expect(mark.x).toBeGreaterThanOrEqual(subject.x + subject.width);
       expect(mark.x + mark.width).toBeLessThanOrEqual(date.x);
       expect(date.x - (mark.x + mark.width)).toBeLessThanOrEqual(8);
     }
-    const header = await boxOf(page.getByTestId('sort-date'));
+    const header = await boxOf(page.getByTestId('sort-date'), 'the sort date');
     const firstDate = await boxOf(
       rowBySubject(page, 'Plain text note').getByTestId('row-date'),
+      'the date of Plain text note',
     );
     expect(
       Math.abs(header.x + header.width - (firstDate.x + firstDate.width)),
@@ -519,7 +556,7 @@ test.describe('a collapsed reading pane', () => {
       'row-subject',
     );
 
-    const box = await boxOf(subject);
+    const box = await boxOf(subject, 'the row subject');
     await subject.dblclick({ position: { x: 8, y: box.height / 2 } });
 
     await expect(page.getByTestId('reader-pane')).toBeVisible();

@@ -8,10 +8,8 @@ import {
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { createStaticServer } from '../../../scripts/server/staticServer.ts';
-
-export const DIST = fileURLToPath(new URL('../../../dist', import.meta.url));
+import { DIST } from './buildOutput';
 
 export interface DistServer {
   url: string;

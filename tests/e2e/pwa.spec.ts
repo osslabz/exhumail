@@ -2,17 +2,17 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, test as base } from './helpers/fixtures';
+import { expect, SUBPATH_URL, test as base } from './helpers/fixtures';
 import { indexReaderCases, openViaInput } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { DIST, serveDistCopy, type DistServer } from './helpers/distServer';
+import { DIST } from './helpers/buildOutput';
+import { serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
 
-const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 const UPDATE_TEXT = 'A new version of Exhumail is available.';
 
 const test = base.extend<{ distServer: DistServer }>({

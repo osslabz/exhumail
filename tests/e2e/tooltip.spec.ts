@@ -21,6 +21,7 @@ import {
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
+import { boxOf } from './helpers/boxes';
 
 const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
 
@@ -133,8 +134,7 @@ test('stays inside the viewport at the right edge', async ({
 
   const tip = page.getByTestId('tooltip');
   await expect(tip).toBeVisible();
-  const box = await tip.boundingBox();
-  if (!box) throw new Error('tooltip has no box');
+  const box = await boxOf(tip, 'the tooltip');
   expect(box.x + box.width).toBeLessThanOrEqual(1600 - 8);
   expect(box.x).toBeGreaterThanOrEqual(8);
 });
@@ -184,9 +184,9 @@ test('labels the scope clear button', async ({ page, appUrl }) => {
 test('makes the search field at least 36px tall', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  const box = await page.getByTestId('search-box').boundingBox();
+  const box = await boxOf(page.getByTestId('search-box'), 'the search box');
 
-  expect(box?.height).toBeGreaterThanOrEqual(36);
+  expect(box.height).toBeGreaterThanOrEqual(36);
 });
 
 test('shows a truncated folder name on hover', async ({ page, appUrl }) => {
@@ -273,8 +273,7 @@ test('keeps a long folder name inside a narrow window', async ({
 
   const tip = page.getByTestId('tooltip');
   await expect(tip).toHaveText(LONG_FOLDER_NAME);
-  const box = await tip.boundingBox();
-  if (!box) throw new Error('tooltip has no box');
+  const box = await boxOf(tip, 'the tooltip');
   expect(box.x).toBeGreaterThanOrEqual(8);
   expect(box.x + box.width).toBeLessThanOrEqual(390 - 8);
 });

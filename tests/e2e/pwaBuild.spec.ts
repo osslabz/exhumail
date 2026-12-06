@@ -1,5 +1,4 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
 import { readNotice } from '../../build/bundledComponents.ts';
 import {
@@ -7,9 +6,9 @@ import {
   licenseHeadings,
   licensedComponentNames,
 } from './helpers/bundledNotices';
+import { DIST, headPolicy, readDist } from './helpers/buildOutput';
 import { expect, test } from './helpers/fixtures';
 
-const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
 const LICENSES_FILE = 'third-party-licenses.md';
 
 interface ManifestIcon {
@@ -26,16 +25,6 @@ interface Manifest {
 test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chromium');
 });
-
-function readDist(name: string): string {
-  try {
-    return readFileSync(join(DIST, name), 'utf8');
-  } catch (error) {
-    throw new Error(`dist/${name} is missing, run \`npm run build\``, {
-      cause: error,
-    });
-  }
-}
 
 function distFiles(): string[] {
   return readdirSync(DIST, { recursive: true, encoding: 'utf8' })
@@ -104,12 +93,10 @@ test('links the manifest without an inline script', () => {
 
 const HOSTED_POLICY =
   "default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'";
-const FIRST_HEAD_POLICY =
-  /<head>\s*<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/;
 
 for (const entry of ['index.html', 'probe.html']) {
   test(`sets the hosted policy first in the head of ${entry}`, () => {
-    expect(FIRST_HEAD_POLICY.exec(readDist(entry))?.[1]).toBe(HOSTED_POLICY);
+    expect(headPolicy(readDist(entry))).toBe(HOSTED_POLICY);
   });
 }
 

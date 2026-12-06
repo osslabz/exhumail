@@ -12,6 +12,7 @@ import {
   skipFileOriginOutsideChromium,
   test,
 } from './helpers/fixtures';
+import { boxOf } from './helpers/boxes';
 
 skipFileOriginOutsideChromium();
 
@@ -85,9 +86,11 @@ test('shows a folder without mail as an error that says where to look', async ({
   ).toBe('rgb(209, 36, 47)');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(result).toHaveCSS('border-left-color', 'rgb(248, 81, 73)');
-  const resultBox = await result.boundingBox();
-  const dropZoneBox = await page.getByTestId('drop-zone').boundingBox();
-  if (!resultBox || !dropZoneBox) throw new Error('element has no box');
+  const resultBox = await boxOf(result, 'the result');
+  const dropZoneBox = await boxOf(
+    page.getByTestId('drop-zone'),
+    'the drop zone',
+  );
   expect(dropZoneBox.y - (resultBox.y + resultBox.height)).toBeGreaterThan(8);
   const help = page.getByTestId('folder-help');
   await expect(help).toHaveAttribute('open', '');

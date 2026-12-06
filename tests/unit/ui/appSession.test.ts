@@ -3,9 +3,9 @@ import type * as Comlink from 'comlink';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanResult } from '../../../src/core/archive/model.ts';
 import { scanFingerprint } from '../../../src/core/archive/scanFingerprint.ts';
-import { describeError } from '../../../src/core/errors.ts';
+import { describeError, EngineLoadError } from '../../../src/core/errors.ts';
 import { elementAt } from '../../../src/core/indexedAccess.ts';
-import { AppSession } from '../../../src/ui/appSession.ts';
+import { AppSession, ENGINE_NOT_LOADED } from '../../../src/ui/appSession.ts';
 import {
   listArchives,
   saveArchive,
@@ -226,6 +226,32 @@ describe('AppSession', () => {
         reason: describeError(error),
         hadStarted: false,
       });
+    });
+
+    it('says plainly that the search engine did not load and logs the detail', async () => {
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const sent = new EngineLoadError('RuntimeError: Aborted(NetworkError)');
+      // Comlink hands the page a plain Error with the name and message of the one thrown.
+      const received = Object.assign(new Error(sent.message), {
+        name: sent.name,
+      });
+      const { session } = sessionWith(
+        fakeWorker({ initStorage: () => Promise.reject(received) }),
+      );
+
+      await session.start();
+
+      expect(session.state.view).toEqual({
+        kind: 'startup-error',
+        reason: ENGINE_NOT_LOADED,
+        hadStarted: false,
+      });
+      expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+        'The search engine did not load:',
+        'EngineLoadError: RuntimeError: Aborted(NetworkError)',
+      );
     });
 
     it('stays on starting while the worker never answers', async () => {

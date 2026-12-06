@@ -42,6 +42,12 @@ export class InvalidSchemaVersionError extends ExhumailError {
   }
 }
 
+/** The SQLite engine did not load, so the app cannot start. */
+export class EngineLoadError extends ExhumailError {
+  // Class names are mangled in the production bundle; the literal still matches across the worker boundary.
+  override readonly name = 'EngineLoadError';
+}
+
 export class QueryTooComplexError extends ExhumailError {
   // Class names are mangled in the production bundle; the literal still matches across the worker boundary.
   override readonly name = 'QueryTooComplexError';

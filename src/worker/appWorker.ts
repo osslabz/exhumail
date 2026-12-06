@@ -1,5 +1,6 @@
 import * as Comlink from 'comlink';
 import { detectArchive } from '../core/archive/detectArchive';
+import { describeErrorForLog, EngineLoadError } from '../core/errors';
 import { parseMessage } from '../core/parse/parseMessage';
 import { MAILBOX_FORMATS } from '../core/readers/mailboxFormats';
 import { initSqliteModule } from './sqliteModule';
@@ -20,7 +21,9 @@ import { installStoragePool, STORAGE_POOL_NAME } from './storagePool';
 import { transferMessage } from './transferMessage';
 
 async function startStorage() {
-  const sqlite3 = await initSqliteModule();
+  const sqlite3 = await initSqliteModule().catch((error: unknown) => {
+    throw new EngineLoadError(describeErrorForLog(error), { cause: error });
+  });
   return { sqlite3, ...(await installStoragePool(sqlite3, STORAGE_POOL_NAME)) };
 }
 

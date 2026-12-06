@@ -1,6 +1,6 @@
 import type * as Comlink from 'comlink';
 import type { ScanResult } from '../core/archive/model';
-import { describeError } from '../core/errors';
+import { describeError, describeErrorForLog } from '../core/errors';
 import type { AppWorkerApi, FolderSource, StorageStatus } from '../worker/api';
 import type { FolderUnavailable } from './archive/folderUnavailable';
 import {
@@ -24,6 +24,8 @@ import type {
   WorkerConnection,
   WorkerFailedError,
 } from './workerConnection';
+
+export const ENGINE_NOT_LOADED = 'Its search engine did not load. Try again.';
 
 export type OpenStorage = Exclude<StorageStatus, { mode: 'locked' }>;
 
@@ -76,6 +78,15 @@ type ArchiveParts = Omit<
   Extract<AppView, { kind: 'archive' }>,
   'kind' | 'openCount'
 >;
+
+// Matched by name: the error crossed the worker boundary as a plain Error. The engine's own text goes to the console.
+function startFailureReason(error: unknown): string {
+  if (!(error instanceof Error) || error.name !== 'EngineLoadError') {
+    return describeError(error);
+  }
+  console.error('The search engine did not load:', describeErrorForLog(error));
+  return ENGINE_NOT_LOADED;
+}
 
 // Remembered archives are a convenience: without IndexedDB the start screen still works.
 async function listArchivesOrEmpty(): Promise<ArchiveRecord[]> {
@@ -148,7 +159,7 @@ export class AppSession implements StateSource<AppState> {
       }
     } catch (error) {
       if (!this.isCurrent(connection)) return;
-      this.store.update({ view: this.errorView(describeError(error)) });
+      this.store.update({ view: this.errorView(startFailureReason(error)) });
     }
   }
 

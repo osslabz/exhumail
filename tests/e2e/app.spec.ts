@@ -136,13 +136,14 @@ test('shows a startup error when the SQLite WASM cannot load', async ({
   });
   await page.route('**/sqlite3*.wasm', (route) => route.abort());
   await page.goto('/');
-  const error = page.getByTestId('startup-error');
-  await expect(error).toBeVisible({ timeout: 10_000 });
-  await expect(error).toContainText('Exhumail could not start:');
-  await expect(page.getByText('Starting')).toBeHidden();
-  expect(consoleErrors.join('\n')).toMatch(
-    /sqlite3.*\.wasm|wasm|Failed to fetch|NetworkError|aborted/i,
+  await expect(page.getByTestId('startup-error')).toHaveText(
+    'Exhumail could not start: Its search engine did not load. Try again.',
+    { timeout: 10_000 },
   );
+  await expect(page.getByText('Starting')).toBeHidden();
+  await expect
+    .poll(() => consoleErrors.join('\n'))
+    .toMatch(/The search engine did not load: EngineLoadError: .*Aborted\(/);
 });
 
 // Aborting the worker script stands in for a worker that fails to load.

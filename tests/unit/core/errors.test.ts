@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   describeError,
   describeErrorForLog,
+  EngineLoadError,
   FormatError,
   NO_ERROR_DETAILS,
 } from '../../../src/core/errors.ts';
@@ -64,5 +65,11 @@ describe('describeErrorForLog', () => {
     expect(describeErrorForLog('boom')).toBe('boom');
     expect(describeErrorForLog(undefined)).toBe('undefined');
     expect(describeErrorForLog({ reason: 'boom' })).toBe('[object Object]');
+  });
+});
+
+describe('EngineLoadError', () => {
+  it('keeps its name, which the page matches across the worker boundary', () => {
+    expect(new EngineLoadError('x').name).toBe('EngineLoadError');
   });
 });

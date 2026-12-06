@@ -1,4 +1,9 @@
-import type { BrowserContext, FrameLocator, Page } from '@playwright/test';
+import {
+  expect,
+  type BrowserContext,
+  type FrameLocator,
+  type Page,
+} from '@playwright/test';
 import {
   PIXEL_PNG_BASE64,
   REMOTE_ORIGIN,
@@ -29,6 +34,32 @@ export async function routeRemoteContent(
     }
   });
   return { count: (path) => counts.get(path) ?? 0 };
+}
+
+// Chromium and WebKit run no rAF in a frame without allow-scripts; the frame renders in the page's update.
+export async function waitForTwoRenders(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+}
+
+let barriers = 0;
+
+/** Waits for two renders, then for a request of our own to reach the route; a frame request after that goes unseen. */
+export async function settleRemoteRequests(
+  page: Page,
+  remote: RemoteRequests,
+): Promise<void> {
+  await waitForTwoRenders(page);
+  barriers += 1;
+  const path = `/barrier-${barriers}.png`;
+  await page.evaluate((url) => {
+    new Image().src = url;
+  }, `${REMOTE_ORIGIN}${path}`);
+  await expect.poll(() => remote.count(path)).toBe(1);
 }
 
 export async function injectMessageFrame(

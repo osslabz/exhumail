@@ -12,6 +12,8 @@ import { expect, test } from './helpers/fixtures';
 import {
   injectMessageFrame,
   routeRemoteContent,
+  settleRemoteRequests,
+  type RemoteRequests,
 } from './helpers/remoteContent';
 import { sanitizerBundle } from './helpers/sanitizerBundle';
 
@@ -27,6 +29,7 @@ interface Rendered {
 
 /** Remote requests by vector name, filled by `render`. */
 const requests = new Map<string, number>();
+let remote: RemoteRequests;
 
 interface RenderOptions {
   allowRemoteImages: boolean;
@@ -58,7 +61,7 @@ async function render(
   await page.evaluate(() => document.getElementById('spike-frame')?.remove());
   const frame = await injectMessageFrame(page, messageDocument(parts, options));
   await expect(frame.locator('body')).toBeAttached();
-  await page.waitForTimeout(600);
+  await settleRemoteRequests(page, remote);
   return { parts, frame };
 }
 
@@ -69,7 +72,7 @@ test.beforeEach(async ({ page, appUrl }) => {
   });
   await page.goto(appUrl);
   await expect(page.getByTestId('storage-mode')).toBeVisible();
-  await routeRemoteContent(page);
+  remote = await routeRemoteContent(page);
   await page.addScriptTag({ content: await sanitizerBundle() });
 });
 

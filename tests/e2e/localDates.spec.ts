@@ -2,9 +2,13 @@ import type { Page } from '@playwright/test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openViaInput, waitForIndex } from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeNewYearArchive } from './generatedArchives';
+import { openViaInput, waitForIndex } from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import { writeNewYearArchive } from './helpers/generatedArchives';
 
 skipFileOriginOutsideChromium();
 

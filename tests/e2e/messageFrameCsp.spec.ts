@@ -4,9 +4,16 @@ import {
   REMOTE_ORIGIN,
 } from '../../scripts/fixtures/remoteContent';
 import { messageDocument } from '../../src/ui/reader/messageDocument';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { injectMessageFrame, routeRemoteContent } from './remoteContent';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import {
+  injectMessageFrame,
+  routeRemoteContent,
+} from './helpers/remoteContent';
 
 skipFileOriginOutsideChromium();
 

@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { ProbeReport } from '../../src/probe/report';
 import { defined } from '../unit/helpers/defined';
-import { expect, SINGLE_FILE_PATH, test } from './fixtures';
+import { expect, SINGLE_FILE_PATH, test } from './helpers/fixtures';
 
 const PROBE_OUTPUT_DIR = fileURLToPath(
   new URL('../../test-results/probe/', import.meta.url),

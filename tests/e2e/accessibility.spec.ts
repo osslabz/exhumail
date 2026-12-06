@@ -10,24 +10,24 @@ import {
   openIndexDetails,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
 import {
   expect,
   skipFileOriginOutsideChromium,
   test as base,
-} from './fixtures';
+} from './helpers/fixtures';
 import {
   MANY_FOLDERS,
   READER_EDGE_SUBJECTS,
   writeManyFolderArchive,
   writeReaderEdgeArchive,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 import {
   openReaderCases,
   rememberWithoutIndex,
   reopenFromIndex,
-} from './rememberedRecords';
+} from './helpers/rememberedRecords';
 
 const test = base.extend<{ parentDir: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument

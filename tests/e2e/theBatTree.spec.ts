@@ -3,19 +3,23 @@ import {
   openIndexDetails,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
   stubDirectoryPicker,
-} from './opfsFolder';
+} from './helpers/opfsFolder';
 import {
   THEBAT_MAILBOX_COUNT,
   THEBAT_ROOT_NAME,
   writeTheBatTree,
-} from './theBatTree';
+} from './helpers/theBatTree';
 
 skipFileOriginOutsideChromium();
 

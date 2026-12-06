@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, test } from './fixtures';
-import { expectIndexGone } from './rememberedRecords';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import { expect, test } from './helpers/fixtures';
+import { expectIndexGone } from './helpers/rememberedRecords';
 
 test.skip(({ origin }) => origin !== 'file');
 

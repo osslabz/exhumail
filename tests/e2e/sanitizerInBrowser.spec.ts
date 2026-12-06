@@ -8,9 +8,16 @@ import {
   messageDocument,
 } from '../../src/ui/reader/messageDocument';
 import type { SanitizedHtml } from '../../src/ui/reader/sanitizeMessageHtml';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { injectMessageFrame, routeRemoteContent } from './remoteContent';
-import { sanitizerBundle } from './sanitizerBundle';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import {
+  injectMessageFrame,
+  routeRemoteContent,
+} from './helpers/remoteContent';
+import { sanitizerBundle } from './helpers/sanitizerBundle';
 
 skipFileOriginOutsideChromium();
 // bypassCSP also turns off the frame's meta policy, so these tests measure the sanitizer alone.

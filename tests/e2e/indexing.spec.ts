@@ -10,21 +10,25 @@ import {
   openIndexDetails,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
   stubDirectoryPicker,
-} from './opfsFolder';
+} from './helpers/opfsFolder';
 import {
   MANY_FOLDERS,
   writeLargeArchive,
   writeLargeMailboxArchive,
   writeManyFolderArchive,
   writeProblemArchive,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 
 const LARGE_ARCHIVE_MESSAGES = 5000;
 const INDEX_TIMEOUT_MS = 120_000;

@@ -2,8 +2,8 @@ import type { BrowserContext, FrameLocator, Page } from '@playwright/test';
 import {
   PIXEL_PNG_BASE64,
   REMOTE_ORIGIN,
-} from '../../scripts/fixtures/remoteContent';
-import { MESSAGE_FRAME_SANDBOX } from '../../src/ui/reader/messageDocument';
+} from '../../../scripts/fixtures/remoteContent';
+import { MESSAGE_FRAME_SANDBOX } from '../../../src/ui/reader/messageDocument';
 
 export interface RemoteRequests {
   count(path: string): number;

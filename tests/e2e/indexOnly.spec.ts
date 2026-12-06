@@ -7,19 +7,23 @@ import {
   openViaInput,
   readFolderOutline,
   waitForIndex,
-} from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,
   writeLargeArchive,
   writeReaderEdgeArchive,
   writeSameNamedFolders,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
   stubDirectoryPicker,
-} from './opfsFolder';
+} from './helpers/opfsFolder';
 import {
   archiveParam,
   keepsIndex,
@@ -29,7 +33,7 @@ import {
   readRecords,
   rememberWithoutIndex,
   reopenFromIndex,
-} from './rememberedRecords';
+} from './helpers/rememberedRecords';
 
 skipFileOriginOutsideChromium();
 

@@ -1,8 +1,12 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { describeStorageMode } from '../../src/ui/storage/storageModeText.ts';
-import { collectCspViolations } from './cspViolations';
-import { dropFileOn, reportsDropEffect } from './fileDrop';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 skipFileOriginOutsideChromium();
 

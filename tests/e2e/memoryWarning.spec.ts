@@ -9,8 +9,12 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FIXTURE_DIRS, openViaInput } from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { FIXTURE_DIRS, openViaInput } from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 const LARGE_MAILBOX_BYTES = 1_100_000_000;
 const MESSAGE_COUNT = 1000;

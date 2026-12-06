@@ -3,10 +3,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../src/ui/layout/paneLayout';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { NFD_ROOT_NAME, writeNfdNamedArchive } from './generatedArchives';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import {
+  NFD_ROOT_NAME,
+  writeNfdNamedArchive,
+} from './helpers/generatedArchives';
 
 skipFileOriginOutsideChromium();
 

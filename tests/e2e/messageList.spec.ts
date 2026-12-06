@@ -7,8 +7,8 @@ import {
   openViaInput,
   readFolderOutline,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
 import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
 import { defined } from '../unit/helpers/defined';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -26,9 +26,13 @@ import {
   writeLongSubjectCopyArchive,
   writeReaderEdgeArchive,
   writeUnreadDeletedArchive,
-} from './generatedArchives';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { tokenColor } from './themeTokens';
+} from './helpers/generatedArchives';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import { tokenColor } from './helpers/themeTokens';
 
 skipFileOriginOutsideChromium();
 

@@ -6,8 +6,8 @@ import {
   componentsMissingFrom,
   licenseHeadings,
   licensedComponentNames,
-} from './bundledNotices';
-import { expect, test } from './fixtures';
+} from './helpers/bundledNotices';
+import { expect, test } from './helpers/fixtures';
 
 const DIST = fileURLToPath(new URL('../../dist', import.meta.url));
 const LICENSES_FILE = 'third-party-licenses.md';

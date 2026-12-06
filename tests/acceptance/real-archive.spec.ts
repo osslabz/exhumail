@@ -18,8 +18,8 @@ import {
   scrollGeometry,
   scrollTopForRow,
 } from '../../src/ui/list/scrollGeometry';
-import { openIndexDetails } from '../e2e/archiveFixtures';
-import { collectCspViolations } from '../e2e/cspViolations';
+import { openIndexDetails } from '../e2e/helpers/archiveFixtures';
+import { collectCspViolations } from '../e2e/helpers/cspViolations';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';

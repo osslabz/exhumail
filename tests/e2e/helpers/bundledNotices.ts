@@ -1,9 +1,9 @@
 import {
   bundledComponents,
   componentNotice,
-} from '../../build/bundledComponents.ts';
-import type { BuildFlavor } from '../../src/buildFlavor.ts';
-import { capture } from '../../src/core/indexedAccess.ts';
+} from '../../../build/bundledComponents.ts';
+import type { BuildFlavor } from '../../../src/buildFlavor.ts';
+import { capture } from '../../../src/core/indexedAccess.ts';
 
 export function licensedComponentNames(flavor: BuildFlavor): string[] {
   return bundledComponents(flavor)

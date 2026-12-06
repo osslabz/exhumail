@@ -4,10 +4,14 @@ import {
   openViaInput,
   readFolderOutline,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { dropFileOn, reportsDropEffect } from './fileDrop';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 skipFileOriginOutsideChromium();
 

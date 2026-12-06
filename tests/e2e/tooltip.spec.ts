@@ -9,13 +9,17 @@ import {
   folderRow,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   LONG_FOLDER_NAME,
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 
 const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
 

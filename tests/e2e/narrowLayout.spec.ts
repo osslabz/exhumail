@@ -10,13 +10,17 @@ import {
   openIndexDetails,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   UNBROKEN_FOLDER_NAME,
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 
 let tempDir: string;
 

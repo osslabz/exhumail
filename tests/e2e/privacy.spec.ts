@@ -1,6 +1,10 @@
 import type { Page, Request } from '@playwright/test';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { expect, test } from './fixtures';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   type FolderAccessCall,
@@ -8,7 +12,7 @@ import {
   recordFolderAccess,
   setPickerTarget,
   stubDirectoryPicker,
-} from './opfsFolder';
+} from './helpers/opfsFolder';
 
 const NETWORK_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
 const APP_WORKER_SCRIPT = /\/assets\/appWorker-[^/]+\.js$/;

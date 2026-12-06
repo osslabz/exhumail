@@ -4,8 +4,8 @@ import {
   componentsMissingFrom,
   licenseHeadings,
   licensedComponentNames,
-} from './bundledNotices';
-import { expect, SINGLE_FILE_PATH, test } from './fixtures';
+} from './helpers/bundledNotices';
+import { expect, SINGLE_FILE_PATH, test } from './helpers/fixtures';
 
 function readSingleEntry(entry: string): string {
   try {

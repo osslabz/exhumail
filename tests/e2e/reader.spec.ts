@@ -16,9 +16,13 @@ import {
   folderRow,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,
   RTL_ATTACHMENT,
@@ -33,16 +37,16 @@ import {
   writeProblemArchive,
   writeReaderEdgeArchive,
   writeTwoMessageArchive,
-} from './generatedArchives';
+} from './helpers/generatedArchives';
 import {
   copyFixtureToOpfs,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
   writeOpfsFile,
-} from './opfsFolder';
-import { routeRemoteContent } from './remoteContent';
-import { tokenColor } from './themeTokens';
+} from './helpers/opfsFolder';
+import { routeRemoteContent } from './helpers/remoteContent';
+import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../unit/helpers/defined';
 
 skipFileOriginOutsideChromium();

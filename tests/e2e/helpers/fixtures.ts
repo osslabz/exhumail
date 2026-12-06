@@ -4,7 +4,7 @@ import { test as base } from '@playwright/test';
 export type Origin = 'http' | 'file';
 
 export const SINGLE_FILE_PATH = fileURLToPath(
-  new URL('../../dist-single/index.html', import.meta.url),
+  new URL('../../../dist-single/index.html', import.meta.url),
 );
 
 export const test = base.extend<{ appUrl: string }, { origin: Origin }>({

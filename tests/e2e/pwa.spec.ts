@@ -2,12 +2,16 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, test as base } from './fixtures';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { DIST, serveDistCopy, type DistServer } from './distServer';
-import { writeLargeArchive } from './generatedArchives';
-import { routeRemoteContent } from './remoteContent';
+import { expect, test as base } from './helpers/fixtures';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import { DIST, serveDistCopy, type DistServer } from './helpers/distServer';
+import { writeLargeArchive } from './helpers/generatedArchives';
+import { routeRemoteContent } from './helpers/remoteContent';
 import { defined } from '../unit/helpers/defined';
 
 const SUBPATH_URL = 'http://localhost:8086/exhumail/';

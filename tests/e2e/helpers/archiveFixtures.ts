@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 
 const fixtureDir = (name: string) =>
-  fileURLToPath(new URL(`../../fixtures/${name}`, import.meta.url));
+  fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url));
 
 export const FIXTURE_DIRS = {
   thunderbird: fixtureDir('thunderbird-profile'),

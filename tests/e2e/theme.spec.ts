@@ -1,7 +1,15 @@
 import type { Page } from '@playwright/test';
-import { collectCspViolations } from './cspViolations';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 skipFileOriginOutsideChromium();
 

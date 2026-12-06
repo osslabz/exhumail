@@ -8,21 +8,24 @@ import {
   openViaInput,
   readFolderOutline,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
 import { defined } from '../unit/helpers/defined';
 import {
   expect,
   skipFileOriginOutsideChromium,
   test as base,
-} from './fixtures';
-import { twoMessageMailbox, writeSameNamedFolders } from './generatedArchives';
+} from './helpers/fixtures';
+import {
+  twoMessageMailbox,
+  writeSameNamedFolders,
+} from './helpers/generatedArchives';
 import {
   copyFixtureToOpfs,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
-} from './opfsFolder';
+} from './helpers/opfsFolder';
 import {
   archiveParam,
   gotoArchive,
@@ -30,7 +33,7 @@ import {
   readRecords,
   rememberWithoutIndex,
   setLastOpened,
-} from './rememberedRecords';
+} from './helpers/rememberedRecords';
 
 const test = base.extend<{ parentDir: string }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument

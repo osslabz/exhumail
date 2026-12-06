@@ -4,10 +4,14 @@ import {
   folderItem,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
 import { defined } from '../unit/helpers/defined';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 skipFileOriginOutsideChromium();
 

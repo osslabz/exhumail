@@ -1,9 +1,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { simpleMessage } from '../../scripts/fixtures/mbox';
-import { tbbFile, tbiFile } from '../../scripts/fixtures/tbb';
-import { writeFixtureTree } from '../../scripts/fixtures/writeFixtureTree';
+import { simpleMessage } from '../../../scripts/fixtures/mbox';
+import { tbbFile, tbiFile } from '../../../scripts/fixtures/tbb';
+import { writeFixtureTree } from '../../../scripts/fixtures/writeFixtureTree';
 
 export const THEBAT_ROOT_NAME = 'bat-root';
 

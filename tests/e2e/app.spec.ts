@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures';
-import { collectCspViolations } from './cspViolations';
+import { expect, test } from './helpers/fixtures';
+import { collectCspViolations } from './helpers/cspViolations';
 import { poolLockName, STORAGE_POOL_NAME } from '../../src/worker/storagePool';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';

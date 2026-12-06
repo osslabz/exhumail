@@ -1,6 +1,14 @@
 import type { Page } from '@playwright/test';
-import { FIXTURE_DIRS, openViaInput, waitForIndex } from './archiveFixtures';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  FIXTURE_DIRS,
+  openViaInput,
+  waitForIndex,
+} from './helpers/archiveFixtures';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
 
 skipFileOriginOutsideChromium();
 

@@ -2,7 +2,7 @@ import {
   sanitizeMessageHtml,
   type SanitizedHtml,
   type SanitizeOptions,
-} from '../../src/ui/reader/sanitizeMessageHtml';
+} from '../../../src/ui/reader/sanitizeMessageHtml';
 
 export interface BrowserSanitizer {
   sanitize(

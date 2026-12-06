@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { mboxFile, simpleMessage } from '../../scripts/fixtures/mbox';
+import { mboxFile, simpleMessage } from '../../../scripts/fixtures/mbox';
 
 const PADDING_HEADER_LINES = 2_200;
 const PADDING_HEADER_VALUE = 'a'.repeat(1_000);

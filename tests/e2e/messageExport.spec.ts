@@ -10,10 +10,14 @@ import {
   folderRow,
   openViaInput,
   waitForIndex,
-} from './archiveFixtures';
-import { collectCspViolations } from './cspViolations';
-import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
-import { writeProblemArchive } from './generatedArchives';
+} from './helpers/archiveFixtures';
+import { collectCspViolations } from './helpers/cspViolations';
+import {
+  expect,
+  skipFileOriginOutsideChromium,
+  test,
+} from './helpers/fixtures';
+import { writeProblemArchive } from './helpers/generatedArchives';
 import { defined } from '../unit/helpers/defined';
 
 skipFileOriginOutsideChromium();

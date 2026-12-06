@@ -222,6 +222,13 @@ async function readTbbMessages(
       if (headerLength < TBB_MIN_RECORD_HEADER_LENGTH || end > size) {
         return null;
       }
+      // Checked before the message is read, so a damaged length never reads up to the whole file.
+      if (
+        end < size &&
+        !(await bytesAt(end, TBB_RECORD_MAGIC.length)).equals(TBB_RECORD_MAGIC)
+      ) {
+        return null;
+      }
       const text = (await bytesAt(offset + headerLength, length)).toString(
         'latin1',
       );

@@ -33,6 +33,7 @@ const PROGRESS_INTERVAL_MS = 30_000;
 const KEY_STEPS = 5;
 const DATE_ROWS = 10;
 const BOUNDED_MS = 5000;
+const POLL_MS = 100;
 const OUTCOME_TIMEOUT_MS = 5 * 60 * 1000;
 
 // Chromium keeps OPFS in memory in Playwright's default context, which is too slow and too big for real archives.
@@ -202,18 +203,14 @@ async function readFolderCounts(
   deleted: DeletedMessages,
   oracle: OracleFolder[],
 ): Promise<FolderReading> {
-  let reading: FolderReading = { deleted, rows: [], oracle };
-  await expect
-    .poll(
-      async () => {
-        reading = { deleted, rows: await readFolderRows(page), oracle };
-        return folderMismatches(reading).length;
-      },
-      { timeout: BOUNDED_MS },
-    )
-    .toBe(0)
-    .catch(() => undefined);
-  return reading;
+  const settledBy = Date.now() + BOUNDED_MS;
+  for (;;) {
+    const reading = { deleted, rows: await readFolderRows(page), oracle };
+    if (folderMismatches(reading).length === 0 || Date.now() > settledBy) {
+      return reading;
+    }
+    await page.waitForTimeout(POLL_MS);
+  }
 }
 
 async function closeIndexDetails(details: Locator): Promise<void> {
@@ -760,11 +757,11 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
     statuses: window.statusTexts,
   }));
   // The run shows this until its first report.
-  const progressReports = texts.filter(
+  const progressTexts = texts.filter(
     (text) => text.trim() !== 'Indexing…',
   ).length;
   return {
-    reopen: { indexSeconds, progressReports },
+    reopen: { indexSeconds, progressTexts },
     sameArchive,
     observedCompletion: statuses.includes('Index complete.'),
   };
@@ -921,7 +918,7 @@ test('opens, indexes, samples and searches a real archive', async ({
   expect(result.cspViolations).toBe(0);
   expect(sameArchive, 'reopened the same archive').toBe(true);
   expect(observedCompletion, 'the reopen observer saw the status').toBe(true);
-  expect(result.reopen.progressReports, 'progress reports on reopen').toBe(0);
+  expect(result.reopen.progressTexts, 'progress texts on reopen').toBe(0);
   expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
   const copies = oracle.reduce(
     (sum, { messages }) => sum + (messages?.length ?? 0),

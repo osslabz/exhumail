@@ -4,9 +4,8 @@ export interface AcceptanceResult {
   browser: string;
   mailboxes: { app: number; oracle: number };
   folders: number;
-  /** Per-folder counts of the index details against the oracle, with deleted messages hidden and shown. */
+  /** Index details against the oracle per folder: `app` and `oracle` are the folders each side lists, the rest sum the readings with deleted messages hidden and shown. */
   folderCounts: {
-    /** Folders each side lists. */
     app: number;
     oracle: number;
     compared: number;
@@ -20,8 +19,8 @@ export interface AcceptanceResult {
     sourceViews: number;
     errors: Record<string, number>;
   };
-  /** Closing and reopening the same folder: every progress report of that run names a mailbox it reads. */
-  reopen: { indexSeconds: number; progressReports: number };
+  /** Closing and reopening the same folder: the distinct progress texts of that run, each naming a mailbox it reads. */
+  reopen: { indexSeconds: number; progressTexts: number };
   /** Rows marked `×n` against the copies the reader lists. */
   dedup: { checked: number; mismatched: number };
   cspViolations: number;
@@ -92,8 +91,8 @@ const COLUMNS: { header: string; cell: (r: AcceptanceResult) => string }[] = [
   { header: 'Index s', cell: (r) => String(r.timings.indexSeconds) },
   { header: 'Reopen s', cell: (r) => String(r.reopen.indexSeconds) },
   {
-    header: 'Reopen progress reports',
-    cell: (r) => String(r.reopen.progressReports),
+    header: 'Reopen progress texts',
+    cell: (r) => String(r.reopen.progressTexts),
   },
   {
     header: 'Open p50/p95 ms',

@@ -6,7 +6,11 @@
   import { highlightSegments } from '../reader/textSegments';
   import { countLabel } from '../text/countLabel';
   import { formatListDate, formatLongDate, isoDate } from '../text/formatDate';
-  import { dateSortAfterClick } from './listSort';
+  import {
+    headerActionLabel,
+    headerSortState,
+    sortAfterHeaderClick,
+  } from './listSort';
   import type { EmptyListDescription } from './emptyList';
   import type { ListMove } from './listNavigation';
   import {
@@ -90,13 +94,9 @@
   const dateDirection = $derived(
     sort === 'newest' || sort === 'oldest' ? sort : 'none',
   );
-  const dateLabel = $derived(
-    {
-      newest: 'Sort by date, newest first',
-      oldest: 'Sort by date, oldest first',
-      none: 'Sort by date',
-    }[dateDirection],
-  );
+  const senderSort = $derived(headerSortState('sender', sort));
+  const subjectSort = $derived(headerSortState('subject', sort));
+  const dateSort = $derived(headerSortState('date', sort));
   const activeDescendant = $derived(
     selectedId !== null && indices.some((i) => rowAt(i)?.id === selectedId)
       ? `message-row-${selectedId}`
@@ -227,6 +227,12 @@
   }
 </script>
 
+{#snippet sortArrow(state: 'ascending' | 'descending' | undefined)}
+  {#if state}
+    <span aria-hidden="true">{state === 'ascending' ? '↑' : '↓'}</span>
+  {/if}
+{/snippet}
+
 <div
   class="list"
   aria-busy={list.busy}
@@ -279,36 +285,58 @@
   >
     {announcement}
   </div>
-  <div class="columns muted">
-    <span></span>
-    <span>From</span>
-    <span class="subject-heading">
-      Subject
-      {#if ranked}
+  <div class="columns muted" role="table" aria-label="Message columns">
+    <div class="header-row" role="row">
+      <span aria-hidden="true"></span>
+      <span class="heading" role="columnheader" aria-sort={senderSort}>
         <button
           type="button"
           class="quiet compact"
-          data-testid="sort-relevance"
-          aria-pressed={sort === 'relevance'}
-          onclick={() => onSort('relevance')}
+          data-testid="sort-sender"
+          aria-label={headerActionLabel('sender', sort)}
+          onclick={() => onSort(sortAfterHeaderClick('sender', sort))}
         >
-          Relevance
+          From
+          {@render sortArrow(senderSort)}
         </button>
-      {/if}
-    </span>
-    <button
-      type="button"
-      class="quiet compact date-heading"
-      data-testid="sort-date"
-      data-direction={dateDirection}
-      aria-label={dateLabel}
-      onclick={() => onSort(dateSortAfterClick(sort))}
-    >
-      Date
-      {#if dateDirection !== 'none'}
-        <span aria-hidden="true">{dateDirection === 'newest' ? '↓' : '↑'}</span>
-      {/if}
-    </button>
+      </span>
+      <span class="heading" role="columnheader" aria-sort={subjectSort}>
+        <button
+          type="button"
+          class="quiet compact"
+          data-testid="sort-subject"
+          aria-label={headerActionLabel('subject', sort)}
+          onclick={() => onSort(sortAfterHeaderClick('subject', sort))}
+        >
+          Subject
+          {@render sortArrow(subjectSort)}
+        </button>
+        {#if ranked}
+          <button
+            type="button"
+            class="quiet compact"
+            data-testid="sort-relevance"
+            aria-pressed={sort === 'relevance'}
+            onclick={() => onSort('relevance')}
+          >
+            Relevance
+          </button>
+        {/if}
+      </span>
+      <span class="date-heading" role="columnheader" aria-sort={dateSort}>
+        <button
+          type="button"
+          class="quiet compact"
+          data-testid="sort-date"
+          data-direction={dateDirection}
+          aria-label={headerActionLabel('date', sort)}
+          onclick={() => onSort(sortAfterHeaderClick('date', sort))}
+        >
+          Date
+          {@render sortArrow(dateSort)}
+        </button>
+      </span>
+    </div>
   </div>
   {#if list.total === 0}
     <div class="empty">
@@ -539,14 +567,29 @@
     font-weight: 600;
   }
 
-  .subject-heading {
+  /* The header row adds no box, so its cells stay on the grid of the rows. */
+  .header-row {
+    display: contents;
+  }
+
+  .heading,
+  .date-heading {
     display: flex;
     gap: 0.5rem;
     align-items: center;
+    min-width: 0;
+  }
+
+  /* Each label starts where its column's text starts in the rows. */
+  .heading > button:first-child {
+    padding-left: 0;
   }
 
   .date-heading {
     justify-content: flex-end;
+  }
+
+  .date-heading > button {
     padding-right: 0;
   }
 

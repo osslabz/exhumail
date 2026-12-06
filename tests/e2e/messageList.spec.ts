@@ -414,8 +414,10 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
 
   await expect(byRelevance).toHaveCount(0);
   await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await expect(byDate).toHaveAccessibleName('Date, sort oldest first');
   await byDate.click();
   await expect(byDate).toHaveAttribute('data-direction', 'oldest');
+  await expect(byDate).toHaveAccessibleName('Date, sort newest first');
   await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
     'Bulk message 0001',
   );
@@ -447,6 +449,49 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
   await expect(row(page, 1).getByTestId('row-subject')).toHaveText(
     'Plain text note',
   );
+});
+
+test('sorts by sender and subject from the column headers', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const from = page.getByRole('button', { name: /^From, sort/ });
+  const fromHeader = page.getByRole('columnheader', { name: /^From/ });
+
+  await expect(from).toHaveAccessibleName('From, sort A to Z');
+  await from.click();
+  await expect(fromHeader).toHaveAttribute('aria-sort', 'ascending');
+  await expect(row(page, 0).getByTestId('row-sender')).toHaveText(
+    'Ada Example',
+  );
+  await expect(from).toHaveAccessibleName('From, sort Z to A');
+  await from.click();
+  await expect(fromHeader).toHaveAttribute('aria-sort', 'descending');
+  await expect(row(page, 0).getByTestId('row-sender')).toHaveText(
+    'Jürgen Müller',
+  );
+
+  const subject = page.getByRole('button', { name: /^Subject, sort/ });
+  await subject.click();
+  await expect(fromHeader).not.toHaveAttribute('aria-sort');
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Archived only',
+  );
+  await subject.click();
+  await expect(row(page, 0).getByTestId('row-subject')).toHaveText(
+    'Shared message',
+  );
+
+  await search(page, 'Stromrechnung');
+  await expect(page.getByTestId('sort-relevance')).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await page.getByTestId('sort-relevance').click();
+  await expect(
+    page.getByRole('columnheader', { name: /^Subject/ }),
+  ).not.toHaveAttribute('aria-sort');
 });
 
 test('collapses folders and remembers it', async ({ page, appUrl }) => {

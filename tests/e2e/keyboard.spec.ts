@@ -206,7 +206,7 @@ test('moves between panes with Tab', async ({ page, appUrl }) => {
 
   await page.locator('[role="treeitem"][aria-selected="true"]').focus();
   const visited: (string | null | undefined)[] = [];
-  for (let step = 0; step < 6; step++) {
+  for (let step = 0; step < 8; step++) {
     await page.keyboard.press('Tab');
     visited.push(await activeTestId(page));
   }
@@ -214,6 +214,8 @@ test('moves between panes with Tab', async ({ page, appUrl }) => {
   expect(visited).toEqual([
     'splitter-folders',
     'show-deleted',
+    'sort-sender',
+    'sort-subject',
     'sort-date',
     'message-list',
     'splitter-list',

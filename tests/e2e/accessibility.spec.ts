@@ -99,6 +99,17 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await search.fill('');
   await expect(count).toHaveText('1204 messages');
 
+  await page.getByRole('button', { name: /^From, sort/ }).click();
+  await expect(
+    page.getByRole('columnheader', { name: /^From/ }),
+  ).toHaveAttribute('aria-sort', 'ascending');
+  expect(await violationsOfApp(page)).toEqual([]);
+  await page.getByTestId('sort-date').click();
+  await expect(page.getByTestId('sort-date')).toHaveAttribute(
+    'data-direction',
+    'newest',
+  );
+
   const details = await openIndexDetails(page);
   expect(await violationsOfApp(page)).toEqual([]);
   await details.getByRole('button', { name: 'Close' }).click();

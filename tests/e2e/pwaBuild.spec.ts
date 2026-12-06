@@ -7,6 +7,7 @@ import {
   licensedComponentNames,
 } from './helpers/bundledNotices';
 import { DIST, headPolicy, readDist } from './helpers/buildOutput';
+import { SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 
 const LICENSES_FILE = 'third-party-licenses.md';
@@ -22,9 +23,10 @@ interface Manifest {
   icons: ManifestIcon[];
 }
 
-test.beforeEach(() => {
-  test.skip(test.info().project.name !== 'chromium');
-});
+test.skip(
+  ({ support }) => support.project !== 'chromium',
+  SKIP_REASON.buildOutputOnce,
+);
 
 function distFiles(): string[] {
   return readdirSync(DIST, { recursive: true, encoding: 'utf8' })

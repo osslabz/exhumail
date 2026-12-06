@@ -12,6 +12,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import {
   MANY_FOLDERS,
@@ -26,8 +27,7 @@ import {
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 
-// Axe's rules do not depend on the engine.
-test.skip(({ browserName }) => browserName !== 'chromium');
+test.skip(({ browserName }) => browserName !== 'chromium', SKIP_REASON.axeOnce);
 
 test.use({
   locale: 'de-DE',
@@ -181,9 +181,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
   test(`the starting and second-tab pages have no axe violations in ${colorScheme} mode`, async ({
     context,
-    origin,
+    support,
   }) => {
-    test.skip(origin !== 'http');
+    test.skip(!keepsIndex(support), SKIP_REASON.needsPool);
     const pageA = await context.newPage();
     await pageA.goto('/');
     await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
@@ -205,9 +205,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
   test(`the startup error page has no axe violations in ${colorScheme} mode`, async ({
     page,
-    origin,
+    support,
   }) => {
-    test.skip(origin !== 'http');
+    test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
     await page.emulateMedia({ colorScheme });
     await page.route('**/sqlite3*.wasm', (route) => route.abort());
     await page.goto('/');
@@ -263,9 +263,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`the archive opened from its index has no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
-    origin,
+    support,
   }) => {
-    test.skip(origin !== 'http');
+    test.skip(!keepsIndex(support), SKIP_REASON.needsKeptIndex);
     await page.emulateMedia({ colorScheme });
     await openReaderCases(page, appUrl);
     await reopenFromIndex(page, appUrl);

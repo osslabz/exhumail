@@ -127,9 +127,9 @@ test('a second tab starts once the first tab is closed and Try again is pressed'
 
 test('shows a startup error when the SQLite WASM cannot load', async ({
   page,
-  origin,
+  support,
 }) => {
-  test.skip(origin !== 'http');
+  test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
   const consoleErrors: string[] = [];
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
@@ -151,9 +151,9 @@ const WORKER_SCRIPT = '**/appWorker-*.js';
 
 test('shows a startup error when the worker cannot load', async ({
   page,
-  origin,
+  support,
 }) => {
-  test.skip(origin !== 'http');
+  test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
   await page.route(WORKER_SCRIPT, (route) => route.abort());
   await page.goto('/');
   await expect(page.getByTestId('startup-error')).toHaveText(
@@ -165,9 +165,9 @@ test('shows a startup error when the worker cannot load', async ({
 
 test('starts again after the worker could not load', async ({
   page,
-  origin,
+  support,
 }) => {
-  test.skip(origin !== 'http');
+  test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
   await page.route(WORKER_SCRIPT, (route) => route.abort());
   await page.goto('/');
   await expect(page.getByTestId('startup-error')).toBeVisible({
@@ -199,12 +199,11 @@ test('the page itself has no CSP violations', async ({
   expect(await readViolations()).toEqual([]);
 });
 
-// The single-file policy allows inline scripts, so this control only applies to the hosted policy.
 test('the CSP violation collector records a blocked inline script', async ({
   page,
   origin,
 }) => {
-  test.skip(origin !== 'http');
+  test.skip(origin !== 'http', SKIP_REASON.hostedPolicyOnly);
   const readViolations = await collectCspViolations(page);
   await page.goto('/');
   await page.evaluate(() => {

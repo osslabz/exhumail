@@ -1,13 +1,18 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { describeStorageMode } from '../../src/ui/storage/storageModeText.ts';
 import { collectCspViolations } from './helpers/cspViolations';
+import { SKIP_REASON } from './helpers/engineSupport';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
+import type { EngineSupport } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
+
+const hasFolderPicker = (support: EngineSupport): boolean =>
+  support.probe['api.showDirectoryPicker'] === 'supported';
 
 test('welcomes the user with a logo, a tagline and the points this browser needs', async ({
   page,
   appUrl,
-  browserName,
+  support,
 }) => {
   const readViolations = await collectCspViolations(page);
   await page.goto(appUrl);
@@ -26,7 +31,7 @@ test('welcomes the user with a logo, a tagline and the points this browser needs
   const points = page.getByTestId('start-points');
   // Browsers without a folder picker add a fourth point about picking the folder again.
   await expect(points.getByRole('listitem')).toHaveCount(
-    browserName === 'chromium' ? 3 : 4,
+    hasFolderPicker(support) ? 3 : 4,
   );
   await expect(points).toContainText(
     'Thunderbird, Postbox and other mbox files, and The Bat! message bases.',
@@ -69,7 +74,7 @@ test('names the storage mode in words', async ({ page, appUrl, support }) => {
 test('says up front when this browser asks for the folder on each visit', async ({
   page,
   appUrl,
-  browserName,
+  support,
 }) => {
   await page.goto(appUrl);
   const point = page
@@ -77,7 +82,7 @@ test('says up front when this browser asks for the folder on each visit', async 
     .getByText(
       'This browser forgets the folder between visits, so you pick it again to read your messages.',
     );
-  await expect(point).toHaveCount(browserName === 'chromium' ? 0 : 1);
+  await expect(point).toHaveCount(hasFolderPicker(support) ? 0 : 1);
 });
 
 test('the drop card holds the Open folder button', async ({ page, appUrl }) => {
@@ -219,10 +224,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     appUrl,
     browserName,
   }) => {
-    test.skip(
-      browserName !== 'chromium',
-      'axe rules do not depend on the engine',
-    );
+    test.skip(browserName !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await expect(page.getByTestId('open-folder')).toBeVisible();

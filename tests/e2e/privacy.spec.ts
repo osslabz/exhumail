@@ -43,7 +43,7 @@ function isFromAppWorker(request: Request): boolean {
 
 test.describe('over http', () => {
   test.skip(
-    ({ origin }) => origin !== 'http',
+    ({ support }) => !support.shippedFiles,
     'the control needs the worker to fetch its WASM, which the single-file build inlines',
   );
 
@@ -101,8 +101,7 @@ test.describe('over http', () => {
 
 test.describe('with a picked folder', () => {
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
     'only Chromium over http hands the app writable folder handles here; the file input gives it File snapshots that nothing can write back to',
   );
 

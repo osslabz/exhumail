@@ -4,12 +4,12 @@ import {
   READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { keepsIndex } from './helpers/engineSupport';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import { expectIndexGone } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
 
-test.skip(({ origin }) => origin !== 'file');
+test.skip(({ origin }) => origin !== 'file', SKIP_REASON.singleFileOnly);
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -130,15 +130,12 @@ test('refuses the Blob reads it cannot relay, and reads normally elsewhere', asy
   expect(await violations()).toEqual([]);
 });
 
-test('keeps the index across a reload in Firefox', async ({
+test('keeps the index across a reload where the pool persists', async ({
   page,
   appUrl,
-  browserName,
+  support,
 }) => {
-  test.skip(
-    browserName !== 'firefox',
-    'Only Firefox persists the index from file://; the other engines fall back to memory.',
-  );
+  test.skip(!keepsIndex(support), SKIP_REASON.needsKeptIndex);
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);
 

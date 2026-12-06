@@ -8,6 +8,7 @@ import { DIST } from './helpers/buildOutput';
 import { serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
+import { SKIP_REASON } from './helpers/engineSupport';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
@@ -23,8 +24,8 @@ const test = base.extend<{ distServer: DistServer }>({
   },
 });
 
-test.beforeEach(({ origin }) => {
-  test.skip(origin !== 'http', 'service workers need an http origin');
+test.beforeEach(({ support }) => {
+  test.skip(!support.serviceWorker, SKIP_REASON.serviceWorker);
 });
 
 const chromiumOnly = (name: string) =>

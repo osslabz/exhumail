@@ -9,11 +9,16 @@ import {
   headPolicy,
   readSingleEntry,
 } from './helpers/buildOutput';
+import { SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
+
+test.skip(
+  ({ support }) => support.project !== 'chromium',
+  SKIP_REASON.buildOutputOnce,
+);
 
 for (const entry of ['index.html', 'probe.html']) {
   test(`single-file ${entry} contains no external script or wasm references`, () => {
-    test.skip(test.info().project.name !== 'chromium');
     const html = readSingleEntry(entry);
     expect(html).not.toMatch(/<script[^>]*\ssrc=/);
     expect(html).not.toMatch(/\.wasm"/);
@@ -29,13 +34,11 @@ const SINGLE_POLICY =
 
 for (const entry of ['index.html', 'probe.html']) {
   test(`sets the single-file policy first in the head of ${entry}`, () => {
-    test.skip(test.info().project.name !== 'chromium');
     expect(headPolicy(readSingleEntry(entry))).toBe(SINGLE_POLICY);
   });
 }
 
 test('single-file build output holds only top-level html entries', () => {
-  test.skip(test.info().project.name !== 'chromium');
   const entries = readdirSync(DIST_SINGLE, {
     recursive: true,
     encoding: 'utf8',
@@ -44,7 +47,6 @@ test('single-file build output holds only top-level html entries', () => {
 });
 
 test('single-file build has no pwa parts', () => {
-  test.skip(test.info().project.name !== 'chromium');
   const html = readSingleEntry('index.html');
   expect(html).not.toContain('rel="manifest"');
   expect(html).not.toContain('serviceWorker.register');
@@ -57,7 +59,6 @@ test('single-file build has no pwa parts', () => {
 });
 
 test('single-file index carries the notices of every bundled component', () => {
-  test.skip(test.info().project.name !== 'chromium');
   const html = readSingleEntry('index.html');
   const notices = /^<!doctype html>\s*<!--([\s\S]*?)-->/i.exec(html)?.[1] ?? '';
   expect(componentsMissingFrom(notices, 'single')).toEqual([]);

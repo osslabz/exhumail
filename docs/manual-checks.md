@@ -37,7 +37,7 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 
 ## Offline and updates, every browser
 
-Run these against a hosted build, not the dev server.
+Run these against a hosted build, not the dev server. Playwright's Firefox and WebKit run the offline, sub-path and update checks too, but its WebKit is not Safari.
 
 - [ ] Chrome, Edge, Safari: install the app from the browser's menu, turn the network off, start the installed app. It starts and opens an archive.
 - [ ] Firefox, Safari: start offline by hand. Visit the app, reload once, go offline and reload. Then open a folder and read a message. Repeat under a subpath such as `/exhumail/`.

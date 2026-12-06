@@ -8,7 +8,7 @@ import { DIST } from './helpers/buildOutput';
 import { serveDistCopy, type DistServer } from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
-import { SKIP_REASON } from './helpers/engineSupport';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
@@ -27,12 +27,6 @@ const test = base.extend<{ distServer: DistServer }>({
 test.beforeEach(({ support }) => {
   test.skip(!support.serviceWorker, SKIP_REASON.serviceWorker);
 });
-
-const chromiumOnly = (name: string) =>
-  test.skip(
-    ({ browserName }) => browserName !== 'chromium',
-    `${name}: installability needs Chromium's CDP`,
-  );
 
 /** The first visit installs the worker; the reload is the first page it controls. */
 async function becomeControlled(page: Page, url: string): Promise<void> {
@@ -138,15 +132,15 @@ test('leaves the probe to the network', async ({ page, appUrl }) => {
   }
 });
 
-test.describe('in Chromium', () => {
-  chromiumOnly('these tests');
+test('works offline under the /exhumail/ subpath', async ({
+  page,
+  context,
+}) => {
+  await worksOfflineFrom(page, context, SUBPATH_URL);
+});
 
-  test('works offline under the /exhumail/ subpath', async ({
-    page,
-    context,
-  }) => {
-    await worksOfflineFrom(page, context, SUBPATH_URL);
-  });
+test.describe('in Chromium', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', SKIP_REASON.cdp);
 
   test('is installable', async ({ page, context, appUrl }) => {
     await page.goto(appUrl);
@@ -160,169 +154,174 @@ test.describe('in Chromium', () => {
       })
       .toEqual([]);
   });
+});
 
-  test.describe('with a new version', () => {
-    test('reloads into the new version only on Reload', async ({
-      page,
-      distServer,
-      tempDir,
-    }) => {
-      test.setTimeout(180_000);
-      const violations = await collectCspViolations(page);
-      await becomeControlled(page, distServer.url);
-      await openViaInput(page, writeLargeArchive(tempDir, 20_000));
-      await expect(page.getByTestId('index-progress')).toBeVisible();
-      await page.getByTestId('message-row').first().click();
-      const subject = defined(
-        await page.getByTestId('header-subject').textContent(),
-        'a subject in the header',
-      );
-      await page.evaluate(() => {
+test.describe('with a new version', () => {
+  test('reloads into the new version only on Reload', async ({
+    page,
+    distServer,
+    tempDir,
+    support,
+  }) => {
+    test.setTimeout(180_000);
+    const violations = await collectCspViolations(page);
+    await becomeControlled(page, distServer.url);
+    await openViaInput(page, writeLargeArchive(tempDir, 20_000));
+    await expect(page.getByTestId('index-progress')).toBeVisible();
+    await page.getByTestId('message-row').first().click();
+    const subject = defined(
+      await page.getByTestId('header-subject').textContent(),
+      'a subject in the header',
+    );
+    await page.evaluate(() => {
+      (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate = true;
+    });
+
+    await requestUpdate(page, distServer);
+
+    await expect(page.getByTestId('update-available')).toContainText(
+      UPDATE_TEXT,
+    );
+    await expect(page.getByTestId('index-progress')).toBeVisible();
+    await expect(page.getByTestId('header-subject')).toHaveText(subject);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { __beforeUpdate?: boolean }).__beforeUpdate,
+      ),
+    ).toBe(true);
+
+    await page.getByTestId('reload-app').click();
+
+    await expect(page.getByTestId('update-available')).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const registration = await navigator.serviceWorker.getRegistration();
+          return {
+            controlled: navigator.serviceWorker.controller !== null,
+            waiting: registration?.waiting ?? null,
+          };
+        }),
+      )
+      .toEqual({ controlled: true, waiting: null });
+    await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+      'data-mode',
+      support.storageMode,
+    );
+    await expect(page.getByTestId('storage-locked')).toHaveCount(0);
+    expect(await violations()).toEqual([]);
+  });
+
+  test('reloads only the tab whose Reload was clicked', async ({
+    context,
+    distServer,
+    tempDir,
+    support,
+  }) => {
+    test.setTimeout(180_000);
+    const indexing = await context.newPage();
+    const waiting = await context.newPage();
+    const markReloadable = (page: Page) =>
+      page.evaluate(() => {
         (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
           true;
       });
-
-      await requestUpdate(page, distServer);
-
-      await expect(page.getByTestId('update-available')).toContainText(
-        UPDATE_TEXT,
-      );
-      await expect(page.getByTestId('index-progress')).toBeVisible();
-      await expect(page.getByTestId('header-subject')).toHaveText(subject);
-      expect(
-        await page.evaluate(
+    // The evaluate throws while the page navigates; that is not a settled answer yet.
+    const wasReloaded = (page: Page) =>
+      page
+        .evaluate(
           () =>
             (window as unknown as { __beforeUpdate?: boolean }).__beforeUpdate,
-        ),
-      ).toBe(true);
-
-      await page.getByTestId('reload-app').click();
-
-      await expect(page.getByTestId('update-available')).toHaveCount(0);
-      await expect
-        .poll(() =>
-          page.evaluate(async () => {
-            const registration =
-              await navigator.serviceWorker.getRegistration();
-            return {
-              controlled: navigator.serviceWorker.controller !== null,
-              waiting: registration?.waiting ?? null,
-            };
-          }),
         )
-        .toEqual({ controlled: true, waiting: null });
-      await expect(page.getByTestId('storage-mode')).toHaveAttribute(
-        'data-mode',
-        'opfs-sahpool',
-      );
-      await expect(page.getByTestId('storage-locked')).toHaveCount(0);
-      expect(await violations()).toEqual([]);
-    });
-
-    test('reloads only the tab whose Reload was clicked', async ({
-      context,
-      distServer,
-      tempDir,
-    }) => {
-      test.setTimeout(180_000);
-      const indexing = await context.newPage();
-      const waiting = await context.newPage();
-      const markReloadable = (page: Page) =>
-        page.evaluate(() => {
-          (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
-            true;
-        });
-      // The evaluate throws while the page navigates; that is not a settled answer yet.
-      const wasReloaded = (page: Page) =>
-        page
-          .evaluate(
-            () =>
-              (window as unknown as { __beforeUpdate?: boolean })
-                .__beforeUpdate,
-          )
-          .then(
-            (marker) => !marker,
-            () => false,
+        .then(
+          (marker) => !marker,
+          () => false,
+        );
+    // Where there is a storage pool, the second tab cannot get it, which is all it needs to show the notice.
+    const expectWaitingTabSettled = (timeout?: number) =>
+      keepsIndex(support)
+        ? expect(waiting.getByTestId('storage-locked')).toBeVisible({ timeout })
+        : expect(waiting.getByTestId('storage-mode')).toHaveAttribute(
+            'data-mode',
+            support.storageMode,
+            { timeout },
           );
-      await becomeControlled(indexing, distServer.url);
-      await openViaInput(indexing, writeLargeArchive(tempDir, 20_000));
-      await expect(indexing.getByTestId('index-progress')).toBeVisible();
-      // The second tab cannot get the storage pool, which is all it needs to show the notice.
-      await waiting.goto(distServer.url);
-      await expect(waiting.getByTestId('storage-locked')).toBeVisible();
-      await markReloadable(indexing);
-      await markReloadable(waiting);
+    await becomeControlled(indexing, distServer.url);
+    await openViaInput(indexing, writeLargeArchive(tempDir, 20_000));
+    await expect(indexing.getByTestId('index-progress')).toBeVisible();
+    await waiting.goto(distServer.url);
+    await expectWaitingTabSettled();
+    await markReloadable(indexing);
+    await markReloadable(waiting);
 
-      await requestUpdate(indexing, distServer);
-      await expect(waiting.getByTestId('update-available')).toBeVisible();
-      await waiting.getByTestId('reload-app').click();
+    await requestUpdate(indexing, distServer);
+    await expect(waiting.getByTestId('update-available')).toBeVisible();
+    await waiting.getByTestId('reload-app').click();
 
-      await expect.poll(() => wasReloaded(waiting)).toBe(true);
-      // A reloaded page queues for the pool lock for a while, and would take it from the tab that reloads next.
-      await expect(waiting.getByTestId('storage-locked')).toBeVisible({
-        timeout: 15_000,
-      });
-      expect(await wasReloaded(indexing)).toBe(false);
-      await expect(indexing.getByTestId('index-progress')).toBeVisible();
-      await expect(indexing.getByTestId('update-available')).toBeVisible();
+    await expect.poll(() => wasReloaded(waiting)).toBe(true);
+    // Where there is a pool, a reloaded page queues for its lock, and would take it from the tab that reloads next.
+    await expectWaitingTabSettled(15_000);
+    expect(await wasReloaded(indexing)).toBe(false);
+    await expect(indexing.getByTestId('index-progress')).toBeVisible();
+    await expect(indexing.getByTestId('update-available')).toBeVisible();
 
-      await indexing.getByTestId('reload-app').click();
+    await indexing.getByTestId('reload-app').click();
 
-      await expect.poll(() => wasReloaded(indexing)).toBe(true);
-      await expect(indexing.getByTestId('update-available')).toHaveCount(0);
-      await expect(indexing.getByTestId('storage-mode')).toHaveAttribute(
-        'data-mode',
-        'opfs-sahpool',
-      );
-    });
+    await expect.poll(() => wasReloaded(indexing)).toBe(true);
+    await expect(indexing.getByTestId('update-available')).toHaveCount(0);
+    await expect(indexing.getByTestId('storage-mode')).toHaveAttribute(
+      'data-mode',
+      support.storageMode,
+    );
+  });
 
-    test('serves the old version offline while an update waits', async ({
-      page,
-      context,
-      distServer,
-    }) => {
-      const violations = await collectCspViolations(page);
-      await becomeControlled(page, distServer.url);
-      await indexReaderCases(page);
-      await requestUpdate(page, distServer);
+  test('serves the old version offline while an update waits', async ({
+    page,
+    context,
+    distServer,
+  }) => {
+    const violations = await collectCspViolations(page);
+    await becomeControlled(page, distServer.url);
+    await indexReaderCases(page);
+    await requestUpdate(page, distServer);
 
-      await context.setOffline(true);
-      await page.getByTestId('search-input').fill('HTML showcase');
-      await page.keyboard.press('Enter');
-      await expect(page.getByTestId('message-count')).toHaveText('1 message');
-      await openMessage(page, READER_SUBJECTS.html);
+    await context.setOffline(true);
+    await page.getByTestId('search-input').fill('HTML showcase');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('message-count')).toHaveText('1 message');
+    await openMessage(page, READER_SUBJECTS.html);
 
-      const chunk = readdirSync(join(DIST, 'assets')).find((file) =>
-        file.startsWith('workbox-window'),
-      );
-      expect(chunk).toBeDefined();
-      expect(
-        await page.evaluate(
-          (name) =>
-            fetch(new URL(`assets/${name}`, location.href)).then(
-              (response) => response.ok,
-            ),
-          chunk,
-        ),
-      ).toBe(true);
-      expect(await violations()).toEqual([]);
-    });
+    const chunk = readdirSync(join(DIST, 'assets')).find((file) =>
+      file.startsWith('workbox-window'),
+    );
+    expect(chunk).toBeDefined();
+    expect(
+      await page.evaluate(
+        (name) =>
+          fetch(new URL(`assets/${name}`, location.href)).then(
+            (response) => response.ok,
+          ),
+        chunk,
+      ),
+    ).toBe(true);
+    expect(await violations()).toEqual([]);
+  });
 
-    test('fills the viewport with the notice showing', async ({
-      page,
-      distServer,
-    }) => {
-      const violations = await collectCspViolations(page);
-      await becomeControlled(page, distServer.url);
-      await indexReaderCases(page);
-      await requestUpdate(page, distServer);
+  test('fills the viewport with the notice showing', async ({
+    page,
+    distServer,
+  }) => {
+    const violations = await collectCspViolations(page);
+    await becomeControlled(page, distServer.url);
+    await indexReaderCases(page);
+    await requestUpdate(page, distServer);
 
-      const heights = await page.evaluate(() => ({
-        scroll: document.documentElement.scrollHeight,
-        inner: window.innerHeight,
-      }));
-      expect(heights.scroll).toBe(heights.inner);
-      expect(await violations()).toEqual([]);
-    });
+    const heights = await page.evaluate(() => ({
+      scroll: document.documentElement.scrollHeight,
+      inner: window.innerHeight,
+    }));
+    expect(heights.scroll).toBe(heights.inner);
+    expect(await violations()).toEqual([]);
   });
 });

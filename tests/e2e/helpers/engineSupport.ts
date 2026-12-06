@@ -215,6 +215,7 @@ export const SKIP_REASON = {
     'the single-file policy allows inline scripts, so this control applies to the hosted policy only',
   serviceWorker: 'service workers need an http origin',
   subpathServer: 'the sub-path server is http only',
+  cdp: "this check reads Chromium's DevTools protocol",
   buildOutputOnce:
     'it reads the build output from disk, which no browser changes, so one project runs it',
   axeOnce:

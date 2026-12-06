@@ -129,12 +129,12 @@ The hosted build registers a service worker that precaches the app files. `probe
 | Reopens a `#archive=` URL offline | ran | ran | ran |
 | Caches app files only | ran | ran | ran |
 | Opens `probe.html?phase=1` and `probe?phase=1` while the service worker controls the site | ran | ran | ran |
-| Works offline under `/exhumail/` | ran | skipped | skipped |
+| Works offline under `/exhumail/` | ran | ran | ran |
 | Installable | ran | skipped | skipped |
-| Update flow (`Reload`, old version served while an update waits) | ran | skipped | skipped |
-| `Reload` in one of two tabs leaves the other tab running | ran | skipped | skipped |
+| Update flow (`Reload`, old version served while an update waits) | ran | ran | ran |
+| `Reload` in one of two tabs leaves the other tab running | ran | ran | ran |
 
-The update and subpath checks are scoped to Chromium, and installability needs its CDP. The update tests serve their own copy of `dist/`, because Playwright cannot route the browser's update check of `sw.js`, so nothing in them is Chromium-only except the scope. The skipped checks are in `docs/manual-checks.md` for Firefox and Safari. Installing is only checked by the installability audit, never by installing.
+Only installability is scoped to Chromium, because it reads Chromium's DevTools protocol. The update tests serve their own copy of `dist/`, because Playwright cannot route the browser's update check of `sw.js`. Playwright's engines are not the shipped browsers, so `docs/manual-checks.md` keeps the offline and update checks for Firefox and Safari. Installing is only checked by the installability audit, never by installing.
 
 ## CSP
 

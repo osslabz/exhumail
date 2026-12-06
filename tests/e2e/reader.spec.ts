@@ -21,11 +21,8 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { SKIP_REASON } from './helpers/engineSupport';
+import { expect, test } from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,
   RTL_ATTACHMENT,
@@ -53,8 +50,6 @@ import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../shared/defined';
 import { openMessage, rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
-
-skipFileOriginOutsideChromium();
 
 test.use({
   locale: 'de-DE',
@@ -1051,8 +1046,8 @@ test.describe('reader edge cases', () => {
 
 test.describe('after the mailbox changed', () => {
   test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
+    ({ support }) => !support.folderPickerStandIn,
+    SKIP_REASON.folderPickerStandIn,
   );
 
   const READER_INBOX = 'Mail/Local Folders/Inbox';

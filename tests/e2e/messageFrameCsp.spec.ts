@@ -5,17 +5,11 @@ import {
 } from '../../scripts/fixtures/remoteContent';
 import { messageDocument } from '../../src/ui/reader/messageDocument';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   injectMessageFrame,
   routeRemoteContent,
 } from './helpers/remoteContent';
-
-skipFileOriginOutsideChromium();
 
 const BODY =
   '<p id="attr" style="color: rgb(1, 2, 3)">a</p>' +

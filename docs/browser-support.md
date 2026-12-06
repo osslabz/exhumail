@@ -175,9 +175,11 @@ The single build drops the package's unused `sqlite3-worker1` worker, which the 
 | chromium | hosted (http) | yes | yes | yes | yes |
 | chromium | single (file) | yes | yes | yes | yes |
 | firefox | hosted (http) | yes | yes | yes | yes |
+| firefox | single (file) | yes | yes | yes | yes |
 | webkit | hosted (http) | yes | yes | yes | yes |
+| webkit | single (file) | yes | yes | yes | yes |
 
-The single-file build is only checked in Chromium here (see Findings). Remote `<link>` stylesheets, `@import` and `@font-face` fonts stay blocked after the opt-in in every row.
+Remote `<link>` stylesheets, `@import` and `@font-face` fonts stay blocked after the opt-in in every row.
 
 - A violation inside the frame (the blocked remote image) is reported in the console of each engine, but `securitypolicyviolation` does not reach a listener on the app document. `collectCspViolations` therefore stays empty for a frame that blocks something, and cannot be used to detect blocked mail content.
 - Playwright reads the DOM of the sandboxed frame without `allow-same-origin` in all three engines (`frameLocator`, `toHaveCSS`, `evaluate`).

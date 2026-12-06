@@ -11,16 +11,10 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
 import { rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
-
-skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
 

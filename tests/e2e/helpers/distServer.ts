@@ -8,8 +8,11 @@ import {
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { expect, type Page } from '@playwright/test';
 import { createStaticServer } from '../../../scripts/server/staticServer.ts';
 import { DIST } from './buildOutput';
+
+export const UPDATE_TEXT = 'A new version of Exhumail is available.';
 
 export interface DistServer {
   url: string;
@@ -37,4 +40,29 @@ export async function serveDistCopy(): Promise<DistServer> {
       rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+/** The first visit installs the worker; the reload is the first page it controls. */
+export async function becomeControlled(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
+  await page.reload();
+  await expect
+    .poll(() =>
+      page.evaluate(() => navigator.serviceWorker.controller !== null),
+    )
+    .toBe(true);
+}
+
+export async function requestUpdate(
+  page: Page,
+  server: DistServer,
+): Promise<void> {
+  server.publishUpdate();
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) throw new Error('No service worker is registered.');
+    await registration.update();
+  });
+  await expect(page.getByTestId('update-available')).toContainText(UPDATE_TEXT);
 }

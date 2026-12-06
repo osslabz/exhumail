@@ -5,15 +5,19 @@ import { expect, SUBPATH_URL, test as base } from './helpers/fixtures';
 import { indexReaderCases, openViaInput } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { DIST } from './helpers/buildOutput';
-import { serveDistCopy, type DistServer } from './helpers/distServer';
+import {
+  becomeControlled,
+  requestUpdate,
+  serveDistCopy,
+  UPDATE_TEXT,
+  type DistServer,
+} from './helpers/distServer';
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
-
-const UPDATE_TEXT = 'A new version of Exhumail is available.';
 
 const test = base.extend<{ distServer: DistServer }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
@@ -27,18 +31,6 @@ const test = base.extend<{ distServer: DistServer }>({
 test.beforeEach(({ support }) => {
   test.skip(!support.serviceWorker, SKIP_REASON.serviceWorker);
 });
-
-/** The first visit installs the worker; the reload is the first page it controls. */
-async function becomeControlled(page: Page, url: string): Promise<void> {
-  await page.goto(url);
-  await page.evaluate(() => navigator.serviceWorker.ready.then(() => {}));
-  await page.reload();
-  await expect
-    .poll(() =>
-      page.evaluate(() => navigator.serviceWorker.controller !== null),
-    )
-    .toBe(true);
-}
 
 async function expectStarts(page: Page): Promise<void> {
   await expect(page.getByTestId('storage-mode')).toBeVisible();
@@ -57,16 +49,6 @@ async function worksOfflineFrom(
   await indexReaderCases(page);
   await openMessage(page, READER_SUBJECTS.html);
   expect(await violations()).toEqual([]);
-}
-
-async function requestUpdate(page: Page, server: DistServer): Promise<void> {
-  server.publishUpdate();
-  await page.evaluate(async () => {
-    const registration = await navigator.serviceWorker.getRegistration();
-    if (!registration) throw new Error('No service worker is registered.');
-    await registration.update();
-  });
-  await expect(page.getByTestId('update-available')).toContainText(UPDATE_TEXT);
 }
 
 test('starts and works offline after the first visit', async ({

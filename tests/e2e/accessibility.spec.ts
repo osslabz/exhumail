@@ -12,6 +12,11 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
+import {
+  becomeControlled,
+  requestUpdate,
+  serveDistCopy,
+} from './helpers/distServer';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import {
@@ -227,6 +232,41 @@ for (const colorScheme of ['light', 'dark'] as const) {
       timeout: 10_000,
     });
     expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the startup error after a worker failure has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await page.route('**/appWorker-*.js', (route) => route.abort());
+    await page.goto('/');
+
+    await expect(page.getByTestId('startup-error')).toHaveText(
+      'Exhumail could not start: Its background process stopped.',
+      { timeout: 10_000 },
+    );
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the update notice has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    const server = await serveDistCopy();
+    try {
+      await becomeControlled(page, server.url);
+      await requestUpdate(page, server);
+
+      expect(await violationsOfApp(page)).toEqual([]);
+    } finally {
+      await server.close();
+    }
   });
 }
 

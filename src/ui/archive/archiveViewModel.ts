@@ -244,12 +244,15 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
           this.selection.forgetIndex();
         }
         const listParts = this.listParts();
-        // The reader would keep a message that no row of the list shows.
-        this.publish({
+        let change: Partial<ArchiveViewState> = {
           ...listParts,
           ...this.announcement(listParts.list),
-          ...(this.list.total === 0 && this.clearSelection()),
-        });
+        };
+        // The reader would keep a message that no row of the list shows.
+        if (this.list.total === 0) {
+          change = { ...change, ...this.clearSelection() };
+        }
+        this.publish(change);
       },
     );
     const { list } = this;

@@ -94,12 +94,16 @@
   const pageRows = $derived(
     Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT)),
   );
-  const dateDirection = $derived(
-    sort === 'newest' || sort === 'oldest' ? sort : 'none',
-  );
   const senderSort = $derived(headerSortState('sender', sort));
   const subjectSort = $derived(headerSortState('subject', sort));
   const dateSort = $derived(headerSortState('date', sort));
+  const dateDirection = $derived(
+    dateSort === 'descending'
+      ? 'newest'
+      : dateSort === 'ascending'
+        ? 'oldest'
+        : 'none',
+  );
   const activeDescendant = $derived(
     selectedId !== null && indices.some((i) => rowAt(i)?.id === selectedId)
       ? `message-row-${selectedId}`
@@ -453,13 +457,13 @@
                 {/if}
                 {#if row.locationCount > 1}
                   <span
-                    class="copies copies-words muted visually-hidden"
+                    class="marker copies copies-words muted"
                     data-testid="row-locations"
                   >
                     {countLabel(row.locationCount, 'copy', 'copies')}
                   </span>
                   <span
-                    class="copies copies-short muted"
+                    class="marker copies copies-short muted"
                     aria-hidden="true"
                     data-testid="row-locations-short"
                   >
@@ -544,20 +548,22 @@
   }
 
   .copies {
-    flex: none;
     font-size: var(--text-xs);
   }
 
   /* In a narrow list the words would take the subject's room, so they show only to assistive technology there. */
-  @container message-list (min-width: 480px) {
+  @container message-list (width < 480px) {
     .copies-words {
-      position: static;
-      width: auto;
-      height: auto;
-      overflow: visible;
-      clip-path: none;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
+  }
 
+  @container message-list (width >= 480px) {
     .copies-short {
       display: none;
     }
@@ -666,7 +672,7 @@
     text-decoration: line-through;
   }
 
-  /* The muted color has too little contrast on the dark mark background. */
+  /* Marks keep the full text color in both schemes; the muted one is too faint on the dark mark background. */
   .row[data-deleted='true'] :global(mark) {
     color: var(--fg);
   }

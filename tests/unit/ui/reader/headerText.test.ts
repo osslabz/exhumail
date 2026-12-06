@@ -48,11 +48,13 @@ describe('recipientLine', () => {
       text: formatAddresses(recipients('to', 8), 'to'),
       total: 8,
       collapsible: false,
+      expanded: false,
     });
     expect(recipientLine(recipients('to', 9), 'to', false)).toEqual({
       text: 'r1@x.test, r2@x.test, r3@x.test, r4@x.test, r5@x.test',
       total: 9,
       collapsible: true,
+      expanded: false,
     });
   });
 
@@ -61,6 +63,7 @@ describe('recipientLine', () => {
     expect(line.text).toBe(formatAddresses(recipients('cc', 60), 'cc'));
     expect(line.text.endsWith('r60@x.test')).toBe(true);
     expect(line.collapsible).toBe(true);
+    expect(line.expanded).toBe(true);
   });
 
   it('reads only its own role', () => {
@@ -69,6 +72,7 @@ describe('recipientLine', () => {
       text: 'r1@x.test, r2@x.test',
       total: 2,
       collapsible: false,
+      expanded: false,
     });
     expect(recipientLine(mixed, 'cc', false)).toMatchObject({
       total: 9,

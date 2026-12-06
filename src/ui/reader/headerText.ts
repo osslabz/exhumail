@@ -14,6 +14,8 @@ export interface RecipientLine {
   readonly total: number;
   /** True when the line is long enough to collapse. */
   readonly collapsible: boolean;
+  /** True when the reader shows every address of a collapsible line. */
+  readonly expanded: boolean;
 }
 
 export function formatAddresses(
@@ -35,7 +37,12 @@ export function recipientLine(
   const collapsible = own.length > RECIPIENTS_COLLAPSE_ABOVE;
   const shown =
     collapsible && !expanded ? own.slice(0, RECIPIENTS_SHOWN_COLLAPSED) : own;
-  return { text: formatAddresses(shown, role), total: own.length, collapsible };
+  return {
+    text: formatAddresses(shown, role),
+    total: own.length,
+    collapsible,
+    expanded,
+  };
 }
 
 export function copiesHeading(

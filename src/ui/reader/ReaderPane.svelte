@@ -244,15 +244,14 @@
 {#snippet recipients(role: RecipientRole, line: RecipientLine, id: string)}
   {line.text}
   {#if line.collapsible}
-    {@const expanded = expandedRecipients.includes(role)}
     <button
       type="button"
       class="link-button"
-      aria-expanded={expanded}
+      aria-expanded={line.expanded}
       aria-controls={id}
       onclick={() => controls.toggleRecipients(role)}
     >
-      {expanded ? 'Show fewer' : `Show all ${line.total}`}
+      {line.expanded ? 'Show fewer' : `Show all ${line.total}`}
     </button>
   {/if}
 {/snippet}
@@ -500,7 +499,8 @@
     overflow-wrap: anywhere;
   }
 
-  dd .link-button {
+  dd .link-button,
+  .actions .link-button {
     font-size: inherit;
     text-decoration: underline;
   }
@@ -561,11 +561,6 @@
     align-items: center;
     gap: 0.75rem;
     margin-left: auto;
-  }
-
-  .actions .link-button {
-    font-size: inherit;
-    text-decoration: underline;
   }
 
   .body {

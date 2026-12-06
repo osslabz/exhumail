@@ -1,6 +1,8 @@
 import type { FolderNode } from '../../core/archive/model';
 
 export interface VisibleNode {
+  /** The name the tree shows. */
+  name: string;
   path: string;
   depth: number;
   hasChildren: boolean;
@@ -21,7 +23,14 @@ export function visibleNodes(
   const walk = (node: FolderNode, depth: number, parentPath: string | null) => {
     const hasChildren = node.children.length > 0;
     const expanded = hasChildren && !collapsed.has(node.path);
-    nodes.push({ path: node.path, depth, hasChildren, expanded, parentPath });
+    nodes.push({
+      name: node.name,
+      path: node.path,
+      depth,
+      hasChildren,
+      expanded,
+      parentPath,
+    });
     if (expanded) {
       node.children.forEach((child) => walk(child, depth + 1, node.path));
     }
@@ -82,4 +91,42 @@ export function treeKey(
     default:
       return NONE;
   }
+}
+
+export const TYPE_AHEAD_RESET_MS = 500;
+
+export interface TypedPrefix {
+  readonly text: string;
+  readonly at: number;
+}
+
+/** The prefix after typing `key` at `now`: appended within TYPE_AHEAD_RESET_MS of the last key, else started anew. */
+export function nextTypedPrefix(
+  previous: TypedPrefix | undefined,
+  key: string,
+  now: number,
+): TypedPrefix {
+  const appends =
+    previous !== undefined && now - previous.at <= TYPE_AHEAD_RESET_MS;
+  return { text: appends ? previous.text + key : key, at: now };
+}
+
+// A name read from disk can be decomposed while a typed letter is composed.
+const comparable = (text: string) => text.normalize('NFC').toLowerCase();
+
+/** The folder to focus for a typed prefix: after `focused` for one letter or one letter repeated, from `focused` for more, wrapping; names compared in NFC lower case. */
+export function typeAheadTarget(
+  nodes: readonly VisibleNode[],
+  focused: string,
+  prefix: string,
+): string | undefined {
+  const typed = comparable(prefix);
+  const [first = ''] = typed;
+  // Typing one letter again steps through the folders that start with it, as the APG tree pattern does.
+  const steps = [...typed].every((character) => character === first);
+  const wanted = steps ? first : typed;
+  const focusedIndex = nodes.findIndex(({ path }) => path === focused);
+  const start = Math.max(0, focusedIndex + (steps ? 1 : 0));
+  const ordered = [...nodes.slice(start), ...nodes.slice(0, start)];
+  return ordered.find(({ name }) => comparable(name).startsWith(wanted))?.path;
 }

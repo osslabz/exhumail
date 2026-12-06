@@ -3,7 +3,9 @@ import type { FolderNode } from '../../../../src/core/archive/model.ts';
 import {
   folderLabel,
   folderNameAt,
+  nextTypedPrefix,
   treeKey,
+  typeAheadTarget,
   visibleNodes,
 } from '../../../../src/ui/archive/treeNavigation.ts';
 
@@ -39,6 +41,7 @@ describe('tree navigation', () => {
       `${LOCAL}/Inbox/Archiv`,
     ]);
     expect(all[2]).toEqual({
+      name: 'Local Folders',
       path: LOCAL,
       depth: 2,
       hasChildren: true,
@@ -109,6 +112,50 @@ describe('tree navigation', () => {
     const open = visibleNodes(ROOT, none);
     expect(treeKey(open, LOCAL, 'a')).toEqual({ kind: 'none' });
     expect(treeKey(open, 'missing', 'ArrowDown')).toEqual({ kind: 'none' });
+  });
+
+  it('finds the next folder whose name starts with the typed text', () => {
+    const nodes = visibleNodes(ROOT, none);
+    const inbox = `${LOCAL}/Inbox`;
+    expect(typeAheadTarget(nodes, 'Mail', 'i')).toBe(inbox);
+    expect(typeAheadTarget(nodes, inbox, 'i')).toBe(inbox);
+    expect(typeAheadTarget(nodes, `${LOCAL}/Inbox/Archiv`, 'b')).toBe(
+      `${LOCAL}/Bulk`,
+    );
+    expect(typeAheadTarget(nodes, LOCAL, 'lo')).toBe(LOCAL);
+    expect(typeAheadTarget(nodes, 'Mail', 'x')).toBeUndefined();
+
+    const withUmlaut = visibleNodes(
+      node('reader-cases', '', [
+        ...ROOT.children,
+        node('Ärger'.normalize('NFD'), 'Ärger'),
+      ]),
+      none,
+    );
+    expect(typeAheadTarget(withUmlaut, 'Mail', 'ä')).toBe('Ärger');
+  });
+
+  it('steps through the folders that start with a letter typed again', () => {
+    const nodes = visibleNodes(
+      node('archive', '', [
+        node('Ideas', 'Ideas'),
+        node('Inbox', 'Inbox'),
+        node('Invoices', 'Invoices'),
+      ]),
+      none,
+    );
+    expect(typeAheadTarget(nodes, 'Ideas', 'ii')).toBe('Inbox');
+    expect(typeAheadTarget(nodes, 'Inbox', 'iii')).toBe('Invoices');
+    expect(typeAheadTarget(nodes, 'Invoices', 'iii')).toBe('Ideas');
+    expect(typeAheadTarget(nodes, 'Ideas', 'in')).toBe('Inbox');
+    expect(typeAheadTarget(nodes, 'Inbox', 'in')).toBe('Inbox');
+  });
+
+  it('extends the typed text within the reset time, else starts again', () => {
+    const first = nextTypedPrefix(undefined, 'l', 0);
+    expect(first).toEqual({ text: 'l', at: 0 });
+    expect(nextTypedPrefix(first, 'o', 400)).toEqual({ text: 'lo', at: 400 });
+    expect(nextTypedPrefix(first, 'o', 501)).toEqual({ text: 'o', at: 501 });
   });
 
   it('names the folder at a path', () => {

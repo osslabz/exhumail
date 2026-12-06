@@ -9,7 +9,13 @@
   } from '../preferences/preferences';
   import type { SelectFolderOptions } from './archiveViewModel';
   import { collapsedKey, parseCollapsed } from './collapsedFolders';
-  import { treeKey, visibleNodes } from './treeNavigation';
+  import {
+    nextTypedPrefix,
+    treeKey,
+    typeAheadTarget,
+    visibleNodes,
+    type TypedPrefix,
+  } from './treeNavigation';
 
   interface Props {
     root: FolderNode;
@@ -33,6 +39,7 @@
     ),
   );
   let tree: HTMLUListElement;
+  let typed: TypedPrefix | undefined;
 
   const nodes = $derived(visibleNodes(root, collapsed));
 
@@ -80,6 +87,19 @@
     }
   }
 
+  // `/` and `?` stay the app's shortcuts, and Space keeps its own meaning.
+  const UNTYPED_KEYS = new Set([' ', '/', '?']);
+
+  function typeAhead(event: KeyboardEvent, focused: string) {
+    if (event.key.length !== 1 || UNTYPED_KEYS.has(event.key)) return;
+    typed = nextTypedPrefix(typed, event.key, event.timeStamp);
+    const target = typeAheadTarget(nodes, focused, typed.text);
+    if (target === undefined) return;
+    event.preventDefault();
+    onSelect(target, { viaKeyboard: true });
+    focusItem(target);
+  }
+
   function keydown(event: KeyboardEvent) {
     const path = itemOf(event.target)?.dataset.path;
     if (path === undefined || event.ctrlKey || event.metaKey || event.altKey) {
@@ -91,7 +111,10 @@
       return;
     }
     const action = treeKey(nodes, path, event.key);
-    if (action.kind === 'none') return;
+    if (action.kind === 'none') {
+      typeAhead(event, path);
+      return;
+    }
     event.preventDefault();
     if (action.kind === 'focus') {
       onSelect(action.path, { viaKeyboard: true });

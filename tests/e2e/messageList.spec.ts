@@ -9,6 +9,7 @@ import {
   waitForIndex,
 } from './archiveFixtures';
 import { collectCspViolations } from './cspViolations';
+import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
 import { defined } from '../unit/helpers/defined';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,6 +19,7 @@ import {
   READER_EDGE_SUBJECTS,
   RTL_SENDER,
   writeDuplicateArchive,
+  writeLargeMailboxArchive,
   writeLongFolderNameArchive,
   writeReaderEdgeArchive,
 } from './generatedArchives';
@@ -42,6 +44,8 @@ test.use({
 });
 
 const BULK_MESSAGES = 1200;
+// Typed as a folder name, `?` would focus this folder and hide the shortcut sheet.
+const QUESTION_FOLDER = '?Fragen';
 const NEWEST_SUBJECTS = [
   'Shared message',
   'Plain text note',
@@ -735,6 +739,53 @@ test('ignores tree keys with modifiers', async ({ page, appUrl }) => {
   await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
     'aria-expanded',
     'true',
+  );
+});
+
+test('finds a folder by typing its name', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await folderRow(page, 'Mail').click();
+  await page.keyboard.type('i');
+  await expect(folderItem(page, 'Inbox')).toBeFocused();
+  await expect(folderItem(page, 'Inbox')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+
+  // Past the reset time, the next keys start a new name.
+  await page.clock.fastForward(TYPE_AHEAD_RESET_MS + 1);
+  await page.keyboard.type('lo');
+  await expect(folderItem(page, 'Local Folders')).toBeFocused();
+
+  await page.keyboard.press('/');
+  await expect(page.getByTestId('search-input')).toBeFocused();
+});
+
+test('keeps ? for the shortcut sheet in the folder tree', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  await openViaInput(
+    page,
+    writeLargeMailboxArchive(
+      mkdtempSync(join(tempDir, 'question-')),
+      QUESTION_FOLDER,
+      1,
+    ),
+  );
+  await waitForIndex(page);
+
+  await page.getByTestId('folder-select').first().click();
+  await page.keyboard.press('?');
+  await expect(page.getByTestId('shortcuts-dialog')).toHaveJSProperty(
+    'open',
+    true,
+  );
+  await expect(folderItem(page, QUESTION_FOLDER)).toHaveAttribute(
+    'aria-selected',
+    'false',
   );
 });
 

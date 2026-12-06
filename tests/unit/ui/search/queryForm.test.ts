@@ -138,6 +138,13 @@ describe('queryForm', () => {
     expect(formFromQuery(formToQuery(source))).toEqual(source);
   });
 
+  it('keeps balanced parentheses in Has the words', () => {
+    const form = formFromQuery('x (a OR b)');
+    expect(form.words).toBe('x (a OR b)');
+    form.attachment = true;
+    expect(formToQuery(form)).toBe('x (a OR b) has:attachment');
+  });
+
   it('keeps a term that only looks like an operator in Has the words', () => {
     const source = form({ words: '"from:x" "OR" "-a"' });
     expect(formFromQuery(formToQuery(source))).toEqual(source);

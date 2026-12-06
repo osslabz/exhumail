@@ -7,6 +7,7 @@ import {
 } from '../../../../src/core/errors';
 import { indexArchive } from '../../../../src/core/index/indexer';
 import { parseMessage } from '../../../../src/core/parse/parseMessage';
+import type { QueryWarning } from '../../../../src/core/query/ast';
 import type { SearchSort } from '../../../../src/core/query/compileQuery';
 import {
   buildHitList,
@@ -223,17 +224,20 @@ describe('searchMessages on the corpus', () => {
     expect(keys('   ')).toEqual(keys(''));
   });
 
-  it.each([
+  it.each<[string, string, QueryWarning[]?]>([
     ['"  "', '"  "'],
     ['"-"', '"-"'],
     ['subject:"!!"', 'subject:!!'],
     ['😀', '😀'],
-    [':)', ':)'],
-  ])('finds nothing for %j and warns', (query, token) => {
+    [':)', '":)"', [{ kind: 'unmatched-parenthesis', token: ')' }]],
+  ])('finds nothing for %j and warns', (query, token, parseWarnings = []) => {
     const response = searchMessages(db, { ...defaults, query });
     expect(response.rows).toEqual([]);
     expect(response.total).toBe(0);
-    expect(response.warnings).toEqual([{ kind: 'unsearchable-term', token }]);
+    expect(response.warnings).toEqual([
+      ...parseWarnings,
+      { kind: 'unsearchable-term', token },
+    ]);
   });
 
   it('excludes nothing for a negated term it cannot search', () => {

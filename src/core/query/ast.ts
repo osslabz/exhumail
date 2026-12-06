@@ -31,7 +31,8 @@ export type QueryWarningKind =
   | 'dangling-or'
   | 'invalid-date'
   | 'invalid-value'
-  | 'unsearchable-term';
+  | 'unsearchable-term'
+  | 'unmatched-parenthesis';
 
 export interface QueryWarning {
   kind: QueryWarningKind;

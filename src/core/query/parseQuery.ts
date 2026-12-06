@@ -104,6 +104,8 @@ export function parseQuery(text: string): ParsedQuery {
   let lastWasTerm = false;
   let orPending = false;
   let pos = 0;
+  let openParentheses = 0;
+  let unmatchedClose = false;
 
   const warn = (kind: QueryWarningKind, start: number) => {
     warnings.push({ kind, token: text.slice(start, pos) });
@@ -147,14 +149,26 @@ export function parseQuery(text: string): ParsedQuery {
     return { value, prefix, terminated };
   };
 
+  // Parentheses do not group terms; counting them warns a user who expects they do.
+  const countParenthesis = (char: string) => {
+    if (char === '(') {
+      openParentheses++;
+    } else if (char === ')') {
+      if (openParentheses > 0) openParentheses--;
+      else unmatchedClose = true;
+    }
+  };
+
   const readBare = () => {
     const start = pos;
     while (
       pos < text.length &&
       text[pos] !== '"' &&
       !WHITESPACE.test(text.charAt(pos))
-    )
+    ) {
+      countParenthesis(text.charAt(pos));
       pos++;
+    }
     let end = pos;
     while (end > start && text[end - 1] === '*') end--;
     return {
@@ -198,6 +212,12 @@ export function parseQuery(text: string): ParsedQuery {
   }
 
   if (orPending) warnings.push({ kind: 'dangling-or', token: 'OR' });
+  if (unmatchedClose) {
+    warnings.push({ kind: 'unmatched-parenthesis', token: ')' });
+  }
+  if (openParentheses > 0) {
+    warnings.push({ kind: 'unmatched-parenthesis', token: '(' });
+  }
 
   return { ast: { clauses }, warnings };
 }

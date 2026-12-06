@@ -19,6 +19,8 @@ const trickyValue = fc.constantFrom(
   '*',
   '-',
   'a b',
+  '(a',
+  'a)',
 );
 
 const value = fc

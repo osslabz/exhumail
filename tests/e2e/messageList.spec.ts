@@ -232,6 +232,15 @@ test('shows query warnings', async ({ page, appUrl }) => {
   );
 });
 
+test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+
+  await search(page, '(Stromrechnung');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'Unmatched parenthesis: (',
+  );
+});
+
 test('moves through messages with the arrow keys', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const list = page.getByTestId('message-list');

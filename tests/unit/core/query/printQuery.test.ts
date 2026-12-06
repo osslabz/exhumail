@@ -51,6 +51,47 @@ describe('printQuery', () => {
     ],
     ['text that looks like a field', [[text('before:x')]], '"before:x"'],
     ['text that starts with a dash', [[text('-x')]], '"-x"'],
+    ['text with a parenthesis', [[text('(a')]], '"(a"'],
+    ['text with a closing parenthesis', [[text(':)')]], '":)"'],
+    [
+      'field value with an unmatched parenthesis',
+      [
+        [
+          term({
+            kind: 'text',
+            field: 'subject',
+            value: '(draft',
+            prefix: false,
+          }),
+        ],
+      ],
+      'subject:"(draft"',
+    ],
+    ['parentheses that balance', [[text('(a'), text('b)')]], '(a OR b)'],
+    [
+      'parentheses that balance between other terms',
+      [[text('x')], [text('(a'), text('b)')], [text('y')]],
+      'x (a OR b) y',
+    ],
+    [
+      'parentheses that balance before a flag',
+      [
+        [text('x')],
+        [text('(a'), text('b)')],
+        [term({ kind: 'flag', flag: 'attachment' })],
+      ],
+      'x (a OR b) has:attachment',
+    ],
+    [
+      'a parenthesis left unmatched by quoting another value',
+      [[text('x)(')], [text('y)')]],
+      '"x)(" "y)"',
+    ],
+    [
+      'field value with a parenthesis',
+      [[term({ kind: 'substring', field: 'folder', value: 'a)' })]],
+      'folder:"a)"',
+    ],
     ['negated text OR', [[text('OR', false, true)]], '-"OR"'],
     ['text ending in a star', [[text('a*', true)]], '"a*"*'],
     [

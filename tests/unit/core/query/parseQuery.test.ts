@@ -188,6 +188,18 @@ describe('parseQuery', () => {
     });
   }
 
+  it('warns about an unmatched parenthesis', () => {
+    const open = w('unmatched-parenthesis', '(');
+    const close = w('unmatched-parenthesis', ')');
+    expect(parseQuery('(a').warnings).toEqual([open]);
+    expect(parseQuery('a)').warnings).toEqual([close]);
+    expect(parseQuery('((a)').warnings).toEqual([open]);
+    expect(parseQuery(')a(').warnings).toEqual([close, open]);
+    expect(parseQuery('x (a OR b)').warnings).toEqual([]);
+    expect(parseQuery('subject:"(draft"').warnings).toEqual([]);
+    expect(parseQuery('(a').ast).toEqual({ clauses: [[t('(a')]] });
+  });
+
   it('parses 50 000 terms in linear time', () => {
     const { ast } = parseQuery('a OR '.repeat(50_000));
     expect(ast.clauses).toHaveLength(1);

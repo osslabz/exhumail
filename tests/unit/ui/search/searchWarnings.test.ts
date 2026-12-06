@@ -12,6 +12,7 @@ describe('search warnings', () => {
       'invalid-date': 'Not a date',
       'invalid-value': 'Unknown value',
       'unsearchable-term': 'Needs a letter, a digit or three symbols',
+      'unmatched-parenthesis': 'Unmatched parenthesis',
     };
     for (const [kind, label] of Object.entries(labels)) {
       expect(
@@ -21,5 +22,8 @@ describe('search warnings', () => {
     expect(
       describeQueryWarning({ kind: 'invalid-value', token: 'is:foo' }),
     ).toBe('Unknown value: is:foo');
+    expect(
+      describeQueryWarning({ kind: 'unmatched-parenthesis', token: '(' }),
+    ).toBe('Unmatched parenthesis: (');
   });
 });

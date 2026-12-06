@@ -10,6 +10,7 @@ const LABELS: Record<QueryWarningKind, string> = {
   'invalid-date': 'Not a date',
   'invalid-value': 'Unknown value',
   'unsearchable-term': 'Needs a letter, a digit or three symbols',
+  'unmatched-parenthesis': 'Unmatched parenthesis',
 };
 
 export function describeQueryWarning({ kind, token }: QueryWarning): string {

@@ -15,6 +15,7 @@ import type {
 import {
   ArchiveViewModel,
   type ArchiveViewOptions,
+  type ArchiveViewState,
   type ArchiveViewWorker,
   FOLDER_KEY_DELAY_MS,
   PROGRESS_INTERVAL_MS,
@@ -395,6 +396,17 @@ describe('ArchiveViewModel', () => {
     expect(model.state.highlightTerms).toEqual([]);
   });
 
+  it('keeps the first highlight words for queries without words to mark', () => {
+    const { model } = modelWith();
+    const initial = model.state.highlightTerms;
+    model.setQuery('is:unread');
+    expect(model.state.highlightTerms).toBe(initial);
+    model.setQuery('-alpha');
+    expect(model.state.highlightTerms).toBe(initial);
+    model.setQuery('from:bob');
+    expect(model.state.highlightTerms).toBe(initial);
+  });
+
   it('marks the rows with the words of the listing they show', async () => {
     const { model, worker } = await listedModel();
     model.setQuery('alpha');
@@ -728,6 +740,31 @@ describe('ArchiveViewModel', () => {
     await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
     expect(model.reader.state.messageId).toBeNull();
     expect(worker.messages.map(({ id }) => id)).toEqual([7]);
+  });
+
+  it('shows nothing when the reader answers after a search found nothing', async () => {
+    const { model, worker } = await listedModel();
+    model.select(7, 0);
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    model.setQuery('zzz');
+    newest(worker.searches, 2).resolve({ rows: [], total: 0 });
+    await settle();
+    elementAt(worker.messages, 0).resolve(NOT_FOUND);
+    await settle();
+    expect(model.reader.state.messageId).toBeNull();
+    expect(model.reader.state.outcome).toBeUndefined();
+  });
+
+  it('clears the selection in the publish that lists nothing', async () => {
+    const { model, worker } = await listedModel();
+    model.select(7, 0);
+    model.setQuery('zzz');
+    const published: Pick<ArchiveViewState, 'list' | 'selectedId'>[] = [];
+    model.subscribe(() => published.push(model.state));
+    newest(worker.searches, 2).resolve({ rows: [], total: 0 });
+    await settle();
+    const empty = published.find(({ list }) => list.total === 0);
+    expect(empty?.selectedId).toBeNull();
   });
 
   it('keeps the selection when a search finds messages without it', async () => {

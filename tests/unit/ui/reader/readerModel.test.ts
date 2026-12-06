@@ -419,7 +419,7 @@ describe('ReaderModel', () => {
   });
 
   it('names the stored message and builds its link on first use', async () => {
-    const { model, messages, blobs } = readerWithFakes();
+    const { model, messages, blobs, live } = readerWithFakes();
     model.show(7);
     elementAt(messages, 0).resolve(LOADED);
     await settle();
@@ -444,9 +444,11 @@ describe('ReaderModel', () => {
     });
     await settle();
     expect(model.state.emlFilename).toBe(emlFilename(''));
-    expect(model.messageLink()?.filename).toBe(emlFilename(''));
+    const parseFailed = defined(model.messageLink(), 'a message link');
+    expect(parseFailed.filename).toBe(emlFilename(''));
 
     model.show(9);
+    expect(live.has(parseFailed.url)).toBe(false);
     elementAt(messages, 2).resolve({ kind: 'stale', locations: [] });
     await settle();
     expect(model.state.emlFilename).toBeNull();
@@ -483,6 +485,8 @@ describe('ReaderModel', () => {
     model.show(1);
     elementAt(messages, 0).resolve(LOADED);
     await settle();
+    buildLinks(model);
+    expect(live.size).toBe(2);
     model.show(2);
     model.toggleSource();
     model.dispose();

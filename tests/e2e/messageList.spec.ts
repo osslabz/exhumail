@@ -16,12 +16,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   LONG_FOLDER_NAME,
+  LONG_SUBJECT,
   READER_EDGE_SUBJECTS,
   RTL_SENDER,
+  UNREAD_DELETED_SUBJECT,
   writeDuplicateArchive,
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
+  writeLongSubjectCopyArchive,
   writeReaderEdgeArchive,
+  writeUnreadDeletedArchive,
 } from './generatedArchives';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
 
@@ -168,6 +172,20 @@ test('names unread and deleted rows', async ({ page, appUrl }) => {
   await expect(
     page.locator('[data-testid="message-row"][data-deleted="true"]'),
   ).toHaveAccessibleName(/^(Unread, deleted|Deleted), /);
+});
+
+test('names a row both unread and deleted', async ({ page, appUrl }) => {
+  await page.goto(appUrl);
+  await openViaInput(page, writeUnreadDeletedArchive(tempDir));
+  await waitForIndex(page);
+  await page.getByTestId('show-deleted').check();
+
+  const doomed = rowBySubject(page, UNREAD_DELETED_SUBJECT);
+  await expect(doomed).toHaveAttribute('data-unread', 'true');
+  await expect(doomed).toHaveAttribute('data-deleted', 'true');
+  await expect(doomed).toHaveAccessibleName(
+    /^Unread, deleted, sender@example\.org Unread and deleted /,
+  );
 });
 
 test('renders only the visible rows of a long list', async ({
@@ -678,12 +696,21 @@ test('counts copies, not folders, in the location marker', async ({
 });
 
 test('keeps the copies beside a long subject', async ({ page, appUrl }) => {
-  await openReaderCases(page, appUrl);
+  await page.goto(appUrl);
+  await openViaInput(page, writeLongSubjectCopyArchive(tempDir));
+  await waitForIndex(page);
 
-  const shared = rowBySubject(page, 'Shared message');
+  const shared = rowBySubject(page, LONG_SUBJECT);
   const copies = shared.getByTestId('row-locations');
   await expect(shared.getByTestId('row-locations-short')).toBeHidden();
-  await expect(shared).toHaveAccessibleName(/ Shared message 2 copies \d/);
+  await expect(shared).toHaveAccessibleName(
+    new RegExp(` ${LONG_SUBJECT} 2 copies \\d`),
+  );
+  expect(
+    await shared
+      .getByTestId('row-subject')
+      .evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
   await expectInside(copies, shared);
   const [copiesBox, subjectBox, rowBox] = await Promise.all([
     copies.boundingBox(),

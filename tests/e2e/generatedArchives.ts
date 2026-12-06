@@ -215,16 +215,28 @@ export const RTL_ATTACHMENT = 'דוח שנתי';
 const encodedWord = (text: string) =>
   `=?utf-8?B?${Buffer.from(text).toString('base64')}?=`;
 
-/** `<prefix>01@example.org`, … as one folded header value. */
+/** Wider than a phone screen, with no place to break. */
+export const UNBROKEN_ADDRESS = `${'unbroken'.repeat(10)}@example.org`;
+
+/** `<prefix>01@example.org`, … */
 const numberedAddresses = (prefix: string, count: number) =>
   Array.from(
     { length: count },
     (_, index) => `${prefix}${String(index + 1).padStart(2, '0')}@example.org`,
-  ).join(',\n ');
+  );
+
+/** The addresses as one folded header value. */
+const foldedAddresses = (addresses: readonly string[]) =>
+  addresses.join(',\n ');
 
 /** An Inbox of plain-text messages for reader edge cases; returns the archive directory. */
 export function writeReaderEdgeArchive(parentDir: string): string {
   const archiveDir = createArchiveDir(parentDir, 'reader-edge-archive');
+  // The unbroken address takes the place of c01, so the line keeps its 30 addresses.
+  const copyAddresses = [
+    UNBROKEN_ADDRESS,
+    ...numberedAddresses('c', 30).slice(1),
+  ];
   writeFileSync(
     join(archiveDir, 'Inbox'),
     mboxFile([
@@ -245,8 +257,8 @@ export function writeReaderEdgeArchive(parentDir: string): string {
       entryOf(
         [
           'From: sender@example.org',
-          `To: ${numberedAddresses('r', 60)}`,
-          `Cc: ${numberedAddresses('c', 30)}`,
+          `To: ${foldedAddresses(numberedAddresses('r', 60))}`,
+          `Cc: ${foldedAddresses(copyAddresses)}`,
           `Subject: ${READER_EDGE_SUBJECTS.recipients}`,
           'Date: Fri, 13 Mar 2020 12:00:00 +0000',
           'Message-ID: <recipients@example.org>',
@@ -317,12 +329,36 @@ export function writeNoSenderArchive(parentDir: string): string {
   return archiveDir;
 }
 
-/** An Inbox holding the same message twice. */
-export function writeDuplicateArchive(parentDir: string): string {
-  const archiveDir = createArchiveDir(parentDir, 'duplicate-archive');
-  const twice = entryOf(message('Stored twice', '<twice@example.org>'));
+function writeStoredTwiceArchive(
+  parentDir: string,
+  archiveName: string,
+  subject: string,
+): string {
+  const archiveDir = createArchiveDir(parentDir, archiveName);
+  const twice = entryOf(message(subject, '<twice@example.org>'));
   writeFileSync(join(archiveDir, 'Inbox'), mboxFile([twice, twice]));
   return archiveDir;
+}
+
+/** An Inbox holding the same message twice. */
+export function writeDuplicateArchive(parentDir: string): string {
+  return writeStoredTwiceArchive(
+    parentDir,
+    'duplicate-archive',
+    'Stored twice',
+  );
+}
+
+export const LONG_SUBJECT =
+  'A subject so long that the message list has to cut it off before the end, even on a wide screen with the folders shown beside it';
+
+/** An Inbox holding a message with `LONG_SUBJECT` twice. */
+export function writeLongSubjectCopyArchive(parentDir: string): string {
+  return writeStoredTwiceArchive(
+    parentDir,
+    'long-subject-copy-archive',
+    LONG_SUBJECT,
+  );
 }
 
 /** `Kept and deleted` in Inbox and, flagged deleted, in the subfolder Old; Inbox holds one more message. */
@@ -340,6 +376,23 @@ export function writeDeletedCopyArchive(parentDir: string): string {
   writeFileSync(
     join(archiveDir, 'Inbox.sbd', 'Old'),
     mboxFile([entryOf(`X-Mozilla-Status: 0009\n${kept}`)]),
+  );
+  return archiveDir;
+}
+
+export const UNREAD_DELETED_SUBJECT = 'Unread and deleted';
+
+/** An Inbox of `Unread and deleted`, flagged deleted and never read, beside one plain message. */
+export function writeUnreadDeletedArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'unread-deleted-archive');
+  writeFileSync(
+    join(archiveDir, 'Inbox'),
+    mboxFile([
+      entryOf(
+        `X-Mozilla-Status: 0008\n${message(UNREAD_DELETED_SUBJECT, '<unread-deleted@example.org>')}`,
+      ),
+      entryOf(message('Other message', '<other@example.org>')),
+    ]),
   );
   return archiveDir;
 }

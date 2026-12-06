@@ -118,6 +118,31 @@ test('keeps the subject wider than the copies', async ({ page, appUrl }) => {
   await expect(shared).toHaveAccessibleName(/ Shared message 2 copies \d/);
 });
 
+test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const relevance = page.getByTestId('sort-relevance');
+  const byDate = page.getByTestId('sort-date');
+  const bySubject = page.getByTestId('sort-subject');
+  const expectRelevanceBeforeDate = async () => {
+    const [relevanceBox, dateBox] = await Promise.all([
+      boxOf(relevance),
+      boxOf(byDate),
+    ]);
+    expect(relevanceBox.x + relevanceBox.width).toBeLessThanOrEqual(dateBox.x);
+  };
+
+  await page.getByTestId('search-input').fill('Stromrechnung');
+  await expect(relevance).toHaveAttribute('aria-pressed', 'true');
+  await byDate.click();
+  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await expectRelevanceBeforeDate();
+
+  await bySubject.click();
+  await expect(bySubject).toHaveAccessibleName('Subject, sort Z to A');
+  await expect(byDate).toHaveAttribute('data-direction', 'none');
+  await expectRelevanceBeforeDate();
+});
+
 test('shows the message list alone, full width, under a top bar', async ({
   page,
   appUrl,

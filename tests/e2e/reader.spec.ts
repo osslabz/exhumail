@@ -23,6 +23,7 @@ import {
   READER_EDGE_SUBJECTS,
   RTL_ATTACHMENT,
   twoMessageMailbox,
+  UNBROKEN_ADDRESS,
   writeDeletedCopyArchive,
   writeDuplicateArchive,
   writeHugeMessageArchive,
@@ -406,7 +407,7 @@ test('keeps the message frame while the search words stay the same', async ({
   await page.getByTestId('search-input').fill('Stromrechnung Styled');
   await expect(frame(page).locator('mark')).toHaveCount(2);
   expect(await loads()).toBe(1);
-  expect(await sanitizerParses()).toBeGreaterThan(0);
+  expect(await sanitizerParses()).toBe(1);
 });
 
 test('shows the raw source', async ({ page, appUrl }) => {
@@ -1075,6 +1076,7 @@ test.describe('reader edge cases', () => {
         .getByTestId('header-to')
         .getByRole('button', { name: 'Show all 60' }),
     ).toBeVisible();
+    await expect(page.getByTestId('header-cc')).toContainText(UNBROKEN_ADDRESS);
     await expect(page.getByTestId('message-text')).toBeInViewport();
     const reader = page.getByTestId('reader-pane');
     const { scrollWidth, clientWidth } = await reader.evaluate((element) => ({

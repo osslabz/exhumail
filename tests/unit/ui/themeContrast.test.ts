@@ -77,4 +77,13 @@ describe.each([
       expect(contrast(tokens, '--muted', background)).toBeGreaterThanOrEqual(3);
     },
   );
+
+  it.each(['--pane', '--selected'])(
+    'sets the focus ring apart from %s',
+    (background) => {
+      expect(contrast(tokens, '--accent', background)).toBeGreaterThanOrEqual(
+        3,
+      );
+    },
+  );
 });

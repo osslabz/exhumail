@@ -1,7 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { describeStorageMode } from '../../src/ui/storage/storageModeText.ts';
 import { collectCspViolations } from './helpers/cspViolations';
-import { SKIP_REASON } from './helpers/engineSupport';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
 import type { EngineSupport } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
@@ -222,9 +221,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`has no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
-    browserName,
   }) => {
-    test.skip(browserName !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await expect(page.getByTestId('open-folder')).toBeVisible();

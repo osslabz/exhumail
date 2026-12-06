@@ -27,8 +27,6 @@ import {
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 
-test.skip(({ browserName }) => browserName !== 'chromium', SKIP_REASON.axeOnce);
-
 test.use({
   locale: 'de-DE',
   timezoneId: 'UTC',
@@ -127,7 +125,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`the no-archive result has no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
+    support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await openViaInput(page, FIXTURE_DIRS.noArchive);
@@ -161,7 +161,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`the same-named remembered archives have no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
+    support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await rememberWithoutIndex(page, 'mail', Date.UTC(2026, 10, 3, 12), 'Mail');
@@ -183,6 +185,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     context,
     support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     test.skip(!keepsIndex(support), SKIP_REASON.needsPool);
     const pageA = await context.newPage();
     await pageA.goto('/');
@@ -207,6 +210,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     page,
     support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
     await page.emulateMedia({ colorScheme });
     await page.route('**/sqlite3*.wasm', (route) => route.abort());
@@ -219,36 +223,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
-test('the archive view has no axe violations in light mode', async ({
-  page,
-  appUrl,
-}) => {
-  await page.emulateMedia({ colorScheme: 'light' });
-  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await openMessage(page, READER_SUBJECTS.html);
-  await expect(page.getByTestId('message-body')).toBeVisible();
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the archive view has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    // Thirteen axe scans of 1 to 3.7 s each make this test take 20 to 48 s with four workers.
+    test.setTimeout(90_000);
+    await page.emulateMedia({ colorScheme });
+    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
+    await openMessage(page, READER_SUBJECTS.html);
+    await expect(page.getByTestId('message-body')).toBeVisible();
 
-  await expectNoViolationsInEveryState(page);
-});
-
-test('the archive view has no axe violations in dark mode', async ({
-  page,
-  appUrl,
-}) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await openMessage(page, READER_SUBJECTS.html);
-  await expect(page.getByTestId('message-body')).toBeVisible();
-
-  await expectNoViolationsInEveryState(page);
-});
+    await expectNoViolationsInEveryState(page);
+  });
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`index details with many folders has no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
     tempDir,
+    support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await openViaInput(page, writeManyFolderArchive(tempDir, MANY_FOLDERS));
@@ -265,6 +263,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     appUrl,
     support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     test.skip(!keepsIndex(support), SKIP_REASON.needsKeptIndex);
     await page.emulateMedia({ colorScheme });
     await openReaderCases(page, appUrl);
@@ -286,7 +285,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test(`the narrow layout has no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
+    support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 390, height: 844 });
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
@@ -309,7 +310,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     page,
     appUrl,
     tempDir,
+    support,
   }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
     await openViaInput(page, writeReaderEdgeArchive(tempDir));

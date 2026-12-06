@@ -486,15 +486,27 @@ describe('ReaderModel', () => {
     model.show(2);
     model.toggleSource();
     model.dispose();
+    let publishes = 0;
+    model.subscribe(() => (publishes += 1));
     model.toggleRecipients('to');
+    model.allowRemoteImages();
+    model.toggleSource();
+    model.toggleSource();
+    model.reload();
+    model.show(3);
     elementAt(messages, 1).resolve(LOADED);
     // Once another archive is open, the worker refuses the source still in flight.
     elementAt(sources, 0).reject(REFUSAL);
     await settle();
     expect(live.size).toBe(0);
+    expect(publishes).toBe(0);
+    expect(messages).toHaveLength(2);
+    expect(sources).toHaveLength(1);
     expect(model.state.messageId).toBe(2);
     expect(model.state.outcome).toBeUndefined();
+    expect(model.state.showSource).toBe(true);
     expect(model.state.raw).toBeUndefined();
+    expect(model.state.remoteImagesAllowed).toBe(false);
     expect(model.state.expandedRecipients).toEqual([]);
   });
 

@@ -115,7 +115,7 @@ export class ReaderModel implements StateSource<ReaderState> {
 
   /** Shows a message from a clean slate: no source view, no remote images. The same id again changes nothing. */
   show(messageId: number | null): void {
-    if (messageId === this.state.messageId) return;
+    if (this.disposed || messageId === this.state.messageId) return;
     this.replaceOutcome(undefined, {
       messageId,
       showSource: false,
@@ -129,18 +129,20 @@ export class ReaderModel implements StateSource<ReaderState> {
 
   /** Reads the shown message again after an index run, keeping it on screen meanwhile, and its source if shown. */
   reload(): void {
-    if (this.state.messageId === null) return;
+    if (this.disposed || this.state.messageId === null) return;
     this.store.update({ raw: undefined });
     this.loadMessage();
     this.loadSourceIfShown();
   }
 
   toggleSource(): void {
+    if (this.disposed) return;
     this.store.update({ showSource: !this.state.showSource });
     this.loadSourceIfShown();
   }
 
   allowRemoteImages(): void {
+    if (this.disposed) return;
     this.store.update({ remoteImagesAllowed: true });
   }
 

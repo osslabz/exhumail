@@ -1,6 +1,6 @@
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   MessageParseError,
   QueryTooComplexError,
@@ -25,7 +25,11 @@ import {
   testDeps,
 } from '../../helpers/corpusMessage';
 import { buildExpungedCopyIndex } from '../../helpers/expungedCopyIndex';
-import { openTestDatabase } from '../../helpers/indexTestDb';
+import {
+  initTestSqlite,
+  openPreparedDatabase,
+  openTestDatabase,
+} from '../../helpers/indexTestDb';
 import { buildQueryCorpus, subjectKeys } from '../../helpers/queryCorpus';
 import { SEPARATORS } from '../../../../scripts/fixtures/mboxCases';
 import { queryTextArbitrary } from './queryArbitraries';
@@ -1175,7 +1179,8 @@ describe('searchMessages on non-ASCII folder case', () => {
 
 describe('searchMessages on a query SQLite cannot run', () => {
   async function indexedDb(subject = 'x') {
-    const db = await openTestDatabase();
+    const sqlite3 = await initTestSqlite();
+    const db = openPreparedDatabase(sqlite3);
     await indexArchive(
       [
         memoryMailboxFile(
@@ -1193,7 +1198,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
       ],
       testDeps(db),
     );
-    return db;
+    return { db, sqlite3 };
   }
 
   function failureOf(
@@ -1210,7 +1215,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
   }
 
   it('reports a 500-term query as too complex', async () => {
-    const db = await indexedDb();
+    const { db } = await indexedDb();
     try {
       const query = Array.from({ length: 500 }, () => '-zz').join(' ');
       for (const run of [searchMessages, buildHitList]) {
@@ -1226,7 +1231,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
   });
 
   it('rethrows other SQLite errors unchanged', async () => {
-    const db = await indexedDb();
+    const { db } = await indexedDb();
     try {
       db.exec('ALTER TABLE message RENAME TO message_gone');
       const failure = failureOf(db, 'x', searchMessages);
@@ -1238,11 +1243,22 @@ describe('searchMessages on a query SQLite cannot run', () => {
   });
 
   it('never leaks a raw error for a huge from value', async () => {
-    const db = await indexedDb();
+    const { db, sqlite3 } = await indexedDb();
     try {
+      const warn = vi
+        .spyOn(sqlite3.config, 'warn')
+        .mockImplementation(() => undefined);
       expect(
         failureOf(db, `from:${'a'.repeat(60_000)}`, searchMessages),
       ).toBeInstanceOf(QueryTooComplexError);
+      expect(warn).toHaveBeenCalledWith(
+        'sqlite3_step() rc=',
+        1,
+        'SQLITE_ERROR',
+        'SQL =',
+        expect.stringContaining('FROM address'),
+      );
+      expect(warn).toHaveBeenCalledTimes(1);
     } finally {
       db.close();
     }
@@ -1250,7 +1266,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
 
   it('never leaks a raw error for a huge symbol term', async () => {
     const term = '$'.repeat(60_000);
-    const db = await indexedDb(term);
+    const { db } = await indexedDb(term);
     try {
       const response = searchMessages(db, { ...defaults, query: term });
       expect(response.rows).toEqual([]);
@@ -1265,7 +1281,7 @@ describe('searchMessages on a query SQLite cannot run', () => {
 
   it('never leaks a raw error for a huge word term', async () => {
     const term = 'a'.repeat(60_000);
-    const db = await indexedDb(term);
+    const { db } = await indexedDb(term);
     try {
       const response = searchMessages(db, { ...defaults, query: term });
       expect(response.rows.map((row) => row.subject)).toEqual([term]);

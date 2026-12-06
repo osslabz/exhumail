@@ -21,6 +21,7 @@ import {
 import { rowAt, rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { dragBy, storedLayout } from './helpers/paneLayout';
+import { control } from './helpers/controls';
 
 let tempDir: string;
 
@@ -126,12 +127,16 @@ test('shows the message list alone, full width, under a top bar', async ({
   await expect(page.getByTestId('folders-pane')).toBeHidden();
   await expect(page.getByTestId('reader-pane')).toBeHidden();
   await expect(page.getByRole('separator')).toHaveCount(0);
-  await expect(page.getByTestId('toggle-folders')).toHaveCount(0);
-  await expect(page.getByTestId('toggle-reader')).toHaveCount(0);
+  await expect(control(page, 'toggleFolders')).toHaveCount(0);
+  await expect(control(page, 'toggleReader')).toHaveCount(0);
   await expect(page.getByTestId('search-input')).toBeVisible();
   await expect(back(page, 'Folders')).toBeVisible();
-  for (const testId of ['close-archive', 'open-shortcuts', 'status-bar']) {
-    const box = await boxOf(page.getByTestId(testId), testId);
+  for (const [what, target] of [
+    ['close-archive', control(page, 'closeArchive')],
+    ['open-shortcuts', control(page, 'openShortcuts')],
+    ['status-bar', page.getByTestId('status-bar')],
+  ] as const) {
+    const box = await boxOf(target, what);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   }
   expect(await pageWidth(page)).toBe(390);
@@ -381,7 +386,7 @@ test('has no sideways scroll on any screen', async ({ page, appUrl }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
-  await page.getByTestId('open-shortcuts').click();
+  await control(page, 'openShortcuts').click();
   const shortcuts = page.getByTestId('shortcuts-dialog');
   await expect(shortcuts).toHaveJSProperty('open', true);
   expect(await pageWidth(page)).toBe(390);
@@ -533,7 +538,7 @@ test("keeps the wide layout's pane sizes", async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await openReaderCases(page, appUrl);
   await dragBy(page, page.getByTestId('splitter-folders'), 100);
-  await page.getByTestId('toggle-reader').click();
+  await control(page, 'toggleReader').click();
   await expect(page.getByTestId('reader-pane')).toBeHidden();
   const stored = await storedLayout(page);
 

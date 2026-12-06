@@ -23,6 +23,7 @@ import { collectCspViolations } from '../e2e/helpers/cspViolations';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';
+import { control } from '../e2e/helpers/controls';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
@@ -685,7 +686,7 @@ interface Reopened {
 // Reports what it saw and leaves the assertions to the caller, which writes the results first.
 async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
   const firstId = archiveParam(page);
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await page.getByTestId('folder-input').waitFor({ state: 'attached' });
   await page.evaluate(recordIndexProgress);
 
@@ -716,9 +717,9 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
 
 // The index of a real archive is large: leave nothing in the profile's pool.
 async function removeArchive(page: Page): Promise<void> {
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await page.getByTestId('remove-archive').click();
-  await page.getByTestId('remove-archive-confirm').click();
+  await control(page, 'removeArchiveConfirm').click();
   await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
   // Not matched against the full text, which holds the folder name.
   await page.waitForFunction(

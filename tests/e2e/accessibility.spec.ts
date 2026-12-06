@@ -41,6 +41,7 @@ import {
 } from './helpers/rememberedRecords';
 import { openMessage, rowBySubject } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
+import { control } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -122,7 +123,7 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await details.getByRole('button', { name: 'Close' }).click();
   await expect(details).toHaveJSProperty('open', false);
 
-  await page.getByTestId('open-shortcuts').click();
+  await control(page, 'openShortcuts').click();
   const shortcuts = page.getByTestId('shortcuts-dialog');
   await expect(shortcuts).toHaveJSProperty('open', true);
   expect(await violationsOfApp(page)).toEqual([]);
@@ -473,7 +474,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page.getByTestId('cancel-index').click();
+    await control(page, 'cancelIndex').click();
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );

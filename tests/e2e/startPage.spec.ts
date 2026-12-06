@@ -4,6 +4,7 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
 import type { EngineSupport } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
+import { control } from './helpers/controls';
 
 const hasFolderPicker = (support: EngineSupport): boolean =>
   support.probe['api.showDirectoryPicker'] === 'supported';
@@ -87,7 +88,7 @@ test('says up front when this browser asks for the folder on each visit', async 
 test('the drop card holds the Open folder button', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await expect(
-    page.getByTestId('drop-zone').getByTestId('open-folder'),
+    control(page.getByTestId('drop-zone'), 'openFolder'),
   ).toBeVisible();
 });
 
@@ -155,7 +156,7 @@ test('keeps the app when a file is dropped beside the drop card', async ({
   browserName,
 }) => {
   await page.goto(appUrl);
-  await expect(page.getByTestId('open-folder')).toBeVisible();
+  await expect(control(page, 'openFolder')).toBeVisible();
 
   const { dropEffect, ...cancelled } = await dropFileOn(page, 'header');
   expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
@@ -210,7 +211,7 @@ test('announces each drop notice in a region that is always there', async ({
 test('does not scroll sideways on a phone', async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(appUrl);
-  await expect(page.getByTestId('open-folder')).toBeVisible();
+  await expect(control(page, 'openFolder')).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
@@ -224,7 +225,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await page.emulateMedia({ colorScheme });
     await page.goto(appUrl);
-    await expect(page.getByTestId('open-folder')).toBeVisible();
+    await expect(control(page, 'openFolder')).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.map(({ id }) => id)).toEqual([]);
   });

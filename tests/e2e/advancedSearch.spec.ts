@@ -9,6 +9,7 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { expect, test } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -320,10 +321,7 @@ test('keeps the results visible below the search options', async ({
   const list = await boxOf(page.getByTestId('message-pane'), 'the list');
   expect(options.y + options.height).toBeLessThanOrEqual(list.y + 1);
   await expect(page.getByTestId('message-list')).toBeVisible();
-  const close = await boxOf(
-    page.getByRole('button', { name: 'Close archive' }),
-    'the close button',
-  );
+  const close = await boxOf(control(page, 'closeArchive'), 'the close button');
   const box = await boxOf(page.getByTestId('search-box'), 'the search box');
   expect(
     Math.abs(close.y + close.height / 2 - (box.y + box.height / 2)),

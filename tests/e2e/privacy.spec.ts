@@ -14,6 +14,7 @@ import {
   stubDirectoryPicker,
 } from './helpers/opfsFolder';
 import { rowBySubject } from './helpers/messageList';
+import { control } from './helpers/controls';
 
 const NETWORK_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
 const APP_WORKER_SCRIPT = /\/assets\/appWorker-[^/]+\.js$/;
@@ -119,7 +120,7 @@ test.describe('with a picked folder', () => {
     const before = await readOpfsFolder(page, 'reader-cases');
 
     await setPickerTarget(page, 'reader-cases');
-    await page.getByTestId('open-folder').click();
+    await control(page, 'openFolder').click();
     await waitForIndex(page);
     // Unseen: writes that keep bytes and lastModified, such as identical rewrites or files created and removed again.
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
@@ -149,9 +150,9 @@ test.describe('with a picked folder', () => {
     await waitForIndex(page);
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
     await page.getByRole('button', { name: 'Remove reader-cases' }).click();
-    await page.getByTestId('remove-archive-confirm').click();
+    await control(page, 'removeArchiveConfirm').click();
     await expect(page.getByTestId('start-notice')).toHaveText(
       'Removed reader-cases from this browser.',
     );

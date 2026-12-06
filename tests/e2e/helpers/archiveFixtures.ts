@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
+import { control } from './controls';
 
 const fixtureDir = (name: string) =>
   fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url));
@@ -98,7 +99,7 @@ export async function openReaderCases(
 }
 
 export async function openIndexDetails(page: Page): Promise<Locator> {
-  await page.getByTestId('open-index-details').click();
+  await control(page, 'openIndexDetails').click();
   const dialog = page.getByTestId('index-details-dialog');
   await expect(dialog).toHaveJSProperty('open', true);
   return dialog;

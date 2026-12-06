@@ -14,6 +14,7 @@ import {
 import { rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { dragBy, storedLayout } from './helpers/paneLayout';
+import { control } from './helpers/controls';
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -65,7 +66,7 @@ test('resizes the folder pane by dragging and remembers it', async ({
   await expect(splitter).toHaveAttribute('aria-valuenow', '340');
   expect((await storedLayout(page)).foldersWidth).toBe(340);
 
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await expect(page.getByTestId('folders-pane')).toBeVisible();
   expect(
@@ -124,7 +125,7 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const folders = page.getByTestId('folders-pane');
   const splitter = page.getByTestId('splitter-folders');
-  const toggleFolders = page.getByTestId('toggle-folders');
+  const toggleFolders = control(page, 'toggleFolders');
 
   await expect(toggleFolders).toHaveAttribute('aria-pressed', 'true');
   await splitter.focus();
@@ -137,16 +138,16 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   expect((await boxOf(folders, 'the folders pane')).width).toBe(240);
 
   const reader = page.getByTestId('reader-pane');
-  await page.getByTestId('toggle-reader').click();
+  await control(page, 'toggleReader').click();
   await expect(reader).toBeHidden();
-  await expect(page.getByTestId('toggle-reader')).toHaveAttribute(
+  await expect(control(page, 'toggleReader')).toHaveAttribute(
     'aria-pressed',
     'false',
   );
   expect(
     (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
   ).toBe(1348);
-  await page.getByTestId('toggle-reader').click();
+  await control(page, 'toggleReader').click();
   await expect(reader).toBeVisible();
   expect(
     (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
@@ -276,10 +277,10 @@ test('hides the list splitter while the reading pane is collapsed', async ({
   await openReaderCases(page, appUrl);
   const splitter = page.getByTestId('splitter-list');
 
-  await page.getByTestId('toggle-reader').click();
+  await control(page, 'toggleReader').click();
   await expect(splitter).toBeHidden();
   await expect(page.getByRole('separator')).toHaveCount(1);
-  await page.getByTestId('toggle-reader').click();
+  await control(page, 'toggleReader').click();
   await expect(splitter).toBeVisible();
 });
 
@@ -506,7 +507,7 @@ test.describe('message list columns', () => {
 
 test.describe('a collapsed reading pane', () => {
   async function collapseReader(page: Page) {
-    await page.getByTestId('toggle-reader').click();
+    await control(page, 'toggleReader').click();
     await expect(page.getByTestId('reader-pane')).toBeHidden();
   }
 
@@ -523,7 +524,7 @@ test.describe('a collapsed reading pane', () => {
     await expect(page.getByTestId('header-subject')).toHaveText(
       'Plain text note',
     );
-    await expect(page.getByTestId('toggle-reader')).toHaveAttribute(
+    await expect(control(page, 'toggleReader')).toHaveAttribute(
       'aria-pressed',
       'true',
     );

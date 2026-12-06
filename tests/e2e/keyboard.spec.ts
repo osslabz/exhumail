@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { FIXTURE_NOW, openReaderCases } from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';
+import { control, type ControlName } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -355,11 +356,11 @@ test('shows the shortcut sheet with ?', async ({ page, appUrl }) => {
   await expect(dialog(page)).toHaveJSProperty('open', false);
   await expect(list(page)).toBeFocused();
 
-  await page.getByTestId('open-shortcuts').click();
+  await control(page, 'openShortcuts').click();
   await expect(dialog(page)).toHaveJSProperty('open', true);
   await dialog(page).getByRole('button', { name: 'Close' }).click();
   await expect(dialog(page)).toHaveJSProperty('open', false);
-  await expect(page.getByTestId('open-shortcuts')).toBeFocused();
+  await expect(control(page, 'openShortcuts')).toBeFocused();
 });
 
 test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
@@ -367,7 +368,7 @@ test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
   await rowAt(page, 0).click();
   await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
 
-  await page.getByTestId('open-shortcuts').click();
+  await control(page, 'openShortcuts').click();
   await expect(dialog(page)).toHaveJSProperty('open', true);
   await page.keyboard.press('j');
   await page.keyboard.press('/');
@@ -383,8 +384,8 @@ test('keeps the page inert behind the sheet', async ({ page, appUrl }) => {
 
 test.describe('when a pane collapses', () => {
   // A click on the toggle would move focus to the button, so the toggle is clicked from script.
-  const toggle = (page: Page, testId: string) =>
-    page.getByTestId(testId).evaluate((button: HTMLElement) => button.click());
+  const toggle = (page: Page, key: ControlName) =>
+    control(page, key).evaluate((button: HTMLElement) => button.click());
 
   test('moves focus from the folder pane to the list', async ({
     page,
@@ -393,7 +394,7 @@ test.describe('when a pane collapses', () => {
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await page.locator('[role="treeitem"][aria-selected="true"]').focus();
 
-    await toggle(page, 'toggle-folders');
+    await toggle(page, 'toggleFolders');
 
     await expect(page.getByTestId('folders-pane')).toBeHidden();
     await expect(list(page)).toBeFocused();
@@ -406,7 +407,7 @@ test.describe('when a pane collapses', () => {
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await page.getByTestId('reader-pane').focus();
 
-    await toggle(page, 'toggle-reader');
+    await toggle(page, 'toggleReader');
 
     await expect(page.getByTestId('reader-pane')).toBeHidden();
     await expect(list(page)).toBeFocused();
@@ -419,7 +420,7 @@ test.describe('when a pane collapses', () => {
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
     await list(page).focus();
 
-    await toggle(page, 'toggle-folders');
+    await toggle(page, 'toggleFolders');
 
     await expect(page.getByTestId('folders-pane')).toBeHidden();
     await expect(list(page)).toBeFocused();

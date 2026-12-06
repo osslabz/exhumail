@@ -34,6 +34,7 @@ import { expect, test } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
 import { rowAt, rowBySubject, searchInput } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 let tempDir: string;
 
@@ -603,7 +604,7 @@ test('collapses folders and remembers it', async ({ page, appUrl }) => {
   await expect(folderRow(page, 'Inbox')).toBeHidden();
   expect(await readFolderOutline(page)).toEqual(outline);
 
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await expect(folderItem(page, 'Local Folders')).toHaveAttribute(
     'aria-expanded',

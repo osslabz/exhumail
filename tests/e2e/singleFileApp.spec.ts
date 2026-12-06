@@ -8,6 +8,7 @@ import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import { expectIndexGone } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
+import { control } from './helpers/controls';
 
 test.skip(({ origin }) => origin !== 'file', SKIP_REASON.singleFileOnly);
 
@@ -156,14 +157,14 @@ test('removes a remembered archive from disk', async ({
 }) => {
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await expect(page.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
     support.storageMode,
   );
 
   await page.getByRole('button', { name: 'Remove reader-cases' }).click();
-  await page.getByTestId('remove-archive-confirm').click();
+  await control(page, 'removeArchiveConfirm').click();
 
   await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
   await expect(page.getByTestId('start-notice')).toHaveText(

@@ -15,6 +15,7 @@ import {
   reopenFromIndex,
 } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
+import { control } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -44,7 +45,7 @@ const removeButton = (page: Page, name: string) =>
 
 async function removeAndConfirm(page: Page, name: string): Promise<void> {
   await removeButton(page, name).click();
-  await page.getByTestId('remove-archive-confirm').click();
+  await control(page, 'removeArchiveConfirm').click();
 }
 
 async function expectRemoved(page: Page, name: string): Promise<void> {
@@ -58,7 +59,7 @@ test('removes an archive and says so', async ({ page, appUrl, support }) => {
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await expect(page.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
     support.storageMode,
@@ -74,19 +75,19 @@ test('removes an archive and says so', async ({ page, appUrl, support }) => {
       ? POOL_EXPLANATION
       : MEMORY_EXPLANATION,
   );
-  await page.getByTestId('remove-archive-confirm').click();
+  await control(page, 'removeArchiveConfirm').click();
 
   await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
   await expectRemoved(page, 'reader-cases');
   expect(await readRecords(page)).toEqual([]);
-  await expect(page.getByTestId('open-folder')).toBeFocused();
+  await expect(control(page, 'openFolder')).toBeFocused();
   expect(await violations()).toEqual([]);
 });
 
 test("focuses the closed archive's Reopen button", async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  await page.getByRole('button', { name: 'Close archive' }).click();
+  await control(page, 'closeArchive').click();
 
   await expect(
     page.getByRole('button', { name: 'Reopen reader-cases' }),
@@ -103,7 +104,7 @@ test.describe('with a persistent index', () => {
     const violations = await collectCspViolations(page);
     await openReaderCases(page, appUrl);
     await reopenFromIndex(page, appUrl);
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
 
     await removeAndConfirm(page, 'reader-cases');
     await expectRemoved(page, 'reader-cases');
@@ -123,7 +124,7 @@ test.describe('with a persistent index', () => {
     await page
       .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.noArchive);
-    await page.getByTestId('folder-mismatch-accept').click();
+    await control(page, 'folderMismatchAccept').click();
     await expect(page.getByTestId('no-archive')).toBeVisible();
 
     await removeAndConfirm(page, 'reader-cases');
@@ -211,7 +212,7 @@ test('removes with the keyboard and moves focus', async ({ page, appUrl }) => {
   ).toBeFocused();
   await page.keyboard.press('Tab');
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('open-folder')).toBeFocused();
+  await expect(control(page, 'openFolder')).toBeFocused();
   await expect(page.getByTestId('remembered-archives')).toHaveCount(0);
   expect(await violations()).toEqual([]);
 });

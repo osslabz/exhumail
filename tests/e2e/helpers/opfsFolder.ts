@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import { defined } from '../../shared/defined';
+import { control } from './controls';
 
 interface FixtureFile {
   path: string;
@@ -183,7 +184,7 @@ export async function pickFromOpfs(
     page,
     defined(fixtureDir.split('/').pop(), 'a fixture folder name'),
   );
-  await page.getByTestId('open-folder').click();
+  await control(page, 'openFolder').click();
   await expect(page.getByTestId('folder-tree')).toBeVisible();
 }
 

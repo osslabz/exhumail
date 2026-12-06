@@ -18,6 +18,7 @@ import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { openMessage } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
+import { control } from './helpers/controls';
 
 const test = base.extend<{ distServer: DistServer }>({
   // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
@@ -173,7 +174,7 @@ test.describe('with a new version', () => {
       ),
     ).toBe(true);
 
-    await page.getByTestId('reload-app').click();
+    await control(page, 'reloadApp').click();
 
     await expect(page.getByTestId('update-available')).toHaveCount(0);
     await expect
@@ -239,7 +240,7 @@ test.describe('with a new version', () => {
 
     await requestUpdate(indexing, distServer);
     await expect(waiting.getByTestId('update-available')).toBeVisible();
-    await waiting.getByTestId('reload-app').click();
+    await control(waiting, 'reloadApp').click();
 
     await expect.poll(() => wasReloaded(waiting)).toBe(true);
     // Where there is a pool, a reloaded page queues for its lock, and would take it from the tab that reloads next.
@@ -248,7 +249,7 @@ test.describe('with a new version', () => {
     await expect(indexing.getByTestId('index-progress')).toBeVisible();
     await expect(indexing.getByTestId('update-available')).toBeVisible();
 
-    await indexing.getByTestId('reload-app').click();
+    await control(indexing, 'reloadApp').click();
 
     await expect.poll(() => wasReloaded(indexing)).toBe(true);
     await expect(indexing.getByTestId('update-available')).toHaveCount(0);

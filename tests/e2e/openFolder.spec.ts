@@ -9,6 +9,7 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
 import { expect, test } from './helpers/fixtures';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 test('opens the Thunderbird-like fixture and shows its folder tree', async ({
   page,
@@ -96,7 +97,7 @@ test('shows a folder without mail as an error that says where to look', async ({
 
   await openViaInput(page, FIXTURE_DIRS.thunderbird);
   await expect(page.getByTestId('folder-tree')).toBeVisible();
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
   await expect(page.getByTestId('no-archive-result')).toHaveCount(0);
   await expect(page.getByTestId('folder-help')).not.toHaveAttribute('open', '');
 });
@@ -104,9 +105,9 @@ test('shows a folder without mail as an error that says where to look', async ({
 test('close returns to the start screen', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.thunderbird);
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
 
-  await expect(page.getByTestId('open-folder')).toBeVisible();
+  await expect(control(page, 'openFolder')).toBeVisible();
   await expect(page.getByTestId('folder-tree')).toHaveCount(0);
 });
 
@@ -126,5 +127,5 @@ test('keeps the archive open when a file is dropped on it', async ({
   expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
   if (reportsDropEffect(browserName)) expect(dropEffect).toBe('none');
   await expect(page.getByTestId('folder-tree')).toBeVisible();
-  await expect(page.getByTestId('open-folder')).toHaveCount(0);
+  await expect(control(page, 'openFolder')).toHaveCount(0);
 });

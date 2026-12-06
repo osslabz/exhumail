@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { FIXTURE_DIRS, openViaInput } from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
 import { writeLargeSparseArchive } from './helpers/generatedArchives';
+import { control } from './helpers/controls';
 
 let tempDir: string;
 let largeArchiveDir: string;
@@ -40,7 +41,7 @@ test('warns before indexing a large archive in memory mode', async ({
     await expect(warning).toHaveCount(0);
   }
 
-  await page.getByTestId('cancel-index').click();
+  await control(page, 'cancelIndex').click();
   await expect(page.getByTestId('index-status')).toHaveText(
     'Indexing canceled.',
   );

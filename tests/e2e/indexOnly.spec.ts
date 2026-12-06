@@ -29,6 +29,7 @@ import {
   reopenFromIndex,
 } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
+import { control } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -216,9 +217,7 @@ test.describe('with a persistent index', () => {
       page.getByRole('button', { name: 'Open folder again' }),
     ).toHaveCount(1);
     await expect(
-      page
-        .getByTestId('index-only')
-        .getByRole('button', { name: 'Open folder again' }),
+      control(page.getByTestId('index-only'), 'openFolderAgain'),
     ).toBeVisible();
   });
 
@@ -281,10 +280,10 @@ test.describe('with a persistent index', () => {
     await page
       .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.thebat);
-    await page
-      .getByTestId('folder-mismatch-dialog')
-      .getByRole('button', { name: 'Use this folder' })
-      .click();
+    await control(
+      page.getByTestId('folder-mismatch-dialog'),
+      'folderMismatchAccept',
+    ).click();
     await waitForIndex(page);
 
     await expect(page.getByTestId('archive-name')).toHaveText('reader-cases');
@@ -343,9 +342,7 @@ test.describe('with a persistent index', () => {
     await expect(banner).toContainText(
       'Messages are listed from the index. Open the folder again to read them.',
     );
-    await expect(
-      banner.getByRole('button', { name: 'Open folder again' }),
-    ).toBeVisible();
+    await expect(control(banner, 'openFolderAgain')).toBeVisible();
     await page
       .getByTestId('open-folder-again-input')
       .setInputFiles(FIXTURE_DIRS.readerCases);
@@ -390,7 +387,7 @@ test.describe('with a persistent index', () => {
     });
     await reopenFromIndex(page, appUrl);
     await rowBySubject(page, 'HTML showcase').click();
-    await page.getByTestId('open-folder-again').click();
+    await control(page.getByTestId('index-only'), 'openFolderAgain').click();
     const error = page.getByTestId('open-folder-again-error');
     await expect(error).toContainText('denied');
     expect(
@@ -405,7 +402,7 @@ test.describe('with a persistent index', () => {
       ).showDirectoryPicker = () =>
         Promise.reject(new DOMException('canceled', 'AbortError'));
     });
-    await page.getByTestId('open-folder-again').click();
+    await control(page.getByTestId('index-only'), 'openFolderAgain').click();
 
     await expect(page.getByTestId('open-folder-again-error')).toHaveCount(0);
   });
@@ -427,7 +424,7 @@ test.describe('after canceled indexing', () => {
     await expect(page.getByTestId('index-progress')).toContainText(
       /, [1-9]\d* messages?,/,
     );
-    await page.getByTestId('cancel-index').click();
+    await control(page, 'cancelIndex').click();
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );
@@ -475,7 +472,7 @@ test.describe('with the directory picker', () => {
     await setPickerTarget(page, 'reader-cases');
 
     await rowBySubject(page, 'HTML showcase').click();
-    await page.getByTestId('open-folder-again').click();
+    await control(page.getByTestId('index-only'), 'openFolderAgain').click();
 
     await waitForIndex(page);
     await rowBySubject(page, 'HTML showcase').click();
@@ -493,11 +490,11 @@ async function bindTheBatToReaderCases(page: Page, appUrl: string) {
   await setPickerTarget(page, 'thebat-mail');
   await rowBySubject(page, 'HTML showcase').click();
 
-  await page.getByTestId('open-folder-again').click();
-  await page
-    .getByTestId('folder-mismatch-dialog')
-    .getByRole('button', { name: 'Use this folder' })
-    .click();
+  await control(page.getByTestId('index-only'), 'openFolderAgain').click();
+  await control(
+    page.getByTestId('folder-mismatch-dialog'),
+    'folderMismatchAccept',
+  ).click();
   await waitForIndex(page);
 }
 

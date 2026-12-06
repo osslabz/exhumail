@@ -7,6 +7,7 @@ import {
   STORAGE_LOCKED_TEXT,
 } from './helpers/engineSupport';
 import { poolLockName, STORAGE_POOL_NAME } from '../../src/worker/storagePool';
+import { control } from './helpers/controls';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';
 
@@ -58,7 +59,7 @@ test('a second tab stops with a message while the first holds the pool and start
     STORAGE_LOCKED_TEXT,
     { timeout: LOCK_WAIT_TIMEOUT_MS },
   );
-  await expect(pageB.getByTestId('open-folder')).toHaveCount(0);
+  await expect(control(pageB, 'openFolder')).toHaveCount(0);
   expect(await countPoolEntries(pageA)).toBe(entriesBefore);
 
   await pageA.close();
@@ -72,7 +73,7 @@ test('a second tab stops with a message while the first holds the pool and start
       { timeout: LOCK_WAIT_TIMEOUT_MS },
     )
     .toBe(false);
-  await pageB.getByTestId('retry-locked').click();
+  await control(pageB, 'retryLocked').click();
 
   await expect(pageB.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
@@ -112,7 +113,7 @@ test('a second tab starts once the first tab is closed and Try again is pressed'
   await expect(alert).toContainText('Close that tab, then try again.');
 
   await pageA.close();
-  await main.getByRole('button', { name: 'Try again' }).click();
+  await control(main, 'retryLocked').click();
   await expect(pageB.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
     'opfs-sahpool',
@@ -120,9 +121,7 @@ test('a second tab starts once the first tab is closed and Try again is pressed'
       timeout: LOCK_WAIT_TIMEOUT_MS,
     },
   );
-  await expect(
-    pageB.getByRole('button', { name: 'Open folder' }),
-  ).toBeVisible();
+  await expect(control(pageB, 'openFolder')).toBeVisible();
 });
 
 test('shows a startup error when the SQLite WASM cannot load', async ({
@@ -175,7 +174,7 @@ test('starts again after the worker could not load', async ({
   });
   await page.unroute(WORKER_SCRIPT);
 
-  await page.getByRole('button', { name: 'Try again' }).click();
+  await control(page, 'retryStart').click();
 
   await expect(page.getByTestId('storage-mode')).toBeVisible({
     timeout: 15_000,

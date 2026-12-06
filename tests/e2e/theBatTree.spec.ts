@@ -17,6 +17,7 @@ import {
   THEBAT_ROOT_NAME,
   writeTheBatTree,
 } from './helpers/theBatTree';
+import { control } from './helpers/controls';
 
 let tree: ReturnType<typeof writeTheBatTree>;
 
@@ -77,7 +78,7 @@ test.describe('through the directory picker', () => {
     await page.goto(appUrl);
     await copyFixtureToOpfs(page, tree.root);
     await setPickerTarget(page, THEBAT_ROOT_NAME);
-    await page.getByTestId('open-folder').click();
+    await control(page, 'openFolder').click();
 
     const viaPicker = await indexedFolders(page);
     expect(viaPicker).toHaveLength(THEBAT_MAILBOX_COUNT);

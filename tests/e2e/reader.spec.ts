@@ -50,6 +50,7 @@ import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../shared/defined';
 import { openMessage, rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 test.use({
   locale: 'de-DE',
@@ -1062,7 +1063,7 @@ test.describe('after the mailbox changed', () => {
     await page.goto(appUrl);
     await copyFixtureToOpfs(page, dir);
     await setPickerTarget(page, name);
-    await page.getByTestId('open-folder').click();
+    await control(page, 'openFolder').click();
     await waitForIndex(page);
     return name;
   }
@@ -1094,7 +1095,7 @@ test.describe('after the mailbox changed', () => {
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
     await expect(page.getByTestId('download-eml')).toHaveCount(0);
-    await page.getByTestId('reindex').click();
+    await control(page, 'reindex').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'HTML showcase',
     );
@@ -1147,7 +1148,7 @@ test.describe('after the mailbox changed', () => {
 
     await openMessage(page, 'Keeper');
     await rowBySubject(page, 'Doomed').click();
-    await page.getByTestId('reindex').click();
+    await control(page, 'reindex').click();
 
     await expect(page.getByTestId('reader-error')).toHaveText(
       'This message is no longer in the index.',
@@ -1176,7 +1177,7 @@ test.describe('after the mailbox changed', () => {
     await expect(page.getByTestId('reader-error')).toContainText(
       'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
     );
-    await expect(page.getByTestId('reindex')).toHaveCount(0);
+    await expect(control(page, 'reindex')).toHaveCount(0);
     await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
     // The reopened view starts without a message, which tells it from the old one.
     await expect(page.getByTestId('reader-placeholder')).toBeVisible();

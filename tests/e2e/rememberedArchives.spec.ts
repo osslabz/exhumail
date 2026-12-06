@@ -30,6 +30,7 @@ import {
   rememberWithoutIndex,
   setLastOpened,
 } from './helpers/rememberedRecords';
+import { control } from './helpers/controls';
 
 const INDEX_ONLY_HINT =
   'Messages are listed from the index. Open the folder again to read them.';
@@ -37,7 +38,7 @@ const INDEX_ONLY_HINT =
 async function openAndClose(page: Page, dir: string) {
   await openViaInput(page, dir);
   await expect(page.getByTestId('folder-tree')).toBeVisible();
-  await page.getByTestId('close-archive').click();
+  await control(page, 'closeArchive').click();
 }
 
 test.describe('remembered by name', () => {
@@ -86,8 +87,8 @@ test.describe('remembered by name', () => {
     await expect(page.getByTestId('folder-tree')).toBeVisible();
     expect(archiveParam(page)).toBe('thunderbird-profile');
 
-    await page.getByTestId('close-archive').click();
-    await expect(page.getByTestId('open-folder')).toBeVisible();
+    await control(page, 'closeArchive').click();
+    await expect(control(page, 'openFolder')).toBeVisible();
     expect(archiveParam(page)).toBeNull();
   });
 
@@ -115,7 +116,7 @@ test.describe('remembered by name', () => {
       expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       expect(archiveParam(page)).toBe('mail-2');
 
-      await page.getByTestId('close-archive').click();
+      await control(page, 'closeArchive').click();
       await openViaInput(page, second);
       expect(await readFolderOutline(page)).toEqual(SECOND_OUTLINE);
       await expect(dialog).toHaveJSProperty('open', false);
@@ -125,7 +126,7 @@ test.describe('remembered by name', () => {
         'mail-2',
       ]);
 
-      await page.getByTestId('close-archive').click();
+      await control(page, 'closeArchive').click();
       await openViaInput(page, first);
       expect(await readFolderOutline(page)).toEqual(FIRST_OUTLINE);
       await expect(dialog).toHaveJSProperty('open', false);
@@ -205,7 +206,7 @@ test.describe('remembered by name', () => {
           .getByRole('button', { name: 'Keep both' })
           .click();
         await expect(page.getByTestId('folder-tree')).toBeVisible();
-        await page.getByTestId('close-archive').click();
+        await control(page, 'closeArchive').click();
         await rememberWithoutIndex(page, 'alpha');
         await rememberWithoutIndex(
           page,
@@ -281,10 +282,10 @@ test.describe('without a working IndexedDB', () => {
     );
     expect(archiveParam(page)).toBeNull();
 
-    await page.getByTestId('close-archive').click();
-    await expect(page.getByTestId('open-folder')).toBeVisible();
+    await control(page, 'closeArchive').click();
+    await expect(control(page, 'openFolder')).toBeVisible();
     await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
-    await expect(page.getByTestId('open-folder')).toBeFocused();
+    await expect(control(page, 'openFolder')).toBeFocused();
   });
 });
 
@@ -343,7 +344,7 @@ test.describe('remembered with a directory handle', () => {
     appUrl,
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
     await pickFromOpfs(page, FIXTURE_DIRS.thebat);
     const requested: string[] = [];
     page.on('request', (request) => requested.push(request.url()));
@@ -368,7 +369,7 @@ test.describe('remembered with a directory handle', () => {
     appUrl,
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
     await pickFromOpfs(page, FIXTURE_DIRS.thebat);
 
     await page.goto(`${appUrl}?archive=thunderbird-profile`);
@@ -387,9 +388,9 @@ test.describe('remembered with a directory handle', () => {
     });
     page.on('pageerror', (error) => consoleErrors.push(error.message));
     await setPickerTarget(page, null);
-    await page.getByTestId('open-folder').click();
+    await control(page, 'openFolder').click();
 
-    await expect(page.getByTestId('open-folder')).toBeEnabled();
+    await expect(control(page, 'openFolder')).toBeEnabled();
     await expect(page.getByTestId('start-notice')).toHaveCount(0);
     await expect(page.getByTestId('remembered-archive')).toHaveCount(0);
     expect(consoleErrors).toEqual([]);
@@ -457,9 +458,7 @@ test.describe('remembered with a directory handle', () => {
     await expect(needsFolder).toContainText(
       'Open the folder again from the bar above to read this message.',
     );
-    await expect(
-      banner.getByRole('button', { name: 'Open folder again' }),
-    ).toBeVisible();
+    await expect(control(banner, 'openFolderAgain')).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Open folder again' }),
     ).toHaveCount(1);
@@ -478,10 +477,10 @@ test.describe('remembered with a directory handle', () => {
     await expect(banner).toBeVisible();
 
     await setPickerTarget(page, 'moved-profile');
-    await banner.getByTestId('open-folder-again').click();
+    await control(banner, 'openFolderAgain').click();
     const dialog = page.getByTestId('folder-mismatch-dialog');
     await expect(dialog).toContainText(MISMATCH_QUESTION);
-    await dialog.getByRole('button', { name: 'Use this folder' }).click();
+    await control(dialog, 'folderMismatchAccept').click();
     await waitForIndex(page);
     expect(archiveParam(page)).toBe('thunderbird-profile');
 

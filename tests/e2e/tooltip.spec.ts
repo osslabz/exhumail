@@ -18,6 +18,7 @@ import {
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
 
@@ -49,7 +50,7 @@ test('shows the label after hovering an icon button', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await page.getByTestId('toggle-folders').hover();
+  await control(page, 'toggleFolders').hover();
 
   await expect(page.getByTestId('tooltip')).toBeVisible();
   await expect(page.getByTestId('tooltip')).toHaveText('Folder pane');
@@ -60,7 +61,7 @@ test('shows the shortcut for the shortcuts button', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl);
-  const button = page.getByTestId('open-shortcuts');
+  const button = control(page, 'openShortcuts');
 
   await button.hover();
 
@@ -72,7 +73,7 @@ test('shows the shortcut for the shortcuts button', async ({
 
 test('shows at once on keyboard focus', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  const target = page.getByTestId('toggle-folders');
+  const target = control(page, 'toggleFolders');
   await page.getByTestId('search-input').focus();
 
   for (let i = 0; i < 10; i++) {
@@ -88,7 +89,7 @@ test('shows at once on keyboard focus', async ({ page, appUrl }) => {
 
 test('hides on Escape', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await page.getByTestId('toggle-folders').hover();
+  await control(page, 'toggleFolders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
   await page.keyboard.press('Escape');
@@ -98,7 +99,7 @@ test('hides on Escape', async ({ page, appUrl }) => {
 
 test('hides when the pointer leaves the button', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await page.getByTestId('toggle-folders').hover();
+  await control(page, 'toggleFolders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
   await page.getByTestId('message-list').hover();
@@ -108,7 +109,7 @@ test('hides when the pointer leaves the button', async ({ page, appUrl }) => {
 
 test('hides when Escape moves focus to the list', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await page.getByTestId('toggle-folders').hover();
+  await control(page, 'toggleFolders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
   await page.getByTestId('search-input').focus();
 
@@ -124,7 +125,7 @@ test('stays inside the viewport at the right edge', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await page.getByTestId('close-archive').hover();
+  await control(page, 'closeArchive').hover();
 
   const tip = page.getByTestId('tooltip');
   await expect(tip).toBeVisible();
@@ -135,13 +136,13 @@ test('stays inside the viewport at the right edge', async ({
 
 test('goes away when its button goes away', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  await page.getByTestId('close-archive').hover();
+  await control(page, 'closeArchive').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
 
-  await page.getByTestId('close-archive').focus();
+  await control(page, 'closeArchive').focus();
   await page.keyboard.press('Enter');
 
-  await expect(page.getByTestId('open-folder')).toBeVisible();
+  await expect(control(page, 'openFolder')).toBeVisible();
   await expect(page.getByTestId('tooltip')).toBeHidden();
 });
 

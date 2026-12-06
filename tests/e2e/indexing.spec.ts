@@ -31,6 +31,7 @@ import {
   writeManyFolderArchive,
   writeProblemArchive,
 } from './helpers/generatedArchives';
+import { control } from './helpers/controls';
 
 const LARGE_ARCHIVE_MESSAGES = 5000;
 const INDEX_TIMEOUT_MS = 120_000;
@@ -179,7 +180,7 @@ test('opens index details as a modal dialog', async ({ page, appUrl }) => {
 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveJSProperty('open', false);
-  await expect(page.getByTestId('open-index-details')).toBeFocused();
+  await expect(control(page, 'openIndexDetails')).toBeFocused();
 
   await openIndexDetails(page);
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -251,7 +252,7 @@ test.describe('cancel and resume', () => {
       /^[1-9]\d* messages?$/,
     );
 
-    await page.getByTestId('cancel-index').click();
+    await control(page, 'cancelIndex').click();
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );
@@ -318,18 +319,14 @@ test.describe('cancel and resume', () => {
     const searchBox = page.getByRole('searchbox', { name: 'Search mail' });
     const search = await searchBox.elementHandle();
     // In one task, so the worker cannot end the run before the focus moves.
-    await page
-      .getByRole('button', { name: 'Cancel' })
-      .evaluate((cancel, box) => {
-        cancel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        box?.focus();
-      }, search);
+    await control(page, 'cancelIndex').evaluate((cancel, box) => {
+      cancel.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      box?.focus();
+    }, search);
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );
-    await expect(
-      page.getByRole('button', { name: 'Resume indexing' }),
-    ).toBeVisible();
+    await expect(control(page, 'resumeIndex')).toBeVisible();
     await expect(searchBox).toBeFocused();
   });
 
@@ -343,13 +340,11 @@ test.describe('cancel and resume', () => {
 
     const progress = page.getByTestId('index-progress');
     await expect(progress).toContainText(/, [1-9]\d* messages?,/);
-    await page.getByTestId('cancel-index').click();
+    await control(page, 'cancelIndex').click();
     await expect(page.getByTestId('index-status')).toHaveText(
       'Indexing canceled.',
     );
-    await expect(
-      page.getByRole('button', { name: 'Resume indexing' }),
-    ).toBeFocused();
+    await expect(control(page, 'resumeIndex')).toBeFocused();
     expect(
       await page.evaluate(() => document.activeElement === document.body),
     ).toBe(false);
@@ -378,7 +373,7 @@ test.describe('cancel and resume', () => {
         characterData: true,
       });
     });
-    await page.getByTestId('resume-index').click();
+    await control(page, 'resumeIndex').click();
     await expect(page.getByTestId('index-status')).toHaveText(
       'Index complete.',
       { timeout: INDEX_TIMEOUT_MS },
@@ -456,9 +451,9 @@ test.describe('closing while indexing', () => {
       }).observe(document.body, { childList: true, subtree: true });
     });
 
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
 
-    await expect(page.getByTestId('open-folder')).toBeVisible();
+    await expect(control(page, 'openFolder')).toBeVisible();
     expect(
       await page.evaluate(
         () => (window as Window & { __indexErrors?: number }).__indexErrors,
@@ -483,7 +478,7 @@ test.describe('reloading while indexing', () => {
     await page.goto(appUrl);
     await copyFixtureToOpfs(page, archiveDir);
     await setPickerTarget(page, 'large-archive');
-    await page.getByTestId('open-folder').click();
+    await control(page, 'openFolder').click();
 
     for (let reload = 0; reload < RELOADS_WHILE_INDEXING; reload++) {
       await expect(page.getByTestId('index-progress')).toContainText(
@@ -546,7 +541,7 @@ test.describe('persistent storage', () => {
     await indexReaderCases(page);
     expect(await persistCalls()).toBe(requests);
 
-    await page.getByTestId('close-archive').click();
+    await control(page, 'closeArchive').click();
     await indexReaderCases(page);
 
     expect(await persistCalls()).toBe(requests);

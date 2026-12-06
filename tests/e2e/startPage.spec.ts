@@ -46,23 +46,28 @@ test('welcomes the user with a logo, a tagline and the points this browser needs
 test('says the index outlasts the page only where it does', async ({
   page,
   appUrl,
+  support,
 }) => {
   await page.goto(appUrl);
-  const mode = page.getByTestId('storage-mode');
-  await expect(mode).not.toBeEmpty();
-  const persistent = (await mode.getAttribute('data-mode')) === 'opfs-sahpool';
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+  );
   await expect(page.getByTestId('start-points')).toContainText(
-    persistent
+    support.storageMode === 'opfs-sahpool'
       ? 'The index stays, so reopening is instant.'
       : 'The index is kept only while this page is open.',
   );
 });
 
-test('names the storage mode in words', async ({ page, appUrl }) => {
+test('names the storage mode in words', async ({ page, appUrl, support }) => {
   await page.goto(appUrl);
-  const mode = await page.getByTestId('storage-mode').getAttribute('data-mode');
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+  );
   await expect(page.getByTestId('storage-mode')).toHaveText(
-    describeStorageMode(mode as 'opfs-sahpool' | 'memory'),
+    describeStorageMode(support.storageMode),
   );
   await expect(page.getByTestId('storage-mode')).not.toContainText('opfs');
 });

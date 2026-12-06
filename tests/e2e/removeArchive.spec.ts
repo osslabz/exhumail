@@ -59,15 +59,16 @@ async function expectRemoved(page: Page, name: string): Promise<void> {
   );
 }
 
-test('removes an archive and says so', async ({ page, appUrl }) => {
+test('removes an archive and says so', async ({ page, appUrl, support }) => {
   const violations = await collectCspViolations(page);
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await page.getByTestId('close-archive').click();
-  const storageMode = await page
-    .getByTestId('storage-mode')
-    .getAttribute('data-mode');
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+  );
 
   await removeButton(page, 'reader-cases').click();
 
@@ -75,7 +76,9 @@ test('removes an archive and says so', async ({ page, appUrl }) => {
   await expect(dialog).toHaveJSProperty('open', true);
   await expect(dialog).toContainText('Remove reader-cases from Exhumail?');
   await expect(dialog).toContainText(
-    storageMode === 'opfs-sahpool' ? POOL_EXPLANATION : MEMORY_EXPLANATION,
+    support.storageMode === 'opfs-sahpool'
+      ? POOL_EXPLANATION
+      : MEMORY_EXPLANATION,
   );
   await page.getByTestId('remove-archive-confirm').click();
 

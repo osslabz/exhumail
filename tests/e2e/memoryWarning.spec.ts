@@ -50,23 +50,23 @@ skipFileOriginOutsideChromium();
 test('warns before indexing a large archive in memory mode', async ({
   page,
   appUrl,
+  support,
 }) => {
   await page.goto(appUrl);
   await openViaInput(page, largeArchiveDir);
   await expect(page.getByTestId('archive-name')).toBeVisible();
 
-  const mode = await page.getByTestId('storage-mode').getAttribute('data-mode');
-  test
-    .info()
-    .annotations.push({ type: 'storage-mode', description: mode ?? '' });
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+  );
 
   const warning = page.getByTestId('memory-warning');
-  if (mode === 'memory') {
+  if (support.storageMode === 'memory') {
     await expect(warning).toContainText('1.1 GB');
     await page.getByRole('button', { name: 'Index in memory anyway' }).click();
     await expect(warning).toHaveCount(0);
   } else {
-    expect(mode).toBe('opfs-sahpool');
     await expect(warning).toHaveCount(0);
   }
 

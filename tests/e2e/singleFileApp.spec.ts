@@ -4,6 +4,7 @@ import {
   READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
+import { keepsIndex } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import { expectIndexGone } from './helpers/rememberedRecords';
 import { rowBySubject } from './helpers/messageList';
@@ -151,13 +152,18 @@ test('keeps the index across a reload in Firefox', async ({
   expect(await violations()).toEqual([]);
 });
 
-test('removes a remembered archive from disk', async ({ page, appUrl }) => {
+test('removes a remembered archive from disk', async ({
+  page,
+  appUrl,
+  support,
+}) => {
   const violations = await collectCspViolations(page);
   await openReaderCases(page, appUrl);
   await page.getByTestId('close-archive').click();
-  const storageMode = await page
-    .getByTestId('storage-mode')
-    .getAttribute('data-mode');
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+  );
 
   await page.getByRole('button', { name: 'Remove reader-cases' }).click();
   await page.getByTestId('remove-archive-confirm').click();
@@ -166,7 +172,7 @@ test('removes a remembered archive from disk', async ({ page, appUrl }) => {
   await expect(page.getByTestId('start-notice')).toHaveText(
     'Removed reader-cases from this browser.',
   );
-  if (storageMode === 'opfs-sahpool') {
+  if (keepsIndex(support)) {
     await expectIndexGone(page, appUrl, 'reader-cases');
   }
   expect(await violations()).toEqual([]);

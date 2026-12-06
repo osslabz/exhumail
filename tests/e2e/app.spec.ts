@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/fixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
+import { SKIP_REASON, STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
 import { poolLockName, STORAGE_POOL_NAME } from '../../src/worker/storagePool';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';
@@ -19,16 +19,15 @@ const countPoolEntries = (page: Page) =>
     return count;
   }, POOL_DIRECTORY);
 
-test('chromium over http uses opfs-sahpool', async ({
+test('reports the storage mode this engine supports', async ({
   page,
-  browserName,
-  origin,
+  appUrl,
+  support,
 }) => {
-  test.skip(browserName !== 'chromium' || origin !== 'http');
-  await page.goto('/');
+  await page.goto(appUrl);
   await expect(page.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
-    'opfs-sahpool',
+    support.storageMode,
   );
 });
 
@@ -185,12 +184,18 @@ test('starts again after the worker could not load', async ({
 });
 
 // The hosted worker script has no CSP of its own, so only page-level violations are observable here.
-test('the page itself has no CSP violations', async ({ page, appUrl }) => {
+test('the page itself has no CSP violations', async ({
+  page,
+  appUrl,
+  support,
+}) => {
   const readViolations = await collectCspViolations(page);
   await page.goto(appUrl);
-  await expect(
-    page.getByTestId('storage-mode').or(page.getByTestId('startup-error')),
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+    { timeout: 15_000 },
+  );
   expect(await readViolations()).toEqual([]);
 });
 
@@ -216,17 +221,13 @@ test('single-file build loads and reports a storage mode', async ({
   page,
   appUrl,
   origin,
-}, testInfo) => {
-  test.skip(origin !== 'file');
+  support,
+}) => {
+  test.skip(origin !== 'file', SKIP_REASON.singleFileOnly);
   await page.goto(appUrl);
-  const storage = page.getByTestId('storage-mode');
-  const error = page.getByTestId('startup-error');
-  await expect(storage.or(error)).toBeVisible({ timeout: 15_000 });
-  const outcome = (await storage.isVisible())
-    ? { storage: await storage.getAttribute('data-mode') }
-    : { error: await error.textContent() };
-  await testInfo.attach('file-origin-outcome', {
-    body: JSON.stringify(outcome, null, 2),
-    contentType: 'application/json',
-  });
+  await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+    'data-mode',
+    support.storageMode,
+    { timeout: 15_000 },
+  );
 });

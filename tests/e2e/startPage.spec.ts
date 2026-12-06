@@ -175,6 +175,31 @@ test('the drop card still takes a drop', async ({
   );
 });
 
+test('announces each drop notice in a region that is always there', async ({
+  page,
+  appUrl,
+}) => {
+  await page.goto(appUrl);
+  const region = page.getByRole('status', { name: 'Notice' });
+  await expect(region).toBeAttached();
+  await expect(region).toHaveText('');
+
+  await dropFileOn(page, '[data-testid="drop-zone"]');
+  await expect(region).toHaveText(
+    'Drop one folder. Exhumail opens the folder that holds your mail.',
+  );
+  const first = await page.getByTestId('start-notice').elementHandle();
+
+  await dropFileOn(page, '[data-testid="drop-zone"]');
+  // The same text again reaches a screen reader only as a new node.
+  await expect
+    .poll(() => first?.evaluate((notice) => notice.isConnected))
+    .toBe(false);
+  await expect(region).toHaveText(
+    'Drop one folder. Exhumail opens the folder that holds your mail.',
+  );
+});
+
 test('does not scroll sideways on a phone', async ({ page, appUrl }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(appUrl);

@@ -169,11 +169,17 @@
     {/if}
   </ul>
 
-  {#if notice}
-    <p data-testid="start-notice" class="notice" role="status">
-      {describeStartNotice(notice)}
-    </p>
-  {/if}
+  <!-- Always present, so a notice that appears is announced. -->
+  <div role="status" aria-label="Notice">
+    <!-- Each notice gets a new node, so the same text again is announced again. -->
+    {#key notice}
+      {#if notice}
+        <p data-testid="start-notice" class="notice">
+          {describeStartNotice(notice)}
+        </p>
+      {/if}
+    {/key}
+  </div>
 
   {#if noArchive}
     <div class="notice error" data-testid="no-archive-result" role="alert">

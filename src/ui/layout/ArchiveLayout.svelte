@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
+  import { handOverFocus } from '../keyboard/focusHandover.svelte';
   import {
     gridColumns,
     LAYOUT_MIN_WIDTH,
@@ -55,29 +56,16 @@
 
   let foldersPane: HTMLElement;
   let listPane: HTMLElement;
-  let focusLost = false;
 
-  // Before the DOM updates, so the pane being hidden still holds the focus.
-  $effect.pre(() => {
-    const hidden = [
+  handOverFocus(
+    () => [
       paneHidden('folders', layout, shownPane) ? foldersPane : undefined,
       paneHidden('list', layout, shownPane) ? listPane : undefined,
       paneHidden('reader', layout, shownPane) ? readerPane : undefined,
-    ];
-    untrack(() => {
-      focusLost = hidden.some((pane) => pane?.contains(document.activeElement));
-    });
-  });
-
-  $effect(() => {
-    void layout;
-    void shownPane;
-    untrack(() => {
-      if (!focusLost) return;
-      focusLost = false;
-      onFocusLost();
-    });
-  });
+    ],
+    (hidden) => hidden.some((pane) => pane?.contains(document.activeElement)),
+    () => onFocusLost(),
+  );
 
   const settle = () => onLayout(layout);
 

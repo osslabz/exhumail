@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import type { SearchSort } from '../../core/query/compileQuery';
   import type { ListControls, ListState } from '../archive/archiveViewModel';
+  import { handOverFocus } from '../keyboard/focusHandover.svelte';
   import MarkedText from '../reader/MarkedText.svelte';
   import { highlightSegments } from '../reader/textSegments';
   import { countLabel } from '../text/countLabel';
@@ -137,25 +138,14 @@
     shownBefore = shown;
   });
 
-  let focusLost = false;
-
-  // Before the DOM update, while the listbox or empty state that goes away still holds the focus.
-  $effect.pre(() => {
-    const turnsEmpty = listEmpty;
-    untrack(() => {
-      const leaving = turnsEmpty ? viewport : emptyState;
-      focusLost = leaving?.contains(document.activeElement) ?? false;
-    });
-  });
-
-  $effect(() => {
-    void listEmpty;
-    untrack(() => {
-      if (!focusLost) return;
-      focusLost = false;
-      focus();
-    });
-  });
+  // The listbox and the empty state replace each other, so focus moves to the one that comes.
+  handOverFocus(
+    () => listEmpty,
+    (turnsEmpty) =>
+      (turnsEmpty ? viewport : emptyState)?.contains(document.activeElement) ??
+      false,
+    focus,
+  );
 
   /** A reset to the top that came while the list was hidden, where the element ignores it. */
   let topOnShow = false;

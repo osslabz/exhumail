@@ -274,6 +274,37 @@ test('downloads an attachment without opening it', async ({
   expect(context.pages()).toHaveLength(1);
 });
 
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`fills an attachment button on hover in ${colorScheme}`, async ({
+    page,
+    appUrl,
+  }) => {
+    await page.emulateMedia({ colorScheme });
+    await routeRemoteContent(page);
+    await openReaderCases(page, appUrl);
+    await openMessage(page, 'HTML showcase');
+    const tokenColor = (token: string) =>
+      page.evaluate((name) => {
+        const probe = document.createElement('span');
+        probe.style.color = `var(${name})`;
+        document.body.append(probe);
+        const { color } = getComputedStyle(probe);
+        probe.remove();
+        return color;
+      }, token);
+
+    const link = page.getByTestId('attachment-link');
+    await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(link).toHaveCSS('color', await tokenColor('--accent'));
+    await link.hover();
+    await expect(link).toHaveCSS(
+      'background-color',
+      await tokenColor('--control-hover'),
+    );
+    await expect(link).toHaveCSS('color', await tokenColor('--fg'));
+  });
+}
+
 test('builds a download only when it is clicked', async ({ page, appUrl }) => {
   await page.addInitScript(() => {
     const counted = window as unknown as { __objectUrls: number };

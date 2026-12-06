@@ -65,6 +65,12 @@ describe.each([
     },
   );
 
+  it('keeps hovered control text readable', () => {
+    expect(contrast(tokens, '--fg', '--control-hover')).toBeGreaterThanOrEqual(
+      4.5,
+    );
+  });
+
   it.each(['--pane', '--selected-inactive'])(
     'sets the unfocused selection outline apart from %s',
     (background) => {

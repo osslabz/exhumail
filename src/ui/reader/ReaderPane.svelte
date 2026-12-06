@@ -556,6 +556,12 @@
     font-size: inherit;
   }
 
+  /* The accent text is too faint on the dark hover fill. */
+  .attachments button:hover {
+    background: var(--control-hover);
+    color: var(--fg);
+  }
+
   .actions {
     display: flex;
     align-items: center;

@@ -2,15 +2,6 @@ import type { Page } from '@playwright/test';
 import { READER_CASES_COUNT_TEXT } from './archiveFixtures';
 import { expect } from './fixtures';
 
-// WebKit keeps the index in memory, so only Chromium and Firefox over http persist it.
-export const keepsIndex = ({
-  browserName,
-  origin,
-}: {
-  browserName: string;
-  origin: string;
-}) => browserName !== 'webkit' && origin === 'http';
-
 /** The question asked before a folder that isn't the archive's own is bound to it. */
 export const MISMATCH_QUESTION =
   'This folder is not the one this archive was made from. Use it anyway?';

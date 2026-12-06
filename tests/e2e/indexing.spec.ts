@@ -12,6 +12,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
+import { STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
 import {
   expect,
   skipFileOriginOutsideChromium,
@@ -514,7 +515,7 @@ test.describe('a second tab', () => {
     await pageB.goto(pageA.url());
 
     await expect(pageB.getByTestId('storage-locked')).toHaveText(
-      'Exhumail is already open in another tab.',
+      STORAGE_LOCKED_TEXT,
       { timeout: INDEX_TIMEOUT_MS },
     );
     await expect(pageB.getByTestId('status-bar')).toHaveCount(0);

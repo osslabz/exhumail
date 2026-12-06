@@ -11,9 +11,9 @@ import {
   skipFileOriginOutsideChromium,
   test,
 } from './helpers/fixtures';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import {
   expectIndexGone,
-  keepsIndex,
   readRecords,
   rememberWithoutIndex,
   reopenFromIndex,
@@ -100,7 +100,7 @@ test("focuses the closed archive's Reopen button", async ({ page, appUrl }) => {
 });
 
 test.describe('with a persistent index', () => {
-  test.skip(({ browserName, origin }) => !keepsIndex({ browserName, origin }));
+  test.skip(({ support }) => !keepsIndex(support), SKIP_REASON.needsKeptIndex);
 
   test('deletes the index from the pool', async ({ page, appUrl }) => {
     const violations = await collectCspViolations(page);

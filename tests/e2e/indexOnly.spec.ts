@@ -23,9 +23,9 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './helpers/opfsFolder';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import {
   archiveParam,
-  keepsIndex,
   MISMATCH_QUESTION,
   OTHER_MAILBOXES_QUESTION,
   readRecords,
@@ -52,7 +52,7 @@ const READER_POINTS_TO_BANNER =
   'Open the folder again from the bar above to read this message.';
 
 test.describe('with a persistent index', () => {
-  test.skip(({ browserName, origin }) => !keepsIndex({ browserName, origin }));
+  test.skip(({ support }) => !keepsIndex(support), SKIP_REASON.needsKeptIndex);
 
   test('lists messages from the index after a reload without the folder', async ({
     page,
@@ -546,7 +546,7 @@ test.describe('with the directory picker and another folder', () => {
 });
 
 test.describe('with an index in memory', () => {
-  test.skip(({ browserName, origin }) => keepsIndex({ browserName, origin }));
+  test.skip(({ support }) => keepsIndex(support), SKIP_REASON.needsMemoryIndex);
 
   test('still asks for the folder', async ({ page, appUrl }) => {
     await openReaderCases(page, appUrl);

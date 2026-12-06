@@ -10,6 +10,7 @@ import {
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { defined } from '../shared/defined';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import {
   expect,
   skipFileOriginOutsideChromium,
@@ -49,10 +50,8 @@ test.describe('remembered by name', () => {
   test('remembers an opened folder and lists it after a reload', async ({
     page,
     appUrl,
-    browserName,
-    origin,
+    support,
   }) => {
-    const keepsIndex = browserName !== 'webkit' && origin === 'http';
     await page.goto(appUrl);
     await openViaInput(page, FIXTURE_DIRS.thunderbird);
     await expect(page.getByTestId('folder-tree')).toBeVisible();
@@ -64,7 +63,7 @@ test.describe('remembered by name', () => {
       entries.getByRole('button', { name: 'Reopen thunderbird-profile' }),
     ).toBeVisible();
     await expect(entries).toContainText(
-      keepsIndex
+      keepsIndex(support)
         ? 'Lists messages from the index. Open the folder again to read them.'
         : 'Choose the folder again.',
     );
@@ -295,14 +294,13 @@ test.describe('without a working IndexedDB', () => {
   });
 });
 
-// With a persistent index (Chromium, Firefox over http) the same click lists the index instead: indexOnly.spec.ts.
+// With a kept index the same click lists the index instead: indexOnly.spec.ts.
 test('Reopen without a stored handle asks for the folder again', async ({
   page,
   appUrl,
-  browserName,
-  origin,
+  support,
 }) => {
-  test.skip(browserName !== 'webkit' && origin === 'http');
+  test.skip(keepsIndex(support), SKIP_REASON.needsMemoryIndex);
   await page.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', { value: undefined });
   });

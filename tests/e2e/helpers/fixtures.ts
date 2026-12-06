@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test as base } from '@playwright/test';
 import { DIST_SINGLE } from './buildOutput';
+import { engineSupport, type EngineSupport } from './engineSupport';
 
 export type Origin = 'http' | 'file';
 
@@ -14,9 +15,14 @@ export const SUBPATH_URL = 'http://localhost:8086/exhumail/';
 
 export const test = base.extend<
   { appUrl: string; tempDir: string },
-  { origin: Origin }
+  { origin: Origin; support: EngineSupport }
 >({
   origin: ['http', { option: true, scope: 'worker' }],
+  support: [
+    async ({ browserName, origin }, use) =>
+      use(engineSupport(browserName, origin)),
+    { scope: 'worker' },
+  ],
   appUrl: async ({ origin, baseURL }, use) => {
     await use(
       origin === 'file' ? pathToFileURL(SINGLE_FILE_PATH).href : `${baseURL}/`,

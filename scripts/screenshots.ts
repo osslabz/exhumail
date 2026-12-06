@@ -29,6 +29,9 @@ try {
   const page = await context.newPage();
   await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
   await page.goto(url);
+  // A first visit, so no remembered entry carries the file input's index-only hint.
+  await page.getByTestId('start-points').waitFor();
+  await page.screenshot({ path: `${OUTPUT}start-screen.png` });
 
   await page.getByTestId('folder-input').setInputFiles(FIXTURE);
   await page
@@ -57,11 +60,6 @@ try {
     '1204 messages',
   );
   await page.screenshot({ path: `${OUTPUT}search.png` });
-
-  await page.getByTestId('close-archive').click();
-  await page.goto(url);
-  await page.getByTestId('remembered-archive').first().waitFor();
-  await page.screenshot({ path: `${OUTPUT}start-screen.png` });
 } finally {
   await browser.close();
   await server.close();

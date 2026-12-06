@@ -40,7 +40,7 @@ Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dia
 
 ![Search with the advanced search panel open](docs/images/search.png)
 
-![Start screen with a remembered archive](docs/images/start-screen.png)
+![Start screen before the first archive is opened](docs/images/start-screen.png)
 
 ### Browsers
 

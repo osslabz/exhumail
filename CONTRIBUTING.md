@@ -15,7 +15,7 @@ The dev server listens on port 8087. [README.md](README.md) lists every script.
 ## Tests
 
 - `npm test` runs the unit tests with Vitest.
-- `npm run test:e2e` runs the Playwright specs in Chromium, Firefox and WebKit, over `http` and from the single-file build. It builds the app and starts the servers itself.
+- `npm run test:e2e` runs the Playwright specs in Chromium, Firefox and WebKit, over `http` and from the single-file build. It builds the app and starts the servers itself. With `EXHUMAIL_PREBUILT=1` it tests the `dist/` and `dist-single/` already built instead, as CI does.
 - CI runs lint, the format check, the type check, `npm test` and both builds in one job, and the Playwright specs in one job per project.
 
 Pull requests run CI. Run `npm run lint`, `npm run format:check` and `npm run typecheck` before you push.

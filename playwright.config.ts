@@ -1,10 +1,25 @@
+import { existsSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { DIST, DIST_SINGLE } from './tests/e2e/helpers/buildOutput';
 
 const engines = {
   chromium: devices['Desktop Chrome'],
   firefox: devices['Desktop Firefox'],
   webkit: devices['Desktop Safari'],
 };
+
+const testsBuildOnDisk = process.env.EXHUMAIL_PREBUILT === '1';
+
+if (testsBuildOnDisk) {
+  for (const dir of [DIST, DIST_SINGLE]) {
+    if (!existsSync(join(dir, 'index.html'))) {
+      throw new Error(
+        `${basename(dir)}/index.html is missing; EXHUMAIL_PREBUILT tests the build on disk`,
+      );
+    }
+  }
+}
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -38,10 +53,12 @@ export default defineConfig({
         ]
       : []),
   ],
-  // Order matters: the subpath server serves the dist/ the first server builds.
+  // Order matters: unless EXHUMAIL_PREBUILT is 1, the first server builds the dist/ the subpath server serves.
   webServer: [
     {
-      command: 'npm run build && npm run build:single && npm run preview',
+      command: testsBuildOnDisk
+        ? 'npm run preview'
+        : 'npm run build && npm run build:single && npm run preview',
       url: 'http://localhost:8088',
       reuseExistingServer: !process.env.CI,
     },

@@ -5,6 +5,8 @@ import { AxeBuilder } from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
+  folderItem,
+  folderRow,
   openIndexDetails,
   openViaInput,
   waitForIndex,
@@ -95,6 +97,14 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await search.fill('deleted draft');
   await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
   expect(await violationsOfApp(page)).toEqual([]);
+  await page.getByTestId('message-row').click();
+  await expect(page.getByTestId('message-row')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  expect(await violationsOfApp(page)).toEqual([]);
+  await search.focus();
+  expect(await violationsOfApp(page)).toEqual([]);
   await page.getByTestId('show-deleted').uncheck();
   await search.fill('zzzz');
   await page.keyboard.press('Escape');
@@ -103,6 +113,14 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   expect(await violationsOfApp(page)).toEqual([]);
   await search.fill('');
   await expect(count).toHaveText('1204 messages');
+
+  const inbox = folderItem(page, 'Inbox');
+  await folderRow(page, 'Inbox').click();
+  await expect(inbox).toHaveAttribute('aria-selected', 'true');
+  await search.focus();
+  expect(await violationsOfApp(page)).toEqual([]);
+  await inbox.focus();
+  expect(await violationsOfApp(page)).toEqual([]);
 
   await page.getByRole('button', { name: /^From, sort/ }).click();
   await expect(

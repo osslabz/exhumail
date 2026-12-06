@@ -632,8 +632,11 @@
     user-select: none;
   }
 
+  /* The fill alone does not stand out 3:1 from the pane, so the selection keeps a ring while the list has no focus. */
   .row[aria-selected='true'] {
     background: var(--selected-inactive);
+    outline: 2px solid var(--muted);
+    outline-offset: -2px;
   }
 
   .viewport:focus .row[aria-selected='true'] {

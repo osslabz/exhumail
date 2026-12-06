@@ -86,11 +86,19 @@ test('rings the active row while the list has focus', async ({
   const outline = () =>
     selected.evaluate((row) => {
       const style = getComputedStyle(row);
-      return { style: style.outlineStyle, width: style.outlineWidth };
+      return {
+        style: style.outlineStyle,
+        width: style.outlineWidth,
+        color: style.outlineColor,
+      };
     });
-  await expect.poll(outline).toEqual({ style: 'solid', width: '2px' });
+  await expect
+    .poll(outline)
+    .toEqual({ style: 'solid', width: '2px', color: 'rgb(9, 105, 218)' });
   await page.getByTestId('search-input').focus();
-  await expect.poll(outline).toMatchObject({ style: 'none' });
+  await expect
+    .poll(outline)
+    .toEqual({ style: 'solid', width: '2px', color: 'rgb(89, 99, 110)' });
 });
 
 test('loads the theme without CSP violations', async ({ page, appUrl }) => {

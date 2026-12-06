@@ -213,17 +213,21 @@
     cursor: default;
   }
 
-  li:focus-visible > .row {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
-  }
-
+  /* The fill alone does not stand out 3:1 from the pane, so the selection keeps a ring without the focus ring. */
   li[aria-selected='true'] > .row {
     background: var(--selected-inactive);
+    outline: 2px solid var(--muted);
+    outline-offset: -2px;
   }
 
   ul:focus-within li[aria-selected='true'] > .row {
     background: var(--selected);
+  }
+
+  /* Comes after the selection rules so the focus ring wins over the selection ring. */
+  li:focus-visible > .row {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
   .toggle {

@@ -723,6 +723,38 @@ test('returns focus to the search box after searching all folders', async ({
   await expect(page.getByTestId('search-input')).toBeFocused();
 });
 
+async function expectOutline(target: Locator, color: string): Promise<void> {
+  await expect(target).toHaveCSS('outline-style', 'solid');
+  await expect(target).toHaveCSS('outline-width', '2px');
+  await expect(target).toHaveCSS('outline-color', color);
+}
+
+test('outlines the selected row and folder while they are not focused', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const searchInput = page.getByTestId('search-input');
+
+  await row(page, 0).click();
+  await searchInput.focus();
+  await expectOutline(row(page, 0), 'rgb(89, 99, 110)');
+  await page.getByTestId('message-list').focus();
+  await expectOutline(row(page, 0), 'rgb(9, 105, 218)');
+
+  const inbox = folderItem(page, 'Inbox');
+  await folderRow(page, 'Inbox').click();
+  await searchInput.focus();
+  await expectOutline(folderRow(page, 'Inbox'), 'rgb(89, 99, 110)');
+  // The focus ring shows for keyboard focus only.
+  for (let presses = 0; presses < 10; presses++) {
+    await page.keyboard.press('Tab');
+    if (await inbox.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(inbox).toBeFocused();
+  await expectOutline(folderRow(page, 'Inbox'), 'rgb(9, 105, 218)');
+});
+
 test('moves focus to the collapsed folder', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

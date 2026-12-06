@@ -41,6 +41,8 @@
     includeDeleted: boolean;
     onIncludeDeleted: (value: boolean) => void;
     empty: EmptyListDescription;
+    /** What the status region says about the list. */
+    announcement: string;
     onSearchAllFolders: () => void;
     /** Opens the selected message: called for a double-click on a row, or a click with openOnClick. */
     onOpen: () => void;
@@ -59,6 +61,7 @@
     includeDeleted,
     onIncludeDeleted,
     empty,
+    announcement,
     onSearchAllFolders,
     onOpen,
     openOnClick,
@@ -78,10 +81,7 @@
   let showDeleted = $state<HTMLInputElement>();
   let scrollTop = $state(0);
   let viewportHeight = $state(0);
-  let announcement = $state('');
 
-  // Stable across refreshes, which keep the filter object of the list they replace.
-  const listFilter = $derived(list.filter);
   const total = $derived(list.total ?? 0);
   const listEmpty = $derived(list.total === 0);
   const geometry = $derived(scrollGeometry(total, viewportHeight));
@@ -114,15 +114,6 @@
     formatListDate(seconds, new Date());
 
   $effect(() => controls.showRows(range));
-
-  $effect(() => {
-    void listFilter;
-    untrack(() => {
-      if (list.total === undefined) return;
-      announcement =
-        list.total === 0 ? empty.text : describeMessageCount(list.total);
-    });
-  });
 
   // New messages shift the rows during indexing; the selected one stays where it is on screen.
   $effect(() => {

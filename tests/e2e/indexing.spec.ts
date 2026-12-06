@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { capture } from '../../src/core/indexedAccess.ts';
+import { describeMessageCount } from '../../src/ui/list/rowText.ts';
 import {
   FIXTURE_DIRS,
   folderCount,
@@ -226,6 +227,26 @@ test.describe('cancel and resume', () => {
     await expect(
       folderRowIn(dialog, 'Inbox').getByTestId('index-folder-messages'),
     ).toHaveText(indexed);
+  });
+
+  test('announces the list once indexing ends', async ({ page, appUrl }) => {
+    test.setTimeout(180_000);
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(
+        mkdtempSync(join(tempDir, 'announce-')),
+        LARGE_ARCHIVE_MESSAGES,
+      ),
+    );
+
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Index complete.',
+      { timeout: INDEX_TIMEOUT_MS },
+    );
+    await expect(page.getByTestId('list-announcement')).toHaveText(
+      describeMessageCount(LARGE_ARCHIVE_MESSAGES),
+    );
   });
 
   test('names the mailbox it indexes', async ({ page, appUrl }) => {

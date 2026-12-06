@@ -157,6 +157,8 @@ export interface ArchiveViewState {
   readonly indexUnfinished: boolean;
   readonly showMemoryWarning: boolean;
   readonly emptyList: EmptyListDescription;
+  /** What the list's status region says: the count or the empty text of a new filter, and once more after a run ends. */
+  readonly listAnnouncement: string;
   /** The words the rows on screen mark, from the listing they show; the same array while the words stay the same. */
   readonly rowHighlightTerms: readonly string[];
 }
@@ -198,6 +200,8 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private delayNextFilter = false;
   private disposed = false;
   private folderCountsRequest = 0;
+  private announcedFilter: ListFilter | undefined;
+  private announceNextAnswer = false;
   private visible: RenderedRows = { start: 0, end: 0, firstInViewport: 0 };
   private readonly applyFilterLater = debounce(
     () => this.applyFilter(),
@@ -239,9 +243,11 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         if (this.list.filter !== this.state.list.filter) {
           this.selection.forgetIndex();
         }
+        const listParts = this.listParts();
         // The reader would keep a message that no row of the list shows.
         this.publish({
-          ...this.listParts(),
+          ...listParts,
+          ...this.announcement(listParts.list),
           ...(this.list.total === 0 && this.clearSelection()),
         });
       },
@@ -273,6 +279,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       ranked: false,
       folderCounts: undefined,
       ...this.listParts(),
+      listAnnouncement: '',
       selectedId: null,
       readerRow: undefined,
       rootName,
@@ -318,6 +325,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       this.refreshWhileIndexing.cancel();
       this.reader.reload();
       void this.reloadFolderCounts();
+      this.announceNextAnswer = true;
       void this.refreshList();
     });
   }
@@ -538,6 +546,26 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     };
   }
 
+  /** The announcement for the first answer of a new filter and for the first answer after a run; none for other answers. */
+  private announcement(
+    list: ListState,
+  ): Pick<ArchiveViewState, 'listAnnouncement'> | undefined {
+    const { filter, total } = list;
+    if (total === undefined) return undefined;
+    // The list stops being busy when an answer replaces the rows; other changes keep it as it was.
+    const answered = this.state.list.busy && !list.busy;
+    const newFilter = filter !== this.announcedFilter;
+    if (!newFilter && !(answered && this.announceNextAnswer)) return undefined;
+    this.announcedFilter = filter;
+    this.announceNextAnswer = false;
+    return {
+      listAnnouncement:
+        total === 0
+          ? this.emptyListOf({ ...this.state, list }).text
+          : describeMessageCount(total),
+    };
+  }
+
   /** The parts that follow the report; a tree that stays the same keeps its folder options. */
   private reportParts(
     report: IndexReport | undefined,
@@ -568,13 +596,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     const { tree, list, index } = state;
     const scopeName = folderLabel(tree, state.folderPath);
     const rowQuery = list.filter?.query ?? state.query;
-    const emptyList = describeEmptyList({
-      query: rowQuery,
-      indexing: index.state.kind === 'running',
-      folderName: list.filter
-        ? folderLabel(tree, list.filter.folderPath ?? '')
-        : scopeName,
-    });
+    const emptyList = this.emptyListOf(state);
     return {
       scopeName,
       // The worker can want the confirmation even where the scan alone did not call for it.
@@ -600,6 +622,27 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
         this.queryWarnings(list, state.searchFolders),
       ),
     };
+  }
+
+  /** The empty text of the filter on screen, or of the one typed before the first answer. */
+  private emptyListOf({
+    tree,
+    list,
+    index,
+    query,
+    folderPath,
+  }: Pick<
+    ArchiveViewState,
+    'tree' | 'list' | 'index' | 'query' | 'folderPath'
+  >): EmptyListDescription {
+    return describeEmptyList({
+      query: list.filter?.query ?? query,
+      indexing: index.state.kind === 'running',
+      folderName: folderLabel(
+        tree,
+        list.filter ? (list.filter.folderPath ?? '') : folderPath,
+      ),
+    });
   }
 
   /** The list's warnings, then one per folder term no folder matches; none while a different filter loads. */

@@ -206,6 +206,7 @@
   const indexUnfinished = $derived(archive.current.indexUnfinished);
   const showMemoryWarning = $derived(archive.current.showMemoryWarning);
   const emptyList = $derived(archive.current.emptyList);
+  const listAnnouncement = $derived(archive.current.listAnnouncement);
 
   type FolderBanner =
     | { kind: 'index-missing' }
@@ -510,6 +511,7 @@
       {includeDeleted}
       onIncludeDeleted={(value: boolean) => model.setIncludeDeleted(value)}
       empty={emptyList}
+      announcement={listAnnouncement}
       onSearchAllFolders={searchAllFolders}
       onOpen={openFromList}
       openOnClick={narrowPane !== undefined}

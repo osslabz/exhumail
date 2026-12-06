@@ -87,6 +87,17 @@ const FINISHED: IndexOutcome = {
   },
 };
 
+const CANCELED: IndexOutcome = {
+  kind: 'finished',
+  summary: {
+    status: 'canceled',
+    mailboxes: [],
+    messagesRead: 0,
+    messagesAdded: 0,
+    bytesRead: 0,
+  },
+};
+
 const PROGRESS: IndexProgress = {
   mailbox: null,
   total: {
@@ -260,6 +271,25 @@ async function listedModel(setup: ModelSetup = {}) {
   await fixture.openIndex();
   elementAt(fixture.worker.searches, 0).resolve();
   elementAt(fixture.worker.folderCalls, 0).resolve([]);
+  await settle();
+  return fixture;
+}
+
+const rowsUpTo = (count: number) =>
+  Array.from({ length: count }, (_, i) => rowWith(i));
+
+/** A model whose run ended with `outcome` while the list showed nothing, and whose reload answered `total`. */
+async function finishedRunListing(total: number, outcome = FINISHED) {
+  const fixture = modelWith({ scan: scanWith() });
+  await fixture.model.open();
+  newest(fixture.worker.searches, 1).resolve({ rows: [], total: 0 });
+  await settle();
+  elementAt(fixture.worker.runs, 0).resolve(outcome);
+  await settle();
+  newest(fixture.worker.searches, 2).resolve({
+    rows: rowsUpTo(total),
+    total,
+  });
   await settle();
   return fixture;
 }
@@ -1438,6 +1468,67 @@ describe('ArchiveViewModel', () => {
       text: 'Messages appear here as they are indexed.',
       offerAllFolders: false,
     });
+  });
+
+  it('announces the count of a new filter', async () => {
+    const { model, worker } = modelWith();
+    await model.open();
+    expect(model.state.listAnnouncement).toBe('');
+
+    newest(worker.searches, 1).resolve({ rows: rowsUpTo(3), total: 3 });
+    await settle();
+    expect(model.state.listAnnouncement).toBe('3 messages');
+
+    model.setQuery('x');
+    newest(worker.searches, 2).resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.listAnnouncement).toBe('No messages match this search.');
+  });
+
+  it('announces nothing while indexing refreshes the list', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
+    await model.open();
+    expect(model.state.index.state).toEqual({ kind: 'running' });
+    newest(worker.searches, 1).resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.listAnnouncement).toBe(
+      'Messages appear here as they are indexed.',
+    );
+
+    elementAt(worker.runs, 0).onProgress(PROGRESS);
+    newest(worker.searches, 2).resolve({ rows: rowsUpTo(5), total: 5 });
+    await settle();
+
+    expect(model.state.list.total).toBe(5);
+    expect(model.state.listAnnouncement).toBe(
+      'Messages appear here as they are indexed.',
+    );
+  });
+
+  it('announces the finished index', async () => {
+    const { model, worker } = await finishedRunListing(12);
+    expect(model.state.listAnnouncement).toBe('12 messages');
+    expect((await finishedRunListing(0)).model.state.listAnnouncement).toBe(
+      'This folder is empty.',
+    );
+
+    void model.refreshList();
+    newest(worker.searches, 3).resolve({ rows: rowsUpTo(13), total: 13 });
+    await settle();
+    expect(model.state.list.total).toBe(13);
+    expect(model.state.listAnnouncement).toBe('12 messages');
+  });
+
+  it('announces a canceled run once', async () => {
+    const { model, worker } = await finishedRunListing(7, CANCELED);
+    expect(model.state.index.state).toEqual({ kind: 'canceled' });
+    expect(model.state.listAnnouncement).toBe('7 messages');
+
+    void model.refreshList();
+    newest(worker.searches, 3).resolve({ rows: rowsUpTo(8), total: 8 });
+    await settle();
+    expect(model.state.list.total).toBe(8);
+    expect(model.state.listAnnouncement).toBe('7 messages');
   });
 
   it('counts the problems of the report', async () => {

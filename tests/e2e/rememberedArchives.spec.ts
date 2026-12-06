@@ -9,7 +9,6 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { defined } from '../shared/defined';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import {
@@ -18,6 +17,7 @@ import {
 } from './helpers/generatedArchives';
 import {
   copyFixtureToOpfs,
+  pickFromOpfs,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
@@ -320,16 +320,6 @@ test.describe('remembered with a directory handle', () => {
     await stubDirectoryPicker(page);
     await page.goto(appUrl);
   });
-
-  async function pickFromOpfs(page: Page, fixtureDir: string) {
-    await copyFixtureToOpfs(page, fixtureDir);
-    await setPickerTarget(
-      page,
-      defined(fixtureDir.split('/').pop(), 'a fixture folder name'),
-    );
-    await page.getByTestId('open-folder').click();
-    await expect(page.getByTestId('folder-tree')).toBeVisible();
-  }
 
   test('reopens a remembered folder on reload without asking', async ({
     page,

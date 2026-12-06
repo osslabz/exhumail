@@ -30,6 +30,12 @@ import {
   writeReaderEdgeArchive,
 } from './helpers/generatedArchives';
 import {
+  pickFromOpfs,
+  removeOpfsFolder,
+  stubDirectoryPicker,
+} from './helpers/opfsFolder';
+import {
+  MISMATCH_QUESTION,
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
@@ -324,6 +330,51 @@ for (const colorScheme of ['light', 'dark'] as const) {
       .filter({ hasText: 'Plain text note' })
       .click();
     await expect(page.getByTestId('indexed-headers')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`the folder-unavailable banner has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await stubDirectoryPicker(page);
+    await page.goto(appUrl);
+    await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    await waitForIndex(page);
+    await removeOpfsFolder(page, 'thunderbird-profile');
+    await page.goto(appUrl);
+    await expect(page.getByTestId('folder-unavailable')).toBeVisible();
+    await expect(page.getByTestId('message-row').first()).toBeVisible();
+
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByTestId('message-row').first().click();
+    await expect(page.getByTestId('reader-needs-folder')).toBeVisible();
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the folder mismatch dialog has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await openReaderCases(page, appUrl);
+    await reopenFromIndex(page, appUrl);
+    await rowBySubject(page, 'HTML showcase').click();
+    await page
+      .getByTestId('open-folder-again-input')
+      .setInputFiles(FIXTURE_DIRS.thebat);
+    const dialog = page.getByTestId('folder-mismatch-dialog');
+    await expect(dialog).toHaveJSProperty('open', true);
+    await expect(dialog).toContainText(MISMATCH_QUESTION);
+
     expect(await violationsOfApp(page)).toEqual([]);
   });
 }

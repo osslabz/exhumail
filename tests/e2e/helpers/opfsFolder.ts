@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { defined } from '../../shared/defined';
 
 interface FixtureFile {
@@ -171,6 +171,20 @@ export async function setPickerTarget(
   await page.evaluate((target) => {
     (window as PickerWindow).__pickerTarget = target;
   }, name);
+}
+
+/** Copies the fixture into OPFS and opens it through the stubbed picker. */
+export async function pickFromOpfs(
+  page: Page,
+  fixtureDir: string,
+): Promise<void> {
+  await copyFixtureToOpfs(page, fixtureDir);
+  await setPickerTarget(
+    page,
+    defined(fixtureDir.split('/').pop(), 'a fixture folder name'),
+  );
+  await page.getByTestId('open-folder').click();
+  await expect(page.getByTestId('folder-tree')).toBeVisible();
 }
 
 /** Replaces the contents of a file inside an OPFS folder, as another program rewriting a mailbox would. */

@@ -80,6 +80,7 @@ test('opens every broken MIME message', async ({ page, appUrl }) => {
   for (const [subject, marker] of BROKEN_MIME_MARKERS) {
     await expectSearchLists(page, marker, [subject]);
     await openMessage(page, subject);
+    await expect(page.getByTestId('message-text')).toContainText(marker);
     await expect(page.getByTestId('reader-error')).toHaveCount(0);
   }
 

@@ -9,6 +9,7 @@ import { expect, test } from './helpers/fixtures';
 import {
   injectMessageFrame,
   routeRemoteContent,
+  settleRemoteRequests,
   waitForTwoRenders,
 } from './helpers/remoteContent';
 
@@ -94,6 +95,8 @@ test('keeps remote stylesheets and fonts blocked after the opt-in', async ({
     ),
   );
   await expect.poll(() => naturalWidth(frame, 'remote')).toBe(1);
+  // The import delays the frame's load event; a font fetch starts at layout and may come after it.
+  await settleRemoteRequests(page, remote);
   expect(remote.count('/import.css')).toBe(0);
   expect(remote.count('/font.woff2')).toBe(0);
 });

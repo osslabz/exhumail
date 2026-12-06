@@ -70,4 +70,12 @@ describe('neutralizeStyleSheet', () => {
     expect(css).toContain('svg|a');
     expect(css).not.toContain('exhumail-import-guard');
   });
+
+  it('drops a namespace after a layer statement with the rules that use it', () => {
+    expect(
+      neutralizeStyleSheet(
+        '@layer a; @namespace svg url(http://www.w3.org/2000/svg); svg|a { color: red; } p { color: blue; }',
+      )?.css,
+    ).toBe('@layer a;\np { color: blue; }');
+  });
 });

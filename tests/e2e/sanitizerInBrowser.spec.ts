@@ -167,6 +167,9 @@ const CSS_PAYLOADS: Record<string, string> = {
   'escaped import': `<style>@i\\5c 6dport "${R}/vec-dblimport.css"; p{background:url(x)}</style><p>x</p>`,
   'import hidden by comment strings': `<style>@foo "/*"; @import "${R}/vec-cmtimport.css"; @foo "*/";</style><p>x</p>`,
   'import with url': `<style>@import url(${R}/vec-import-url.css) screen; p{color:red}</style><p>x</p>`,
+  'upper case import': `<style>@IMPORT url(${R}/vec-upper-import.css); p{color:red}</style><p>x</p>`,
+  'escaped import keyword': `<style>@\\69mport url(${R}/vec-esc-import.css); p{color:red}</style><p>x</p>`,
+  'import after a layer statement': `<style>@layer a; @import url(${R}/vec-layer-import.css) layer(a); p{color:red}</style><p>x</p>`,
   'escaped font source': `<style>@font-face{font-family:zz; src: u\\5c 72l(${R}/vec-font.woff)} p{font-family:zz; background:url(y)}</style><p>x</p>`,
   'font source': `<style>@font-face{font-family:zz; src: url(${R}/vec-font2.woff)} p{font-family:zz}</style><p>x</p>`,
   'media rule': `<style>@media screen{p{background:url(${R}/vec-media.png)}}</style><p>x</p>`,
@@ -212,6 +215,7 @@ const CSS_PAYLOADS: Record<string, string> = {
   'markup in an svg style': `<svg><style>p{background:url(x)} q{content:"\\3c /style\\3e \\3c img src=${R}/vec-svgstyleout.png\\3e "}</style></svg><p>x</p>`,
   'body background closes its string': `<body background="data:image/png,&quot;), url(&quot;${R}/vec-body-quote.png"><p>x</p></body>`,
   'body background breaks out of its url': `<body background="data:image/png,&#12;);background-image:url(${R}/vec-body-background.png);--x:("><p>x</p></body>`,
+  'body style attribute': `<body style="font-family: 'a&b'; background-image: image-set('${R}/vec-body-style.png' 1x)"><p>x</p></body>`,
 };
 
 for (const [name, html] of Object.entries(CSS_PAYLOADS)) {

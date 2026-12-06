@@ -230,6 +230,27 @@ test('moves through messages with j and k from a checkbox or a button', async ({
   await expectSubject(page, 'Shared message');
 });
 
+test('moves focus from a control of the message to the reading pane with j and k', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await row(page, 0).click();
+  await expectSubject(page, 'Shared message');
+
+  await page.getByTestId('toggle-source').focus();
+  await page.keyboard.press('j');
+  await expect(row(page, 1)).toHaveAttribute('aria-selected', 'true');
+  await expectSubject(page, 'Plain text note');
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+
+  await page.getByTestId('toggle-source').focus();
+  await page.keyboard.press('k');
+  await expect(row(page, 0)).toHaveAttribute('aria-selected', 'true');
+  await expectSubject(page, 'Shared message');
+  await expect(page.getByTestId('reader-pane')).toBeFocused();
+});
+
 test('moves from the search box into the list', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

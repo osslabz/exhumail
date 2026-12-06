@@ -134,11 +134,11 @@
   );
 
   const messageId = $derived(reader.messageId);
-  // The reader has nothing to read once the message goes, wherever in the reader focus was.
+  // Another message replaces every control of the reader, and no message leaves it nothing to read.
   handOverFocus(
     () => messageId,
-    (id) => id === null && currentFocusArea(document) === 'reader',
-    () => onFocusLost(),
+    () => currentFocusArea(document) === 'reader',
+    () => (messageId === null ? onFocusLost() : onFocusReader()),
   );
 
   // The button goes away with the banner, and its focus would fall back to the page.

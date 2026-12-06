@@ -96,6 +96,11 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
   expect(await violationsOfApp(page)).toEqual([]);
   await page.getByTestId('show-deleted').uncheck();
+  await search.fill('zzzz');
+  await page.keyboard.press('Escape');
+  await expect(count).toHaveText('No messages');
+  await expect(page.getByRole('group', { name: 'Messages' })).toBeFocused();
+  expect(await violationsOfApp(page)).toEqual([]);
   await search.fill('');
   await expect(count).toHaveText('1204 messages');
 

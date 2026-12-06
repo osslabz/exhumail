@@ -16,9 +16,17 @@ const row = (page: Page, index: number) =>
 const list = (page: Page) => page.getByTestId('message-list');
 const searchInput = (page: Page) => page.getByTestId('search-input');
 const dialog = (page: Page) => page.getByTestId('shortcuts-dialog');
+const emptyList = (page: Page) => page.getByRole('group', { name: 'Messages' });
 
-async function openReaderCases(page: Page, appUrl: string): Promise<void> {
-  await page.clock.setFixedTime(new Date('2020-03-13T12:00:00Z'));
+/** With controlTimers, a test can hold the app's timers with page.clock.pauseAt. */
+async function openReaderCases(
+  page: Page,
+  appUrl: string,
+  { controlTimers = false } = {},
+): Promise<void> {
+  const time = new Date('2020-03-13T12:00:00Z');
+  if (controlTimers) await page.clock.install({ time });
+  else await page.clock.setFixedTime(time);
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
@@ -45,7 +53,7 @@ test('focuses the search with / and Ctrl or Cmd+K', async ({
 
   await page.keyboard.type('abc');
   await page.keyboard.press('Escape');
-  await expect(list(page)).toBeFocused();
+  await expect(emptyList(page)).toBeFocused();
 
   await page.keyboard.press('ControlOrMeta+k');
   await expect(searchInput(page)).toBeFocused();
@@ -56,6 +64,68 @@ test('focuses the search with / and Ctrl or Cmd+K', async ({
     ]),
   ).toEqual([0, 3]);
 });
+
+test('moves to the empty list with Escape after a search that finds nothing', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await page.getByTestId('message-count').click();
+  await page.keyboard.press('/');
+  await page.keyboard.type('abc');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  await expect(emptyList(page)).toBeFocused();
+  expect(
+    await page.evaluate(() => document.activeElement === document.body),
+  ).toBe(false);
+});
+
+test('moves to the list with Escape after a search that finds messages', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  await page.keyboard.press('/');
+  await page.keyboard.type('Stromrechnung');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(page.getByRole('listbox', { name: 'Messages' })).toBeFocused();
+});
+
+test('moves to the list with Escape when the list was empty before', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl, { controlTimers: true });
+  await page.keyboard.press('/');
+  await page.keyboard.type('zzzz');
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  // Held timers keep the debounce from searching before Escape, which would skip the handover.
+  await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
+  await searchInput(page).fill('Stromrechnung');
+  // The empty list takes focus first, then gives it to the listbox that replaces it.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+  await expect(page.getByRole('listbox', { name: 'Messages' })).toBeFocused();
+  await page.clock.resume();
+});
+
+for (const key of ['Escape', 'ArrowDown']) {
+  test(`runs the typed search when ${key} leaves the box`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl, { controlTimers: true });
+    await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
+    await searchInput(page).focus();
+    await page.keyboard.type('Stromrechnung');
+    await page.keyboard.press(key);
+    // Timers are held, so only an immediate search can change the count.
+    await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+    await page.clock.resume();
+  });
+}
 
 test('moves through messages with j and k, and the reader follows', async ({
   page,
@@ -168,10 +238,7 @@ test('keeps keys for the input method while composing', async ({
 });
 
 test('ignores shortcuts while typing', async ({ page, appUrl }) => {
-  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
-  await page.goto(appUrl);
-  await openViaInput(page, FIXTURE_DIRS.readerCases);
-  await waitForIndex(page);
+  await openReaderCases(page, appUrl, { controlTimers: true });
   await row(page, 1).click();
   await expectSubject(page, 'Plain text note');
 

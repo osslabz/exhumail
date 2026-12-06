@@ -73,6 +73,7 @@
   };
 
   let viewport = $state<HTMLDivElement>();
+  let emptyState = $state<HTMLDivElement>();
   let showDeleted = $state<HTMLInputElement>();
   let scrollTop = $state(0);
   let viewportHeight = $state(0);
@@ -81,6 +82,7 @@
   // Stable across refreshes, which keep the filter object of the list they replace.
   const listFilter = $derived(list.filter);
   const total = $derived(list.total ?? 0);
+  const listEmpty = $derived(list.total === 0);
   const geometry = $derived(scrollGeometry(total, viewportHeight));
   const range = $derived(
     visibleRange(virtualTop(scrollTop, geometry), viewportHeight, total),
@@ -135,6 +137,26 @@
     shownBefore = shown;
   });
 
+  let focusLost = false;
+
+  // Before the DOM update, while the listbox or empty state that goes away still holds the focus.
+  $effect.pre(() => {
+    const turnsEmpty = listEmpty;
+    untrack(() => {
+      const leaving = turnsEmpty ? viewport : emptyState;
+      focusLost = leaving?.contains(document.activeElement) ?? false;
+    });
+  });
+
+  $effect(() => {
+    void listEmpty;
+    untrack(() => {
+      if (!focusLost) return;
+      focusLost = false;
+      focus();
+    });
+  });
+
   /** A reset to the top that came while the list was hidden, where the element ignores it. */
   let topOnShow = false;
 
@@ -163,9 +185,9 @@
     scrollTop = 0;
   }
 
-  /** Focuses the list, or the first control of its pane while the list is empty. */
+  /** Focuses the list, else its empty state, else the first control of its pane. */
   export function focus() {
-    (viewport ?? showDeleted)?.focus();
+    (viewport ?? emptyState ?? showDeleted)?.focus();
   }
 
   function keepSelectionInPlace() {
@@ -338,8 +360,15 @@
       </span>
     </div>
   </div>
-  {#if list.total === 0}
-    <div class="empty">
+  {#if listEmpty}
+    <div
+      class="empty"
+      role="group"
+      aria-label="Messages"
+      tabindex="-1"
+      data-testid="list-empty-state"
+      bind:this={emptyState}
+    >
       <p data-testid="list-empty">{empty.text}</p>
       {#if empty.offerAllFolders}
         <button

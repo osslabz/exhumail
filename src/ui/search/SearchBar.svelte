@@ -99,6 +99,13 @@
     onFocusList();
   }
 
+  // A search still waiting for the debounce would replace the list after it took focus.
+  function leaveForList() {
+    emitLater.cancel();
+    if (text !== lastEmitted) emit(text);
+    onFocusList();
+  }
+
   function keydown(event: KeyboardEvent) {
     // The input method owns these keys while it composes (it picks candidates with ArrowDown).
     if (event.isComposing) return;
@@ -106,14 +113,14 @@
       // Chromium would also clear a search field.
       event.preventDefault();
       if (optionsOpen) closeOptions();
-      else onFocusList();
+      else leaveForList();
     } else if (
       event.key === 'ArrowDown' &&
       event.target === input &&
       !event.altKey
     ) {
       event.preventDefault();
-      onFocusList();
+      leaveForList();
     }
   }
 

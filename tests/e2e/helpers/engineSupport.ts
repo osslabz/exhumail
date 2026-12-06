@@ -17,6 +17,7 @@ export interface EngineSupport {
   folderPickerStandIn: boolean;
   serviceWorker: boolean;
   shippedFiles: boolean;
+  workerReadsBlobs: boolean;
   probe: Readonly<Record<CheckId, CheckStatus>>;
   probeCspViolations: readonly string[];
 }
@@ -60,6 +61,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: true,
     serviceWorker: true,
     shippedFiles: true,
+    workerReadsBlobs: true,
     probe: probeResults({
       'worker.blob': E,
       'wasm.instantiate': E,
@@ -80,6 +82,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: false,
     serviceWorker: true,
     shippedFiles: true,
+    workerReadsBlobs: true,
     probe: probeResults({
       'worker.blob': E,
       'wasm.instantiate': E,
@@ -100,6 +103,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: false,
     serviceWorker: true,
     shippedFiles: true,
+    workerReadsBlobs: true,
     probe: probeResults({
       'worker.blob': E,
       'wasm.instantiate': E,
@@ -120,6 +124,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: false,
     serviceWorker: false,
     shippedFiles: false,
+    workerReadsBlobs: true,
     probe: probeResults({
       'worker.blob': S,
       'wasm.instantiate': S,
@@ -140,6 +145,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: false,
     serviceWorker: false,
     shippedFiles: false,
+    workerReadsBlobs: true,
     probe: probeResults({
       'worker.blob': S,
       'wasm.instantiate': S,
@@ -160,6 +166,7 @@ export const ENGINE_SUPPORT: Readonly<Record<ProjectName, EngineSupport>> = {
     folderPickerStandIn: false,
     serviceWorker: false,
     shippedFiles: false,
+    workerReadsBlobs: false,
     probe: probeResults({
       'worker.blob': S,
       'wasm.instantiate': S,

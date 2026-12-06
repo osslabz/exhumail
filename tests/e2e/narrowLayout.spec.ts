@@ -12,11 +12,7 @@ import {
   READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   UNBROKEN_FOLDER_NAME,
   writeLargeMailboxArchive,
@@ -35,8 +31,6 @@ test.beforeAll(() => {
 test.afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
-
-skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 390, height: 844 } });
 

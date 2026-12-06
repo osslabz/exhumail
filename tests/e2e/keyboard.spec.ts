@@ -1,13 +1,7 @@
 import type { Page } from '@playwright/test';
 import { FIXTURE_NOW, openReaderCases } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';
-
-skipFileOriginOutsideChromium();
 
 test.use({
   locale: 'de-DE',

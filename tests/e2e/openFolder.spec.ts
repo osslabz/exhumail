@@ -7,14 +7,8 @@ import {
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { boxOf } from './helpers/boxes';
-
-skipFileOriginOutsideChromium();
 
 test('opens the Thunderbird-like fixture and shows its folder tree', async ({
   page,

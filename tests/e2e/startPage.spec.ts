@@ -2,13 +2,7 @@ import { AxeBuilder } from '@axe-core/playwright';
 import { describeStorageMode } from '../../src/ui/storage/storageModeText.ts';
 import { collectCspViolations } from './helpers/cspViolations';
 import { dropFileOn, reportsDropEffect } from './helpers/fileDrop';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
-
-skipFileOriginOutsideChromium();
+import { expect, test } from './helpers/fixtures';
 
 test('welcomes the user with a logo, a tagline and the points this browser needs', async ({
   page,

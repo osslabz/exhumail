@@ -5,13 +5,7 @@ import {
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
-
-skipFileOriginOutsideChromium();
+import { expect, test } from './helpers/fixtures';
 
 const LIGHT = { background: 'rgb(255, 255, 255)', color: 'rgb(31, 35, 40)' };
 const DARK = { background: 'rgb(30, 31, 34)', color: 'rgb(230, 237, 243)' };

@@ -5,11 +5,8 @@ import {
   openViaInput,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import type { EngineSupport } from './helpers/engineSupport';
+import { expect, test } from './helpers/fixtures';
 import {
   NFD_ROOT_NAME,
   writeNfdNamedArchive,
@@ -17,8 +14,6 @@ import {
 import { rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { dragBy, storedLayout } from './helpers/paneLayout';
-
-skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -179,7 +174,18 @@ function collectProblems(page: Page): string[] {
   return problems;
 }
 
-test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
+// The worker's sample read tells it whether to relay Blob reads; WebKit logs the refused read from file://.
+function engineProblems(support: EngineSupport): unknown[] {
+  return support.workerReadsBlobs
+    ? []
+    : [expect.stringMatching(/^Cannot load blob:null\/[0-9a-f-]+\.$/)];
+}
+
+test('still resizes when storage is unavailable', async ({
+  page,
+  appUrl,
+  support,
+}) => {
   const problems = collectProblems(page);
   await blockStorage(page);
 
@@ -189,12 +195,13 @@ test('still resizes when storage is unavailable', async ({ page, appUrl }) => {
   expect(
     (await boxOf(page.getByTestId('folders-pane'), 'the folders pane')).width,
   ).toBe(290);
-  expect(problems).toEqual([]);
+  expect(problems).toEqual(engineProblems(support));
 });
 
 test('uses the default layout when storage is unavailable', async ({
   page,
   appUrl,
+  support,
 }) => {
   const problems = collectProblems(page);
   await blockStorage(page);
@@ -207,7 +214,7 @@ test('uses the default layout when storage is unavailable', async ({
   expect(
     (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
   ).toBe(520);
-  expect(problems).toEqual([]);
+  expect(problems).toEqual(engineProblems(support));
 });
 
 for (const [name, stored] of [
@@ -217,6 +224,7 @@ for (const [name, stored] of [
   test(`uses the default layout for a stored layout with ${name}`, async ({
     page,
     appUrl,
+    support,
   }) => {
     const problems = collectProblems(page);
     await page.addInitScript((value) => {
@@ -231,7 +239,7 @@ for (const [name, stored] of [
     expect(
       (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
     ).toBe(520);
-    expect(problems).toEqual([]);
+    expect(problems).toEqual(engineProblems(support));
   });
 }
 

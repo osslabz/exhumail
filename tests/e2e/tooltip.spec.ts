@@ -11,11 +11,7 @@ import {
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import {
   LONG_FOLDER_NAME,
   writeLargeMailboxArchive,
@@ -34,8 +30,6 @@ test.beforeAll(() => {
 test.afterAll(() => {
   rmSync(tempDir, { recursive: true, force: true });
 });
-
-skipFileOriginOutsideChromium();
 
 test.use({ viewport: { width: 1600, height: 900 } });
 

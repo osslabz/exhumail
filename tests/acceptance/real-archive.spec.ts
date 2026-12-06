@@ -197,12 +197,18 @@ function compareWithOracle(
   };
 }
 
-// The counts reload after the index status turns complete, so only a mismatch that outlasts BOUNDED_MS counts.
+// The counts from before the run carry the same mark and reload after `Index complete.`, so a mismatch must outlast BOUNDED_MS.
 async function readFolderCounts(
   page: Page,
   deleted: DeletedMessages,
   oracle: OracleFolder[],
 ): Promise<FolderReading> {
+  await expect(
+    page.getByTestId('index-details'),
+    'the dialog holds the counts of this reading',
+  ).toHaveAttribute('data-include-deleted', String(deleted === 'shown'), {
+    timeout: OUTCOME_TIMEOUT_MS,
+  });
   const settledBy = Date.now() + BOUNDED_MS;
   for (;;) {
     const reading = { deleted, rows: await readFolderRows(page), oracle };

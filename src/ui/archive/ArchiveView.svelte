@@ -182,6 +182,9 @@
   const sort = $derived(archive.current.sort);
   const ranked = $derived(archive.current.ranked);
   const folderCounts = $derived(archive.current.folderCounts);
+  const folderCountsIncludeDeleted = $derived(
+    archive.current.folderCountsIncludeDeleted,
+  );
   // Named apart from the `list` snippet, which would shadow it in the markup.
   const listState = $derived(archive.current.list);
   const resultCount = $derived(archive.current.resultCount);
@@ -556,6 +559,7 @@
         {report}
         {reportError}
         counts={folderCounts}
+        countsIncludeDeleted={folderCountsIncludeDeleted}
       />
     {/if}
   {/snippet}

@@ -204,13 +204,23 @@ test('shows the folder tree counts in index details', async ({
       .getByTestId('index-folder-messages');
 
   await expect(folderCount(page, 'Folder 01')).toHaveText('2');
+  const countsIncludeDeleted = (dialog: Locator) =>
+    dialog.getByTestId('index-details');
   let dialog = await openIndexDetails(page);
+  await expect(countsIncludeDeleted(dialog)).toHaveAttribute(
+    'data-include-deleted',
+    'false',
+  );
   await expect(messagesIn(dialog)).toHaveText('2');
   await page.keyboard.press('Escape');
 
   await control(page, 'showDeleted').check();
   await expect(folderCount(page, 'Folder 01')).toHaveText('3');
   dialog = await openIndexDetails(page);
+  await expect(countsIncludeDeleted(dialog)).toHaveAttribute(
+    'data-include-deleted',
+    'true',
+  );
   await expect(messagesIn(dialog)).toHaveText('3');
 });
 

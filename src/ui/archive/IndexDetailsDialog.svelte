@@ -8,10 +8,18 @@
     report?: IndexReport;
     reportError?: string;
     counts: ReadonlyMap<string, number> | undefined;
+    /** Whether `counts` include deleted messages; undefined while there are none. */
+    countsIncludeDeleted: boolean | undefined;
     open: boolean;
   }
 
-  let { report, reportError, counts, open = $bindable() }: Props = $props();
+  let {
+    report,
+    reportError,
+    counts,
+    countsIncludeDeleted,
+    open = $bindable(),
+  }: Props = $props();
 
   const problems = $derived(report ? summarizeIssues(report) : []);
   const rows = $derived(report ? indexedFolderRows(report, counts) : []);
@@ -46,7 +54,10 @@
       tabindex="0"
       data-testid="index-folders"
     >
-      <table data-testid="index-details">
+      <table
+        data-testid="index-details"
+        data-include-deleted={countsIncludeDeleted}
+      >
         <thead>
           <tr>
             <th scope="col">Folder</th>

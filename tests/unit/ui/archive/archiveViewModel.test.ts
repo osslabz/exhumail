@@ -515,6 +515,24 @@ describe('ArchiveViewModel', () => {
     expect(model.state.folderCounts).toEqual(new Map([['Inbox', 3]]));
   });
 
+  it('says the counts include deleted messages only once they land', async () => {
+    const { model, worker } = await listedModel();
+    expect(model.state.folderCountsIncludeDeleted).toBe(false);
+    model.setIncludeDeleted(true);
+    expect(model.state.folderCountsIncludeDeleted).toBe(false);
+    newest(worker.folderCalls, 2).resolve([]);
+    await settle();
+    expect(model.state.folderCountsIncludeDeleted).toBe(true);
+  });
+
+  it('says which counts it holds when counting fails', async () => {
+    const { model, worker } = await listedModel();
+    model.setIncludeDeleted(true);
+    newest(worker.folderCalls, 2).reject(new Error('locked'));
+    await settle();
+    expect(model.state.folderCountsIncludeDeleted).toBe(false);
+  });
+
   it('keeps the counts of the latest request', async () => {
     const { model, worker, openIndex } = modelWith();
     await openIndex();

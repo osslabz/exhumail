@@ -134,6 +134,8 @@ export interface ArchiveViewState {
   readonly ranked: boolean;
   /** Messages per raw folder path; undefined until the first count lands. */
   readonly folderCounts: ReadonlyMap<string, number> | undefined;
+  /** The `includeDeleted` the folder counts were loaded with; undefined until the first count lands. */
+  readonly folderCountsIncludeDeleted: boolean | undefined;
   readonly list: ListState;
   readonly selectedId: number | null;
   /** The message the reader shows, as the list showed it when it was selected; undefined without one. */
@@ -281,6 +283,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       sort: effectiveSort(this.sortChoice, false),
       ranked: false,
       folderCounts: undefined,
+      folderCountsIncludeDeleted: undefined,
       ...this.listParts(),
       listAnnouncement: '',
       selectedId: null,
@@ -440,13 +443,15 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   private async reloadFolderCounts(): Promise<void> {
     if (this.disposed) return;
     const request = ++this.folderCountsRequest;
+    const { includeDeleted } = this.state;
     try {
       const counts = await this.worker.listFolders(this.options.archiveId, {
-        includeDeleted: this.state.includeDeleted,
+        includeDeleted,
       });
       if (request !== this.folderCountsRequest || this.disposed) return;
       this.publish({
         folderCounts: new Map(counts.map((c) => [c.folderPath, c.messages])),
+        folderCountsIncludeDeleted: includeDeleted,
       });
     } catch {
       // The counts only decorate the tree, so a failed read keeps the last ones.

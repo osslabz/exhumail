@@ -7,6 +7,10 @@ export const DIST_SINGLE = fileURLToPath(
   new URL('../../../dist-single', import.meta.url),
 );
 
+/** Globs of shipped files that a test aborts with page.route to stand in for a failed load. */
+export const WORKER_SCRIPT = '**/appWorker-*.js';
+export const SQLITE_WASM = '**/sqlite3*.wasm';
+
 export function readDist(name: string): string {
   try {
     return readFileSync(join(DIST, name), 'utf8');

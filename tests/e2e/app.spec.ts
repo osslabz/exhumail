@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/fixtures';
+import { SQLITE_WASM, WORKER_SCRIPT } from './helpers/buildOutput';
 import { collectCspViolations } from './helpers/cspViolations';
 import {
   keepsIndex,
@@ -133,7 +134,7 @@ test('shows a startup error when the SQLite WASM cannot load', async ({
   page.on('console', (message) => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
-  await page.route('**/sqlite3*.wasm', (route) => route.abort());
+  await page.route(SQLITE_WASM, (route) => route.abort());
   await page.goto('/');
   await expect(page.getByTestId('startup-error')).toHaveText(
     'Exhumail could not start: Its search engine did not load. Try again.',
@@ -144,9 +145,6 @@ test('shows a startup error when the SQLite WASM cannot load', async ({
     .poll(() => consoleErrors.join('\n'))
     .toMatch(/The search engine did not load: EngineLoadError: .*Aborted\(/);
 });
-
-// Aborting the worker script stands in for a worker that fails to load.
-const WORKER_SCRIPT = '**/appWorker-*.js';
 
 test('shows a startup error when the worker cannot load', async ({
   page,

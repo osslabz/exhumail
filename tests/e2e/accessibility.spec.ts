@@ -11,6 +11,7 @@ import {
   READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
+import { SQLITE_WASM, WORKER_SCRIPT } from './helpers/buildOutput';
 import { collectCspViolations } from './helpers/cspViolations';
 import {
   becomeControlled,
@@ -232,7 +233,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     test.skip(!support.shippedFiles, SKIP_REASON.shippedFiles);
     await page.emulateMedia({ colorScheme });
-    await page.route('**/sqlite3*.wasm', (route) => route.abort());
+    await page.route(SQLITE_WASM, (route) => route.abort());
     await page.goto('/');
 
     await expect(page.getByTestId('startup-error')).toBeVisible({
@@ -249,7 +250,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
     await page.emulateMedia({ colorScheme });
-    await page.route('**/appWorker-*.js', (route) => route.abort());
+    await page.route(WORKER_SCRIPT, (route) => route.abort());
     await page.goto('/');
 
     await expect(page.getByTestId('startup-error')).toHaveText(

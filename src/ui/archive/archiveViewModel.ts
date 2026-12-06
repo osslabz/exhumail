@@ -45,7 +45,7 @@ import {
 } from './indexLifecycle';
 import { folderTreeFromReport } from './indexedTree';
 import { isIndexUnfinished, summarizeIssues } from './indexText';
-import { folderNameAt } from './treeNavigation';
+import { folderLabel } from './treeNavigation';
 
 // Arrowing through folders must not queue a search for every folder passed.
 export const FOLDER_KEY_DELAY_MS = 100;
@@ -150,7 +150,7 @@ export interface ArchiveViewState {
   readonly reindexNeedsFolder: boolean;
   readonly tree: FolderNode;
   readonly searchFolders: FolderOption[];
-  /** The selected folder's name in the tree; null for all folders or a folder the tree lacks. */
+  /** The selected folder's name, from the tree or else its path; null for all folders. */
   readonly scopeName: string | null;
   readonly index: IndexView;
   readonly problemCount: number;
@@ -565,14 +565,14 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
   ): ViewParts {
     const { scan, storageMode } = this.options;
     const { tree, list, index } = state;
-    const folderName = (path: string | null) =>
-      path === null || path === '' ? null : folderNameAt(tree, path);
-    const scopeName = folderName(state.folderPath);
+    const scopeName = folderLabel(tree, state.folderPath);
     const rowQuery = list.filter?.query ?? state.query;
     const emptyList = describeEmptyList({
       query: rowQuery,
       indexing: index.state.kind === 'running',
-      folderName: list.filter ? folderName(list.filter.folderPath) : scopeName,
+      folderName: list.filter
+        ? folderLabel(tree, list.filter.folderPath ?? '')
+        : scopeName,
     });
     return {
       scopeName,

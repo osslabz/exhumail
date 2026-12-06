@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FolderNode } from '../../../../src/core/archive/model.ts';
 import {
+  folderLabel,
   folderNameAt,
   treeKey,
   visibleNodes,
@@ -114,5 +115,16 @@ describe('tree navigation', () => {
     expect(folderNameAt(ROOT, '')).toBe('reader-cases');
     expect(folderNameAt(ROOT, `${LOCAL}/Inbox/Archiv`)).toBe('Archiv');
     expect(folderNameAt(ROOT, 'missing')).toBeNull();
+  });
+
+  it('labels a folder by its tree name, else by its last path part', () => {
+    const tree = node('archive', '', [
+      node('Mail', 'Mail', [node('Inbox', 'Mail/Inbox')]),
+    ]);
+    expect(folderLabel(tree, 'Mail/Inbox')).toBe('Inbox');
+    expect(folderLabel(tree, 'Archive/Lost')).toBe('Lost');
+    expect(folderLabel(tree, 'Lost')).toBe('Lost');
+    expect(folderLabel(tree, 'Archive/Cafe\u0301')).toBe('Caf\u00e9');
+    expect(folderLabel(tree, '')).toBeNull();
   });
 });

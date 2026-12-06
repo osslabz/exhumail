@@ -1297,13 +1297,22 @@ describe('ArchiveViewModel', () => {
     expect(model.state.rootName).toBe('mail');
   });
 
-  it('names the scope after the folder in the tree, and none for a folder it lacks (WP9 changes the second half)', () => {
-    const { model } = modelWith({ scan: scanWith() });
+  it('names the scope after the folder, also one the tree lacks', async () => {
+    const { model, worker } = modelWith({ scan: scanWith() });
     expect(model.state.scopeName).toBeNull();
     model.selectFolder('Inbox');
     expect(model.state.scopeName).toBe('Inbox');
-    model.selectFolder('Nowhere');
-    expect(model.state.scopeName).toBeNull();
+    model.selectFolder('Nowhere/Lost');
+    expect(model.state.scopeName).toBe('Lost');
+
+    model.setQuery('x');
+    await model.open();
+    newest(worker.searches, 1).resolve({ rows: [], total: 0 });
+    await settle();
+    expect(model.state.emptyList).toEqual({
+      text: 'No messages match this search in Lost.',
+      offerAllFolders: true,
+    });
   });
 
   it('describes the empty list for the filter on screen', async () => {

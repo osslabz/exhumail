@@ -40,6 +40,15 @@ export function folderNameAt(root: FolderNode, path: string): string | null {
   return null;
 }
 
+/** The folder's name in the tree, else the last part of its path; null for all folders (''). */
+export function folderLabel(root: FolderNode, path: string): string | null {
+  if (path === '') return null;
+  return (
+    folderNameAt(root, path) ??
+    path.slice(path.lastIndexOf('/') + 1).normalize('NFC')
+  );
+}
+
 const focus = (node: VisibleNode | undefined): TreeAction =>
   node ? { kind: 'focus', path: node.path } : NONE;
 

@@ -32,7 +32,12 @@ import {
 } from './helpers/generatedArchives';
 import { expect, test } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
-import { rowAt, rowBySubject, searchInput } from './helpers/messageList';
+import {
+  openMessage,
+  rowAt,
+  rowBySubject,
+  searchInput,
+} from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { control } from './helpers/controls';
 
@@ -69,7 +74,7 @@ const subjectsOfRows = (page: Page, count: number) =>
     ),
   );
 
-const search = (page: Page, text: string) => control(page, 'search').fill(text);
+const search = (page: Page, text: string) => searchInput(page).fill(text);
 
 async function expectInside(inner: Locator, outer: Locator): Promise<void> {
   const [innerEdges, outerEdges] = await Promise.all([
@@ -227,10 +232,7 @@ test('clears the reader when a search finds nothing', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await rowBySubject(page, 'Plain text note').click();
-  await expect(page.getByTestId('header-subject')).toHaveText(
-    'Plain text note',
-  );
+  await openMessage(page, 'Plain text note');
 
   await search(page, 'zzzz');
   await expect(page.getByTestId('message-count')).toHaveText('No messages');
@@ -786,7 +788,7 @@ test('returns focus to the search box after searching all folders', async ({
   await control(page.getByTestId('list-pane'), 'searchAllFolders').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
-  await expect(control(page, 'search')).toBeFocused();
+  await expect(searchInput(page)).toBeFocused();
 });
 
 async function expectOutline(target: Locator, color: string): Promise<void> {
@@ -856,7 +858,7 @@ test('finds a folder by typing its name', async ({ page, appUrl }) => {
   await expect(folderItem(page, 'Local Folders')).toBeFocused();
 
   await page.keyboard.press('/');
-  await expect(control(page, 'search')).toBeFocused();
+  await expect(searchInput(page)).toBeFocused();
 });
 
 test('keeps ? for the shortcut sheet in the folder tree', async ({

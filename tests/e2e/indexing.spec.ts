@@ -31,6 +31,7 @@ import {
   writeManyFolderArchive,
   writeProblemArchive,
 } from './helpers/generatedArchives';
+import { searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 const LARGE_ARCHIVE_MESSAGES = 5000;
@@ -316,7 +317,7 @@ test.describe('cancel and resume', () => {
     await expect(page.getByTestId('index-progress')).toContainText(
       /, [1-9]\d* messages?,/,
     );
-    const searchBox = control(page, 'search');
+    const searchBox = searchInput(page);
     const search = await searchBox.elementHandle();
     // In one task, so the worker cannot end the run before the focus moves.
     await control(page, 'cancelIndex').evaluate((cancel, box) => {

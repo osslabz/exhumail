@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { FIXTURE_NOW, openReaderCases } from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
-import { rowAt, searchInput } from './helpers/messageList';
+import { openMessage, rowAt, searchInput } from './helpers/messageList';
 import { control, type ControlName } from './helpers/controls';
 
 test.use({
@@ -126,11 +126,7 @@ for (const [place, target] of [
       now: FIXTURE_NOW,
       controlTimers: true,
     });
-    await page
-      .getByTestId('message-row')
-      .filter({ hasText: 'Plain text note' })
-      .click();
-    await expectSubject(page, 'Plain text note');
+    await openMessage(page, 'Plain text note');
     await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
     await searchInput(page).focus();
     await page.keyboard.type('zzzz');

@@ -40,7 +40,7 @@ import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
-import { openMessage, rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject, searchInput } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { control } from './helpers/controls';
 
@@ -81,7 +81,7 @@ async function openArchiveView(
 /** Shows deleted messages and searches the deleted draft, so the list holds only its row. */
 async function showDeletedDraft(page: Page): Promise<void> {
   await control(page, 'showDeleted').check();
-  await control(page, 'search').fill('deleted draft');
+  await searchInput(page).fill('deleted draft');
   await expect(page.getByTestId('message-count')).toHaveText('1 message');
   await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
 }
@@ -261,7 +261,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
   }) => {
     await openArchiveView(page, appUrl, colorScheme);
 
-    await control(page, 'search').fill('showcase');
+    await searchInput(page).fill('showcase');
     await expect(page.getByTestId('message-count')).toHaveText('1 message');
     expect(await violationsOfApp(page)).toEqual([]);
     await page.getByTestId('message-list').focus();
@@ -285,7 +285,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     appUrl,
   }) => {
     await openArchiveView(page, appUrl, colorScheme);
-    const search = control(page, 'search');
+    const search = searchInput(page);
     const count = page.getByTestId('message-count');
     await showDeletedDraft(page);
     await selectOnlyRow(page);
@@ -311,7 +311,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const inbox = folderItem(page, 'Inbox');
     await folderRow(page, 'Inbox').click();
     await expect(inbox).toHaveAttribute('aria-selected', 'true');
-    await control(page, 'search').focus();
+    await searchInput(page).focus();
     expect(await violationsOfApp(page)).toEqual([]);
     await inbox.focus();
     expect(await violationsOfApp(page)).toEqual([]);
@@ -381,10 +381,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page
-      .getByTestId('message-row')
-      .filter({ hasText: 'Plain text note' })
-      .click();
+    await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('indexed-headers')).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
   });
@@ -468,25 +465,19 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto(appUrl);
     await openViaInput(page, writeReaderEdgeArchive(tempDir));
     await waitForIndex(page);
-    await page
-      .getByTestId('message-row')
-      .filter({ hasText: READER_EDGE_SUBJECTS.links })
-      .click();
+    await rowBySubject(page, READER_EDGE_SUBJECTS.links).click();
     await expect(page.getByTestId('message-text')).toBeVisible();
 
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await control(page, 'search').fill('example');
+    await searchInput(page).fill('example');
     await expect(
       page.getByTestId('message-text').getByRole('link').locator('mark'),
     ).toHaveCount(4);
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await control(page, 'search').fill('');
-    await page
-      .getByTestId('message-row')
-      .filter({ hasText: READER_EDGE_SUBJECTS.recipients })
-      .click();
+    await searchInput(page).fill('');
+    await rowBySubject(page, READER_EDGE_SUBJECTS.recipients).click();
     const showAll = page.getByRole('button', { name: 'Show all 60' });
     await expect(showAll).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
@@ -497,13 +488,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     );
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page
-      .getByTestId('message-row')
-      .filter({ hasText: READER_EDGE_SUBJECTS.rtl })
-      .click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      READER_EDGE_SUBJECTS.rtl,
-    );
+    await openMessage(page, READER_EDGE_SUBJECTS.rtl);
     expect(await violationsOfApp(page)).toEqual([]);
   });
 }

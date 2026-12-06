@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import type { PaneLayout } from '../../../src/ui/layout/paneLayout';
+import { defined } from '../../shared/defined';
 import { boxOf } from './boxes';
 
 /** Drags the handle sideways by `dx` pixels from its center. */
@@ -22,5 +23,7 @@ export async function storedLayout(page: Page): Promise<Partial<PaneLayout>> {
   const raw = await page.evaluate(() =>
     localStorage.getItem('exhumail:layout'),
   );
-  return JSON.parse(raw ?? 'null') as Partial<PaneLayout>;
+  return JSON.parse(
+    defined(raw, 'a stored pane layout'),
+  ) as Partial<PaneLayout>;
 }

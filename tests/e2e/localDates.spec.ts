@@ -9,7 +9,7 @@ import {
 } from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
 import { writeNewYearArchive } from './helpers/generatedArchives';
-import { rowBySubject } from './helpers/messageList';
+import { rowBySubject, searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 let tempDir: string;
@@ -44,12 +44,12 @@ test('after: and before: cut days at local midnight', async ({
 }) => {
   await openNewYearArchive(page, appUrl);
 
-  await control(page, 'search').fill('after:2020-01-01');
+  await searchInput(page).fill('after:2020-01-01');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await expect(rowBySubject(page, 'Just after midnight')).toBeVisible();
   await expect(rowBySubject(page, "New Year's noon")).toBeVisible();
 
-  await control(page, 'search').fill('before:2020-01-01');
+  await searchInput(page).fill('before:2020-01-01');
   await expect(page.getByTestId('message-count')).toHaveText('1 message');
   await expect(rowBySubject(page, "Late on New Year's Eve")).toBeVisible();
 });

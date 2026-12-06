@@ -15,7 +15,7 @@ import {
 import { writeLargeArchive } from './helpers/generatedArchives';
 import { routeRemoteContent } from './helpers/remoteContent';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
-import { openMessage } from './helpers/messageList';
+import { openMessage, searchInput } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 import { defined } from '../shared/defined';
 import { control } from './helpers/controls';
@@ -270,7 +270,7 @@ test.describe('with a new version', () => {
     await requestUpdate(page, distServer);
 
     await context.setOffline(true);
-    await control(page, 'search').fill('HTML showcase');
+    await searchInput(page).fill('HTML showcase');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('message-count')).toHaveText('1 message');
     await openMessage(page, READER_SUBJECTS.html);

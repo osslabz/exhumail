@@ -18,6 +18,7 @@ import {
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
 import { boxOf } from './helpers/boxes';
+import { searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
@@ -74,7 +75,7 @@ test('shows the shortcut for the shortcuts button', async ({
 test('shows at once on keyboard focus', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const target = control(page, 'toggleFolders');
-  await control(page, 'search').focus();
+  await searchInput(page).focus();
 
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Tab');
@@ -111,7 +112,7 @@ test('hides when Escape moves focus to the list', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await control(page, 'toggleFolders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
-  await control(page, 'search').focus();
+  await searchInput(page).focus();
 
   await page.keyboard.press('Escape');
 

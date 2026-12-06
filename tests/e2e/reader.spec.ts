@@ -48,7 +48,7 @@ import {
 import { routeRemoteContent } from './helpers/remoteContent';
 import { tokenColor } from './helpers/themeTokens';
 import { defined } from '../shared/defined';
-import { openMessage, rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject, searchInput } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { control } from './helpers/controls';
 
@@ -313,7 +313,7 @@ test('renders a text body escaped and highlights the search', async ({
 }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await control(page, 'search').fill('Stromrechnung');
+  await searchInput(page).fill('Stromrechnung');
   // The unfiltered list stays on screen until the search answers, and a click would land on it.
   await expect(page.getByTestId('message-count')).not.toHaveText(
     READER_CASES_COUNT_TEXT,
@@ -335,7 +335,7 @@ test('keeps the message frame while the search words stay the same', async ({
 }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await control(page, 'search').fill('Stromrechnung');
+  await searchInput(page).fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await openMessage(page, 'HTML showcase');
   await expect(frame(page).locator('mark')).toHaveText('Stromrechnung');
@@ -371,12 +371,12 @@ test('keeps the message frame while the search words stay the same', async ({
       () => (window as Window & { sanitizerParses?: number }).sanitizerParses,
     );
 
-  await control(page, 'search').fill('Stromrechnung has:attachment');
+  await searchInput(page).fill('Stromrechnung has:attachment');
   await expect(page.getByTestId('message-count')).toHaveText('1 message');
   expect(await loads()).toBe(0);
   expect(await sanitizerParses()).toBe(0);
 
-  await control(page, 'search').fill('Stromrechnung Styled');
+  await searchInput(page).fill('Stromrechnung Styled');
   await expect(frame(page).locator('mark')).toHaveCount(2);
   expect(await loads()).toBe(1);
   expect(await sanitizerParses()).toBe(1);
@@ -934,7 +934,7 @@ test.describe('reader edge cases', () => {
       page.locator('meta[http-equiv="x-dns-prefetch-control"]'),
     ).toHaveAttribute('content', 'off');
 
-    await control(page, 'search').fill('example');
+    await searchInput(page).fill('example');
     await expect(mailLink.locator('mark')).toHaveText('example');
     // Whitespace between the tags inside the <pre> would show in the text.
     expect(await mailLink.textContent()).toBe('alice@example.com');
@@ -1183,7 +1183,6 @@ test.describe('after the mailbox changed', () => {
     // The reopened view starts without a message, which tells it from the old one.
     await expect(page.getByTestId('reader-placeholder')).toBeVisible();
     await waitForIndex(page);
-    await rowBySubject(page, 'Doomed').click();
-    await expect(page.getByTestId('header-subject')).toHaveText('Doomed');
+    await openMessage(page, 'Doomed');
   });
 });

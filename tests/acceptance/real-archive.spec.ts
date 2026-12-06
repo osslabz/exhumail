@@ -19,11 +19,12 @@ import {
   scrollTopForRow,
 } from '../../src/ui/list/scrollGeometry';
 import { openIndexDetails } from '../e2e/helpers/archiveFixtures';
+import { control, CONTROLS } from '../e2e/helpers/controls';
 import { collectCspViolations } from '../e2e/helpers/cspViolations';
+import { rowAt, searchInput } from '../e2e/helpers/messageList';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';
-import { control, CONTROLS } from '../e2e/helpers/controls';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
@@ -271,9 +272,6 @@ async function openFolder(page: Page, folderIndex: number): Promise<Settled> {
 const countOf = (text: string) => (text === 'No messages' ? 0 : digits(text));
 
 const listOf = (page: Page) => page.getByTestId('message-list');
-
-const rowAt = (page: Page, index: number) =>
-  page.locator(`[data-testid="message-row"][data-index="${index}"]`);
 
 type ReaderOutcome =
   | 'ok'
@@ -540,8 +538,6 @@ interface UxOutcome {
   flawedQueries: string[];
 }
 
-const searchInput = (page: Page) => control(page, 'search');
-
 // Typing the text the box already holds changes no filter.
 async function fillSearch(page: Page, text: string): Promise<Settled> {
   const changes = (await searchInput(page).inputValue()) !== text;
@@ -586,7 +582,7 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
       .text,
   );
   const advancedRoundTrip =
-    (await control(page, 'search').inputValue()) === 'has:attachment' &&
+    (await searchInput(page).inputValue()) === 'has:attachment' &&
     roundTripCount === queries['has:attachment'];
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();

@@ -13,7 +13,7 @@ import {
   setPickerTarget,
   stubDirectoryPicker,
 } from './helpers/opfsFolder';
-import { rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject, searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 const NETWORK_PROTOCOLS = new Set(['http:', 'https:', 'ws:', 'wss:']);
@@ -65,7 +65,7 @@ test.describe('over http', () => {
     await openViaInput(page, FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
 
-    await control(page, 'search').fill('Stromrechnung');
+    await searchInput(page).fill('Stromrechnung');
     await expect(page.getByTestId('message-count')).toHaveText('2 messages');
     await rowBySubject(page, 'HTML showcase').click();
     const body = page.frameLocator('[data-testid="message-body"]');
@@ -74,10 +74,7 @@ test.describe('over http', () => {
       .poll(() => body.locator(':root').evaluate(() => document.readyState))
       .toBe('complete');
     await expect(control(page, 'loadRemoteImages')).toBeVisible();
-    await rowBySubject(page, 'Plain text note').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'Plain text note',
-    );
+    await openMessage(page, 'Plain text note');
 
     await expect
       .poll(() =>
@@ -125,7 +122,7 @@ test.describe('with a picked folder', () => {
     // Unseen: writes that keep bytes and lastModified, such as identical rewrites or files created and removed again.
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
-    await control(page, 'search').fill('Stromrechnung');
+    await searchInput(page).fill('Stromrechnung');
     await expect(page.getByTestId('message-count')).toHaveText('2 messages');
     await rowBySubject(page, 'HTML showcase').click();
     const downloadingAttachment = page.waitForEvent('download');
@@ -138,11 +135,8 @@ test.describe('with a picked folder', () => {
     expect((await downloadingMessage).suggestedFilename()).toBe(
       'HTML showcase.eml',
     );
-    await control(page, 'search').fill('');
-    await rowBySubject(page, 'Plain text note').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'Plain text note',
-    );
+    await searchInput(page).fill('');
+    await openMessage(page, 'Plain text note');
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
     // The reload reopens the remembered folder and indexes it again, skipping unchanged files without reading them.

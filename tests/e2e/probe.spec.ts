@@ -1,16 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { ProbeReport } from '../../src/probe/report';
 import { defined } from '../shared/defined';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
-import {
-  expect,
-  type Origin,
-  SINGLE_FILE_PATH,
-  test,
-} from './helpers/fixtures';
+import { DIST_SINGLE } from './helpers/buildOutput';
+import { expect, type Origin, test } from './helpers/fixtures';
 
 const PROBE_OUTPUT_DIR = fileURLToPath(
   new URL('../../test-results/probe/', import.meta.url),
@@ -21,7 +17,7 @@ const PROBE_MISMATCH =
 
 const probeUrlFor = (origin: Origin, baseURL: string | undefined) =>
   origin === 'file'
-    ? pathToFileURL(`${dirname(SINGLE_FILE_PATH)}/probe.html`).href
+    ? pathToFileURL(join(DIST_SINGLE, 'probe.html')).href
     : `${baseURL}/probe.html`;
 
 async function runPhase(page: Page, url: string): Promise<ProbeReport> {

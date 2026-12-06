@@ -13,7 +13,7 @@ import {
 import { collectCspViolations } from './helpers/cspViolations';
 import { expect, test } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
-import { rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { control } from './helpers/controls';
 
@@ -64,10 +64,7 @@ test('downloads the open message as eml', async ({
   await page.goto(appUrl);
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
-  await rowBySubject(page, 'Plain text note').click();
-  await expect(page.getByTestId('header-subject')).toHaveText(
-    'Plain text note',
-  );
+  await openMessage(page, 'Plain text note');
 
   const { download, bytes } = await downloadMessage(page);
 

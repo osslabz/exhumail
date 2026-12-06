@@ -28,7 +28,7 @@ import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
-import { rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 test.use({
@@ -96,10 +96,7 @@ test.describe('with a persistent index', () => {
       .setInputFiles(FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
     await expect(page.getByTestId('scan-summary')).toBeVisible();
-    await rowBySubject(page, 'HTML showcase').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'HTML showcase',
-    );
+    await openMessage(page, 'HTML showcase');
   });
 
   test('shows the indexed subject, sender and date of a message without its folder', async ({
@@ -327,8 +324,7 @@ test.describe('with a persistent index', () => {
     await waitForIndex(page);
     await expect(dialog).toHaveJSProperty('open', false);
     expect(await readFolderOutline(page)).toEqual(outline);
-    await rowBySubject(page, 'Keeper').click();
-    await expect(page.getByTestId('header-subject')).toHaveText('Keeper');
+    await openMessage(page, 'Keeper');
   });
 
   test('offers the folder at the top of an archive opened from its index', async ({
@@ -475,10 +471,7 @@ test.describe('with the directory picker', () => {
     await control(page.getByTestId('index-only'), 'openFolderAgain').click();
 
     await waitForIndex(page);
-    await rowBySubject(page, 'HTML showcase').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'HTML showcase',
-    );
+    await openMessage(page, 'HTML showcase');
   });
 });
 

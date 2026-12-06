@@ -7,7 +7,7 @@ import { collectCspViolations } from './helpers/cspViolations';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import { expectIndexGone } from './helpers/rememberedRecords';
-import { rowBySubject } from './helpers/messageList';
+import { openMessage, rowBySubject, searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
 test.skip(({ origin }) => origin !== 'file', SKIP_REASON.singleFileOnly);
@@ -43,13 +43,10 @@ test('indexes, searches, reads and exports from disk', async ({
   if (support.workerReadsBlobs) expect(mainThreadReads).toBe(0);
   else expect(mainThreadReads).toBeGreaterThan(0);
 
-  await control(page, 'search').fill('Stromrechnung');
+  await searchInput(page).fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
 
-  await rowBySubject(page, 'Plain text note').click();
-  await expect(page.getByTestId('header-subject')).toHaveText(
-    'Plain text note',
-  );
+  await openMessage(page, 'Plain text note');
 
   const downloading = page.waitForEvent('download');
   await control(page, 'downloadEml').click();
@@ -61,10 +58,9 @@ test('indexes, searches, reads and exports from disk', async ({
     'Subject: Plain text note',
   );
 
-  await control(page, 'search').fill('HTML showcase');
+  await searchInput(page).fill('HTML showcase');
   await expect(rowBySubject(page, 'HTML showcase')).toHaveCount(1);
-  await rowBySubject(page, 'HTML showcase').click();
-  await expect(page.getByTestId('header-subject')).toHaveText('HTML showcase');
+  await openMessage(page, 'HTML showcase');
   const attachment = page.getByTestId('attachment-link');
   await expect(attachment).toHaveText('report.pdf (9 B)');
   const downloadingAttachment = page.waitForEvent('download');

@@ -18,7 +18,12 @@ import {
   writeLargeMailboxArchive,
   writeLongFolderNameArchive,
 } from './helpers/generatedArchives';
-import { rowAt, rowBySubject } from './helpers/messageList';
+import {
+  openMessage,
+  rowAt,
+  rowBySubject,
+  searchInput,
+} from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
 import { dragBy, storedLayout } from './helpers/paneLayout';
 import { control } from './helpers/controls';
@@ -101,7 +106,7 @@ test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
     expect(relevanceBox.x + relevanceBox.width).toBeLessThanOrEqual(dateBox.x);
   };
 
-  await control(page, 'search').fill('Stromrechnung');
+  await searchInput(page).fill('Stromrechnung');
   await expect(relevance).toHaveAttribute('aria-pressed', 'true');
   await control(page, 'sortDateNewestFirst').click();
   const sortOldestFirst = control(page, 'sortDateOldestFirst');
@@ -131,7 +136,7 @@ test('shows the message list alone, full width, under a top bar', async ({
   await expect(page.getByRole('separator')).toHaveCount(0);
   await expect(control(page, 'toggleFolders')).toHaveCount(0);
   await expect(control(page, 'toggleReader')).toHaveCount(0);
-  await expect(control(page, 'search')).toBeVisible();
+  await expect(searchInput(page)).toBeVisible();
   await expect(back(page, 'Folders')).toBeVisible();
   for (const [what, target] of [
     ['close-archive', control(page, 'closeArchive')],
@@ -157,7 +162,7 @@ test('goes back to the folders and into a chosen folder', async ({
   expect(box.x).toBe(0);
   expect(box.width).toBe(390);
   await expect(page.getByTestId('list-pane')).toBeHidden();
-  await expect(control(page, 'search')).toBeHidden();
+  await expect(searchInput(page)).toBeHidden();
   await expect(back(page, 'Folders')).toHaveCount(0);
   await expect(back(page, 'Messages')).toHaveCount(0);
   await expect(
@@ -187,7 +192,7 @@ test('opens a message from the list and goes back to it', async ({
     'Plain text note',
   );
   await expect(page.getByTestId('list-pane')).toBeHidden();
-  await expect(control(page, 'search')).toBeHidden();
+  await expect(searchInput(page)).toBeHidden();
   await expect(back(page, 'Messages')).toBeVisible();
   await expect(reader).toBeFocused();
 
@@ -207,7 +212,7 @@ test('returns to the empty list when a search clears the open message', async ({
   });
   const reader = page.getByTestId('reader-pane');
   await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
-  await control(page, 'search').focus();
+  await searchInput(page).focus();
   await page.keyboard.type('zzzz');
   // Timers are held, so the search runs only once the message screen shows.
   await rowBySubject(page, 'Plain text note').click();
@@ -408,7 +413,7 @@ test('keeps the results and every search option in reach on a short screen', asy
 }) => {
   await page.setViewportSize({ width: 720, height: 450 });
   await openReaderCases(page, appUrl);
-  await control(page, 'search').fill('-in:nowhere');
+  await searchInput(page).fill('-in:nowhere');
   await expect(page.getByTestId('search-warning')).toHaveText(
     'No such folder: nowhere',
   );
@@ -633,7 +638,7 @@ test.describe('by keyboard', () => {
   }) => {
     await openReaderCases(page, appUrl);
     const listPane = page.getByTestId('list-pane');
-    const search = control(page, 'search');
+    const search = searchInput(page);
 
     await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('reader-pane')).toBeFocused();
@@ -662,10 +667,7 @@ test.describe('by keyboard', () => {
     await expect(selectedFolder(page)).toBeFocused();
 
     await page.setViewportSize({ width: 1600, height: 900 });
-    await rowBySubject(page, 'Plain text note').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'Plain text note',
-    );
+    await openMessage(page, 'Plain text note');
     await reader.focus();
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(reader).toBeVisible();
@@ -688,10 +690,7 @@ test.describe('by keyboard', () => {
     await page.setViewportSize({ width: 1600, height: 900 });
     await openReaderCases(page, appUrl);
 
-    await rowBySubject(page, 'Plain text note').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'Plain text note',
-    );
+    await openMessage(page, 'Plain text note');
     // The name is not focusable, so the click moves focus from the list to the page body.
     await page.getByTestId('archive-name').click();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -711,10 +710,7 @@ test.describe('by keyboard', () => {
     await openReaderCases(page, appUrl);
     const shortcuts = page.getByTestId('shortcuts-dialog');
 
-    await rowBySubject(page, 'Plain text note').click();
-    await expect(page.getByTestId('header-subject')).toHaveText(
-      'Plain text note',
-    );
+    await openMessage(page, 'Plain text note');
     await expect(page.getByTestId('message-list')).toBeFocused();
     await page.keyboard.press('?');
     await expect(shortcuts).toHaveJSProperty('open', true);

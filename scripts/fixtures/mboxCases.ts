@@ -134,7 +134,7 @@ interface PlainMessageOptions {
   body?: readonly Line[];
 }
 
-// Takes byte lines, which M1's string-based simpleMessage can't carry (raw 8-bit headers, NUL).
+// Takes byte lines, which the string-based simpleMessage in mbox.ts cannot carry (raw 8-bit headers, NUL).
 export function plainMessage({
   subject,
   from = 'Alice Example <alice@example.org>',

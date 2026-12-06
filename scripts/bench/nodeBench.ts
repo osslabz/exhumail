@@ -39,7 +39,7 @@ const PAGE_SIZE = 50;
 const LINE_FEED = 0x0a;
 const SEPARATOR_PASSES = 2;
 
-/** Queries whose plans M3 reviews: the default list and the one that filters on a flag. */
+/** Queries whose plans the bench records, the default list and the one that filters on a flag. */
 const PLAN_QUERIES: readonly BenchQuery[] = [
   { label: 'default list', query: '', sort: 'newest' },
   { label: 'is:deleted', query: 'is:deleted', sort: 'newest' },

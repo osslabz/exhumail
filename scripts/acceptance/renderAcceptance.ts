@@ -21,7 +21,7 @@ export interface AcceptanceResult {
   };
   /** Closing and reopening the same folder: the distinct progress texts of that run, each naming a mailbox it reads. */
   reopen: { indexSeconds: number; progressTexts: number };
-  /** Rows marked `×n` against the copies the reader lists. */
+  /** Rows marked `n copies` against the copies the reader lists. */
   dedup: { checked: number; mismatched: number };
   cspViolations: number;
   pageErrors: number;

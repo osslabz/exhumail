@@ -10,7 +10,11 @@ export default defineConfig({
     restoreMocks: true,
     unstubGlobals: true,
     ...(coverageRun && { testTimeout: coverageTestTimeout }),
-    coverage: { include: ['src/**/*.ts'] },
+    coverage: {
+      include: ['src/**/*.ts'],
+      // Thresholds sit at the measured level so coverage cannot drop unnoticed.
+      thresholds: { statements: 91, branches: 93, functions: 89, lines: 91 },
+    },
     projects: [
       {
         extends: true,

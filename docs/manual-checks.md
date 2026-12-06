@@ -26,12 +26,14 @@ Playwright can't drive a native dialog or break a browser on demand, so the e2e 
 
 ## Firefox and Safari
 
-- [ ] Open a folder, restart the browser, load the app. The archive is listed with `Choose the folder again.` Click `Reopen <name>`, pick the same folder, and the archive opens with the same `#archive=` id.
+- [ ] Load the app. The start screen says that this browser forgets the folder between visits.
+- [ ] Firefox: open a folder, restart the browser, load the app. The archive is listed with `Lists messages from the index. Open the folder again to read them.` Click `Reopen <name>`. The list shows subject, sender and date from the index. Click `Open folder again`, pick the same folder, and the messages open under the same `#archive=` id.
+- [ ] Safari: open a folder, restart the browser, load the app. If the archive is listed with `Choose the folder again.`, click `Reopen <name>`, pick the same folder, and the archive opens with the same `#archive=` id. If it is listed as in Firefox, Safari kept the index, so run the Firefox check instead.
 
 ## Every browser
 
 - [ ] Drag a real folder onto the start screen. It opens.
-- [ ] Drag a single file. The notice reads `Drop a single folder.` and nothing is scanned.
+- [ ] Drag a single file. The notice reads `Drop one folder. Exhumail opens the folder that holds your mail.` and nothing is scanned.
 - [ ] Drag two folders. The same notice appears.
 - [ ] Drag a folder beside the drop card, onto an open archive, then onto an open message. The tab stays on the app and nothing opens.
 

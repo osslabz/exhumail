@@ -29,9 +29,13 @@ Mailboxes are found by content, not by extension, so you can pick a whole profil
 
 Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dialog, or drop it onto the start screen.
 
-- Search takes plain words and operators such as `has:attachment`. The button next to the search box opens a form for sender, recipient, subject, dates, folder and flags.
-- A message that sits in several folders or files is listed once and marked with its number of copies. The reader names every folder it is in.
+- Search takes plain words, `"phrases"`, `prefix*`, `OR` and `-` to leave a term out. The operators are `from:`, `to:`, `cc:`, `subject:`, `folder:` (or `in:`), `has:attachment`, `is:unread`, `is:flagged`, `is:deleted`, and `before:` and `after:` with a year, a month (`2015-06`) or a day. Parentheses do not group terms. A term the search cannot use shows a warning under the box, for example an unmatched parenthesis or a folder that does not exist.
+- The button next to the search box opens a form for sender, recipient, subject, words, dates, folder and flags.
+- Click the `From`, `Subject` or `Date` header to sort by it. While the search has words, `Relevance` puts the best matches first.
+- A message that sits in several folders or files is listed once and marked with its number of copies, such as `2 copies`. The reader names every folder it is in.
 - `Download message` saves the open message as an `.eml` file.
+- `?` lists the keyboard shortcuts. In the folder tree, typing the first letters of a folder selects it.
+- In a window narrower than 1000 px, one pane shows at a time. A button in the top bar leads back to the messages or the folders.
 - Opened archives are remembered. On the start screen, `Reopen` brings one back and `Remove` deletes its index and forgets the folder in this browser. The mail files are never touched.
 
 ![Search with the advanced search panel open](docs/images/search.png)
@@ -40,7 +44,7 @@ Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dia
 
 ### Browsers
 
-Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so you choose the folder again each time. Firefox and Chromium keep the index between visits; elsewhere indexing runs again. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
+Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so the start screen says that you pick the folder again on each visit. Firefox and Chromium keep the index between visits; elsewhere indexing runs again. Where the index is kept but the folder is not, `Reopen` lists subject, sender and date from the index, and `Open folder again` connects the folder to read the messages. Where neither is kept, `Reopen` asks for the folder. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
 
 ### Install and offline
 
@@ -63,13 +67,15 @@ Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 | `npm run build:single`      | Single-file build into `dist-single/`                                                          |
 | `npm run preview`           | Serves `dist/` on port 8088 and fails if it is taken                                           |
 | `npm run lint`              | ESLint                                                                                         |
-| `npm run format`            | Prettier                                                                                       |
-| `npm run typecheck`         | `svelte-check`, then `tsc -p src/core` (core has no DOM types)                                 |
+| `npm run format`            | Prettier, writing the files                                                                    |
+| `npm run format:check`      | Prettier, checking only                                                                        |
+| `npm run typecheck`         | `svelte-check`, then `tsc -p src/core` and `tsc -p src/worker` (neither has DOM types)         |
 | `npm test`                  | Unit tests with Vitest                                                                         |
+| `npm run test:coverage`     | Unit tests with coverage; fails below the thresholds in `vitest.config.ts`                     |
 | `npm run test:e2e`          | Browser tests with Playwright                                                                  |
 | `npm run probe`             | Builds both flavors, runs the capability probe, updates the table in `docs/browser-support.md` |
 | `npm run probe:render`      | Rewrites that table from `test-results/probe/` and any files you pass                          |
-| `npm run bench`             | Benchmarks indexing and search on a generated archive; not part of `npm test`                  |
+| `npm run bench`             | Measures indexing and search on a generated archive; no number fails it                        |
 | `npm run acceptance`        | Local only. Runs the real-archive acceptance against `EXHUMAIL_ARCHIVE`; never in CI           |
 | `npm run acceptance:render` | Local only. Rewrites the results table from `acceptance-results/`                              |
 | `npm run screenshots`       | Needs `npm run build`. Rewrites the images in `docs/images/` from `fixtures/reader-cases`      |
@@ -80,7 +86,7 @@ Needs Node 24 or newer (CI runs the version in `.nvmrc`). Install with `npm ci`.
 
 Checks that no automated test covers are listed in [docs/manual-checks.md](docs/manual-checks.md). The real-archive acceptance is described in [docs/acceptance.md](docs/acceptance.md).
 
-Port 8086 is reserved for a local server that serves `dist/` under a subpath.
+The e2e tests serve `dist/` under `/exhumail/` on port 8086 (`scripts/serve-subpath.ts`), so keep that port free.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the setup and the rules for contributions.
 
@@ -92,7 +98,7 @@ What Exhumail does with a picked folder:
 - A folder that holds only `.tbi` index files has no mailboxes. It is skipped and counted in the scan summary.
 - An archive is identified by the name of its root folder, for example `#archive=mail` in the address. When both were picked with the folder dialog in Chrome or Edge, Exhumail knows whether it is the same folder, and a different one gets a suffix (`mail-2`). Otherwise a folder with a remembered name is that archive as long as it still holds the largest mailboxes Exhumail saw there, none of them smaller. If it doesn't, Exhumail asks whether to update that archive from the folder or keep both, and keeping both also gives the new one a suffix. Inside an archive, `Open folder` and `Open folder again` compare a folder with the archive's name by its mailboxes and ask before using one that doesn't match.
 - Archives are remembered in IndexedDB. If IndexedDB fails, the folder still opens and nothing is remembered.
-- If the app is already open in another tab, it shows "Exhumail is already open in another tab." The storage pool allows one tab at a time.
+- If the app is already open in another tab, it shows "Exhumail is already open in another tab." with a `Try again` button. The storage pool allows one tab at a time.
 - When the index has to live in memory and the mailboxes add up to more than 1 GB, the app warns before going on.
 
 ## License

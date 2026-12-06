@@ -184,7 +184,7 @@ describe('ListSelection', () => {
     expect(selection.id).toBe(72);
   });
 
-  it("keeps the pending move's target when a row is clicked before it loads (WP9 changes this)", async () => {
+  it("selects the pending move's target over a row clicked before it loads", async () => {
     const { rows, loads } = fakeRows(idsOf(30, 10));
     const selection = new ListSelection(rows);
     selection.select(1009, 9);

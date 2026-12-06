@@ -30,16 +30,10 @@ import {
   writeReaderEdgeArchive,
   writeUnreadDeletedArchive,
 } from './helpers/generatedArchives';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
 import { rowAt, rowBySubject, searchInput } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
-
-skipFileOriginOutsideChromium();
 
 let tempDir: string;
 

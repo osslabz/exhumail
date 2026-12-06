@@ -6,15 +6,9 @@ import {
   READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
-
-skipFileOriginOutsideChromium();
 
 test.use({
   locale: 'de-DE',

@@ -7,15 +7,9 @@ import {
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import {
-  expect,
-  skipFileOriginOutsideChromium,
-  test,
-} from './helpers/fixtures';
+import { expect, test } from './helpers/fixtures';
 import { writeNewYearArchive } from './helpers/generatedArchives';
 import { rowBySubject } from './helpers/messageList';
-
-skipFileOriginOutsideChromium();
 
 let tempDir: string;
 let archiveDir: string;

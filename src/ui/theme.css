@@ -218,7 +218,11 @@ button.compact {
   color: var(--fg);
   box-shadow: 0 2px 6px var(--backdrop);
   font-size: var(--text-xs);
-  white-space: nowrap;
+  /* A long folder name wraps inside the 8px viewport margin that placeTooltip keeps. */
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  overflow-wrap: anywhere;
   pointer-events: none;
 }
 

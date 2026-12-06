@@ -7,6 +7,7 @@
     readPreference,
     writePreference,
   } from '../preferences/preferences';
+  import { tooltip } from '../tooltip/tooltip';
   import type { SelectFolderOptions } from './archiveViewModel';
   import { collapsedKey, parseCollapsed } from './collapsedFolders';
   import {
@@ -147,7 +148,18 @@
       >
         {#if parent}{collapsed.has(node.path) ? '▸' : '▾'}{/if}
       </span>
-      <span class="name" data-testid="folder-name">{node.name}</span>
+      <span
+        class="name"
+        data-testid="folder-name"
+        dir="auto"
+        use:tooltip={{
+          text: node.name,
+          onlyWhenTruncated: true,
+          focusWithin: '[role="treeitem"]',
+        }}
+      >
+        {node.name}
+      </span>
       {#if count !== undefined}
         <span class="count muted" data-testid="folder-count">{count}</span>
       {/if}

@@ -1,11 +1,33 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { TOOLTIP_DELAY_MS } from '../../src/ui/tooltip/tooltip.ts';
 import {
   FIXTURE_DIRS,
+  folderItem,
   folderRow,
   openViaInput,
   waitForIndex,
 } from './archiveFixtures';
 import { expect, skipFileOriginOutsideChromium, test } from './fixtures';
+import {
+  LONG_FOLDER_NAME,
+  writeLargeMailboxArchive,
+  writeLongFolderNameArchive,
+} from './generatedArchives';
+
+const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
+
+let tempDir: string;
+
+test.beforeAll(() => {
+  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-tooltip-e2e-'));
+});
+
+test.afterAll(() => {
+  rmSync(tempDir, { recursive: true, force: true });
+});
 
 skipFileOriginOutsideChromium();
 
@@ -16,6 +38,16 @@ async function openArchive(page: Page, appUrl: string) {
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
+
+async function openWithHeldTimers(page: Page, appUrl: string, dir: string) {
+  await page.clock.install();
+  await page.goto(appUrl);
+  await openViaInput(page, dir);
+  await waitForIndex(page);
+}
+
+const folderName = (page: Page, name: string) =>
+  folderRow(page, name).getByTestId('folder-name');
 
 test('shows the label after hovering an icon button', async ({
   page,
@@ -157,4 +189,94 @@ test('makes the search field at least 36px tall', async ({ page, appUrl }) => {
   const box = await page.getByTestId('search-box').boundingBox();
 
   expect(box?.height).toBeGreaterThanOrEqual(36);
+});
+
+test('shows a truncated folder name on hover', async ({ page, appUrl }) => {
+  await openWithHeldTimers(
+    page,
+    appUrl,
+    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+  );
+
+  await folderName(page, LONG_FOLDER_NAME).hover();
+  await page.clock.runFor(TOOLTIP_DELAY_MS);
+
+  await expect(page.getByTestId('tooltip')).toHaveText(LONG_FOLDER_NAME);
+});
+
+test('shows no tooltip for a folder name that fits', async ({
+  page,
+  appUrl,
+}) => {
+  await openWithHeldTimers(page, appUrl, FIXTURE_DIRS.readerCases);
+
+  await folderName(page, 'Inbox').hover();
+  await page.clock.runFor(TOOLTIP_DELAY_MS);
+
+  await expect(page.getByTestId('tooltip')).toBeHidden();
+});
+
+test('shows a truncated folder name on keyboard focus', async ({
+  page,
+  appUrl,
+}) => {
+  await openWithHeldTimers(
+    page,
+    appUrl,
+    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+  );
+  await page.getByRole('treeitem').first().focus();
+  await expect(page.getByTestId('tooltip')).toBeHidden();
+
+  await page.keyboard.press('ArrowDown');
+
+  await expect(folderItem(page, LONG_FOLDER_NAME)).toBeFocused();
+  await expect(page.getByTestId('tooltip')).toHaveText(LONG_FOLDER_NAME);
+});
+
+test('shows a right-to-left folder name in its direction', async ({
+  page,
+  appUrl,
+}) => {
+  await openWithHeldTimers(
+    page,
+    appUrl,
+    writeLargeMailboxArchive(
+      mkdtempSync(join(tempDir, 'rtl-')),
+      RTL_FOLDER_NAME,
+      1,
+    ),
+  );
+  const name = folderName(page, RTL_FOLDER_NAME);
+  await expect(name).toHaveCSS('direction', 'rtl');
+
+  await name.hover();
+  await page.clock.runFor(TOOLTIP_DELAY_MS);
+
+  const tip = page.getByTestId('tooltip');
+  await expect(tip).toHaveText(RTL_FOLDER_NAME);
+  await expect(tip).toHaveCSS('direction', 'rtl');
+});
+
+test('keeps a long folder name inside a narrow window', async ({
+  page,
+  appUrl,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWithHeldTimers(
+    page,
+    appUrl,
+    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+  );
+  await page.getByRole('button', { name: 'Folders', exact: true }).click();
+
+  await folderName(page, LONG_FOLDER_NAME).hover();
+  await page.clock.runFor(TOOLTIP_DELAY_MS);
+
+  const tip = page.getByTestId('tooltip');
+  await expect(tip).toHaveText(LONG_FOLDER_NAME);
+  const box = await tip.boundingBox();
+  if (!box) throw new Error('tooltip has no box');
+  expect(box.x).toBeGreaterThanOrEqual(8);
+  expect(box.x + box.width).toBeLessThanOrEqual(390 - 8);
 });

@@ -6,6 +6,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
+import { control } from './helpers/controls';
 
 const LIGHT = { background: 'rgb(255, 255, 255)', color: 'rgb(31, 35, 40)' };
 const DARK = { background: 'rgb(30, 31, 34)', color: 'rgb(230, 237, 243)' };
@@ -97,7 +98,7 @@ test('rings the active row while the list has focus', async ({
   await expect
     .poll(outline)
     .toEqual({ style: 'solid', width: '2px', color: 'rgb(9, 105, 218)' });
-  await page.getByTestId('search-input').focus();
+  await control(page, 'search').focus();
   await expect
     .poll(outline)
     .toEqual({ style: 'solid', width: '2px', color: 'rgb(89, 99, 110)' });

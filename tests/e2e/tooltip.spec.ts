@@ -74,7 +74,7 @@ test('shows the shortcut for the shortcuts button', async ({
 test('shows at once on keyboard focus', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   const target = control(page, 'toggleFolders');
-  await page.getByTestId('search-input').focus();
+  await control(page, 'search').focus();
 
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Tab');
@@ -111,7 +111,7 @@ test('hides when Escape moves focus to the list', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await control(page, 'toggleFolders').hover();
   await expect(page.getByTestId('tooltip')).toBeVisible();
-  await page.getByTestId('search-input').focus();
+  await control(page, 'search').focus();
 
   await page.keyboard.press('Escape');
 
@@ -162,7 +162,7 @@ test('keeps the accessible names', async ({ page, appUrl }) => {
 test('labels the search options button', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  await page.getByTestId('advanced-search-toggle').hover();
+  await control(page, 'advancedSearchToggle').hover();
 
   await expect(page.getByTestId('tooltip')).toHaveText('Search options');
 });
@@ -171,7 +171,7 @@ test('labels the scope clear button', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
   await folderRow(page, 'Archiv').click();
 
-  await page.getByTestId('clear-scope').hover();
+  await control(page.getByRole('search'), 'clearScope').hover();
 
   await expect(page.getByTestId('tooltip')).toHaveText('Search all folders');
 });

@@ -65,20 +65,20 @@ const violationsOfApp = async (page: Page): Promise<string[]> => {
 async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   expect(await violationsOfApp(page)).toEqual([]);
 
-  await page.getByTestId('advanced-search-toggle').click();
+  await control(page, 'advancedSearchToggle').click();
   await expect(page.getByTestId('advanced-search')).toBeVisible();
   expect(await violationsOfApp(page)).toEqual([]);
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
-  const search = page.getByTestId('search-input');
+  const search = control(page, 'search');
   const count = page.getByTestId('message-count');
   await search.fill('showcase');
   await expect(count).toHaveText('1 message');
   expect(await violationsOfApp(page)).toEqual([]);
   await page.getByTestId('message-list').focus();
   expect(await violationsOfApp(page)).toEqual([]);
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await search.fill('deleted draft');
   await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
   expect(await violationsOfApp(page)).toEqual([]);
@@ -90,7 +90,7 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   expect(await violationsOfApp(page)).toEqual([]);
   await search.focus();
   expect(await violationsOfApp(page)).toEqual([]);
-  await page.getByTestId('show-deleted').uncheck();
+  await control(page, 'showDeleted').uncheck();
   await search.fill('zzzz');
   await page.keyboard.press('Escape');
   await expect(count).toHaveText('No messages');
@@ -107,13 +107,13 @@ async function expectNoViolationsInEveryState(page: Page): Promise<void> {
   await inbox.focus();
   expect(await violationsOfApp(page)).toEqual([]);
 
-  await page.getByRole('button', { name: /^From, sort/ }).click();
+  await control(page, 'sortSenderAToZ').click();
   await expect(
     page.getByRole('columnheader', { name: /^From/ }),
   ).toHaveAttribute('aria-sort', 'ascending');
   expect(await violationsOfApp(page)).toEqual([]);
-  await page.getByTestId('sort-date').click();
-  await expect(page.getByTestId('sort-date')).toHaveAttribute(
+  await control(page, 'sortDateNewestFirst').click();
+  await expect(control(page, 'sortDateOldestFirst')).toHaveAttribute(
     'data-direction',
     'newest',
   );
@@ -424,13 +424,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page.getByTestId('search-input').fill('example');
+    await control(page, 'search').fill('example');
     await expect(
       page.getByTestId('message-text').getByRole('link').locator('mark'),
     ).toHaveCount(4);
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page.getByTestId('search-input').fill('');
+    await control(page, 'search').fill('');
     await page
       .getByTestId('message-row')
       .filter({ hasText: READER_EDGE_SUBJECTS.recipients })
@@ -524,7 +524,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.goto(appUrl);
     await openViaInput(page, writeDeletedCopyArchive(tempDir));
     await waitForIndex(page);
-    await page.getByTestId('show-deleted').check();
+    await control(page, 'showDeleted').check();
     await openMessage(page, 'Kept and deleted');
     const copies = page.getByTestId('message-location');
     await expect(copies).toHaveCount(2);

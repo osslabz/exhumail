@@ -69,8 +69,7 @@ const subjectsOfRows = (page: Page, count: number) =>
     ),
   );
 
-const search = (page: Page, text: string) =>
-  page.getByTestId('search-input').fill(text);
+const search = (page: Page, text: string) => control(page, 'search').fill(text);
 
 async function expectInside(inner: Locator, outer: Locator): Promise<void> {
   const [innerEdges, outerEdges] = await Promise.all([
@@ -157,7 +156,7 @@ test('names unread and deleted rows', async ({ page, appUrl }) => {
     READER_CASES_COUNT_TEXT,
   );
 
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await expect(
     page.locator('[data-testid="message-row"][data-deleted="true"]'),
   ).toHaveAccessibleName(/^(Unread, deleted|Deleted), /);
@@ -167,7 +166,7 @@ test('names a row both unread and deleted', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await openViaInput(page, writeUnreadDeletedArchive(tempDir));
   await waitForIndex(page);
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
 
   const doomed = rowBySubject(page, UNREAD_DELETED_SUBJECT);
   await expect(doomed).toHaveAttribute('data-unread', 'true');
@@ -427,7 +426,7 @@ test('scopes the search to the selected folder', async ({ page, appUrl }) => {
   await search(page, 'text');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
 
-  await page.getByTestId('clear-scope').click();
+  await control(page.getByRole('search'), 'clearScope').click();
   await expect(page.getByTestId('search-scope')).toHaveText('All folders');
   await expect(page.getByRole('treeitem').first()).toHaveAttribute(
     'aria-selected',
@@ -447,7 +446,7 @@ test('offers to search all folders when a folder has no match', async ({
   await expect(page.getByTestId('list-empty')).toHaveText(
     'No messages match this search in Archiv.',
   );
-  await page.getByTestId('search-all-folders').click();
+  await control(page.getByTestId('list-pane'), 'searchAllFolders').click();
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await expect(page.getByTestId('search-scope')).toHaveText('All folders');
 });
@@ -488,7 +487,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
-    const bySubject = page.getByTestId('sort-subject');
+    const bySubject = control(page, 'sortSubjectAToZ');
     await expect(bySubject).toHaveCSS(
       'color',
       await tokenColor(page, '--muted'),
@@ -507,20 +506,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('sorts by date and by relevance', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  const byDate = page.getByTestId('sort-date');
-  const byRelevance = page.getByTestId('sort-relevance');
+  const sortOldestFirst = control(page, 'sortDateOldestFirst');
+  const sortNewestFirst = control(page, 'sortDateNewestFirst');
+  const byRelevance = control(page, 'sortRelevance');
 
   await expect(byRelevance).toHaveCount(0);
-  await expect(byDate).toHaveAttribute('data-direction', 'newest');
-  await expect(byDate).toHaveAccessibleName('Date, sort oldest first');
-  await byDate.click();
-  await expect(byDate).toHaveAttribute('data-direction', 'oldest');
-  await expect(byDate).toHaveAccessibleName('Date, sort newest first');
+  await expect(sortOldestFirst).toHaveAttribute('data-direction', 'newest');
+  await expect(sortOldestFirst).toHaveAccessibleName('Date, sort oldest first');
+  await sortOldestFirst.click();
+  await expect(sortNewestFirst).toHaveAttribute('data-direction', 'oldest');
+  await expect(sortNewestFirst).toHaveAccessibleName('Date, sort newest first');
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Bulk message 0001',
   );
-  await byDate.click();
-  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await sortNewestFirst.click();
+  await expect(sortOldestFirst).toHaveAttribute('data-direction', 'newest');
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Shared message',
   );
@@ -529,18 +529,18 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
   await expect(byRelevance).toHaveAttribute('aria-pressed', 'false');
   await byRelevance.click();
   await expect(byRelevance).toHaveAttribute('aria-pressed', 'true');
-  await expect(byDate).toHaveAttribute('data-direction', 'none');
+  await expect(sortNewestFirst).toHaveAttribute('data-direction', 'none');
 
-  await byDate.click();
-  await expect(byDate).toHaveAttribute('data-direction', 'newest');
+  await sortNewestFirst.click();
+  await expect(sortOldestFirst).toHaveAttribute('data-direction', 'newest');
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Plain text note',
   );
   await expect(rowAt(page, 1).getByTestId('row-subject')).toHaveText(
     'HTML showcase',
   );
-  await byDate.click();
-  await expect(byDate).toHaveAttribute('data-direction', 'oldest');
+  await sortOldestFirst.click();
+  await expect(sortNewestFirst).toHaveAttribute('data-direction', 'oldest');
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'HTML showcase',
   );
@@ -554,39 +554,39 @@ test('sorts by sender and subject from the column headers', async ({
   appUrl,
 }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  const from = page.getByRole('button', { name: /^From, sort/ });
+  const sortSenderAToZ = control(page, 'sortSenderAToZ');
+  const sortSenderZToA = control(page, 'sortSenderZToA');
   const fromHeader = page.getByRole('columnheader', { name: /^From/ });
 
-  await expect(from).toHaveAccessibleName('From, sort A to Z');
-  await from.click();
+  await expect(sortSenderAToZ).toHaveAccessibleName('From, sort A to Z');
+  await sortSenderAToZ.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'ascending');
   await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(
     'Ada Example',
   );
-  await expect(from).toHaveAccessibleName('From, sort Z to A');
-  await from.click();
+  await expect(sortSenderZToA).toHaveAccessibleName('From, sort Z to A');
+  await sortSenderZToA.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'descending');
   await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(
     'Jürgen Müller',
   );
 
-  const subject = page.getByRole('button', { name: /^Subject, sort/ });
-  await subject.click();
+  await control(page, 'sortSubjectAToZ').click();
   await expect(fromHeader).not.toHaveAttribute('aria-sort');
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Archived only',
   );
-  await subject.click();
+  await control(page, 'sortSubjectZToA').click();
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Shared message',
   );
 
   await search(page, 'Stromrechnung');
-  await expect(page.getByTestId('sort-relevance')).toHaveAttribute(
+  await expect(control(page, 'sortRelevance')).toHaveAttribute(
     'aria-pressed',
     'false',
   );
-  await page.getByTestId('sort-relevance').click();
+  await control(page, 'sortRelevance').click();
   await expect(
     page.getByRole('columnheader', { name: /^Subject/ }),
   ).not.toHaveAttribute('aria-sort');
@@ -623,7 +623,7 @@ test('collapses folders and remembers it', async ({ page, appUrl }) => {
 test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
   const deleted = rowAt(page, 1);
   await expect(deleted.getByTestId('row-subject')).toHaveText('Deleted draft');
@@ -634,7 +634,7 @@ test('shows deleted messages behind the toggle', async ({ page, appUrl }) => {
   );
   await expect(folderCount(page, 'Inbox')).toHaveText('4');
 
-  await page.getByTestId('show-deleted').uncheck();
+  await control(page, 'showDeleted').uncheck();
   await expect(page.getByTestId('message-count')).toHaveText(
     READER_CASES_COUNT_TEXT,
   );
@@ -646,7 +646,7 @@ test('says how many deleted messages are hidden', async ({ page, appUrl }) => {
   await expect(page.getByTestId('deleted-hidden')).toHaveText(
     '1 deleted hidden',
   );
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await expect(page.getByTestId('message-count')).toHaveText('1205 messages');
   await expect(page.getByTestId('deleted-hidden')).toHaveCount(0);
 });
@@ -660,7 +660,7 @@ test('the list page has no CSP violations', async ({ page, appUrl }) => {
     .evaluate((list) => (list.scrollTop = list.scrollHeight));
   await search(page, 'Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
-  await page.getByTestId('sort-date').click();
+  await control(page, 'sortDateNewestFirst').click();
   await folderRow(page, 'Inbox').click();
   await expect(page.getByTestId('search-scope')).toHaveText('Inbox');
 
@@ -766,7 +766,10 @@ test('keeps the clear button of a long folder name visible', async ({
   await folderRow(page, LONG_FOLDER_NAME).click();
   await expect(page.getByTestId('search-scope')).toHaveText(LONG_FOLDER_NAME);
   const [clearBox, inputBox] = await Promise.all([
-    boxOf(page.getByTestId('clear-scope'), 'the scope clear button'),
+    boxOf(
+      control(page.getByRole('search'), 'clearScope'),
+      'the scope clear button',
+    ),
     boxOf(searchInput(page), 'the search input'),
   ]);
   expect(clearBox.x + clearBox.width).toBeLessThanOrEqual(inputBox.x);
@@ -780,10 +783,10 @@ test('returns focus to the search box after searching all folders', async ({
 
   await folderRow(page, 'Archiv').click();
   await search(page, 'Stromrechnung');
-  await page.getByTestId('search-all-folders').focus();
+  await control(page.getByTestId('list-pane'), 'searchAllFolders').focus();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
-  await expect(page.getByTestId('search-input')).toBeFocused();
+  await expect(control(page, 'search')).toBeFocused();
 });
 
 async function expectOutline(target: Locator, color: string): Promise<void> {
@@ -853,7 +856,7 @@ test('finds a folder by typing its name', async ({ page, appUrl }) => {
   await expect(folderItem(page, 'Local Folders')).toBeFocused();
 
   await page.keyboard.press('/');
-  await expect(page.getByTestId('search-input')).toBeFocused();
+  await expect(control(page, 'search')).toBeFocused();
 });
 
 test('keeps ? for the shortcut sheet in the folder tree', async ({
@@ -918,7 +921,7 @@ test('shows the empty text of the filter on screen', async ({
     });
     (window as unknown as { __emptyTexts: string[] }).__emptyTexts = texts;
   });
-  await page.getByTestId('search-all-folders').click();
+  await control(page.getByTestId('list-pane'), 'searchAllFolders').click();
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   const seen = await page.evaluate(
     () => (window as unknown as { __emptyTexts: string[] }).__emptyTexts,

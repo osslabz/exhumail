@@ -23,7 +23,7 @@ import { collectCspViolations } from '../e2e/helpers/cspViolations';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countArchive, type OracleMailbox } from './oracle';
-import { control } from '../e2e/helpers/controls';
+import { control, CONTROLS } from '../e2e/helpers/controls';
 
 const RESULTS_DIR = 'acceptance-results';
 const PROGRESS_INTERVAL_MS = 30_000;
@@ -520,7 +520,12 @@ async function checkSortedByDate(
 }
 
 async function clickSortUntil(page: Page, direction: string): Promise<void> {
-  const byDate = page.getByTestId('sort-date');
+  // The name says what the next click does, so it changes with every click.
+  const byDate = page.getByRole('button', {
+    name: new RegExp(
+      `^(${CONTROLS.sortDateOldestFirst.name}|${CONTROLS.sortDateNewestFirst.name})$`,
+    ),
+  });
   for (let click = 0; click < 3; click++) {
     if ((await byDate.getAttribute('data-direction')) === direction) break;
     await settleAfter(page, () => byDate.click());
@@ -535,7 +540,7 @@ interface UxOutcome {
   flawedQueries: string[];
 }
 
-const searchInput = (page: Page) => page.getByTestId('search-input');
+const searchInput = (page: Page) => control(page, 'search');
 
 // Typing the text the box already holds changes no filter.
 async function fillSearch(page: Page, text: string): Promise<Settled> {
@@ -544,7 +549,7 @@ async function fillSearch(page: Page, text: string): Promise<Settled> {
 }
 
 async function runUxChecks(page: Page): Promise<UxOutcome> {
-  const showDeleted = page.getByTestId('show-deleted');
+  const showDeleted = control(page, 'showDeleted');
   await settleAfter(
     page,
     () => showDeleted.uncheck(),
@@ -574,15 +579,15 @@ async function runUxChecks(page: Page): Promise<UxOutcome> {
   }
 
   await fillSearch(page, '');
-  await page.getByTestId('advanced-search-toggle').click();
+  await control(page, 'advancedSearchToggle').click();
   await expect(page.getByTestId('advanced-search')).toBeVisible();
   const roundTripCount = countOf(
-    (await settleAfter(page, () => page.getByTestId('adv-attachment').check()))
+    (await settleAfter(page, () => control(page, 'advAttachment').check()))
       .text,
   );
   const advancedRoundTrip =
-    (await page.getByTestId('search-input').inputValue()) ===
-      'has:attachment' && roundTripCount === queries['has:attachment'];
+    (await control(page, 'search').inputValue()) === 'has:attachment' &&
+    roundTripCount === queries['has:attachment'];
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('advanced-search')).toBeHidden();
 
@@ -781,8 +786,7 @@ test('opens, indexes, samples and searches a real archive', async ({
   const { locations, mismatches } = compareWithOracle(sources, oracle);
 
   const distinctMessages = countOf(
-    (await settleAfter(page, () => page.getByTestId('show-deleted').check()))
-      .text,
+    (await settleAfter(page, () => control(page, 'showDeleted').check())).text,
   );
 
   const sampling = await sampleFolders(page);

@@ -207,16 +207,16 @@ test('moves through messages with j and k from a checkbox or a button', async ({
   await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
-  await page.getByTestId('show-deleted').focus();
+  await control(page, 'showDeleted').focus();
   await page.keyboard.press('j');
   await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('show-deleted')).toBeFocused();
+  await expect(control(page, 'showDeleted')).toBeFocused();
   await expectSubject(page, 'Plain text note');
 
-  await page.getByTestId('sort-date').focus();
+  await control(page, 'sortDateOldestFirst').focus();
   await page.keyboard.press('k');
   await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByTestId('sort-date')).toBeFocused();
+  await expect(control(page, 'sortDateOldestFirst')).toBeFocused();
   await expectSubject(page, 'Shared message');
 });
 
@@ -301,15 +301,15 @@ test('ignores shortcuts in the search options', async ({ page, appUrl }) => {
   await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
-  await page.getByTestId('advanced-search-toggle').click();
-  await expect(page.getByTestId('adv-from')).toBeFocused();
+  await control(page, 'advancedSearchToggle').click();
+  await expect(control(page, 'advFrom')).toBeFocused();
   await page.keyboard.type('j?o');
 
-  await expect(page.getByTestId('adv-from')).toHaveValue('j?o');
+  await expect(control(page, 'advFrom')).toHaveValue('j?o');
   await expect(dialog(page)).toHaveJSProperty('open', false);
-  await expect(page.getByTestId('adv-from')).toBeFocused();
+  await expect(control(page, 'advFrom')).toBeFocused();
 
-  await page.getByTestId('adv-folder').focus();
+  await control(page, 'advFolder').focus();
   await page.keyboard.press('?');
   await expect(dialog(page)).toHaveJSProperty('open', false);
 });

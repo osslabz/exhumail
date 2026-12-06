@@ -42,7 +42,7 @@ test('indexes, searches, reads and exports from disk', async ({
   if (browserName === 'webkit') expect(mainThreadReads).toBeGreaterThan(0);
   else expect(mainThreadReads).toBe(0);
 
-  await page.getByTestId('search-input').fill('Stromrechnung');
+  await control(page, 'search').fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
 
   await rowBySubject(page, 'Plain text note').click();
@@ -60,7 +60,7 @@ test('indexes, searches, reads and exports from disk', async ({
     'Subject: Plain text note',
   );
 
-  await page.getByTestId('search-input').fill('HTML showcase');
+  await control(page, 'search').fill('HTML showcase');
   await expect(rowBySubject(page, 'HTML showcase')).toHaveCount(1);
   await rowBySubject(page, 'HTML showcase').click();
   await expect(page.getByTestId('header-subject')).toHaveText('HTML showcase');

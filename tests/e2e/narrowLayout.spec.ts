@@ -92,10 +92,8 @@ test('keeps the subject wider than the copies', async ({ page, appUrl }) => {
 
 test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
-  const relevance = page.getByTestId('sort-relevance');
-  const byDate = page.getByTestId('sort-date');
-  const bySubject = page.getByTestId('sort-subject');
-  const expectRelevanceBeforeDate = async () => {
+  const relevance = control(page, 'sortRelevance');
+  const expectRelevanceBeforeDate = async (byDate: Locator) => {
     const [relevanceBox, dateBox] = await Promise.all([
       boxOf(relevance, 'the relevance sort'),
       boxOf(byDate, 'the date sort'),
@@ -103,16 +101,20 @@ test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
     expect(relevanceBox.x + relevanceBox.width).toBeLessThanOrEqual(dateBox.x);
   };
 
-  await page.getByTestId('search-input').fill('Stromrechnung');
+  await control(page, 'search').fill('Stromrechnung');
   await expect(relevance).toHaveAttribute('aria-pressed', 'true');
-  await byDate.click();
-  await expect(byDate).toHaveAttribute('data-direction', 'newest');
-  await expectRelevanceBeforeDate();
+  await control(page, 'sortDateNewestFirst').click();
+  const sortOldestFirst = control(page, 'sortDateOldestFirst');
+  await expect(sortOldestFirst).toHaveAttribute('data-direction', 'newest');
+  await expectRelevanceBeforeDate(sortOldestFirst);
 
-  await bySubject.click();
-  await expect(bySubject).toHaveAccessibleName('Subject, sort Z to A');
-  await expect(byDate).toHaveAttribute('data-direction', 'none');
-  await expectRelevanceBeforeDate();
+  await control(page, 'sortSubjectAToZ').click();
+  await expect(control(page, 'sortSubjectZToA')).toHaveAccessibleName(
+    'Subject, sort Z to A',
+  );
+  const sortNewestFirst = control(page, 'sortDateNewestFirst');
+  await expect(sortNewestFirst).toHaveAttribute('data-direction', 'none');
+  await expectRelevanceBeforeDate(sortNewestFirst);
 });
 
 test('shows the message list alone, full width, under a top bar', async ({
@@ -129,7 +131,7 @@ test('shows the message list alone, full width, under a top bar', async ({
   await expect(page.getByRole('separator')).toHaveCount(0);
   await expect(control(page, 'toggleFolders')).toHaveCount(0);
   await expect(control(page, 'toggleReader')).toHaveCount(0);
-  await expect(page.getByTestId('search-input')).toBeVisible();
+  await expect(control(page, 'search')).toBeVisible();
   await expect(back(page, 'Folders')).toBeVisible();
   for (const [what, target] of [
     ['close-archive', control(page, 'closeArchive')],
@@ -155,7 +157,7 @@ test('goes back to the folders and into a chosen folder', async ({
   expect(box.x).toBe(0);
   expect(box.width).toBe(390);
   await expect(page.getByTestId('list-pane')).toBeHidden();
-  await expect(page.getByTestId('search-input')).toBeHidden();
+  await expect(control(page, 'search')).toBeHidden();
   await expect(back(page, 'Folders')).toHaveCount(0);
   await expect(back(page, 'Messages')).toHaveCount(0);
   await expect(
@@ -185,7 +187,7 @@ test('opens a message from the list and goes back to it', async ({
     'Plain text note',
   );
   await expect(page.getByTestId('list-pane')).toBeHidden();
-  await expect(page.getByTestId('search-input')).toBeHidden();
+  await expect(control(page, 'search')).toBeHidden();
   await expect(back(page, 'Messages')).toBeVisible();
   await expect(reader).toBeFocused();
 
@@ -205,7 +207,7 @@ test('returns to the empty list when a search clears the open message', async ({
   });
   const reader = page.getByTestId('reader-pane');
   await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
-  await page.getByTestId('search-input').focus();
+  await control(page, 'search').focus();
   await page.keyboard.type('zzzz');
   // Timers are held, so the search runs only once the message screen shows.
   await rowBySubject(page, 'Plain text note').click();
@@ -380,7 +382,7 @@ test('lists a folder picked by keyboard after reading the last message from the 
 test('has no sideways scroll on any screen', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 
-  await page.getByTestId('advanced-search-toggle').click();
+  await control(page, 'advancedSearchToggle').click();
   await expect(page.getByTestId('advanced-search')).toBeVisible();
   expect(await pageWidth(page)).toBe(390);
   await page.keyboard.press('Escape');
@@ -409,7 +411,7 @@ test('keeps the results and every search option in reach on a short screen', asy
 }) => {
   await page.setViewportSize({ width: 720, height: 450 });
   await openReaderCases(page, appUrl);
-  await page.getByTestId('search-input').fill('-in:nowhere');
+  await control(page, 'search').fill('-in:nowhere');
   await expect(page.getByTestId('search-warning')).toHaveText(
     'No such folder: nowhere',
   );
@@ -417,17 +419,17 @@ test('keeps the results and every search option in reach on a short screen', asy
     READER_CASES_COUNT_TEXT,
   );
 
-  await page.getByTestId('advanced-search-toggle').click();
+  await control(page, 'advancedSearchToggle').click();
   const options = page.getByTestId('advanced-search');
-  await expect(page.getByTestId('adv-from')).toBeFocused();
+  await expect(control(page, 'advFrom')).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
     450,
   );
   await expect(rowAt(page, 0)).toBeInViewport({ ratio: 1 });
   await expect(rowAt(page, 1)).toBeInViewport({ ratio: 1 });
-  const search = page.getByTestId('adv-search');
+  const search = control(page, 'advSearch');
   await expect(search).toBeInViewport({ ratio: 1 });
-  await expect(page.getByTestId('adv-clear')).toBeInViewport({ ratio: 1 });
+  await expect(control(page, 'advClear')).toBeInViewport({ ratio: 1 });
 
   for (let presses = 0; presses < 30; presses++) {
     if (await search.evaluate((button) => button === document.activeElement))
@@ -634,7 +636,7 @@ test.describe('by keyboard', () => {
   }) => {
     await openReaderCases(page, appUrl);
     const listPane = page.getByTestId('list-pane');
-    const search = page.getByTestId('search-input');
+    const search = control(page, 'search');
 
     await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('reader-pane')).toBeFocused();

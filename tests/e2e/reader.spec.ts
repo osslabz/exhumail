@@ -313,7 +313,7 @@ test('renders a text body escaped and highlights the search', async ({
 }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await page.getByTestId('search-input').fill('Stromrechnung');
+  await control(page, 'search').fill('Stromrechnung');
   // The unfiltered list stays on screen until the search answers, and a click would land on it.
   await expect(page.getByTestId('message-count')).not.toHaveText(
     READER_CASES_COUNT_TEXT,
@@ -335,7 +335,7 @@ test('keeps the message frame while the search words stay the same', async ({
 }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await page.getByTestId('search-input').fill('Stromrechnung');
+  await control(page, 'search').fill('Stromrechnung');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
   await openMessage(page, 'HTML showcase');
   await expect(frame(page).locator('mark')).toHaveText('Stromrechnung');
@@ -371,12 +371,12 @@ test('keeps the message frame while the search words stay the same', async ({
       () => (window as Window & { sanitizerParses?: number }).sanitizerParses,
     );
 
-  await page.getByTestId('search-input').fill('Stromrechnung has:attachment');
+  await control(page, 'search').fill('Stromrechnung has:attachment');
   await expect(page.getByTestId('message-count')).toHaveText('1 message');
   expect(await loads()).toBe(0);
   expect(await sanitizerParses()).toBe(0);
 
-  await page.getByTestId('search-input').fill('Stromrechnung Styled');
+  await control(page, 'search').fill('Stromrechnung Styled');
   await expect(frame(page).locator('mark')).toHaveCount(2);
   expect(await loads()).toBe(1);
   expect(await sanitizerParses()).toBe(1);
@@ -557,7 +557,7 @@ test("names a deleted copy's folder without linking to it", async ({
   await expect(page.getByRole('button', { name: /Inbox$/ })).toBeVisible();
   await folderRow(page, 'Old').click();
   await expect(page.getByTestId('search-scope')).toHaveText('Old');
-  await expect(page.getByTestId('show-deleted')).not.toBeChecked();
+  await expect(control(page, 'showDeleted')).not.toBeChecked();
   await expect(page.getByTestId('message-count')).toHaveText('No messages');
   await expect(rowBySubject(page, 'Kept and deleted')).toHaveCount(0);
   expect(await violations()).toEqual([]);
@@ -566,7 +566,7 @@ test("names a deleted copy's folder without linking to it", async ({
 test('reads a deleted message', async ({ page, appUrl }) => {
   await routeRemoteContent(page);
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await openMessage(page, 'Deleted draft');
 
   await expect(page.getByTestId('message-text')).toHaveText('Draft text.');
@@ -933,7 +933,7 @@ test.describe('reader edge cases', () => {
       page.locator('meta[http-equiv="x-dns-prefetch-control"]'),
     ).toHaveAttribute('content', 'off');
 
-    await page.getByTestId('search-input').fill('example');
+    await control(page, 'search').fill('example');
     await expect(mailLink.locator('mark')).toHaveText('example');
     // Whitespace between the tags inside the <pre> would show in the text.
     expect(await mailLink.textContent()).toBe('alice@example.com');

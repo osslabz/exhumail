@@ -207,7 +207,7 @@ test('shows the folder tree counts in index details', async ({
   await expect(messagesIn(dialog)).toHaveText('2');
   await page.keyboard.press('Escape');
 
-  await page.getByTestId('show-deleted').check();
+  await control(page, 'showDeleted').check();
   await expect(folderCount(page, 'Folder 01')).toHaveText('3');
   dialog = await openIndexDetails(page);
   await expect(messagesIn(dialog)).toHaveText('3');
@@ -316,7 +316,7 @@ test.describe('cancel and resume', () => {
     await expect(page.getByTestId('index-progress')).toContainText(
       /, [1-9]\d* messages?,/,
     );
-    const searchBox = page.getByRole('searchbox', { name: 'Search mail' });
+    const searchBox = control(page, 'search');
     const search = await searchBox.elementHandle();
     // In one task, so the worker cannot end the run before the focus moves.
     await control(page, 'cancelIndex').evaluate((cancel, box) => {

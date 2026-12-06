@@ -65,7 +65,7 @@ test.describe('over http', () => {
     await openViaInput(page, FIXTURE_DIRS.readerCases);
     await waitForIndex(page);
 
-    await page.getByTestId('search-input').fill('Stromrechnung');
+    await control(page, 'search').fill('Stromrechnung');
     await expect(page.getByTestId('message-count')).toHaveText('2 messages');
     await rowBySubject(page, 'HTML showcase').click();
     const body = page.frameLocator('[data-testid="message-body"]');
@@ -125,7 +125,7 @@ test.describe('with a picked folder', () => {
     // Unseen: writes that keep bytes and lastModified, such as identical rewrites or files created and removed again.
     expect(await readOpfsFolder(page, 'reader-cases')).toEqual(before);
 
-    await page.getByTestId('search-input').fill('Stromrechnung');
+    await control(page, 'search').fill('Stromrechnung');
     await expect(page.getByTestId('message-count')).toHaveText('2 messages');
     await rowBySubject(page, 'HTML showcase').click();
     const downloadingAttachment = page.waitForEvent('download');
@@ -138,7 +138,7 @@ test.describe('with a picked folder', () => {
     expect((await downloadingMessage).suggestedFilename()).toBe(
       'HTML showcase.eml',
     );
-    await page.getByTestId('search-input').fill('');
+    await control(page, 'search').fill('');
     await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'Plain text note',

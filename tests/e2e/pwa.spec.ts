@@ -270,7 +270,7 @@ test.describe('with a new version', () => {
     await requestUpdate(page, distServer);
 
     await context.setOffline(true);
-    await page.getByTestId('search-input').fill('HTML showcase');
+    await control(page, 'search').fill('HTML showcase');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('message-count')).toHaveText('1 message');
     await openMessage(page, READER_SUBJECTS.html);

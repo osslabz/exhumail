@@ -494,7 +494,10 @@ test.describe('message list columns', () => {
       expect(mark.x + mark.width).toBeLessThanOrEqual(date.x);
       expect(date.x - (mark.x + mark.width)).toBeLessThanOrEqual(8);
     }
-    const header = await boxOf(page.getByTestId('sort-date'), 'the sort date');
+    const header = await boxOf(
+      control(page, 'sortDateOldestFirst'),
+      'the sort date',
+    );
     const firstDate = await boxOf(
       rowBySubject(page, 'Plain text note').getByTestId('row-date'),
       'the date of Plain text note',

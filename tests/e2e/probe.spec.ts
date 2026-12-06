@@ -4,12 +4,25 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { ProbeReport } from '../../src/probe/report';
 import { defined } from '../shared/defined';
-import { expect, SINGLE_FILE_PATH, test } from './helpers/fixtures';
+import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
+import {
+  expect,
+  type Origin,
+  SINGLE_FILE_PATH,
+  test,
+} from './helpers/fixtures';
 
 const PROBE_OUTPUT_DIR = fileURLToPath(
   new URL('../../test-results/probe/', import.meta.url),
 );
 const PROBE_TIMEOUT_MS = 60_000;
+const PROBE_MISMATCH =
+  'a probe result changed: update ENGINE_SUPPORT and docs/browser-support.md together';
+
+const probeUrlFor = (origin: Origin, baseURL: string | undefined) =>
+  origin === 'file'
+    ? pathToFileURL(`${dirname(SINGLE_FILE_PATH)}/probe.html`).href
+    : `${baseURL}/probe.html`;
 
 async function runPhase(page: Page, url: string): Promise<ProbeReport> {
   await page.goto(url);
@@ -24,46 +37,50 @@ test('probe records capabilities across a reload', async ({
   browserName,
   origin,
   baseURL,
+  support,
 }) => {
   test.setTimeout(3 * PROBE_TIMEOUT_MS);
-  const probeUrl =
-    origin === 'file'
-      ? pathToFileURL(`${dirname(SINGLE_FILE_PATH)}/probe.html`).href
-      : `${baseURL}/probe.html`;
+  const probeUrl = probeUrlFor(origin, baseURL);
 
-  const phase1 = await runPhase(page, `${probeUrl}?phase=1`);
+  await runPhase(page, `${probeUrl}?phase=1`);
   const phase2 = await runPhase(page, `${probeUrl}?phase=2`);
-  expect(phase1.checks.length).toBeGreaterThan(0);
-  expect(phase2.checks.length).toBeGreaterThan(0);
 
   mkdirSync(PROBE_OUTPUT_DIR, { recursive: true });
   writeFileSync(
     `${PROBE_OUTPUT_DIR}${browserName}-${origin}.json`,
     JSON.stringify(phase2, null, 2),
   );
+
+  expect(phase2.build).toBe(origin === 'file' ? 'single' : 'hosted');
+  expect(phase2.sqliteVersion).not.toBeNull();
+  expect(
+    Object.fromEntries(phase2.checks.map(({ id, status }) => [id, status])),
+    PROBE_MISMATCH,
+  ).toEqual(support.probe);
+  expect([...phase2.cspViolations].sort(), PROBE_MISMATCH).toEqual(
+    [...support.probeCspViolations].sort(),
+  );
 });
 
 test('runs on its own storage pool beside an open app tab', async ({
   context,
-  browserName,
+  appUrl,
   origin,
   baseURL,
+  support,
 }) => {
   test.setTimeout(2 * PROBE_TIMEOUT_MS);
-  test.skip(
-    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
-    'only Chromium and Firefox over http give the app an OPFS pool (docs/browser-support.md)',
-  );
+  test.skip(!keepsIndex(support), SKIP_REASON.needsKeptIndex);
   const app = await context.newPage();
-  await app.goto('/');
+  await app.goto(appUrl);
   await expect(app.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
-    'opfs-sahpool',
+    support.storageMode,
   );
 
   const report = await runPhase(
     await context.newPage(),
-    `${baseURL}/probe.html?phase=1`,
+    `${probeUrlFor(origin, baseURL)}?phase=1`,
   );
 
   expect(
@@ -74,6 +91,6 @@ test('runs on its own storage pool beside an open app tab', async ({
   });
   await expect(app.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
-    'opfs-sahpool',
+    support.storageMode,
   );
 });

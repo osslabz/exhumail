@@ -2,7 +2,20 @@
 
 Playwright can't cover these. Run them before a release, in the browsers named. Use a real folder with a few mailboxes, for example a copy of a Thunderbird profile.
 
-The e2e tests replace the native folder dialog with a stub that returns an OPFS directory. Everything else about opening a folder is tested there.
+## What the e2e tests stand in for
+
+Playwright can't drive a native dialog or break a browser on demand, so the e2e tests stand in for those parts. Everything else runs the real app in the real engine. Specs live in `tests/e2e/`, helpers in `tests/e2e/helpers/`.
+
+- Folder picker (`stubDirectoryPicker`): an OPFS directory handle in place of the native dialog, in Chromium over `http`; the variants run where noted. Used in `accessibility`, `indexing`, `indexOnly`, `privacy`, `reader`, `rememberedArchives` and `theBatTree`. Its variants: a picker that rejects with `SecurityError` or `AbortError` for a denied or cancelled dialog (`indexOnly`, in the projects that keep the index), `showDirectoryPicker` removed for a browser without the dialog (`rememberedArchives`, in the projects that keep the index in memory), and `FileSystemHandle.prototype.requestPermission` answering `denied` for a declined prompt (`rememberedArchives`, in Chromium over `http`). It cannot prove the real dialog, the real prompt, permission after a browser restart, or a handle to a folder on disk.
+- File chooser: `setInputFiles` sets the picked folder on the file input directly, wherever a spec opens a folder through the file input. It cannot prove the native chooser.
+- Failed loads: `page.route` aborts the SQLite WASM or the worker script (`app`, `accessibility`). It cannot prove a worker that crashes later, from lack of memory or a killed process, or a partial load.
+- Throwing storage: an init script makes `indexedDB.open` throw (`rememberedArchives`) or `localStorage` throw (`layout`). It cannot prove a browser setting or private mode that disables storage.
+- Fake remote server (`routeRemoteContent`): every request to `remote.exhumail.test` gets a 1×1 PNG, empty CSS or an empty answer. It cannot prove real servers, redirects, slow hosts, or resource hints, which `page.route` does not see.
+- Synthetic drops (`dropFileOn`): scripted `dragover` and `drop` events with one file (`openFolder`, `startPage`). It cannot prove an OS drag of a folder, or `dropEffect` in Chromium and WebKit.
+- A deploy (`serveDistCopy`): a copy of `dist/` on its own port whose `sw.js` bytes change (`pwa`, `accessibility`). It cannot prove a new build with new asset hashes, or the host's caching.
+- Browser settings: a fixed clock (`page.clock.setFixedTime`), a held clock that runs the app's timers on demand (`page.clock.install`, `pauseAt`, `runFor` and `fastForward` in `keyboard`, `messageList`, `narrowLayout` and `tooltip`), time zone, locale, viewport, color scheme, offline mode (`context.setOffline` in `pwa`), `bypassCSP` in `sanitizerInBrowser` (it measures the sanitizer without the frame policy), and the installability audit through Chromium's DevTools protocol (`pwa`). The held clock cannot prove timer timing on a busy machine, and the audit cannot prove an install.
+- Test harnesses: `injectMessageFrame` builds the message frame with the app's own `messageDocument` and sandbox and adds it to the page outside the reader (`messageFrameCsp`, `sanitizerInBrowser`). It cannot prove how the reader wires up its frame. `sanitizerInBrowser` loads the app's sanitizer, built into one script for the test, with `page.addScriptTag`, so it cannot prove the bundle the app ships. `layout` seeds a malformed stored layout before the page loads; that is test input, like a fixture.
+- Observers, listed so nothing is hidden: the folder access recorder (`recordFolderAccess`), the call counters patched on `StorageManager.prototype` for `estimate` and `persist` (`indexing`), the counters of `Blob.prototype.arrayBuffer` (`singleFileApp`), `URL.createObjectURL` and `DOMParser` parses (`reader`), `MutationObserver`s, the CSP violation collector (`collectCspViolations`), and request and response listeners. Each calls through and changes nothing. The collector's own test adds one inline script so the policy has something to block (`app`).
 
 ## Chrome and Edge
 
@@ -33,6 +46,7 @@ The e2e tests replace the native folder dialog with a stub that returns an OPFS 
 - [ ] Click `Load remote images`. The images load.
 - [ ] Click an attachment. The browser's save flow starts and nothing opens inline.
 - [ ] Firefox: answer the persistent-storage prompt once with allow and once with deny. Indexing finishes either way.
+- [ ] Once the browser grants persistent storage, for example after allowing Firefox's prompt, the storage usage in the status bar ends with `(persistent)`. No e2e test reaches the granted state; a unit test covers the text.
 - [ ] Safari: repeat the reader checks above.
 
 ## Offline and updates, every browser

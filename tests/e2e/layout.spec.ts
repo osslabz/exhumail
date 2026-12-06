@@ -83,10 +83,13 @@ test('resizes with the keyboard', async ({ page, appUrl }) => {
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   expect((await boxOf(folders, 'the folders pane')).width).toBe(272);
+  expect((await storedLayout(page)).foldersWidth).toBe(272);
   await page.keyboard.press('Home');
   expect((await boxOf(folders, 'the folders pane')).width).toBe(160);
+  expect((await storedLayout(page)).foldersWidth).toBe(160);
   await page.keyboard.press('End');
   expect((await boxOf(folders, 'the folders pane')).width).toBe(480);
+  expect((await storedLayout(page)).foldersWidth).toBe(480);
 
   await expect(splitter).toHaveAttribute('aria-valuemin', '160');
   await expect(splitter).toHaveAttribute('aria-valuemax', '480');
@@ -133,9 +136,14 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   await expect(folders).toBeHidden();
   await expect(toggleFolders).toHaveAttribute('aria-pressed', 'false');
   await expect(splitter).toHaveAttribute('aria-valuenow', '0');
+  expect((await storedLayout(page)).foldersCollapsed).toBe(true);
   await page.keyboard.press('Enter');
   await expect(folders).toBeVisible();
   expect((await boxOf(folders, 'the folders pane')).width).toBe(240);
+  expect(await storedLayout(page)).toMatchObject({
+    foldersCollapsed: false,
+    foldersWidth: 240,
+  });
 
   const reader = page.getByTestId('reader-pane');
   await control(page, 'toggleReader').click();
@@ -147,11 +155,13 @@ test('collapses and restores panes', async ({ page, appUrl }) => {
   expect(
     (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
   ).toBe(1348);
+  expect((await storedLayout(page)).readerCollapsed).toBe(true);
   await control(page, 'toggleReader').click();
   await expect(reader).toBeVisible();
   expect(
     (await boxOf(page.getByTestId('list-pane'), 'the list pane')).width,
   ).toBe(520);
+  expect((await storedLayout(page)).readerCollapsed).toBe(false);
 });
 
 async function blockStorage(page: Page) {

@@ -13,7 +13,11 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { SKIP_REASON, STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
+import {
+  keepsIndex,
+  SKIP_REASON,
+  STORAGE_LOCKED_TEXT,
+} from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
@@ -197,11 +201,6 @@ test('opens index details at the top with many folders', async ({
 });
 
 test.describe('cancel and resume', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
-  );
-
   test('lists messages while indexing', async ({ page, appUrl }) => {
     test.setTimeout(180_000);
     await page.goto(appUrl);
@@ -375,11 +374,6 @@ test.describe('cancel and resume', () => {
 });
 
 test.describe('storage usage', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
-  );
-
   type EstimateCounter = Window & { __estimateCalls?: number };
 
   test('reads the storage usage once per index report', async ({
@@ -390,11 +384,14 @@ test.describe('storage usage', () => {
     await page.addInitScript(() => {
       const counter = window as EstimateCounter;
       counter.__estimateCalls = 0;
-      const storage = navigator.storage;
-      const estimate = storage.estimate.bind(storage);
-      storage.estimate = () => {
+      const estimate: () => Promise<StorageEstimate> = Reflect.get(
+        StorageManager.prototype,
+        'estimate',
+      );
+      // WebKit may collect navigator.storage's wrapper, and a property set on it, before the app reads it.
+      StorageManager.prototype.estimate = function (this: StorageManager) {
         counter.__estimateCalls = (counter.__estimateCalls ?? 0) + 1;
-        return estimate();
+        return estimate.call(this);
       };
     });
     await page.goto(appUrl);
@@ -419,11 +416,6 @@ test.describe('storage usage', () => {
 });
 
 test.describe('closing while indexing', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
-  );
-
   test('shows no index error after Close', async ({ page, appUrl }) => {
     await page.goto(appUrl);
     await openViaInput(
@@ -491,10 +483,7 @@ test.describe('reloading while indexing', () => {
 });
 
 test.describe('a second tab', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
-  );
+  test.skip(({ support }) => !keepsIndex(support), SKIP_REASON.needsPool);
 
   test('stops with the locked message while the first holds the archive', async ({
     context,

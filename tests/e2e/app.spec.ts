@@ -1,7 +1,11 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/fixtures';
 import { collectCspViolations } from './helpers/cspViolations';
-import { SKIP_REASON, STORAGE_LOCKED_TEXT } from './helpers/engineSupport';
+import {
+  keepsIndex,
+  SKIP_REASON,
+  STORAGE_LOCKED_TEXT,
+} from './helpers/engineSupport';
 import { poolLockName, STORAGE_POOL_NAME } from '../../src/worker/storagePool';
 
 const POOL_DIRECTORY = '.exhumail-sahpool';
@@ -36,14 +40,12 @@ const LOCK_WAIT_TIMEOUT_MS = 15_000;
 
 test('a second tab stops with a message while the first holds the pool and starts once it closes', async ({
   context,
-  browserName,
-  origin,
+  appUrl,
+  support,
 }) => {
-  test.skip(
-    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
-  );
+  test.skip(!keepsIndex(support), SKIP_REASON.needsPool);
   const pageA = await context.newPage();
-  await pageA.goto('/');
+  await pageA.goto(appUrl);
   await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
     'opfs-sahpool',
@@ -51,7 +53,7 @@ test('a second tab stops with a message while the first holds the pool and start
   const entriesBefore = await countPoolEntries(pageA);
 
   const pageB = await context.newPage();
-  await pageB.goto('/');
+  await pageB.goto(appUrl);
   await expect(pageB.getByTestId('storage-locked')).toHaveText(
     STORAGE_LOCKED_TEXT,
     { timeout: LOCK_WAIT_TIMEOUT_MS },
@@ -83,20 +85,18 @@ test('a second tab stops with a message while the first holds the pool and start
 
 test('a second tab starts once the first tab is closed and Try again is pressed', async ({
   context,
-  browserName,
-  origin,
+  appUrl,
+  support,
 }) => {
-  test.skip(
-    !['chromium', 'firefox'].includes(browserName) || origin !== 'http',
-  );
+  test.skip(!keepsIndex(support), SKIP_REASON.needsPool);
   const pageA = await context.newPage();
-  await pageA.goto('/');
+  await pageA.goto(appUrl);
   await expect(pageA.getByTestId('storage-mode')).toHaveAttribute(
     'data-mode',
     'opfs-sahpool',
   );
   const pageB = await context.newPage();
-  await pageB.goto('/');
+  await pageB.goto(appUrl);
 
   const main = pageB.getByRole('main');
   await expect(main.getByTestId('starting')).toHaveText('Starting…');

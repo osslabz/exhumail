@@ -412,10 +412,7 @@ test.describe('with a persistent index', () => {
 });
 
 test.describe('after canceled indexing', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
-  );
+  test.skip(({ support }) => !keepsIndex(support), SKIP_REASON.needsKeptIndex);
 
   test('lists the partial index and offers to finish it', async ({
     page,

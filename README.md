@@ -29,7 +29,7 @@ Mailboxes are found by content, not by extension, so you can pick a whole profil
 
 Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dialog, or drop it onto the start screen.
 
-- Search takes plain words, `"phrases"`, `prefix*`, `OR` and `-` to leave a term out. The operators are `from:`, `to:`, `cc:`, `subject:`, `folder:` (or `in:`), `has:attachment`, `is:unread`, `is:flagged`, `is:deleted`, and `before:` and `after:` with a year, a month (`2015-06`) or a day. Parentheses do not group terms. A term the search cannot use shows a warning under the box, for example an unmatched parenthesis or a folder that does not exist.
+- Search takes plain words, `"phrases"`, `prefix*`, `OR` and `-` to leave a term out. The operators are `from:`, `to:`, `cc:`, `subject:`, `folder:` (or `in:`), `has:attachment`, `is:unread`, `is:flagged`, `is:deleted`, and `before:` and `after:` with a year, a month (`2015-06`) or a day. Parentheses do not group terms. The box warns when part of the query does not work as typed. An unmatched parenthesis stays part of its word, which still runs. A `folder:` term that names no folder still runs and matches nothing.
 - The button next to the search box opens a form for sender, recipient, subject, words, dates, folder and flags.
 - Click the `From`, `Subject` or `Date` header to sort by it. While the search has words, `Relevance` puts the best matches first.
 - A message that sits in several folders or files is listed once and marked with its number of copies, such as `2 copies`. The reader names every folder it is in.
@@ -44,7 +44,7 @@ Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dia
 
 ### Browsers
 
-Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so the start screen says that you pick the folder again on each visit. Firefox and Chromium keep the index between visits; elsewhere indexing runs again. Where the index is kept but the folder is not, `Reopen` lists subject, sender and date from the index, and `Open folder again` connects the folder to read the messages. Where neither is kept, `Reopen` asks for the folder. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
+Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so you pick the folder again on each visit. Chromium and Firefox keep the index between visits; elsewhere indexing runs again. In Firefox, `Reopen` therefore lists the messages from the index until you open the folder again. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
 
 ### Install and offline
 

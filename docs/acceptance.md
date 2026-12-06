@@ -26,7 +26,7 @@ Only counts, timings and error classes are recorded. Subjects, addresses, bodies
 5. Page errors and CSP violations are counted. Neither may occur.
 6. With `Show deleted` off, the spec runs five operator-only queries (`has:attachment`, `is:unread`, `is:flagged`, `after:2010`, `-has:attachment`). None may show an error or a warning. It then checks that the advanced search produces the same query and count, that the date sort is ordered, that `j` moves five rows, that `End` reaches the last row inside the list, and that axe finds no violations outside the message frame.
 
-7. During the sample, every opened row that the list marks `×n` counts as a copy check. The reader must show `n` copy buttons and a heading whose numbers match them: the copies and the distinct folders among them. Any disagreement fails the run.
+7. During the sample, every opened row that the list marks `n copies` counts as a copy check. The reader must show `n` copy buttons and a heading whose numbers match them: the copies and the distinct folders among them. Any disagreement fails the run.
 8. The spec closes the archive, opens the same folder again through `folder-input` and waits for `Index complete.`. It asserts that the archive id is the same and that `index-progress` showed no progress text beyond `Indexing…`. Every such text names a mailbox the run reads, so an unchanged archive reads nothing. The seconds until `Index complete.` and the number of distinct progress texts are recorded.
 9. Last, it closes the archive and removes it, so the profile's pool holds no index of the archive. Nothing under the archive folder is touched.
 

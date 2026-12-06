@@ -194,13 +194,18 @@
         </svg>
       </button>
     </div>
-    {#if warnings.length > 0}
-      <ul class="warnings" data-testid="search-warnings">
-        {#each warnings as warning, index (index)}
-          <li data-testid="search-warning">{describeQueryWarning(warning)}</li>
-        {/each}
-      </ul>
-    {/if}
+    <!-- Always present, so a warning that appears is announced. -->
+    <div role="status" aria-label="Search warnings">
+      {#if warnings.length > 0}
+        <ul class="warnings" data-testid="search-warnings">
+          {#each warnings as warning, index (index)}
+            <li data-testid="search-warning">
+              {describeQueryWarning(warning)}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
   </form>
   <AdvancedSearch
     bind:this={panel}

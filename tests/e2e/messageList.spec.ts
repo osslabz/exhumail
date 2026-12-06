@@ -253,6 +253,19 @@ test('shows query warnings', async ({ page, appUrl }) => {
   );
 });
 
+test('announces query warnings in a region that is always there', async ({
+  page,
+  appUrl,
+}) => {
+  await openReaderCases(page, appUrl);
+  const region = page.getByRole('status', { name: 'Search warnings' });
+  await expect(region).toBeAttached();
+  await expect(region).toHaveText('');
+
+  await search(page, 'is:foo');
+  await expect(region).toHaveText('Unknown value: is:foo');
+});
+
 test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl);
 

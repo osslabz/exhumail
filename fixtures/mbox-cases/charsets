@@ -167,3 +167,58 @@ Content-Transfer-Encoding: utf-8
 
 hello ü
 
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: body shift_jis
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <body-shift-jis@example.org>
+Content-Type: text/plain; charset=shift_jis
+
+“ú–{Œê
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: body iso-2022-jp
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <body-iso-2022-jp@example.org>
+Content-Type: text/plain; charset=iso-2022-jp
+
+$BF|K\8l(B
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: body euc-kr
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <body-euc-kr@example.org>
+Content-Type: text/plain; charset=euc-kr
+
+ÇÑ±¹¾î
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: body gb2312
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <body-gb2312@example.org>
+Content-Type: text/plain; charset=gb2312
+
+ÖÐÎÄÓÊ¼þ
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: body big5
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <body-big5@example.org>
+Content-Type: text/plain; charset=big5
+
+¤¤¤å¶l¥ó
+

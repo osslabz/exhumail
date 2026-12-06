@@ -113,8 +113,8 @@ const expectations: Record<
       ]);
     },
   },
-  charsets: { count: 15 },
-  'rfc2047-headers': { count: 6 },
+  charsets: { count: 20 },
+  'rfc2047-headers': { count: 7 },
   'raw-8bit-headers': {
     count: 4,
     check: ({ parsed }) => {

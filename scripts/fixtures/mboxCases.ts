@@ -240,6 +240,7 @@ export type FixtureMessageName =
   | 'rfc2047Koi8r'
   | 'rfc2047Adjacent'
   | 'rfc2047Filename'
+  | 'rfc2047Iso2022Jp'
   | 'raw8bitLatin1'
   | 'raw8bitUtf8'
   | 'raw8bitMixed'
@@ -251,6 +252,11 @@ export type FixtureMessageName =
   | 'bodyWindows1251'
   | 'bodyKoi8r'
   | 'bodyUtf7'
+  | 'bodyShiftJis'
+  | 'bodyIso2022Jp'
+  | 'bodyEucKr'
+  | 'bodyGb2312'
+  | 'bodyBig5'
   | 'bodyCteText'
   | 'bodyCteUtf8'
   | 'multipartAlternative'
@@ -288,6 +294,8 @@ export const FIXTURE_MESSAGES: Readonly<
       [plainPart('see attached'), RESUME_PDF_PART],
       eol,
     ),
+  rfc2047Iso2022Jp: (eol = 'crlf') =>
+    plainMessage({ subject: '=?ISO-2022-JP?B?GyRCN29MPhsoQg==?=', eol }),
 
   raw8bitLatin1: (eol = 'crlf') =>
     plainMessage({
@@ -359,6 +367,41 @@ export const FIXTURE_MESSAGES: Readonly<
     ),
   bodyUtf7: (eol = 'crlf') =>
     textMessage('body utf-7', 'unicode-1-1-utf-7', 'Hi +AOQ-', eol),
+  bodyShiftJis: (eol = 'crlf') =>
+    textMessage(
+      'body shift_jis',
+      'shift_jis',
+      latin1('\x93\xfa\x96\x7b\x8c\xea'),
+      eol,
+    ),
+  bodyIso2022Jp: (eol = 'crlf') =>
+    textMessage(
+      'body iso-2022-jp',
+      'iso-2022-jp',
+      latin1('\x1b\x24\x42\x46\x7c\x4b\x5c\x38\x6c\x1b\x28\x42'),
+      eol,
+    ),
+  bodyEucKr: (eol = 'crlf') =>
+    textMessage(
+      'body euc-kr',
+      'euc-kr',
+      latin1('\xc7\xd1\xb1\xb9\xbe\xee'),
+      eol,
+    ),
+  bodyGb2312: (eol = 'crlf') =>
+    textMessage(
+      'body gb2312',
+      'gb2312',
+      latin1('\xd6\xd0\xce\xc4\xd3\xca\xbc\xfe'),
+      eol,
+    ),
+  bodyBig5: (eol = 'crlf') =>
+    textMessage(
+      'body big5',
+      'big5',
+      latin1('\xa4\xa4\xa4\xe5\xb6\x6c\xa5\xf3'),
+      eol,
+    ),
   bodyCteText: (eol = 'crlf') =>
     textMessage(
       'body cte text',
@@ -662,7 +705,15 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
           'bodyUtf7',
         ]),
         ...BOGUS_CHARSETS.map((label) => bogusCharsetMessage(label, 'lf')),
-        ...lfMessages(['bodyCteText', 'bodyCteUtf8']),
+        ...lfMessages([
+          'bodyCteText',
+          'bodyCteUtf8',
+          'bodyShiftJis',
+          'bodyIso2022Jp',
+          'bodyEucKr',
+          'bodyGb2312',
+          'bodyBig5',
+        ]),
       ]),
     ),
   ],
@@ -678,6 +729,7 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
           'rfc2047Koi8r',
           'rfc2047Adjacent',
           'rfc2047Filename',
+          'rfc2047Iso2022Jp',
         ]),
       ),
     ),

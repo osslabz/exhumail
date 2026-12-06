@@ -13,6 +13,7 @@ describe('encoded-word headers', () => {
     ['rfc2047Windows1251', 'Привет'],
     ['rfc2047Koi8r', 'Привет'],
     ['rfc2047Adjacent', 'ab'],
+    ['rfc2047Iso2022Jp', '件名'],
   ] as const)(
     'decodes the encoded-word subject of %s',
     async (name, subject) => {
@@ -67,6 +68,11 @@ describe('body charsets', () => {
     ['bodyWindows1251', 'Привет'],
     ['bodyKoi8r', 'Привет'],
     ['bodyUtf7', 'Hi +AOQ-'],
+    ['bodyShiftJis', '日本語'],
+    ['bodyIso2022Jp', '日本語'],
+    ['bodyEucKr', '한국어'],
+    ['bodyGb2312', '中文邮件'],
+    ['bodyBig5', '中文郵件'],
   ] as const)('decodes the %s body', async (name, text) => {
     const parsed = await parseMessage(FIXTURE_MESSAGES[name]());
     expect(parsed.bodyText).toBe(text);

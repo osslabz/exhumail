@@ -50,7 +50,7 @@
   import {
     backControl,
     NARROW_LAYOUT_QUERY,
-    narrowPaneOnEntry,
+    narrowPaneToShow,
     type ArchivePane,
   } from '../layout/narrowPane';
   import StatusBar from '../layout/StatusBar.svelte';
@@ -116,9 +116,12 @@
   /** The focus area of the last focus outside a dialog. */
   let focusBeforeDialog: FocusArea = 'other';
   /** The one pane on screen in the narrow layout, undefined in the wide one; entering narrow keeps focus on screen. */
-  let narrowPane = $derived<ArchivePane | undefined>(
-    narrowLayout.current ? untrack(paneOnEntry) : undefined,
-  );
+  let narrowPane = $derived.by((): ArchivePane | undefined => {
+    if (!narrowLayout.current) return undefined;
+    // A cleared selection leaves the reader screen with nothing to read.
+    const messageSelected = selectedId !== null;
+    return untrack(() => paneToShow(messageSelected));
+  });
   const back = $derived(
     narrowPane === undefined ? undefined : backControl(narrowPane),
   );
@@ -137,11 +140,11 @@
   }
 
   // A dialog closing hands focus back to where it was before, so that pane must stay on screen.
-  function paneOnEntry(): ArchivePane {
+  function paneToShow(messageSelected: boolean): ArchivePane {
     const area = currentFocusArea(document);
-    return narrowPaneOnEntry(
+    return narrowPaneToShow(
       area === 'dialog' ? focusBeforeDialog : area,
-      model.reader.state.messageId !== null,
+      messageSelected,
     );
   }
 
@@ -524,6 +527,7 @@
       {onPickFolder}
       onSelectFolder={(path: string) => model.selectFolder(path)}
       onFocusReader={() => readerPane?.focus()}
+      onFocusLost={focusShownPane}
     />
   {/snippet}
   {#snippet statusBar()}

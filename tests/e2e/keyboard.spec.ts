@@ -127,6 +127,33 @@ for (const key of ['Escape', 'ArrowDown']) {
   });
 }
 
+for (const [place, testId] of [
+  ['a control of the message', 'toggle-source'],
+  ['the reading pane', 'reader-pane'],
+] as const) {
+  test(`moves focus from ${place} to the empty list when a search clears the message`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openReaderCases(page, appUrl, { controlTimers: true });
+    await page
+      .getByTestId('message-row')
+      .filter({ hasText: 'Plain text note' })
+      .click();
+    await expectSubject(page, 'Plain text note');
+    await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
+    await searchInput(page).focus();
+    await page.keyboard.type('zzzz');
+    // Timers are held, so the search runs only once focus is in the reader.
+    await page.getByTestId(testId).focus();
+    await page.clock.resume();
+
+    await expect(page.getByTestId('message-count')).toHaveText('No messages');
+    await expect(page.getByTestId('reader-placeholder')).toBeVisible();
+    await expect(emptyList(page)).toBeFocused();
+  });
+}
+
 test('moves through messages with j and k, and the reader follows', async ({
   page,
   appUrl,

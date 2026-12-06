@@ -30,15 +30,15 @@ export function paneHidden(
   return false;
 }
 
-/** The pane to show when the window becomes narrow: the one holding focus, else the open message, else the list. */
-export function narrowPaneOnEntry(
+/** The pane for the focus area on narrowing or a new selection; the reader only while a message is selected. */
+export function narrowPaneToShow(
   area: FocusArea,
-  messageShown: boolean,
+  messageSelected: boolean,
 ): ArchivePane {
   if (area === 'tree') return 'folders';
-  if (area === 'reader') return 'reader';
-  if (area === 'other' || area === 'dialog') {
-    return messageShown ? 'reader' : 'list';
+  // The reader screen without a message is a dead end, since messages are picked on the list.
+  if (area === 'reader' || area === 'other' || area === 'dialog') {
+    return messageSelected ? 'reader' : 'list';
   }
   return 'list';
 }

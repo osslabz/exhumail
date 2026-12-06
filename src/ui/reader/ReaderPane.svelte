@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { describeError } from '../../core/errors';
   import { RAW_SOURCE_LIMIT } from '../../core/parse/decodeRawMessage';
   import { findHighlightRanges } from '../../core/query/highlightTerms';
@@ -6,6 +7,7 @@
   import type { FolderSource, LocationInfo } from '../../worker/api';
   import { formatBytes } from '../archive/formatBytes';
   import FolderPicker from '../folderAccess/FolderPicker.svelte';
+  import { currentFocusArea } from '../keyboard/focusArea';
   import { fromLabel, senderLabel, subjectLabel } from '../list/rowText';
   import { formatLongDate, isoDate } from '../text/formatDate';
   import { cidImageUris } from './cidImages';
@@ -43,6 +45,8 @@
     onPickFolder: (source: FolderSource) => void;
     onSelectFolder: (folderPath: string) => void;
     onFocusReader: () => void;
+    /** Called when the message goes away while the reader holds focus. */
+    onFocusLost: () => void;
   }
 
   const {
@@ -56,6 +60,7 @@
     onPickFolder,
     onSelectFolder,
     onFocusReader,
+    onFocusLost,
   }: Props = $props();
   const uid = $props.id();
 
@@ -127,6 +132,26 @@
     reader.outcome?.kind === 'loaded' ||
       reader.outcome?.kind === 'parse-failed',
   );
+
+  const messageId = $derived(reader.messageId);
+  let focusLost = false;
+
+  // Before the DOM update, while a control of the message that goes away still holds the focus.
+  $effect.pre(() => {
+    if (messageId !== null) return;
+    untrack(() => {
+      focusLost = currentFocusArea(document) === 'reader';
+    });
+  });
+
+  $effect(() => {
+    if (messageId !== null) return;
+    untrack(() => {
+      if (!focusLost) return;
+      focusLost = false;
+      onFocusLost();
+    });
+  });
 
   // The button goes away with the banner, and its focus would fall back to the page.
   function loadRemoteImages() {

@@ -194,6 +194,27 @@ test('opens a message from the list and goes back to it', async ({
   await expect(page.getByTestId('message-list')).toBeFocused();
 });
 
+test('returns to the empty list when a search clears the open message', async ({
+  page,
+  appUrl,
+}) => {
+  await page.clock.install({ time: new Date('2020-03-13T12:00:00Z') });
+  await openReaderCases(page, appUrl);
+  const reader = page.getByTestId('reader-pane');
+  await page.clock.pauseAt(new Date('2020-03-14T00:00:00Z'));
+  await page.getByTestId('search-input').focus();
+  await page.keyboard.type('zzzz');
+  // Timers are held, so the search runs only once the message screen shows.
+  await rowBySubject(page, 'Plain text note').click();
+  await expect(reader).toBeFocused();
+  await page.clock.resume();
+
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  await expect(page.getByTestId('list-pane')).toBeVisible();
+  await expect(reader).toBeHidden();
+  await expect(page.getByRole('group', { name: 'Messages' })).toBeFocused();
+});
+
 test('ignores the second click of a double-click that opened a message', async ({
   page,
   appUrl,

@@ -9,6 +9,7 @@ import { expect, test } from './helpers/fixtures';
 import {
   injectMessageFrame,
   routeRemoteContent,
+  waitForTwoRenders,
 } from './helpers/remoteContent';
 
 const BODY =
@@ -164,11 +165,14 @@ test('runs no script in the frame', async ({ page, appUrl }) => {
       { allowRemoteImages: true },
     ),
   );
-  await frame.locator('#js').click();
-  await page.waitForTimeout(500);
-  expect(
-    await page.evaluate(
+  const frameScripts = () =>
+    page.evaluate(
       () => (window as unknown as { frameScripts: string[] }).frameScripts,
-    ),
-  ).toEqual([]);
+    );
+  await frame.locator('#js').click();
+  // Only messages posted within two renders of the click come before the barrier; a later one can go unseen.
+  await waitForTwoRenders(page);
+  await page.evaluate(() => window.postMessage('barrier', '*'));
+  await expect.poll(frameScripts).toContain('barrier');
+  expect(await frameScripts()).toEqual(['barrier']);
 });

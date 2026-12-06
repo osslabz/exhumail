@@ -7,6 +7,7 @@ import { describeMessageCount } from '../../src/ui/list/rowText.ts';
 import {
   FIXTURE_DIRS,
   folderCount,
+  indexReaderCases,
   openIndexDetails,
   openViaInput,
   waitForIndex,
@@ -526,11 +527,6 @@ test.describe('a second tab', () => {
 });
 
 test.describe('persistent storage', () => {
-  test.skip(
-    ({ browserName, origin }) =>
-      browserName !== 'chromium' || origin !== 'http',
-  );
-
   type PersistCounter = Window & { __persistCalls?: number };
 
   const persistCalls = (page: Page) =>
@@ -539,29 +535,42 @@ test.describe('persistent storage', () => {
   test('requests persistent storage once when indexing starts', async ({
     page,
     appUrl,
+    support,
   }) => {
     await page.addInitScript(() => {
       const counter = window as PersistCounter;
       counter.__persistCalls = 0;
-      navigator.storage.persist = () => {
+      const persist: () => Promise<boolean> = Reflect.get(
+        StorageManager.prototype,
+        'persist',
+      );
+      // WebKit may collect navigator.storage's wrapper, and a property set on it, before the app reads it.
+      StorageManager.prototype.persist = function (this: StorageManager) {
         counter.__persistCalls = (counter.__persistCalls ?? 0) + 1;
-        return Promise.resolve(true);
+        return persist.call(this);
       };
-      navigator.storage.persisted = () =>
-        Promise.resolve((counter.__persistCalls ?? 0) > 0);
     });
     await page.goto(appUrl);
-    await openViaInput(page, FIXTURE_DIRS.readerCases);
-    await waitForIndex(page);
-    expect(await persistCalls(page)).toBe(1);
+    expect(await page.evaluate(() => navigator.storage.persisted())).toBe(
+      false,
+    );
+    await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+      'data-mode',
+      support.storageMode,
+    );
+    // An index in memory is gone with the page, so the app asks only for the pool.
+    const requests = support.storageMode === 'opfs-sahpool' ? 1 : 0;
+    await indexReaderCases(page);
+    expect(await persistCalls(page)).toBe(requests);
 
     await page.getByTestId('close-archive').click();
-    await openViaInput(page, FIXTURE_DIRS.readerCases);
-    await waitForIndex(page);
+    await indexReaderCases(page);
 
-    expect(await persistCalls(page)).toBe(1);
-    await expect(page.getByTestId('storage-usage')).toHaveText(
-      / \(persistent\)$/,
-    );
+    expect(await persistCalls(page)).toBe(requests);
+    const granted = await page.evaluate(() => navigator.storage.persisted());
+    const usage = page.getByTestId('storage-usage');
+    await expect(usage).toBeVisible();
+    if (granted) await expect(usage).toHaveText(/ \(persistent\)$/);
+    else await expect(usage).not.toHaveText(/persistent/);
   });
 });

@@ -1,6 +1,6 @@
 # Benchmarks
 
-`npm run bench` measures indexing speed and query latency on a generated archive. It is a measurement tool: it prints and records numbers, and no number makes it fail. It is not part of `npm test`, `npm run test:e2e` or CI.
+`npm run bench` measures indexing speed and query latency on a generated archive. It prints and records numbers. No number makes it fail. It is not part of `npm test`, `npm run test:e2e` or CI.
 
 ## Running it
 
@@ -8,11 +8,11 @@
 npm run bench -- [--messages <n>] [--only node|chromium] [--skip-attribution]
 ```
 
-The default is 100 000 messages and both variants. The Chromium variant takes about 12 minutes at 100 000 messages: it indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and the re-index timings. `--skip-attribution` leaves out the bench worker run, so Chromium indexes the archive once and writes no `chromium-attribution.json`.
+The default is 100 000 messages and both variants. The Chromium variant takes about 10 minutes at 100 000 messages. It indexes the archive twice, once through the product worker for the headline numbers and once in a bench worker for the stage split and the re-index timings. `--skip-attribution` leaves out the bench worker run, so Chromium indexes the archive once and writes no `chromium-attribution.json`.
 
 The generator writes the archive once to `<os tmpdir>/exhumail-bench/v<generator version>-<messages>-1/` and reuses it while `.complete` exists. Raw results go to `test-results/bench/<variant>.json`. Each variant also writes `<variant>-attribution.json` there, with the read/parse/hash/write split and the other measurements behind the findings below. Only a run of both variants at the default 100 000 messages rewrites the results table in this document. Any other run prints its tables and leaves the document alone.
 
-At 1 000 000 messages the run is `npm run bench -- --messages 1000000 --only chromium --skip-attribution`. Indexing took about an hour (3 397 s and 3 502 s in two runs). Generating the 18.5 GB archive the first time took about 70 minutes more. It is cached in `<os tmpdir>/exhumail-bench/v1-1000000-1/`, and the run needs about 40 GB free there.
+At 1 000 000 messages the run is `npm run bench -- --messages 1000000 --only chromium --skip-attribution`. Indexing took 3 203 s (5.8 MB/s) in the latest run and 3 397 s and 3 502 s in two earlier ones. Generating the 18.5 GB archive the first time took 18 minutes more in the latest run. It is cached in `<os tmpdir>/exhumail-bench/v1-1000000-1/`, and the run needs about 40 GB free there.
 
 ## What is measured
 
@@ -26,7 +26,7 @@ At 1 000 000 messages the run is `npm run bench -- --messages 1000000 --only chr
 - Indexing: at least 20 MB/s in Chromium. Node shows `n/a`.
 - Queries: p95 under 200 ms.
 
-The tables mark each number `met` or `missed` against these targets. They are reference points; a missed target fails nothing.
+The tables mark the Chromium indexing speed and each query time `met` or `missed` against these targets. They are reference points; a missed target fails nothing.
 
 ## The archive
 
@@ -44,21 +44,30 @@ Deterministic from the seed (`GENERATOR_VERSION` 1, seed 1), about 2 GB at 100 0
 
 | Variant  | Storage      | Messages | MB     | Seconds | MB/s | Messages/s | Target (20 MB/s)        |
 | -------- | ------------ | -------- | ------ | ------- | ---- | ---------- | ----------------------- |
-| node     | memory       | 100000   | 1845.9 | 188.2   | 9.8  | 531        | n/a                     |
-| chromium | opfs-sahpool | 100000   | 1845.9 | 271.4   | 6.8  | 368        | missed (6.8 vs 20 MB/s) |
+| node     | memory       | 100000   | 1845.9 | 199.1   | 9.3  | 502        | n/a                     |
+| chromium | opfs-sahpool | 100000   | 1845.9 | 287.8   | 6.4  | 348        | missed (6.4 vs 20 MB/s) |
 
 | Query           | Text                        | node hits | node p50 ms | node p95 ms | node target | chromium hits | chromium p50 ms | chromium p95 ms | chromium target |
 | --------------- | --------------------------- | --------- | ----------- | ----------- | ----------- | ------------- | --------------- | --------------- | --------------- |
-| newest page     | ``                          | 93131     | 9.8         | 10.4        | met         | 93131         | 10.6            | 14.3            | met             |
-| word            | `rechnung`                  | 5232      | 21.9        | 27.9        | met         | 5232          | 21.1            | 25.4            | met             |
-| compound        | `stromrechnung`             | 1485      | 14.0        | 15.2        | met         | 1485          | 13.6            | 16.1            | met             |
-| phrase          | `"quarterly report"`        | 3         | 6.1         | 7.5         | met         | 3             | 6.1             | 8.9             | met             |
-| prefix          | `rech*`                     | 5232      | 17.7        | 20.3        | met         | 5232          | 16.4            | 20.5            | met             |
-| sender          | `from:mueller`              | 9168      | 114.7       | 121.5       | met         | 9168          | 98.1            | 140.2           | met             |
-| subject and NOT | `subject:invoice -urgent`   | 1226      | 13.9        | 18.6        | met         | 1226          | 13.2            | 15.8            | met             |
-| OR              | `meeting OR termin`         | 4145      | 27.8        | 37.0        | met         | 4145          | 21.8            | 26.9            | met             |
-| flag and date   | `has:attachment after:2015` | 4617      | 39.3        | 51.2        | met         | 4617          | 38.6            | 42.6            | met             |
-| folder and flag | `is:unread folder:box-07`   | 978       | 98.6        | 112.1       | met         | 978           | 87.2            | 108.9           | met             |
+| newest page     | ``                          | 93131     | 19.4        | 21.2        | met         | 93131         | 21.4            | 24.3            | met             |
+| word            | `rechnung`                  | 5232      | 29.9        | 34.0        | met         | 5232          | 30.5            | 33.7            | met             |
+| compound        | `stromrechnung`             | 1485      | 19.1        | 23.5        | met         | 1485          | 19.5            | 24.0            | met             |
+| phrase          | `"quarterly report"`        | 3         | 8.2         | 9.9         | met         | 3             | 9.4             | 13.0            | met             |
+| prefix          | `rech*`                     | 5232      | 22.9        | 26.4        | met         | 5232          | 23.8            | 28.0            | met             |
+| sender          | `from:mueller`              | 9168      | 109.1       | 143.9       | met         | 9168          | 111.5           | 164.6           | met             |
+| subject and NOT | `subject:invoice -urgent`   | 1226      | 18.5        | 22.8        | met         | 1226          | 20.7            | 27.7            | met             |
+| OR              | `meeting OR termin`         | 4145      | 31.3        | 33.2        | met         | 4145          | 30.7            | 34.2            | met             |
+| flag and date   | `has:attachment after:2015` | 4617      | 59.3        | 67.0        | met         | 4617          | 61.2            | 84.8            | met             |
+| folder and flag | `is:unread folder:box-07`   | 978       | 18.9        | 21.8        | met         | 978           | 21.3            | 26.5            | met             |
+
+| Deepest page               | Text           | Folder                          | chromium offset | chromium p50 ms | chromium p95 ms | chromium target |
+| -------------------------- | -------------- | ------------------------------- | --------------- | --------------- | --------------- | --------------- |
+| deepest page: default list | ``             |                                 | 93100           | 0.6             | 0.9             | met             |
+| deepest page: folder       | ``             | Mail/Local Folders/Inbox/Box-07 | 4700            | 0.5             | 0.6             | met             |
+| deepest page: word         | `rechnung`     |                                 | 5200            | 0.5             | 0.6             | met             |
+| deepest page: from:        | `from:mueller` |                                 | 9100            | 1.5             | 1.7             | met             |
+| deepest page: by sender    | ``             |                                 | 93100           | 0.6             | 0.7             | met             |
+| deepest page: by subject   | ``             |                                 | 93100           | 0.5             | 0.6             | met             |
 
 Targets: indexing at least 20 MB/s (Chromium only), query p95 under 200 ms.
 
@@ -71,9 +80,9 @@ Machines:
 
 ## Findings
 
-Unless a paragraph names another command, the numbers below come from `npm run bench`, the run that wrote the table above. Both variants ran the full 100 000 messages (1 846 MB). The Node database was 520 MB. Machine: Xeon E-2234, 8 cores, 31 GB, Node 24, Chromium 159 headless. One cold run each. The p95 over 20 samples is the second-slowest sample.
+Unless a paragraph names another command, the numbers below come from `npm run bench`, the run that wrote the table above. Both variants ran the full 100 000 messages (1 846 MB). The Node database was 545 MB. Machine: Xeon E-2234, 8 cores, 31 GB, Node 24, Chromium 159 headless, with a load average of 1.4 to 2.4 during the run (1.3 to 3.2 during the 1 000 000-message run). One cold run each. The p95 over 20 samples is the second-slowest sample.
 
-**Indexing misses the target: 6.8 MB/s in Chromium against 20 MB/s. All ten queries are under 200 ms p95 in Chromium (slowest 140.2 ms).**
+**Chromium indexed at 6.4 MB/s against the 20 MB/s target. All ten queries are under 200 ms p95 in Chromium (slowest 164.6 ms).**
 
 The product indexes with `cache_size = -65536` and `locking_mode = EXCLUSIVE` (the build's default cache is 16 MiB, smaller than the 100k working set).
 
@@ -81,23 +90,23 @@ The product indexes with `cache_size = -65536` and `locking_mode = EXCLUSIVE` (t
 
 The bench once ran Chromium in `browser.newContext()`, an incognito context. There Chromium sends every `FileSystemSyncAccessHandle` call to the browser process, and indexing makes many of them. With that version of `npm run bench`, indexing took 1 384.7 s (1.3 MB/s) and 7 of 10 queries missed 200 ms, because the 16 MiB default cache read pages again for every query. On a disk profile with the PRAGMAs of the time, the same command took 295 s (6.3 MB/s). The same slowness applies to a private window, see `browser-support.md`.
 
-### Indexing misses the target
+### Indexing speed
 
-Chromium on OPFS indexed at 6.8 MB/s (368 messages/s, 271.4 s), 34% of the 20 MB/s target, against 9.8 MB/s (188.2 s) for Node in memory. A second Chromium run in a bench worker timed each stage (282.2 s in total):
+Chromium on OPFS indexed at 6.4 MB/s (348 messages/s, 287.8 s), 32% of the 20 MB/s target, against 9.3 MB/s (199.1 s) for Node in memory. A second Chromium run in a bench worker timed each stage (293.1 s in total):
 
 | Part                           | Chromium s | Share of total | Node s | Share of total |
 | ------------------------------ | ---------- | -------------- | ------ | -------------- |
-| Database writes (`writeBatch`) | 124.5      | 44%            | 99.2   | 53%            |
-| Parsing                        | 148.0      | 52%            | 42.4   | 23%            |
-| Reading and separator scan     | 20.5       | 7%             | 17.5   | 9%             |
-| SHA-256                        | 9.0        | 3%             | 19.0   | 10%            |
-| Unattributed                   | -19.7      | -7%            | 10.0   | 5%             |
+| Database writes (`writeBatch`) | 129.8      | 44%            | 104.0  | 52%            |
+| Parsing                        | 118.5      | 40%            | 44.9   | 23%            |
+| Reading and separator scan     | 29.7       | 10%            | 24.2   | 12%            |
+| SHA-256                        | 9.8        | 3%             | 15.8   | 8%             |
+| Unattributed                   | 5.3        | 2%             | 10.2   | 5%             |
 
-The Chromium stage timers add up to 302 s, more than the 282 s wall time. The reason is not measured, so the split is rough and the unattributed row is not a real quantity. Parsing took about 3.5 times as long as in Node and is the largest stage. Writes to OPFS took about 1.3 times as long as Node's writes to memory, so storage is not what holds indexing back. The 20 MB/s target would need the parse cost cut as well as the writes.
+Parsing took about 2.6 times as long as in Node. Writes to OPFS took about 1.2 times as long as Node's writes to memory, so storage is not what holds indexing back. Writes and parsing together are 84% of the Chromium time, so the 20 MB/s target would need both cut.
 
 Candidates, none tried: splitting parsing across workers and cheaper attachment decoding.
 
-On Node, a reader-only pass runs at 67 MB/s, including 6.2 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 30.3 s to parse (3.1 ms each), the others 12.2 s (0.14 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.19 s per 1.33 M lines against 0.15 s for an inlined prefix test.
+On Node, a reader-only pass runs at 62 MB/s, including 5.4 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 31.1 s to parse (3.2 ms each), the others 13.8 s (0.16 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.14 s per 1.33 M lines against 0.12 s for an inlined prefix test.
 
 ### Re-indexing a changed mailbox
 
@@ -115,45 +124,45 @@ Re-indexing reads first. The changed mailbox is read before anything is cleared,
 
 | Mailbox | Total s | Read and hash s | Parsed | `fts_tri` rows deleted |
 | ------- | ------- | --------------- | ------ | ---------------------- |
-| Box-01  | 2.4     | 2.0             | 1      | 0                      |
-| Box-10  | 2.0     | 1.4             | 1      | 0                      |
-| Box-20  | 2.0     | 1.5             | 1      | 0                      |
+| Box-01  | 2.3     | 1.7             | 1      | 0                      |
+| Box-10  | 2.2     | 1.6             | 1      | 0                      |
+| Box-20  | 2.2     | 1.6             | 1      | 0                      |
 
 No row was deleted from `fts_tri`. Each run parsed one message and `fts_tri_docsize` grew by exactly one row.
 
-The total took 0.4 to 0.6 s longer than read and hash (2.0 to 2.4 s against 1.4 to 2.0 s). The remaining time is the store work for the 5 000 unchanged messages (new location, stale-location delete, hash lookups), which read and hash leaves out by definition. The stale-location delete is written as `EXISTS (SELECT 1 FROM temp.stale_location WHERE location_id = message_location.id)`. With `id IN (SELECT location_id FROM temp.stale_location)` instead, each delete got slower as the mailbox had more stale locations; `npm run bench` on that version took 6.8 to 7.1 s for the same re-index.
+The total took about 0.6 s longer than read and hash (2.2 to 2.3 s against 1.6 to 1.7 s). The remaining time is the store work for the 5 000 unchanged messages (new location, stale-location delete, hash lookups), which read and hash leaves out by definition. The stale-location delete is written as `EXISTS (SELECT 1 FROM temp.stale_location WHERE location_id = message_location.id)`. With `id IN (SELECT location_id FROM temp.stale_location)` instead, each delete got slower as the mailbox had more stale locations; `npm run bench` on that version took 6.8 to 7.1 s for the same re-index.
 
 ### Query plans (Node)
 
 | Query                       | p95     | Plan                                              |
 | --------------------------- | ------- | ------------------------------------------------- |
-| default list (`''`, newest) | 13.8 ms | `SCAN m USING INDEX message_date`, no temp sort   |
-| `is:deleted` (newest)       | 32.8 ms | scan of `message`, `USE TEMP B-TREE FOR ORDER BY` |
+| default list (`''`, newest) | 21.0 ms | `SCAN m USING INDEX message_date`, no temp sort   |
+| `is:deleted` (newest)       | 30.2 ms | scan of `message`, `USE TEMP B-TREE FOR ORDER BY` |
 
 Both are far below 200 ms at 100k messages. An `(is_deleted, date, id)` index is not needed.
 
 ### Queries
 
-Node: all ten queries are under 200 ms p95. The slowest two are `from:mueller` (121.5 ms, 9 168 hits) and `is:unread folder:box-07` (112.1 ms).
+In Node all ten queries are under 200 ms p95. The slowest two are `from:mueller` (143.9 ms, 9 168 hits) and `has:attachment after:2015` (67.0 ms).
 
-Chromium on a disk profile: all ten queries are under 200 ms p95. The slowest are `from:mueller` (140.2 ms), `is:unread folder:box-07` (108.9 ms) and `has:attachment after:2015` (42.6 ms), and none is more than 20 ms above Node's p95 for the same query.
+In Chromium on a disk profile all ten queries are under 200 ms p95. The slowest are `from:mueller` (164.6 ms), `has:attachment after:2015` (84.8 ms) and `meeting OR termin` (34.2 ms), and none is more than 21 ms above Node's p95 for the same query.
 
 ### Paging at 1 000 000 messages
 
-Two runs of `npm run bench -- --messages 1000000 --only chromium --skip-attribution` on the 1 000 000-message archive (18 504 MB), one before the hit list and one after it. The second run also had the trigram route for addresses, without the selectivity guard and the length bound described below.
+Two runs of `npm run bench -- --messages 1000000 --only chromium --skip-attribution` on the 1 000 000-message archive (18 504 MB). Before is an earlier run, before the hit list. Latest is the run whose indexing time Running it gives.
 
-| Deepest page                 | Offset | Before p50 ms | Before p95 ms | After p50 ms | After p95 ms |
-| ---------------------------- | ------ | ------------- | ------------- | ------------ | ------------ |
-| default list                 | 930900 | 3230.5        | 3454.4        | 0.8          | 1.0          |
-| folder Box-07                | 46700  | 75.4          | 86.7          | 0.3          | 0.4          |
-| `rechnung`                   | 51700  | 287.9         | 352.0         | 0.8          | 0.9          |
-| `from:mueller`               | 93200  | 811.2         | 895.1         | 1.1          | 3.1          |
-| whole list sorted by sender  | 930900 | 3182.6        | 3666.1        | 1.1          | 1.5          |
-| whole list sorted by subject | 930900 | 3446.8        | 4033.3        | 0.8          | 0.9          |
+| Deepest page                 | Offset | Before p50 ms | Before p95 ms | Latest p50 ms | Latest p95 ms |
+| ---------------------------- | ------ | ------------- | ------------- | ------------- | ------------- |
+| default list                 | 930900 | 3230.5        | 3454.4        | 0.9           | 1.8           |
+| folder Box-07                | 46700  | 75.4          | 86.7          | 0.4           | 2.0           |
+| `rechnung`                   | 51700  | 287.9         | 352.0         | 0.9           | 1.1           |
+| `from:mueller`               | 93200  | 811.2         | 895.1         | 1.6           | 2.0           |
+| whole list sorted by sender  | 930900 | 3182.6        | 3666.1        | 1.0           | 5.0           |
+| whole list sorted by subject | 930900 | 3446.8        | 4033.3        | 1.0           | 1.6           |
 
 Before, every page evaluated the whole hit set again. Now the worker keeps the ids of the hits in list order per query, 8 bytes per hit. It builds that list when the second page of a query is read, drops it when an index run starts or the archive closes, and reads each later page by id.
 
-The table leaves out two costs. The first page of a query also counts the total and does not read from the list, so it is unchanged. The default list took 313.8 and 360.1 ms p50 and p95 before and 315.9 and 333.8 ms after, `rechnung` 492.1 and 555.3 ms before and 499.7 and 562.4 ms after. `from:mueller` dropped from 2 125.7 and 2 247.8 ms to 1 706.4 and 1 826.6 ms, which comes from the trigram route in the second run. Building the list costs one more evaluation of the query, once per query.
+The table leaves out two costs. The first page of a query also counts the total and does not read from the list, so the hit list does not change it. The default list took 313.8 and 360.1 ms p50 and p95 before and 356.7 and 464.6 ms in the latest run, `rechnung` 492.1 and 555.3 ms before and 542.8 and 571.3 ms in the latest run. `from:mueller` took 2 125.7 and 2 247.8 ms before and 1 775.1 and 2 097.2 ms in the latest run, which has the trigram route for addresses. Building the list costs one more evaluation of the query, once per query.
 
 ### Address searches
 

@@ -111,7 +111,7 @@ Storage persists in Chromium and Firefox over `http`. Over `file://`, only Firef
 - Firefox, both origins: the worker, WASM, FTS5, `opfs-sahpool` and persistence across a reload work, from `file://` as well. It has no `showDirectoryPicker` or permission API, and `storage.persist` timed out in the automated run (see the notes above). I only tested one file path. I did not check how Firefox scopes OPFS to different `file://` locations.
 - Playwright WebKit on Linux, both origins: the worker, WASM and FTS5 work. OPFS fails with an `UnknownError`, also over `http`, so storage is memory only. I can't tell whether real Safari behaves the same.
 
-In Chromium, private and incognito windows keep OPFS in memory, so indexing there is several times slower (1.3 to 1.6 MB/s instead of 6.8 MB/s at 100k messages) and the index is gone when the window closes. Firefox and Safari private windows were not tested.
+In Chromium, private and incognito windows keep OPFS in memory, so indexing there is several times slower (1.3 MB/s against 6.3 MB/s on a disk profile at 100k messages, see `benchmarks.md`) and the index is gone when the window closes. Firefox and Safari private windows were not tested.
 
 `tests/e2e/singleFileApp.spec.ts` runs the whole flow from `dist-single/index.html`: index a folder, search, read a message, download an attachment and download the message as `.eml`. It passes in Chromium, Firefox and Playwright WebKit on Linux. Firefox also keeps the index across a reload, and that test is skipped in the other two engines.
 

@@ -49,4 +49,4 @@ Timings of row open, folder open and row scroll are recorded as 50th and 95th pe
 
 ## Why a persistent profile
 
-Playwright's default context is incognito-like, and Chromium keeps OPFS in memory there. `docs/browser-support.md` measures 1.3 to 1.6 MB/s instead of 6.8 MB/s. A 13 GB archive would index into RAM, take about five times as long and could exhaust memory. The spec therefore opens `chromium.launchPersistentContext` on a temporary profile directory, which it removes afterwards.
+Playwright's default context is incognito-like, and Chromium keeps OPFS in memory there. `docs/benchmarks.md` measured 1.3 MB/s there against 6.3 MB/s on a disk profile. A 13 GB archive would index into RAM, take about five times as long and could exhaust memory. The spec therefore opens `chromium.launchPersistentContext` on a temporary profile directory, which it removes afterwards.

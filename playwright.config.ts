@@ -38,7 +38,7 @@ export default defineConfig({
         ]
       : []),
   ],
-  // Order matters: the subpath server copies the dist/ the first server builds.
+  // Order matters: the subpath server serves the dist/ the first server builds.
   webServer: [
     {
       command: 'npm run build && npm run build:single && npm run preview',

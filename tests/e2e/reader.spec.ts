@@ -501,84 +501,70 @@ test("selects a copy's folder from the reader", async ({ page, appUrl }) => {
 test('labels a message without sender in the reader', async ({
   page,
   appUrl,
+  tempDir,
 }) => {
   const violations = await collectCspViolations(page);
-  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-no-sender-'));
-  try {
-    await page.goto(appUrl);
-    await openViaInput(page, writeNoSenderArchive(tempDir));
-    await waitForIndex(page);
-    await openMessage(page, 'Without sender');
+  await page.goto(appUrl);
+  await openViaInput(page, writeNoSenderArchive(tempDir));
+  await waitForIndex(page);
+  await openMessage(page, 'Without sender');
 
-    await expect(page.getByTestId('header-from')).toHaveText(
-      '(unknown sender)',
-    );
-    expect(await violations()).toEqual([]);
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
+  await expect(page.getByTestId('header-from')).toHaveText('(unknown sender)');
+  expect(await violations()).toEqual([]);
 });
 
 test("selects a copy's folder inside a collapsed one", async ({
   page,
   appUrl,
+  tempDir,
 }) => {
   await routeRemoteContent(page);
   const violations = await collectCspViolations(page);
-  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-nested-copy-'));
-  try {
-    await page.goto(appUrl);
-    await openViaInput(page, writeNestedCopyArchive(tempDir));
-    await waitForIndex(page);
-    await folderRow(page, 'Inbox').getByTestId('folder-toggle').click();
-    await openMessage(page, 'Kept twice');
+  await page.goto(appUrl);
+  await openViaInput(page, writeNestedCopyArchive(tempDir));
+  await waitForIndex(page);
+  await folderRow(page, 'Inbox').getByTestId('folder-toggle').click();
+  await openMessage(page, 'Kept twice');
 
-    await page
-      .getByTestId('message-location')
-      .filter({ hasText: /Old$/ })
-      .click();
+  await page
+    .getByTestId('message-location')
+    .filter({ hasText: /Old$/ })
+    .click();
 
-    await expect(page.getByTestId('search-scope')).toHaveText('Old');
-    await expect(rowBySubject(page, 'Kept twice')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    await expect(folderItem(page, 'Inbox')).toHaveAttribute('tabindex', '0');
-    expect(await violations()).toEqual([]);
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
+  await expect(page.getByTestId('search-scope')).toHaveText('Old');
+  await expect(rowBySubject(page, 'Kept twice')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(folderItem(page, 'Inbox')).toHaveAttribute('tabindex', '0');
+  expect(await violations()).toEqual([]);
 });
 
 test("names a deleted copy's folder without linking to it", async ({
   page,
   appUrl,
+  tempDir,
 }) => {
   await routeRemoteContent(page);
   const violations = await collectCspViolations(page);
-  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-deleted-copy-'));
-  try {
-    await page.goto(appUrl);
-    await openViaInput(page, writeDeletedCopyArchive(tempDir));
-    await waitForIndex(page);
-    await openMessage(page, 'Kept and deleted');
+  await page.goto(appUrl);
+  await openViaInput(page, writeDeletedCopyArchive(tempDir));
+  await waitForIndex(page);
+  await openMessage(page, 'Kept and deleted');
 
-    await expect(
-      page.getByTestId('message-location').filter({ hasText: / \(deleted\)$/ }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: / \(deleted\)$/ }),
-    ).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Inbox$/ })).toBeVisible();
-    await folderRow(page, 'Old').click();
-    await expect(page.getByTestId('search-scope')).toHaveText('Old');
-    await expect(page.getByTestId('show-deleted')).not.toBeChecked();
-    await expect(page.getByTestId('message-count')).toHaveText('No messages');
-    await expect(rowBySubject(page, 'Kept and deleted')).toHaveCount(0);
-    expect(await violations()).toEqual([]);
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
+  await expect(
+    page.getByTestId('message-location').filter({ hasText: / \(deleted\)$/ }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: / \(deleted\)$/ })).toHaveCount(
+    0,
+  );
+  await expect(page.getByRole('button', { name: /Inbox$/ })).toBeVisible();
+  await folderRow(page, 'Old').click();
+  await expect(page.getByTestId('search-scope')).toHaveText('Old');
+  await expect(page.getByTestId('show-deleted')).not.toBeChecked();
+  await expect(page.getByTestId('message-count')).toHaveText('No messages');
+  await expect(rowBySubject(page, 'Kept and deleted')).toHaveCount(0);
+  expect(await violations()).toEqual([]);
 });
 
 test('reads a deleted message', async ({ page, appUrl }) => {
@@ -1123,96 +1109,84 @@ test.describe('after the mailbox changed', () => {
   test('marks the deleted copy it read when the live one changed', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
-    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-fallback-'));
-    try {
-      const archiveDir = writeDeletedCopyArchive(tempDir);
-      const folder = await openFromOpfs(page, appUrl, archiveDir);
-      await openMessage(page, 'Other message');
-      const original = readFileSync(join(archiveDir, 'Inbox'));
-      await writeOpfsFile(
-        page,
-        folder,
-        'Inbox',
-        Buffer.concat([Buffer.from('\n\n'), original]),
-      );
+    const archiveDir = writeDeletedCopyArchive(tempDir);
+    const folder = await openFromOpfs(page, appUrl, archiveDir);
+    await openMessage(page, 'Other message');
+    const original = readFileSync(join(archiveDir, 'Inbox'));
+    await writeOpfsFile(
+      page,
+      folder,
+      'Inbox',
+      Buffer.concat([Buffer.from('\n\n'), original]),
+    );
 
-      await openMessage(page, 'Kept and deleted');
+    await openMessage(page, 'Kept and deleted');
 
-      const shown = page.locator(
-        '[data-testid="message-location"][data-shown="true"]',
-      );
-      await expect(shown).toHaveText(/ \(deleted\)$/);
-      await expect(shown).toHaveAttribute('aria-current', 'true');
-      await expect(shown).toHaveCSS('font-weight', '600');
-      await expect(
-        page.getByRole('button', { name: / \(deleted\)$/ }),
-      ).toHaveCount(0);
-      await removeOpfsFolder(page, folder);
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    const shown = page.locator(
+      '[data-testid="message-location"][data-shown="true"]',
+    );
+    await expect(shown).toHaveText(/ \(deleted\)$/);
+    await expect(shown).toHaveAttribute('aria-current', 'true');
+    await expect(shown).toHaveCSS('font-weight', '600');
+    await expect(
+      page.getByRole('button', { name: / \(deleted\)$/ }),
+    ).toHaveCount(0);
+    await removeOpfsFolder(page, folder);
   });
 
   test('says so when the message is gone after indexing again', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
-    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-gone-'));
-    try {
-      const folder = await openFromOpfs(
-        page,
-        appUrl,
-        writeTwoMessageArchive(tempDir),
-      );
-      await openMessage(page, 'Keeper');
-      await openMessage(page, 'Doomed');
-      await writeOpfsFile(page, folder, 'Inbox', twoMessageMailbox(false));
+    const folder = await openFromOpfs(
+      page,
+      appUrl,
+      writeTwoMessageArchive(tempDir),
+    );
+    await openMessage(page, 'Keeper');
+    await openMessage(page, 'Doomed');
+    await writeOpfsFile(page, folder, 'Inbox', twoMessageMailbox(false));
 
-      await openMessage(page, 'Keeper');
-      await rowBySubject(page, 'Doomed').click();
-      await page.getByTestId('reindex').click();
+    await openMessage(page, 'Keeper');
+    await rowBySubject(page, 'Doomed').click();
+    await page.getByTestId('reindex').click();
 
-      await expect(page.getByTestId('reader-error')).toHaveText(
-        'This message is no longer in the index.',
-      );
-      await removeOpfsFolder(page, folder);
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    await expect(page.getByTestId('reader-error')).toHaveText(
+      'This message is no longer in the index.',
+    );
+    await removeOpfsFolder(page, folder);
   });
 
   test('asks for the folder again when a picked mailbox changed', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
-    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-picked-'));
-    try {
-      const archiveDir = writeTwoMessageArchive(tempDir);
-      await page.goto(appUrl);
-      await openViaInput(page, archiveDir);
-      await waitForIndex(page);
-      const inbox = join(archiveDir, 'Inbox');
-      // A longer first body moves Doomed, and the file still starts as an mbox for the next scan.
-      writeFileSync(
-        inbox,
-        readFileSync(inbox, 'utf8').replace('Body.', 'A longer body.'),
-      );
+    const archiveDir = writeTwoMessageArchive(tempDir);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    await waitForIndex(page);
+    const inbox = join(archiveDir, 'Inbox');
+    // A longer first body moves Doomed, and the file still starts as an mbox for the next scan.
+    writeFileSync(
+      inbox,
+      readFileSync(inbox, 'utf8').replace('Body.', 'A longer body.'),
+    );
 
-      await rowBySubject(page, 'Doomed').click();
+    await rowBySubject(page, 'Doomed').click();
 
-      await expect(page.getByTestId('reader-error')).toContainText(
-        'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
-      );
-      await expect(page.getByTestId('reindex')).toHaveCount(0);
-      await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
-      // The reopened view starts without a message, which tells it from the old one.
-      await expect(page.getByTestId('reader-placeholder')).toBeVisible();
-      await waitForIndex(page);
-      await rowBySubject(page, 'Doomed').click();
-      await expect(page.getByTestId('header-subject')).toHaveText('Doomed');
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    await expect(page.getByTestId('reader-error')).toContainText(
+      'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
+    );
+    await expect(page.getByTestId('reindex')).toHaveCount(0);
+    await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
+    // The reopened view starts without a message, which tells it from the old one.
+    await expect(page.getByTestId('reader-placeholder')).toBeVisible();
+    await waitForIndex(page);
+    await rowBySubject(page, 'Doomed').click();
+    await expect(page.getByTestId('header-subject')).toHaveText('Doomed');
   });
 });

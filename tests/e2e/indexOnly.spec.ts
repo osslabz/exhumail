@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
@@ -138,31 +135,27 @@ test.describe('with a persistent index', () => {
   test('sets the direction of the indexed headers from their text', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
-    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-index-only-rtl-'));
-    try {
-      await page.goto(appUrl);
-      await openViaInput(page, writeReaderEdgeArchive(parentDir));
-      await waitForIndex(page);
-      await page.goto(appUrl);
-      await page
-        .getByRole('button', { name: 'Reopen reader-edge-archive' })
-        .click();
-      const subject = page.getByTestId('indexed-subject');
-      const from = page.getByTestId('indexed-from');
+    await page.goto(appUrl);
+    await openViaInput(page, writeReaderEdgeArchive(tempDir));
+    await waitForIndex(page);
+    await page.goto(appUrl);
+    await page
+      .getByRole('button', { name: 'Reopen reader-edge-archive' })
+      .click();
+    const subject = page.getByTestId('indexed-subject');
+    const from = page.getByTestId('indexed-from');
 
-      await rowBySubject(page, READER_EDGE_SUBJECTS.rtl).click();
-      await expect(subject).toHaveText(READER_EDGE_SUBJECTS.rtl);
-      await expect(subject).toHaveCSS('direction', 'rtl');
-      await expect(from).toHaveCSS('direction', 'rtl');
+    await rowBySubject(page, READER_EDGE_SUBJECTS.rtl).click();
+    await expect(subject).toHaveText(READER_EDGE_SUBJECTS.rtl);
+    await expect(subject).toHaveCSS('direction', 'rtl');
+    await expect(from).toHaveCSS('direction', 'rtl');
 
-      await rowBySubject(page, READER_EDGE_SUBJECTS.links).click();
-      await expect(subject).toHaveText(READER_EDGE_SUBJECTS.links);
-      await expect(subject).toHaveCSS('direction', 'ltr');
-      await expect(from).toHaveCSS('direction', 'ltr');
-    } finally {
-      rmSync(parentDir, { recursive: true, force: true });
-    }
+    await rowBySubject(page, READER_EDGE_SUBJECTS.links).click();
+    await expect(subject).toHaveText(READER_EDGE_SUBJECTS.links);
+    await expect(subject).toHaveCSS('direction', 'ltr');
+    await expect(from).toHaveCSS('direction', 'ltr');
   });
 
   test('keeps the indexed headers beside the notice while moving to the next message', async ({
@@ -310,43 +303,39 @@ test.describe('with a persistent index', () => {
   test('asks before binding a same-named folder with other mailboxes on reopen', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
-    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
-    try {
-      const { first, second } = writeSameNamedFolders(parentDir);
-      const dialog = page.getByTestId('folder-mismatch-dialog');
-      await page.goto(appUrl);
-      await openViaInput(page, first);
-      await waitForIndex(page);
-      const outline = await readFolderOutline(page);
-      await page.goto(appUrl);
-      await page.getByRole('button', { name: 'Reopen Mail' }).click();
-      await rowBySubject(page, 'Keeper').click();
+    const { first, second } = writeSameNamedFolders(tempDir);
+    const dialog = page.getByTestId('folder-mismatch-dialog');
+    await page.goto(appUrl);
+    await openViaInput(page, first);
+    await waitForIndex(page);
+    const outline = await readFolderOutline(page);
+    await page.goto(appUrl);
+    await page.getByRole('button', { name: 'Reopen Mail' }).click();
+    await rowBySubject(page, 'Keeper').click();
 
-      await page.getByTestId('open-folder-again-input').setInputFiles(second);
-      await expect(dialog).toHaveJSProperty('open', true);
-      await expect(dialog).toContainText(OTHER_MAILBOXES_QUESTION);
-      await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByTestId('open-folder-again-input').setInputFiles(second);
+    await expect(dialog).toHaveJSProperty('open', true);
+    await expect(dialog).toContainText(OTHER_MAILBOXES_QUESTION);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-      await expect(dialog).toHaveJSProperty('open', false);
-      await expect(page.getByTestId('message-count')).toHaveText('1 message');
-      expect(await readFolderOutline(page)).toEqual(outline);
-      await expect(page.getByTestId('scan-summary')).toHaveCount(0);
-      expect(archiveParam(page)).toBe('mail');
-      expect(await readRecords(page)).toEqual([
-        { id: 'mail', rootName: 'Mail', hasHandle: false },
-      ]);
+    await expect(dialog).toHaveJSProperty('open', false);
+    await expect(page.getByTestId('message-count')).toHaveText('1 message');
+    expect(await readFolderOutline(page)).toEqual(outline);
+    await expect(page.getByTestId('scan-summary')).toHaveCount(0);
+    expect(archiveParam(page)).toBe('mail');
+    expect(await readRecords(page)).toEqual([
+      { id: 'mail', rootName: 'Mail', hasHandle: false },
+    ]);
 
-      await rowBySubject(page, 'Keeper').click();
-      await page.getByTestId('open-folder-again-input').setInputFiles(first);
-      await waitForIndex(page);
-      await expect(dialog).toHaveJSProperty('open', false);
-      expect(await readFolderOutline(page)).toEqual(outline);
-      await rowBySubject(page, 'Keeper').click();
-      await expect(page.getByTestId('header-subject')).toHaveText('Keeper');
-    } finally {
-      rmSync(parentDir, { recursive: true, force: true });
-    }
+    await rowBySubject(page, 'Keeper').click();
+    await page.getByTestId('open-folder-again-input').setInputFiles(first);
+    await waitForIndex(page);
+    await expect(dialog).toHaveJSProperty('open', false);
+    expect(await readFolderOutline(page)).toEqual(outline);
+    await rowBySubject(page, 'Keeper').click();
+    await expect(page.getByTestId('header-subject')).toHaveText('Keeper');
   });
 
   test('offers the folder at the top of an archive opened from its index', async ({
@@ -437,50 +426,44 @@ test.describe('after canceled indexing', () => {
   test('lists the partial index and offers to finish it', async ({
     page,
     appUrl,
+    tempDir,
   }) => {
     test.setTimeout(180_000);
-    const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-index-only-'));
-    try {
-      const archiveDir = writeLargeArchive(tempDir, PARTIAL_ARCHIVE_MESSAGES);
-      await page.goto(appUrl);
-      await openViaInput(page, archiveDir);
-      // The cancel lands at a progress point the run has reached, with most of the archive still to go.
-      await expect(page.getByTestId('index-progress')).toContainText(
-        /, [1-9]\d* messages?,/,
-      );
-      await page.getByTestId('cancel-index').click();
-      await expect(page.getByTestId('index-status')).toHaveText(
-        'Indexing canceled.',
-      );
+    const archiveDir = writeLargeArchive(tempDir, PARTIAL_ARCHIVE_MESSAGES);
+    await page.goto(appUrl);
+    await openViaInput(page, archiveDir);
+    // The cancel lands at a progress point the run has reached, with most of the archive still to go.
+    await expect(page.getByTestId('index-progress')).toContainText(
+      /, [1-9]\d* messages?,/,
+    );
+    await page.getByTestId('cancel-index').click();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Indexing canceled.',
+    );
 
-      await page.goto(appUrl);
-      await page
-        .getByTestId('remembered-archive')
-        .getByRole('button', { name: /^Reopen / })
-        .click();
+    await page.goto(appUrl);
+    await page
+      .getByTestId('remembered-archive')
+      .getByRole('button', { name: /^Reopen / })
+      .click();
 
-      await expect(page.getByTestId('message-count')).toHaveText(
-        /^[1-9]\d* messages?$/,
-      );
-      await expect(page.getByTestId('message-count')).not.toHaveText(
-        `${PARTIAL_ARCHIVE_MESSAGES} messages`,
-      );
-      await expect(page.getByTestId('index-incomplete')).toContainText(
-        'Indexing was not finished. Open the folder again to finish indexing.',
-      );
-      await page
-        .getByTestId('open-folder-again-input')
-        .setInputFiles(archiveDir);
-      await expect(page.getByTestId('index-status')).toHaveText(
-        'Index complete.',
-        { timeout: 120_000 },
-      );
-      await expect(page.getByTestId('message-count')).toHaveText(
-        `${PARTIAL_ARCHIVE_MESSAGES} messages`,
-      );
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+    await expect(page.getByTestId('message-count')).toHaveText(
+      /^[1-9]\d* messages?$/,
+    );
+    await expect(page.getByTestId('message-count')).not.toHaveText(
+      `${PARTIAL_ARCHIVE_MESSAGES} messages`,
+    );
+    await expect(page.getByTestId('index-incomplete')).toContainText(
+      'Indexing was not finished. Open the folder again to finish indexing.',
+    );
+    await page.getByTestId('open-folder-again-input').setInputFiles(archiveDir);
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Index complete.',
+      { timeout: 120_000 },
+    );
+    await expect(page.getByTestId('message-count')).toHaveText(
+      `${PARTIAL_ARCHIVE_MESSAGES} messages`,
+    );
   });
 });
 

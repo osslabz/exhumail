@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Download, Page } from '@playwright/test';
 import { mboxReader } from '../../src/core/readers/mbox/mboxReader';
@@ -116,25 +115,21 @@ test('downloads a The Bat! message as stored', async ({ page, appUrl }) => {
 test('offers the download for a message that failed to parse', async ({
   page,
   appUrl,
+  tempDir,
 }) => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-export-'));
-  try {
-    const violations = await collectCspViolations(page);
-    await page.goto(appUrl);
-    await openViaInput(page, writeProblemArchive(tempDir));
-    await waitForIndex(page);
-    await rowBySubject(page, '(no subject)').click();
-    await expect(page.getByTestId('reader-error')).toBeVisible();
+  const violations = await collectCspViolations(page);
+  await page.goto(appUrl);
+  await openViaInput(page, writeProblemArchive(tempDir));
+  await waitForIndex(page);
+  await rowBySubject(page, '(no subject)').click();
+  await expect(page.getByTestId('reader-error')).toBeVisible();
 
-    await expect(page.getByTestId('download-eml')).toHaveCount(1);
-    const { download, bytes } = await downloadMessage(page);
+  await expect(page.getByTestId('download-eml')).toHaveCount(1);
+  const { download, bytes } = await downloadMessage(page);
 
-    expect(download.suggestedFilename()).toBe('message.eml');
-    expect(bytes.toString()).toContain('X-Pad: ');
-    expect(await violations()).toEqual([]);
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
+  expect(download.suggestedFilename()).toBe('message.eml');
+  expect(bytes.toString()).toContain('X-Pad: ');
+  expect(await violations()).toEqual([]);
 });
 
 test('sits left of the Source button', async ({ page, appUrl }) => {

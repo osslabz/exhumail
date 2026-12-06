@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   EXPECTED_OUTLINES,
@@ -14,7 +13,7 @@ import { defined } from '../shared/defined';
 import {
   expect,
   skipFileOriginOutsideChromium,
-  test as base,
+  test,
 } from './helpers/fixtures';
 import {
   twoMessageMailbox,
@@ -34,15 +33,6 @@ import {
   rememberWithoutIndex,
   setLastOpened,
 } from './helpers/rememberedRecords';
-
-const test = base.extend<{ parentDir: string }>({
-  // eslint-disable-next-line no-empty-pattern -- Playwright reads the dependencies from a destructured first argument
-  parentDir: async ({}, use) => {
-    const parentDir = mkdtempSync(join(tmpdir(), 'exhumail-same-name-'));
-    await use(parentDir);
-    rmSync(parentDir, { recursive: true, force: true });
-  },
-});
 
 skipFileOriginOutsideChromium();
 
@@ -114,10 +104,10 @@ test.describe('remembered by name', () => {
     test('asks about a same-named folder with other mailboxes and keeps both', async ({
       page,
       appUrl,
-      parentDir,
+      tempDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
-      const { first, second } = writeSameNamedFolders(parentDir);
+      const { first, second } = writeSameNamedFolders(tempDir);
       await page.goto(appUrl);
       await openAndClose(page, first);
 
@@ -152,10 +142,10 @@ test.describe('remembered by name', () => {
     test('keeps both when the same-name question is dismissed', async ({
       page,
       appUrl,
-      parentDir,
+      tempDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
-      const { first, second } = writeSameNamedFolders(parentDir);
+      const { first, second } = writeSameNamedFolders(tempDir);
       await page.goto(appUrl);
       await openAndClose(page, first);
 
@@ -173,10 +163,10 @@ test.describe('remembered by name', () => {
     test('opens a remembered folder that gained mail without asking', async ({
       page,
       appUrl,
-      parentDir,
+      tempDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
-      const { first } = writeSameNamedFolders(parentDir);
+      const { first } = writeSameNamedFolders(tempDir);
       await page.goto(appUrl);
       await openAndClose(page, first);
       writeFileSync(join(first, 'Inbox'), twoMessageMailbox(true));
@@ -191,10 +181,10 @@ test.describe('remembered by name', () => {
     test('updates the remembered archive from a changed folder once accepted', async ({
       page,
       appUrl,
-      parentDir,
+      tempDir,
     }) => {
       const dialog = page.getByTestId('folder-mismatch-dialog');
-      const { first, second } = writeSameNamedFolders(parentDir);
+      const { first, second } = writeSameNamedFolders(tempDir);
       await page.goto(appUrl);
       await openAndClose(page, first);
 
@@ -211,9 +201,9 @@ test.describe('remembered by name', () => {
       test('tells same-named archives apart by when each was last opened', async ({
         page,
         appUrl,
-        parentDir,
+        tempDir,
       }) => {
-        const { first, second } = writeSameNamedFolders(parentDir);
+        const { first, second } = writeSameNamedFolders(tempDir);
         await page.goto(appUrl);
         await openAndClose(page, first);
         await openViaInput(page, second);

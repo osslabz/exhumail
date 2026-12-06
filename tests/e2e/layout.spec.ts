@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import {
   FIXTURE_DIRS,
@@ -368,29 +365,25 @@ test('shows the start screen footer only without an archive', async ({
 test('shows the app name before an NFC archive name', async ({
   page,
   appUrl,
+  tempDir,
 }) => {
-  const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-nfd-'));
-  try {
-    const readViolations = await collectCspViolations(page);
-    await page.goto(appUrl);
-    await openViaInput(page, writeNfdNamedArchive(tempDir));
-    await expect(page.getByTestId('folders-pane')).toBeVisible();
+  const readViolations = await collectCspViolations(page);
+  await page.goto(appUrl);
+  await openViaInput(page, writeNfdNamedArchive(tempDir));
+  await expect(page.getByTestId('folders-pane')).toBeVisible();
 
-    const appName = page.getByTestId('app-name');
-    const archiveName = page.getByTestId('archive-name');
-    await expect(appName).toHaveText('Exhumail');
-    const archiveText = await archiveName.textContent();
-    expect(archiveText).toBe(NFD_ROOT_NAME.normalize('NFC'));
-    expect(archiveText).not.toBe(NFD_ROOT_NAME);
-    const [appBox, archiveBox] = [
-      await boxOf(appName, 'the app name'),
-      await boxOf(archiveName, 'the archive name'),
-    ];
-    expect(appBox.x + appBox.width).toBeLessThanOrEqual(archiveBox.x);
-    expect(await readViolations()).toEqual([]);
-  } finally {
-    rmSync(tempDir, { recursive: true, force: true });
-  }
+  const appName = page.getByTestId('app-name');
+  const archiveName = page.getByTestId('archive-name');
+  await expect(appName).toHaveText('Exhumail');
+  const archiveText = await archiveName.textContent();
+  expect(archiveText).toBe(NFD_ROOT_NAME.normalize('NFC'));
+  expect(archiveText).not.toBe(NFD_ROOT_NAME);
+  const [appBox, archiveBox] = [
+    await boxOf(appName, 'the app name'),
+    await boxOf(archiveName, 'the archive name'),
+  ];
+  expect(appBox.x + appBox.width).toBeLessThanOrEqual(archiveBox.x);
+  expect(await readViolations()).toEqual([]);
 });
 
 test('shows the logo left of the app name', async ({ page, appUrl }) => {

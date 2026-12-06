@@ -1,5 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, SUBPATH_URL, test as base } from './helpers/fixtures';
@@ -165,124 +164,115 @@ test.describe('in Chromium', () => {
     test('reloads into the new version only on Reload', async ({
       page,
       distServer,
+      tempDir,
     }) => {
       test.setTimeout(180_000);
-      const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-pwa-'));
-      try {
-        const violations = await collectCspViolations(page);
-        await becomeControlled(page, distServer.url);
-        await openViaInput(page, writeLargeArchive(tempDir, 20_000));
-        await expect(page.getByTestId('index-progress')).toBeVisible();
-        await page.getByTestId('message-row').first().click();
-        const subject = defined(
-          await page.getByTestId('header-subject').textContent(),
-          'a subject in the header',
-        );
-        await page.evaluate(() => {
-          (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
-            true;
-        });
+      const violations = await collectCspViolations(page);
+      await becomeControlled(page, distServer.url);
+      await openViaInput(page, writeLargeArchive(tempDir, 20_000));
+      await expect(page.getByTestId('index-progress')).toBeVisible();
+      await page.getByTestId('message-row').first().click();
+      const subject = defined(
+        await page.getByTestId('header-subject').textContent(),
+        'a subject in the header',
+      );
+      await page.evaluate(() => {
+        (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
+          true;
+      });
 
-        await requestUpdate(page, distServer);
+      await requestUpdate(page, distServer);
 
-        await expect(page.getByTestId('update-available')).toContainText(
-          UPDATE_TEXT,
-        );
-        await expect(page.getByTestId('index-progress')).toBeVisible();
-        await expect(page.getByTestId('header-subject')).toHaveText(subject);
-        expect(
-          await page.evaluate(
-            () =>
-              (window as unknown as { __beforeUpdate?: boolean })
-                .__beforeUpdate,
-          ),
-        ).toBe(true);
+      await expect(page.getByTestId('update-available')).toContainText(
+        UPDATE_TEXT,
+      );
+      await expect(page.getByTestId('index-progress')).toBeVisible();
+      await expect(page.getByTestId('header-subject')).toHaveText(subject);
+      expect(
+        await page.evaluate(
+          () =>
+            (window as unknown as { __beforeUpdate?: boolean }).__beforeUpdate,
+        ),
+      ).toBe(true);
 
-        await page.getByTestId('reload-app').click();
+      await page.getByTestId('reload-app').click();
 
-        await expect(page.getByTestId('update-available')).toHaveCount(0);
-        await expect
-          .poll(() =>
-            page.evaluate(async () => {
-              const registration =
-                await navigator.serviceWorker.getRegistration();
-              return {
-                controlled: navigator.serviceWorker.controller !== null,
-                waiting: registration?.waiting ?? null,
-              };
-            }),
-          )
-          .toEqual({ controlled: true, waiting: null });
-        await expect(page.getByTestId('storage-mode')).toHaveAttribute(
-          'data-mode',
-          'opfs-sahpool',
-        );
-        await expect(page.getByTestId('storage-locked')).toHaveCount(0);
-        expect(await violations()).toEqual([]);
-      } finally {
-        rmSync(tempDir, { recursive: true, force: true });
-      }
+      await expect(page.getByTestId('update-available')).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(async () => {
+            const registration =
+              await navigator.serviceWorker.getRegistration();
+            return {
+              controlled: navigator.serviceWorker.controller !== null,
+              waiting: registration?.waiting ?? null,
+            };
+          }),
+        )
+        .toEqual({ controlled: true, waiting: null });
+      await expect(page.getByTestId('storage-mode')).toHaveAttribute(
+        'data-mode',
+        'opfs-sahpool',
+      );
+      await expect(page.getByTestId('storage-locked')).toHaveCount(0);
+      expect(await violations()).toEqual([]);
     });
 
     test('reloads only the tab whose Reload was clicked', async ({
       context,
       distServer,
+      tempDir,
     }) => {
       test.setTimeout(180_000);
-      const tempDir = mkdtempSync(join(tmpdir(), 'exhumail-pwa-'));
-      try {
-        const indexing = await context.newPage();
-        const waiting = await context.newPage();
-        const markReloadable = (page: Page) =>
-          page.evaluate(() => {
-            (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
-              true;
-          });
-        // The evaluate throws while the page navigates; that is not a settled answer yet.
-        const wasReloaded = (page: Page) =>
-          page
-            .evaluate(
-              () =>
-                (window as unknown as { __beforeUpdate?: boolean })
-                  .__beforeUpdate,
-            )
-            .then(
-              (marker) => !marker,
-              () => false,
-            );
-        await becomeControlled(indexing, distServer.url);
-        await openViaInput(indexing, writeLargeArchive(tempDir, 20_000));
-        await expect(indexing.getByTestId('index-progress')).toBeVisible();
-        // The second tab cannot get the storage pool, which is all it needs to show the notice.
-        await waiting.goto(distServer.url);
-        await expect(waiting.getByTestId('storage-locked')).toBeVisible();
-        await markReloadable(indexing);
-        await markReloadable(waiting);
-
-        await requestUpdate(indexing, distServer);
-        await expect(waiting.getByTestId('update-available')).toBeVisible();
-        await waiting.getByTestId('reload-app').click();
-
-        await expect.poll(() => wasReloaded(waiting)).toBe(true);
-        // A reloaded page queues for the pool lock for a while, and would take it from the tab that reloads next.
-        await expect(waiting.getByTestId('storage-locked')).toBeVisible({
-          timeout: 15_000,
+      const indexing = await context.newPage();
+      const waiting = await context.newPage();
+      const markReloadable = (page: Page) =>
+        page.evaluate(() => {
+          (window as unknown as { __beforeUpdate: boolean }).__beforeUpdate =
+            true;
         });
-        expect(await wasReloaded(indexing)).toBe(false);
-        await expect(indexing.getByTestId('index-progress')).toBeVisible();
-        await expect(indexing.getByTestId('update-available')).toBeVisible();
+      // The evaluate throws while the page navigates; that is not a settled answer yet.
+      const wasReloaded = (page: Page) =>
+        page
+          .evaluate(
+            () =>
+              (window as unknown as { __beforeUpdate?: boolean })
+                .__beforeUpdate,
+          )
+          .then(
+            (marker) => !marker,
+            () => false,
+          );
+      await becomeControlled(indexing, distServer.url);
+      await openViaInput(indexing, writeLargeArchive(tempDir, 20_000));
+      await expect(indexing.getByTestId('index-progress')).toBeVisible();
+      // The second tab cannot get the storage pool, which is all it needs to show the notice.
+      await waiting.goto(distServer.url);
+      await expect(waiting.getByTestId('storage-locked')).toBeVisible();
+      await markReloadable(indexing);
+      await markReloadable(waiting);
 
-        await indexing.getByTestId('reload-app').click();
+      await requestUpdate(indexing, distServer);
+      await expect(waiting.getByTestId('update-available')).toBeVisible();
+      await waiting.getByTestId('reload-app').click();
 
-        await expect.poll(() => wasReloaded(indexing)).toBe(true);
-        await expect(indexing.getByTestId('update-available')).toHaveCount(0);
-        await expect(indexing.getByTestId('storage-mode')).toHaveAttribute(
-          'data-mode',
-          'opfs-sahpool',
-        );
-      } finally {
-        rmSync(tempDir, { recursive: true, force: true });
-      }
+      await expect.poll(() => wasReloaded(waiting)).toBe(true);
+      // A reloaded page queues for the pool lock for a while, and would take it from the tab that reloads next.
+      await expect(waiting.getByTestId('storage-locked')).toBeVisible({
+        timeout: 15_000,
+      });
+      expect(await wasReloaded(indexing)).toBe(false);
+      await expect(indexing.getByTestId('index-progress')).toBeVisible();
+      await expect(indexing.getByTestId('update-available')).toBeVisible();
+
+      await indexing.getByTestId('reload-app').click();
+
+      await expect.poll(() => wasReloaded(indexing)).toBe(true);
+      await expect(indexing.getByTestId('update-available')).toHaveCount(0);
+      await expect(indexing.getByTestId('storage-mode')).toHaveAttribute(
+        'data-mode',
+        'opfs-sahpool',
+      );
     });
 
     test('serves the old version offline while an update waits', async ({

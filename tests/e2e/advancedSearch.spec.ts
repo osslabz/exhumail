@@ -48,10 +48,7 @@ test('opens from the search box and closes with Escape', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await expect(toggle(page)).toHaveAttribute(
-    'aria-label',
-    'Show search options',
-  );
+  await expect(toggle(page)).toHaveAttribute('aria-label', 'Search options');
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
   await toggle(page).click();
 
@@ -65,6 +62,22 @@ test('opens from the search box and closes with Escape', async ({
 
   await expect(panel(page)).toBeHidden();
   await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+  await expect(searchInput(page)).toBeFocused();
+});
+
+test('says whether the search options are open', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl);
+  const options = page.getByRole('button', {
+    name: 'Search options',
+    exact: true,
+  });
+  await expect(options).toHaveAttribute('aria-expanded', 'false');
+
+  await options.click();
+  await expect(options).toHaveAttribute('aria-expanded', 'true');
+
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveAttribute('aria-expanded', 'false');
   await expect(searchInput(page)).toBeFocused();
 });
 

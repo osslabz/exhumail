@@ -173,7 +173,7 @@
         type="button"
         class="icon quiet"
         data-testid="advanced-search-toggle"
-        aria-label="Show search options"
+        aria-label="Search options"
         use:tooltip
         aria-expanded={optionsOpen}
         aria-controls="advanced-search"

@@ -139,7 +139,7 @@ test('labels the search options button', async ({ page, appUrl }) => {
 
   await page.getByTestId('advanced-search-toggle').hover();
 
-  await expect(page.getByTestId('tooltip')).toHaveText('Show search options');
+  await expect(page.getByTestId('tooltip')).toHaveText('Search options');
 });
 
 test('labels the scope clear button', async ({ page, appUrl }) => {

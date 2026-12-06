@@ -17,14 +17,18 @@ import { expect, test } from './helpers/fixtures';
 import {
   MANY_FOLDERS,
   READER_EDGE_SUBJECTS,
+  writeDeletedCopyArchive,
+  writeLargeArchive,
+  writeLargeSparseArchive,
   writeManyFolderArchive,
+  writeProblemArchive,
   writeReaderEdgeArchive,
 } from './helpers/generatedArchives';
 import {
   rememberWithoutIndex,
   reopenFromIndex,
 } from './helpers/rememberedRecords';
-import { openMessage } from './helpers/messageList';
+import { openMessage, rowBySubject } from './helpers/messageList';
 import { READER_SUBJECTS } from '../../scripts/fixtures/readerCases';
 
 test.use({
@@ -32,6 +36,9 @@ test.use({
   timezoneId: 'UTC',
   viewport: { width: 1600, height: 900 },
 });
+
+// Large enough that indexing still runs while axe scans.
+const LARGE_ARCHIVE_MESSAGES = 5000;
 
 // The message frame's content is the mail's, not the app's.
 const violationsOfApp = async (page: Page): Promise<string[]> => {
@@ -353,6 +360,84 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(page.getByTestId('header-subject')).toHaveText(
       READER_EDGE_SUBJECTS.rtl,
     );
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+}
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`indexing in progress has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    tempDir,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(
+      page,
+      writeLargeArchive(tempDir, LARGE_ARCHIVE_MESSAGES),
+    );
+    await expect(page.getByTestId('index-progress')).toBeVisible();
+
+    expect(await violationsOfApp(page)).toEqual([]);
+
+    await page.getByTestId('cancel-index').click();
+    await expect(page.getByTestId('index-status')).toHaveText(
+      'Indexing canceled.',
+    );
+  });
+
+  test(`the memory warning has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    tempDir,
+    support,
+  }) => {
+    test.skip(keepsIndex(support), SKIP_REASON.needsMemoryIndex);
+    test.skip(support.project !== 'chromium-file', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, writeLargeSparseArchive(tempDir));
+    await expect(page.getByTestId('memory-warning')).toContainText('1.1 GB');
+
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the reader error has no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    tempDir,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, writeProblemArchive(tempDir));
+    await waitForIndex(page);
+    await rowBySubject(page, '(no subject)').click();
+    await expect(page.getByTestId('reader-error')).toBeVisible();
+
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the copies of a message with a deleted copy have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+    tempDir,
+    support,
+  }) => {
+    test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
+    await page.emulateMedia({ colorScheme });
+    await page.goto(appUrl);
+    await openViaInput(page, writeDeletedCopyArchive(tempDir));
+    await waitForIndex(page);
+    await page.getByTestId('show-deleted').check();
+    await openMessage(page, 'Kept and deleted');
+    const copies = page.getByTestId('message-location');
+    await expect(copies).toHaveCount(2);
+    await expect(copies.filter({ hasText: / \(deleted\)$/ })).toHaveCount(1);
+
     expect(await violationsOfApp(page)).toEqual([]);
   });
 }

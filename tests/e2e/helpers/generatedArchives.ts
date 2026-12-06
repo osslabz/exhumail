@@ -1,4 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  truncateSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { mboxFile, simpleMessage } from '../../../scripts/fixtures/mbox';
 import { FIXTURE_NOW } from './archiveFixtures';
@@ -49,6 +56,28 @@ export function writeLargeMailboxArchive(
   const mailboxFile = join(archiveDir, mailboxPath);
   mkdirSync(dirname(mailboxFile), { recursive: true });
   writeFileSync(mailboxFile, mboxFile(entries));
+  return archiveDir;
+}
+
+const SPARSE_MAILBOX_BYTES = 1_100_000_000;
+const SPARSE_MESSAGE_COUNT = 1000;
+const SPARSE_MESSAGE_BYTES = SPARSE_MAILBOX_BYTES / SPARSE_MESSAGE_COUNT;
+const SPARSE_MESSAGE_HEAD =
+  'From - Mon Jan  1 00:00:00 2024\nFrom: a@example.org\n\nx\n';
+
+/** A sparse 1.1 GB Inbox of 1,000 short messages padded with zeros; returns the archive directory. */
+export function writeLargeSparseArchive(parentDir: string): string {
+  const archiveDir = createArchiveDir(parentDir, 'large-archive');
+  const inbox = join(archiveDir, 'Inbox');
+  // Many small messages, so a cancel lands at the next message instead of after parsing one 1.1 GB message.
+  const fd = openSync(inbox, 'w');
+  for (let i = 0; i < SPARSE_MESSAGE_COUNT; i++) {
+    writeSync(fd, SPARSE_MESSAGE_HEAD, i * SPARSE_MESSAGE_BYTES);
+    // The next separator only counts at the start of a line.
+    writeSync(fd, '\n', (i + 1) * SPARSE_MESSAGE_BYTES - 1);
+  }
+  closeSync(fd);
+  truncateSync(inbox, SPARSE_MAILBOX_BYTES);
   return archiveDir;
 }
 

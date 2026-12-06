@@ -75,6 +75,22 @@ async function openArchiveView(
   await expect(page.getByTestId('message-body')).toBeVisible();
 }
 
+/** Shows deleted messages and searches the deleted draft, so the list holds only its row. */
+async function showDeletedDraft(page: Page): Promise<void> {
+  await control(page, 'showDeleted').check();
+  await control(page, 'search').fill('deleted draft');
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+  await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
+}
+
+async function selectOnlyRow(page: Page): Promise<void> {
+  await page.getByTestId('message-row').click();
+  await expect(page.getByTestId('message-row')).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+}
+
 test('the start screen has no axe violations', async ({ page, appUrl }) => {
   await page.goto(appUrl);
   await expect(page.getByTestId('folder-input')).toBeAttached();
@@ -222,7 +238,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test(`the archive view and its search have no axe violations in ${colorScheme} mode`, async ({
+  test(`the archive view and its advanced search have no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
   }) => {
@@ -234,6 +250,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await violationsOfApp(page)).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('advanced-search')).toBeHidden();
+  });
+
+  test(`the archive view's search result and list focus have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openArchiveView(page, appUrl, colorScheme);
 
     await control(page, 'search').fill('showcase');
     await expect(page.getByTestId('message-count')).toHaveText('1 message');
@@ -242,25 +265,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
     expect(await violationsOfApp(page)).toEqual([]);
   });
 
-  test(`the archive view's selected and empty results have no axe violations in ${colorScheme} mode`, async ({
+  test(`the archive view's deleted draft result and selection have no axe violations in ${colorScheme} mode`, async ({
+    page,
+    appUrl,
+  }) => {
+    await openArchiveView(page, appUrl, colorScheme);
+
+    await showDeletedDraft(page);
+    expect(await violationsOfApp(page)).toEqual([]);
+    await selectOnlyRow(page);
+    expect(await violationsOfApp(page)).toEqual([]);
+  });
+
+  test(`the archive view's search focus and empty result have no axe violations in ${colorScheme} mode`, async ({
     page,
     appUrl,
   }) => {
     await openArchiveView(page, appUrl, colorScheme);
     const search = control(page, 'search');
     const count = page.getByTestId('message-count');
+    await showDeletedDraft(page);
+    await selectOnlyRow(page);
 
-    await control(page, 'showDeleted').check();
-    await search.fill('deleted draft');
-    await expect(count).toHaveText('1 message');
-    await expect(page.getByTestId('row-subject')).toHaveText('Deleted draft');
-    expect(await violationsOfApp(page)).toEqual([]);
-    await page.getByTestId('message-row').click();
-    await expect(page.getByTestId('message-row')).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(await violationsOfApp(page)).toEqual([]);
     await search.focus();
     expect(await violationsOfApp(page)).toEqual([]);
     await control(page, 'showDeleted').uncheck();
@@ -413,11 +439,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
     support,
   }) => {
     test.skip(support.project !== 'chromium', SKIP_REASON.axeOnce);
-    await page.emulateMedia({ colorScheme });
     await page.setViewportSize({ width: 390, height: 844 });
-    await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-    await openMessage(page, READER_SUBJECTS.html);
-    await expect(page.getByTestId('message-body')).toBeVisible();
+    await openArchiveView(page, appUrl, colorScheme);
     expect(await violationsOfApp(page)).toEqual([]);
 
     await page.getByRole('button', { name: 'Messages', exact: true }).click();

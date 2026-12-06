@@ -1,0 +1,31 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: complete one
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <complete-one@example.org>
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: cut attachment
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <cut-attachment@example.org>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="outer"
+
+--outer
+Content-Type: text/plain; charset=utf-8
+
+cutalpha text before the cut
+--outer
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="report.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVH

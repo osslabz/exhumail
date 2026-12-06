@@ -154,6 +154,8 @@ const expectations: Record<
   },
   'nul-in-body': { count: 1 },
   'eof-without-newline': { count: 2 },
+  'truncated-attachment': { count: 2 },
+  'truncated-headers': { count: 2 },
   'large-message': {
     count: 1,
     check: ({ parsed }) => {

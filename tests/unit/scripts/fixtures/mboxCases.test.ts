@@ -137,6 +137,8 @@ describe('MBOX_CASES', () => {
       'missing-message-id',
       'nul-in-body',
       'eof-without-newline',
+      'truncated-attachment',
+      'truncated-headers',
       'empty/Inbox',
       'empty/Inbox.msf',
     ]);
@@ -163,6 +165,8 @@ describe('MBOX_CASES', () => {
     ['missing-message-id', 1],
     ['nul-in-body', 1],
     ['eof-without-newline', 2],
+    ['truncated-attachment', 2],
+    ['truncated-headers', 2],
   ])(
     '%s holds %i messages and no body line that looks like a separator',
     (path, count) => {
@@ -194,6 +198,21 @@ describe('MBOX_CASES', () => {
     expect(
       text(bytesOf('eof-without-newline')).endsWith('From: a@example.org'),
     ).toBe(true);
+  });
+
+  it('ends truncated-attachment inside a base64 line, before the closing boundary', () => {
+    const content = text(bytesOf('truncated-attachment'));
+    expect(content).toContain('filename="report.pdf"');
+    expect(content).not.toContain('--outer--');
+    const lastLine = content.slice(content.lastIndexOf('\n') + 1);
+    expect(lastLine).toMatch(/^[A-Za-z0-9+/]+$/);
+    expect(lastLine.length % 4).not.toBe(0);
+  });
+
+  it('ends truncated-headers inside the header line after the subject', () => {
+    const lines = text(bytesOf('truncated-headers')).split('\n');
+    expect(lines.at(-2)).toBe('Subject: cut headers');
+    expect(lines.at(-1)).toMatch(/^Date: \S/);
   });
 
   it('writes a NUL byte in nul-in-body', () => {

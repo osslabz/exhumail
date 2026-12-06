@@ -1,0 +1,16 @@
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>, carol@example.org
+Cc: Team: dave@example.org, Eve <eve@example.org>;
+Subject: complete two
+Date: Mon, 14 Aug 2017 11:23:45 +0200
+Message-ID: <complete-two@example.org>
+
+Hello Bob,
+see attached.
+
+From - Mon Aug 14 11:23:45 2017
+From: Alice Example <alice@example.org>
+To: Bob <bob@example.org>
+Subject: cut headers
+Date: Mon, 14 Aug

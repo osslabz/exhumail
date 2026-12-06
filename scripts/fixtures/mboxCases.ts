@@ -593,6 +593,60 @@ function statusMessage(subject: string, status: string | null): Uint8Array {
   });
 }
 
+/** A whole message, then one the file ends in, as an interrupted copy leaves it. */
+function cutOffMbox(
+  completeSubject: string,
+  cutMessage: Uint8Array,
+): Uint8Array {
+  return rawMboxFile([
+    {
+      separator: SEPARATORS.dash,
+      message: plainMessage({ subject: completeSubject, eol: 'lf' }),
+    },
+    {
+      separator: SEPARATORS.dash,
+      message: cutMessage,
+      endsWithBlankLine: false,
+    },
+  ]);
+}
+
+function cutAttachmentMessage(): Uint8Array {
+  const pdfBase64 = Buffer.from(
+    '%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n',
+  ).toString('base64');
+  return plainMessage({
+    subject: 'cut attachment',
+    eol: 'lf',
+    extraHeaders: [
+      'MIME-Version: 1.0',
+      'Content-Type: multipart/mixed; boundary="outer"',
+    ],
+    body: [
+      '--outer',
+      ...plainPart('cutalpha text before the cut'),
+      '--outer',
+      'Content-Type: application/pdf',
+      'Content-Disposition: attachment; filename="report.pdf"',
+      'Content-Transfer-Encoding: base64',
+      '',
+      pdfBase64.slice(0, 30),
+    ],
+  }).subarray(0, -1);
+}
+
+function cutHeadersMessage(): Uint8Array {
+  return messageBytes(
+    [
+      'From: Alice Example <alice@example.org>',
+      'To: Bob <bob@example.org>',
+      'Subject: cut headers',
+      'Date: Mon, 14 Aug',
+    ],
+    'lf',
+  ).subarray(0, -1);
+}
+
 const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
   [
     'separator-dash-date',
@@ -799,6 +853,8 @@ const mboxCases: ReadonlyArray<readonly [string, Uint8Array]> = [
       },
     ]),
   ],
+  ['truncated-attachment', cutOffMbox('complete one', cutAttachmentMessage())],
+  ['truncated-headers', cutOffMbox('complete two', cutHeadersMessage())],
   ['empty/Inbox', new Uint8Array(0)],
   ['empty/Inbox.msf', MORK_HEADER],
 ];

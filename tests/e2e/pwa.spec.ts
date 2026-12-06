@@ -80,7 +80,7 @@ test('caches app files only', async ({ page, context, appUrl }) => {
   await becomeControlled(page, appUrl);
   await indexReaderCases(page);
   await openMessage(page, READER_SUBJECTS.html);
-  await page.getByTestId('load-remote').click();
+  await control(page, 'loadRemoteImages').click();
   await expect.poll(() => remote.count('/pixel.png')).toBe(1);
 
   const cached = await page.evaluate(async () => {

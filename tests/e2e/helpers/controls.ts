@@ -44,6 +44,9 @@ export const CONTROLS = {
   sortSubjectAToZ: { role: 'button', name: 'Subject, sort A to Z' },
   sortSubjectZToA: { role: 'button', name: 'Subject, sort Z to A' },
   sortRelevance: { role: 'button', name: 'Relevance' },
+  toggleSource: { role: 'button', name: 'Source' },
+  downloadEml: { role: 'button', name: 'Download message' },
+  loadRemoteImages: { role: 'button', name: 'Load remote images' },
 } as const satisfies Record<string, { role: ControlRole; name: string }>;
 
 export type ControlName = keyof typeof CONTROLS;

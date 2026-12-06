@@ -227,10 +227,7 @@ test('ignores the second click of a double-click that opened a message', async (
   await openReaderCases(page, appUrl);
   const row = rowBySubject(page, 'Plain text note');
   await row.click();
-  const link = await boxOf(
-    page.getByTestId('download-eml'),
-    'the download eml',
-  );
+  const link = await boxOf(control(page, 'downloadEml'), 'the download eml');
   await back(page, 'Messages').click();
   const rowBox = await boxOf(row, 'the row');
   const top = Math.max(link.y, rowBox.y);
@@ -247,7 +244,7 @@ test('ignores the second click of a double-click that opened a message', async (
   );
   // Downloads arrive in order, so once this one is in, any the double-click started would be too.
   const ownDownload = page.waitForEvent('download');
-  await page.getByTestId('download-eml').click();
+  await control(page, 'downloadEml').click();
   await ownDownload;
   expect(downloads).toBe(1);
 });

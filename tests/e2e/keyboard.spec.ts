@@ -114,9 +114,9 @@ for (const key of ['Escape', 'ArrowDown']) {
   });
 }
 
-for (const [place, testId] of [
-  ['a control of the message', 'toggle-source'],
-  ['the reading pane', 'reader-pane'],
+for (const [place, target] of [
+  ['a control of the message', (page: Page) => control(page, 'toggleSource')],
+  ['the reading pane', (page: Page) => page.getByTestId('reader-pane')],
 ] as const) {
   test(`moves focus from ${place} to the empty list when a search clears the message`, async ({
     page,
@@ -135,7 +135,7 @@ for (const [place, testId] of [
     await searchInput(page).focus();
     await page.keyboard.type('zzzz');
     // Timers are held, so the search runs only once focus is in the reader.
-    await page.getByTestId(testId).focus();
+    await target(page).focus();
     await page.clock.resume();
 
     await expect(page.getByTestId('message-count')).toHaveText('No messages');
@@ -228,13 +228,13 @@ test('moves focus from a control of the message to the reading pane with j and k
   await rowAt(page, 0).click();
   await expectSubject(page, 'Shared message');
 
-  await page.getByTestId('toggle-source').focus();
+  await control(page, 'toggleSource').focus();
   await page.keyboard.press('j');
   await expect(rowAt(page, 1)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Plain text note');
   await expect(page.getByTestId('reader-pane')).toBeFocused();
 
-  await page.getByTestId('toggle-source').focus();
+  await control(page, 'toggleSource').focus();
   await page.keyboard.press('k');
   await expect(rowAt(page, 0)).toHaveAttribute('aria-selected', 'true');
   await expectSubject(page, 'Shared message');

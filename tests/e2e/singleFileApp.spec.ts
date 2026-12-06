@@ -51,7 +51,7 @@ test('indexes, searches, reads and exports from disk', async ({
   );
 
   const downloading = page.waitForEvent('download');
-  await page.getByTestId('download-eml').click();
+  await control(page, 'downloadEml').click();
   const download = await downloading;
   expect(download.suggestedFilename()).toBe(
     browserName === 'webkit' ? 'Plain_text_note.eml' : 'Plain text note.eml',

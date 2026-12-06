@@ -429,7 +429,7 @@ async function viewSource(
   sampling: Sampling,
   noteError: (outcome: ReaderOutcome) => void,
 ): Promise<void> {
-  const toggle = page.getByTestId('toggle-source');
+  const toggle = control(page, 'toggleSource');
   await toggle.click();
   const pressed = await expect(toggle)
     .toHaveAttribute('aria-pressed', 'true', { timeout: BOUNDED_MS })

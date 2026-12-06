@@ -15,6 +15,7 @@ import { expect, test } from './helpers/fixtures';
 import { writeProblemArchive } from './helpers/generatedArchives';
 import { rowBySubject } from './helpers/messageList';
 import { boxOf } from './helpers/boxes';
+import { control } from './helpers/controls';
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -49,7 +50,7 @@ async function downloadMessage(
   page: Page,
 ): Promise<{ download: Download; bytes: Buffer }> {
   const downloading = page.waitForEvent('download');
-  await page.getByTestId('download-eml').click();
+  await control(page, 'downloadEml').click();
   const download = await downloading;
   return { download, bytes: readFileSync(await download.path()) };
 }
@@ -70,7 +71,7 @@ test('downloads the open message as eml', async ({
 
   const { download, bytes } = await downloadMessage(page);
 
-  await expect(page.getByTestId('download-eml')).toHaveRole('button');
+  await expect(control(page, 'downloadEml')).toHaveRole('button');
   // WebKit replaces spaces in the suggested name.
   expect(download.suggestedFilename()).toBe(
     browserName === 'webkit' ? 'Plain_text_note.eml' : 'Plain text note.eml',
@@ -118,7 +119,7 @@ test('offers the download for a message that failed to parse', async ({
   await rowBySubject(page, '(no subject)').click();
   await expect(page.getByTestId('reader-error')).toBeVisible();
 
-  await expect(page.getByTestId('download-eml')).toHaveCount(1);
+  await expect(control(page, 'downloadEml')).toHaveCount(1);
   const { download, bytes } = await downloadMessage(page);
 
   expect(download.suggestedFilename()).toBe('message.eml');
@@ -132,11 +133,11 @@ test('sits left of the Source button', async ({ page, appUrl }) => {
   await openViaInput(page, FIXTURE_DIRS.readerCases);
   await waitForIndex(page);
   await rowBySubject(page, 'Plain text note').click();
-  await expect(page.getByTestId('download-eml')).toBeVisible();
+  await expect(control(page, 'downloadEml')).toBeVisible();
 
-  const linkBox = await boxOf(page.getByTestId('download-eml'), 'the eml link');
+  const linkBox = await boxOf(control(page, 'downloadEml'), 'the eml link');
   const toggleBox = await boxOf(
-    page.getByTestId('toggle-source'),
+    control(page, 'toggleSource'),
     'the source toggle',
   );
 

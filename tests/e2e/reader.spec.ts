@@ -183,8 +183,8 @@ test('blocks remote images until the user loads them for this message', async ({
     'Remote images in this message are blocked.',
   );
 
-  await page.getByTestId('load-remote').click();
-  await expect(page.getByTestId('load-remote')).toHaveCount(0);
+  await control(page, 'loadRemoteImages').click();
+  await expect(control(page, 'loadRemoteImages')).toHaveCount(0);
   await expect(page.getByTestId('remote-banner')).toHaveCount(0);
   await expect(page.getByTestId('remote-announcement')).toBeEmpty();
   await expect
@@ -213,7 +213,7 @@ test('blocks remote images until the user loads them for this message', async ({
     BLOCKED_IMAGE_ATTRIBUTE,
     '',
   );
-  await expect(page.getByTestId('load-remote')).toBeVisible();
+  await expect(control(page, 'loadRemoteImages')).toBeVisible();
   expect(remote.count('/pixel.png')).toBe(1);
   expect(await violations()).toEqual([]);
 });
@@ -226,7 +226,7 @@ test('keeps focus in the reader after loading remote images', async ({
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'HTML showcase');
 
-  await page.getByRole('button', { name: 'Load remote images' }).focus();
+  await control(page, 'loadRemoteImages').focus();
   await page.keyboard.press('Enter');
 
   await expect(page.getByTestId('reader-pane')).toBeFocused();
@@ -387,7 +387,7 @@ test('shows the raw source', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
   await openMessage(page, 'Plain text note');
 
-  const toggle = page.getByTestId('toggle-source');
+  const toggle = control(page, 'toggleSource');
   await expect(toggle).toHaveText('Source');
   await toggle.click();
   await expect(toggle).toHaveText('Source');
@@ -429,7 +429,7 @@ test('drops a Source press made before the selected message shows', async ({
     'data-message-id',
     rowId ?? '',
   );
-  await expect(page.getByTestId('toggle-source')).toHaveAttribute(
+  await expect(control(page, 'toggleSource')).toHaveAttribute(
     'aria-pressed',
     'false',
   );
@@ -551,10 +551,11 @@ test("names a deleted copy's folder without linking to it", async ({
   await expect(
     page.getByTestId('message-location').filter({ hasText: / \(deleted\)$/ }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: / \(deleted\)$/ })).toHaveCount(
-    0,
-  );
-  await expect(page.getByRole('button', { name: /Inbox$/ })).toBeVisible();
+  const locations = page.getByTestId('message-locations');
+  await expect(
+    locations.getByRole('button', { name: / \(deleted\)$/ }),
+  ).toHaveCount(0);
+  await expect(locations.getByRole('button', { name: /Inbox$/ })).toBeVisible();
   await folderRow(page, 'Old').click();
   await expect(page.getByTestId('search-scope')).toHaveText('Old');
   await expect(control(page, 'showDeleted')).not.toBeChecked();
@@ -599,7 +600,7 @@ test('shows attachments in a bar above the body', async ({ page, appUrl }) => {
     'the attachment link',
   );
   const toggle = await boxOf(
-    page.getByTestId('toggle-source'),
+    control(page, 'toggleSource'),
     'the source toggle',
   );
   const body = await boxOf(
@@ -620,11 +621,11 @@ test('tabs through the attachments, the download, Source, then the remote images
 
   await page.getByTestId('attachment-link').focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByTestId('download-eml')).toBeFocused();
+  await expect(control(page, 'downloadEml')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByTestId('toggle-source')).toBeFocused();
+  await expect(control(page, 'toggleSource')).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByTestId('load-remote')).toBeFocused();
+  await expect(control(page, 'loadRemoteImages')).toBeFocused();
 });
 
 test('the reading pane is a focusable region', async ({ page, appUrl }) => {
@@ -783,7 +784,7 @@ test.describe('generated archives', () => {
     await expect(image('cell')).toHaveCSS('display', 'block');
     expect(remote.count('/banner.png')).toBe(0);
 
-    await page.getByTestId('load-remote').click();
+    await control(page, 'loadRemoteImages').click();
     for (const id of blocked) {
       await expect
         .poll(() =>
@@ -810,7 +811,7 @@ test.describe('generated archives', () => {
       'Exhumail could not parse this message.',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
-    await page.getByTestId('toggle-source').click();
+    await control(page, 'toggleSource').click();
     await expect(page.getByTestId('message-source')).toContainText('X-Pad: ');
   });
 
@@ -830,7 +831,7 @@ test.describe('generated archives', () => {
 
     await rowBySubject(page, '(no subject)').click();
     await expect(page.getByTestId('reader-error')).toBeVisible();
-    await page.getByTestId('toggle-source').click();
+    await control(page, 'toggleSource').click();
     const source = page.getByTestId('message-source');
     await expect(source).toContainText('X-Pad: ');
     await expect(source).toHaveCSS('white-space', 'pre');
@@ -857,7 +858,7 @@ test.describe('generated archives', () => {
       { timeout: HUGE_MESSAGE_TIMEOUT_MS },
     );
 
-    await page.getByTestId('toggle-source').click();
+    await control(page, 'toggleSource').click();
     await expect(page.getByTestId('source-truncated')).toHaveText(
       /^Showing the first 5\.0 MB of 6\.\d MB\.$/,
       { timeout: HUGE_MESSAGE_TIMEOUT_MS },
@@ -882,7 +883,7 @@ test.describe('generated archives', () => {
 
     await expect(frame(page).locator('#copy')).toBeVisible();
     await expect(page.getByTestId('remote-banner')).toHaveCount(0);
-    await expect(page.getByTestId('load-remote')).toHaveCount(0);
+    await expect(control(page, 'loadRemoteImages')).toHaveCount(0);
     expect(remote.count('/import.css')).toBe(0);
     expect(remote.count('/bg.png')).toBe(0);
   });
@@ -1094,7 +1095,7 @@ test.describe('after the mailbox changed', () => {
       )) ?? '',
     );
     await expect(page.getByTestId('header-subject')).toHaveCount(0);
-    await expect(page.getByTestId('download-eml')).toHaveCount(0);
+    await expect(control(page, 'downloadEml')).toHaveCount(0);
     await control(page, 'reindex').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'HTML showcase',

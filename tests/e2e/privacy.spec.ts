@@ -73,7 +73,7 @@ test.describe('over http', () => {
     await expect
       .poll(() => body.locator(':root').evaluate(() => document.readyState))
       .toBe('complete');
-    await expect(page.getByTestId('load-remote')).toBeVisible();
+    await expect(control(page, 'loadRemoteImages')).toBeVisible();
     await rowBySubject(page, 'Plain text note').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
       'Plain text note',
@@ -134,7 +134,7 @@ test.describe('with a picked folder', () => {
       'report.pdf',
     );
     const downloadingMessage = page.waitForEvent('download');
-    await page.getByTestId('download-eml').click();
+    await control(page, 'downloadEml').click();
     expect((await downloadingMessage).suggestedFilename()).toBe(
       'HTML showcase.eml',
     );

@@ -3,7 +3,7 @@ import type { IndexProgress } from '../core/index/types';
 
 export type PageProgress = Comlink.Remote<(progress: IndexProgress) => void>;
 
-/** Hands run progress to the page; a report the page cannot take never fails the run. */
+/** Hands run progress to the page. */
 export function relayProgress(
   page: PageProgress,
 ): (progress: IndexProgress) => void {

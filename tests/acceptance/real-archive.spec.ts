@@ -209,7 +209,7 @@ function compareWithOracle(
   };
 }
 
-// The counts from before the run carry the same mark and reload after `Index complete.`, so a mismatch must outlast BOUNDED_MS.
+// The mark says which counts the dialog holds; a mismatch must still last BOUNDED_MS to count.
 async function readFolderCounts(
   page: Page,
   deleted: DeletedMessages,
@@ -755,7 +755,7 @@ declare global {
   }
 }
 
-// Every progress report names a mailbox the run reads, however briefly it shows. The status texts prove the observer was alive.
+// Every progress report names a mailbox the run reads. The status texts prove the observer was alive.
 const recordIndexProgress = () => {
   window.progressTexts = [];
   window.statusTexts = [];

@@ -1,4 +1,4 @@
-// Independent of the app: its own copy of the detection, separator, folder and identity rules, so a disagreement is a finding.
+// Independent of the app: its own detection, separator, folder and identity rules, so a disagreement is a finding.
 import { createHash } from 'node:crypto';
 import { open, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -96,7 +96,7 @@ function isBookkeepingField(line: string): boolean {
   );
 }
 
-/** `lines` are latin1 text without their LF. Copies differ only in bookkeeping headers, line ends and trailing white space. */
+/** `lines` are latin1 without their LF. Copies differ only in bookkeeping headers, line ends and trailing blanks. */
 function identityOf(lines: readonly string[]): string {
   const kept: string[] = [];
   let inHeaders = true;

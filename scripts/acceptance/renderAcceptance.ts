@@ -9,7 +9,7 @@ export interface AcceptanceResult {
   browser: string;
   mailboxes: { app: number; oracle: number };
   folders: number;
-  /** Index details against the oracle per folder: `app` and `oracle` are the folders each side lists, the rest sum the readings with deleted messages hidden and shown. */
+  /** `app` and `oracle` count the folders each side lists; the rest sum both readings, deleted hidden and shown. */
   folderCounts: {
     app: number;
     oracle: number;
@@ -17,7 +17,7 @@ export interface AcceptanceResult {
     mismatched: number;
     withoutOracle: number;
   };
-  /** Distinct messages with deleted ones hidden and shown; the oracle has none where a base it cannot follow may hold more. */
+  /** Distinct messages, deleted hidden and shown; the oracle has none while a base it cannot follow exists. */
   messages: { app: MessageTotals; oracle: MessageTotals | null };
   problems: Record<string, number>;
   sample: {

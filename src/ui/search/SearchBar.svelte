@@ -52,6 +52,11 @@
   const emitLater = debounce(emit, SEARCH_DEBOUNCE_MS);
   onDestroy(() => emitLater.cancel());
 
+  function searchNow() {
+    emitLater.cancel();
+    emit(text);
+  }
+
   // A query set from elsewhere replaces what was typed.
   $effect(() => {
     if (query !== lastEmitted) {
@@ -94,8 +99,7 @@
 
   function searchFromOptions() {
     optionsOpen = false;
-    emitLater.cancel();
-    emit(text);
+    searchNow();
     onFocusList();
   }
 
@@ -136,8 +140,7 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    emitLater.cancel();
-    emit(text);
+    searchNow();
   }
 </script>
 

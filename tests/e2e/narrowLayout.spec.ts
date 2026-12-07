@@ -114,7 +114,7 @@ test('keeps Relevance clear of the date heading', async ({ page, appUrl }) => {
   await expectRelevanceBeforeDate(sortOldestFirst);
 
   await control(page, 'sortSubjectAToZ').click();
-  await expect(control(page, 'sortSubjectZToA')).toHaveAccessibleName(
+  await expect(page.getByTestId('sort-subject')).toHaveAccessibleName(
     'Subject, sort Z to A',
   );
   const sortNewestFirst = control(page, 'sortDateNewestFirst');

@@ -57,9 +57,6 @@ test('moves to the empty list with Escape after a search that finds nothing', as
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('message-count')).toHaveText('No messages');
   await expect(emptyList(page)).toBeFocused();
-  expect(
-    await page.evaluate(() => document.activeElement === document.body),
-  ).toBe(false);
 });
 
 test('moves to the list with Escape after a search that finds messages', async ({

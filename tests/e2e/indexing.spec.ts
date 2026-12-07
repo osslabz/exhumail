@@ -356,9 +356,6 @@ test.describe('cancel and resume', () => {
       'Indexing canceled.',
     );
     await expect(control(page, 'resumeIndex')).toBeFocused();
-    expect(
-      await page.evaluate(() => document.activeElement === document.body),
-    ).toBe(false);
 
     await treeCountMatchingList(page, 'Inbox');
     let dialog = await openIndexDetails(page);

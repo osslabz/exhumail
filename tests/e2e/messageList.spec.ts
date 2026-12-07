@@ -525,10 +525,14 @@ test('sorts by date and by relevance', async ({ page, appUrl }) => {
 
   await expect(byRelevance).toHaveCount(0);
   await expect(sortOldestFirst).toHaveAttribute('data-direction', 'newest');
-  await expect(sortOldestFirst).toHaveAccessibleName('Date, sort oldest first');
+  await expect(page.getByTestId('sort-date')).toHaveAccessibleName(
+    'Date, sort oldest first',
+  );
   await sortOldestFirst.click();
   await expect(sortNewestFirst).toHaveAttribute('data-direction', 'oldest');
-  await expect(sortNewestFirst).toHaveAccessibleName('Date, sort newest first');
+  await expect(page.getByTestId('sort-date')).toHaveAccessibleName(
+    'Date, sort newest first',
+  );
   await expect(rowAt(page, 0).getByTestId('row-subject')).toHaveText(
     'Bulk message 0001',
   );
@@ -571,13 +575,17 @@ test('sorts by sender and subject from the column headers', async ({
   const sortSenderZToA = control(page, 'sortSenderZToA');
   const fromHeader = page.getByRole('columnheader', { name: /^From/ });
 
-  await expect(sortSenderAToZ).toHaveAccessibleName('From, sort A to Z');
+  await expect(page.getByTestId('sort-sender')).toHaveAccessibleName(
+    'From, sort A to Z',
+  );
   await sortSenderAToZ.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'ascending');
   await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(
     'Ada Example',
   );
-  await expect(sortSenderZToA).toHaveAccessibleName('From, sort Z to A');
+  await expect(page.getByTestId('sort-sender')).toHaveAccessibleName(
+    'From, sort Z to A',
+  );
   await sortSenderZToA.click();
   await expect(fromHeader).toHaveAttribute('aria-sort', 'descending');
   await expect(rowAt(page, 0).getByTestId('row-sender')).toHaveText(

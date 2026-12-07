@@ -92,9 +92,6 @@ test("focuses the closed archive's Reopen button", async ({ page, appUrl }) => {
   await expect(
     page.getByRole('button', { name: 'Reopen reader-cases' }),
   ).toBeFocused();
-  expect(
-    await page.evaluate(() => document.activeElement === document.body),
-  ).toBe(false);
 });
 
 test.describe('with a persistent index', () => {

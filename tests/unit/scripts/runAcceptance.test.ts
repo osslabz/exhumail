@@ -38,6 +38,7 @@ beforeEach(() => {
   writeFileSync(join(bin, 'playwright'), FAKE_PLAYWRIGHT);
   chmodSync(join(bin, 'playwright'), 0o755);
   mkdirSync(join(dir, 'test-results'));
+  mkdirSync(join(dir, 'playwright-report'));
 });
 
 function fakePid(): number | undefined {
@@ -102,6 +103,7 @@ describe('run-acceptance', () => {
       expect(await exit).toBe(130);
       expect(readFileSync(join(dir, 'signal'), 'utf8')).toBe('SIGINT');
       expect(existsSync(join(dir, 'test-results'))).toBe(false);
+      expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
     },
   );
 

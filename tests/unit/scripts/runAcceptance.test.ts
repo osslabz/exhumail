@@ -27,7 +27,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) {
   });
 }
 if (process.env.FAKE_EXIT_CODE) {
-  console.log('fake output');
+  console.log(process.argv.slice(2).join(' '));
   process.exit(Number(process.env.FAKE_EXIT_CODE));
 }
 writeFileSync('pids', process.pid + ' ' + process.ppid);
@@ -43,9 +43,16 @@ beforeEach(() => {
   mkdirSync(bin);
   writeFileSync(join(bin, 'playwright'), FAKE_PLAYWRIGHT);
   chmodSync(join(bin, 'playwright'), 0o755);
-  mkdirSync(join(dir, 'test-results'));
+  mkdirSync(join(dir, 'test-results', 'acceptance'), { recursive: true });
+  mkdirSync(join(dir, 'test-results', 'bench'));
   mkdirSync(join(dir, 'playwright-report'));
 });
+
+// What the run writes goes; what other runs left in test-results/ stays.
+const cleanedUp = () =>
+  !existsSync(join(dir, 'test-results', 'acceptance')) &&
+  !existsSync(join(dir, 'playwright-report')) &&
+  existsSync(join(dir, 'test-results', 'bench'));
 
 /** The fake and the supervisor that started it, once the fake runs. */
 function fakeAndSupervisor(): number[] {
@@ -118,7 +125,7 @@ const CASES = [
 ] as [NodeJS.Signals, 'runner' | 'process group' | 'supervisor'][];
 
 describe('run-acceptance', () => {
-  it('passes on Playwright output and exit code, then cleans up', async () => {
+  it('passes on Playwright output and exit code, then cleans up its own output', async () => {
     const child = spawnRunner({ FAKE_EXIT_CODE: '3' });
     let output = '';
     child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
@@ -127,9 +134,10 @@ describe('run-acceptance', () => {
     const code = await new Promise((resolve) => child.once('close', resolve));
 
     expect(code).toBe(3);
-    expect(output).toBe('fake output\n');
-    expect(existsSync(join(dir, 'test-results'))).toBe(false);
-    expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
+    expect(output).toBe(
+      'test --project=acceptance --output=test-results/acceptance\n',
+    );
+    expect(cleanedUp()).toBe(true);
   });
 
   it('starts from a checkout whose path needs percent-encoding in a URL', async () => {
@@ -161,11 +169,7 @@ describe('run-acceptance', () => {
       process.kill(targets[target], signal);
 
       await until(
-        () =>
-          !existsSync(join(dir, 'test-results')) &&
-          !existsSync(join(dir, 'playwright-report')) &&
-          !isRunning(fake) &&
-          !isRunning(supervisor),
+        () => cleanedUp() && !isRunning(fake) && !isRunning(supervisor),
       );
       expect(readFileSync(join(dir, 'signal'), 'utf8')).toBe('SIGINT');
       expect(await exit).toBe(signal === 'SIGKILL' ? null : 130);

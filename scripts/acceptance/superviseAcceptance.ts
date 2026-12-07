@@ -1,13 +1,20 @@
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 
+// Its own folder, so Playwright's clearing at the start and ours at the end spare the bench and probe results beside it.
+const OUTPUT_DIR = 'test-results/acceptance';
 // The browser profile, Playwright's error context and any HTML report hold the archive's message text, so they go whatever the outcome.
-const OUTPUT_DIRS = ['test-results', 'playwright-report'];
+const OUTPUT_DIRS = [OUTPUT_DIR, 'playwright-report'];
 
 // Piped, so a reader that died with the runner fails these writes instead of crashing Playwright before its teardown.
 const playwright = spawn(
   'playwright',
-  ['test', '--project=acceptance', ...process.argv.slice(2)],
+  [
+    'test',
+    '--project=acceptance',
+    `--output=${OUTPUT_DIR}`,
+    ...process.argv.slice(2),
+  ],
   { stdio: ['ignore', 'pipe', 'pipe'] },
 );
 for (const stream of [process.stdout, process.stderr]) {

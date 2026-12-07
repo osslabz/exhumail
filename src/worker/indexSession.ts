@@ -369,7 +369,7 @@ export class IndexSession {
     }
     this.folderIsFresh = false;
     const abort = new AbortController();
-    let markSettled!: () => void;
+    let markSettled = () => {};
     const settled = new Promise<void>((resolve) => (markSettled = resolve));
     this.running = { abort, settled };
     this.forgetHitList();

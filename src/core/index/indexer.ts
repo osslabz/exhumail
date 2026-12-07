@@ -50,7 +50,7 @@ export interface IndexRunOptions {
   onProgress?: (progress: IndexProgress) => void;
   batchSize?: number;
   chunkSize?: number;
-  /** Without it, every stored source that is not among the sources counts as removed. */
+  /** Without it, every stored mailbox that is not among the mailboxes counts as removed. */
   walk?: TreeWalk;
 }
 
@@ -75,7 +75,7 @@ function emptyReport(path: string, outcome: MailboxOutcome): MailboxReport {
   };
 }
 
-/** A stored source the walk could not rule out: it is tried again and fails, so its data stays. */
+/** A stored mailbox the walk could not rule out: it is tried again and fails, so its data stays. */
 function unverifiedMailboxFile(
   row: StoredMailbox,
   walk: TreeWalk,
@@ -87,21 +87,21 @@ function unverifiedMailboxFile(
     path: row.path,
     format: row.format,
     folderPath: row.folderPath,
-    // Never equals a stored size, so the source is never taken as unchanged.
+    // Never equals a stored size, so the mailbox is never taken as unchanged.
     size: -1,
     lastModified: row.mtime,
     blob: () => Promise.reject(new Error(reason)),
   };
 }
 
-/** The sources to index and the stored paths to remove, as decided by the tree walk. */
+/** The mailboxes to index and the stored paths to remove, as decided by the tree walk. */
 function reconcileStored(
-  sources: readonly MailboxFile[],
+  mailboxes: readonly MailboxFile[],
   stored: readonly StoredMailbox[],
   walk?: TreeWalk,
 ): { mailboxes: MailboxFile[]; removed: StoredMailbox[] } {
-  const present = new Set(sources.map(({ path }) => path));
-  const all = [...sources];
+  const present = new Set(mailboxes.map(({ path }) => path));
+  const all = [...mailboxes];
   const removed: StoredMailbox[] = [];
   for (const row of stored) {
     if (present.has(row.path)) continue;
@@ -114,11 +114,11 @@ function reconcileStored(
   return { mailboxes: all, removed };
 }
 
-function isUnchanged(source: MailboxFile, stored: StoredMailbox): boolean {
+function isUnchanged(mailbox: MailboxFile, stored: StoredMailbox): boolean {
   return (
     stored.indexedComplete &&
-    stored.size === source.size &&
-    stored.mtime === source.lastModified
+    stored.size === mailbox.size &&
+    stored.mtime === mailbox.lastModified
   );
 }
 
@@ -326,7 +326,7 @@ class MailboxIndexing {
 
   async run(): Promise<MailboxReport> {
     const { deps, tracker } = this.context;
-    // An unverified source has size -1 and reads nothing.
+    // An unverified mailbox has size -1 and reads nothing.
     tracker.startMailbox(
       this.mailbox,
       Math.max(this.mailbox.size, 0),
@@ -344,12 +344,12 @@ class MailboxIndexing {
     return this.report;
   }
 
-  // An existing source keeps its data and stored state; a new one gets a row to hang the issue on.
+  // An existing mailbox keeps its data and stored state; a new one gets a row to hang the issue on.
   private keepSource(): number {
     return this.existing?.id ?? this.context.store.prepareSource(this.mailbox);
   }
 
-  // The blob comes first: a source that cannot be opened keeps its stored data.
+  // The blob comes first: a mailbox that cannot be opened keeps its stored data.
   private async open(reader: MailboxReader): Promise<void> {
     let blob: ByteSource;
     try {
@@ -453,7 +453,7 @@ class MailboxIndexing {
 }
 
 export async function indexArchive(
-  sources: readonly MailboxFile[],
+  mailboxes: readonly MailboxFile[],
   deps: IndexerDeps,
   options: IndexRunOptions = {},
 ): Promise<IndexRunSummary> {
@@ -464,35 +464,35 @@ export async function indexArchive(
   try {
     const stored = new Map(store.listSources().map((row) => [row.path, row]));
     const reconciled = reconcileStored(
-      sources,
+      mailboxes,
       [...stored.values()],
       options.walk,
     );
     const ordered = [...reconciled.mailboxes].sort(byPath);
-    const toRead = ordered.filter((source) => {
-      const row = stored.get(source.path);
-      const unchanged = row !== undefined && isUnchanged(source, row);
+    const toRead = ordered.filter((mailbox) => {
+      const row = stored.get(mailbox.path);
+      const unchanged = row !== undefined && isUnchanged(mailbox, row);
       if (unchanged) {
         store.deleteIssues(row.id, 'read-error');
-        reports.push(emptyReport(source.path, 'unchanged'));
+        reports.push(emptyReport(mailbox.path, 'unchanged'));
       }
       return !unchanged;
     });
     const tracker = new ProgressTracker(
-      // An unverified source has size -1 and reads nothing.
+      // An unverified mailbox has size -1 and reads nothing.
       toRead.reduce((sum, { size }) => sum + Math.max(size, 0), 0),
       toRead.length,
       archiveAtStart(ordered, stored, ordered.length - toRead.length),
       options.onProgress,
     );
-    for (const source of toRead) {
+    for (const mailbox of toRead) {
       if (options.signal?.aborted) {
         status = 'canceled';
         break;
       }
       const report = await new MailboxIndexing(
-        source,
-        stored.get(source.path),
+        mailbox,
+        stored.get(mailbox.path),
         {
           store,
           deps,

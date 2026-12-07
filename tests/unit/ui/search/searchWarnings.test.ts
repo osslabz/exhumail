@@ -13,6 +13,7 @@ describe('search warnings', () => {
       'invalid-value': 'Unknown value',
       'unsearchable-term': 'Needs a letter, a digit or three symbols',
       'unmatched-parenthesis': 'Unmatched parenthesis',
+      'balanced-parentheses': 'Parentheses do not group terms',
       'unknown-folder': 'No such folder',
     };
     for (const [kind, label] of Object.entries(labels)) {
@@ -26,6 +27,9 @@ describe('search warnings', () => {
     expect(
       describeQueryWarning({ kind: 'unmatched-parenthesis', token: '(' }),
     ).toBe('Unmatched parenthesis: (');
+    expect(
+      describeQueryWarning({ kind: 'balanced-parentheses', token: '()' }),
+    ).toBe('Parentheses do not group terms: ()');
     expect(
       describeQueryWarning({ kind: 'unknown-folder', token: 'nowhere' }),
     ).toBe('No such folder: nowhere');

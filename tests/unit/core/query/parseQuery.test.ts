@@ -202,11 +202,24 @@ describe('parseQuery', () => {
     const close = w('unmatched-parenthesis', ')');
     expect(parseQuery('(a').warnings).toEqual([open]);
     expect(parseQuery('a)').warnings).toEqual([close]);
-    expect(parseQuery('((a)').warnings).toEqual([open]);
     expect(parseQuery(')a(').warnings).toEqual([close, open]);
-    expect(parseQuery('x (a OR b)').warnings).toEqual([]);
     expect(parseQuery('subject:"(draft"').warnings).toEqual([]);
     expect(parseQuery('(a').ast).toEqual({ clauses: [[t('(a')]] });
+  });
+
+  it('warns that balanced parentheses do not group terms', () => {
+    const balanced = w('balanced-parentheses', '()');
+    expect(parseQuery('(a b) OR c').warnings).toEqual([balanced]);
+    expect(parseQuery('x (a OR b)').warnings).toEqual([balanced]);
+    expect(parseQuery('f(x)').warnings).toEqual([balanced]);
+    expect(parseQuery('((a)').warnings).toEqual([
+      w('unmatched-parenthesis', '('),
+      balanced,
+    ]);
+    expect(parseQuery('subject:"(a b)"').warnings).toEqual([]);
+    expect(parseQuery('(a b) OR c').ast).toEqual({
+      clauses: [[t('(a')], [t('b)'), t('c')]],
+    });
   });
 
   it('parses 50 000 terms in linear time', () => {

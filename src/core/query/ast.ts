@@ -33,6 +33,7 @@ export type QueryWarningKind =
   | 'invalid-value'
   | 'unsearchable-term'
   | 'unmatched-parenthesis'
+  | 'balanced-parentheses'
   | 'unknown-folder';
 
 export interface QueryWarning {

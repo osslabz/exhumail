@@ -54,7 +54,12 @@ describe('query properties', () => {
   it('printed ASTs parse back unchanged', () => {
     fc.assert(
       fc.property(queryAstArbitrary, (ast) => {
-        expect(parseQuery(printQuery(ast))).toEqual({ ast, warnings: [] });
+        const parsed = parseQuery(printQuery(ast));
+        expect(parsed.ast).toEqual(ast);
+        // Balanced parentheses print bare, so their note is the one warning a printed query keeps.
+        expect(
+          parsed.warnings.filter(({ kind }) => kind !== 'balanced-parentheses'),
+        ).toEqual([]);
       }),
       runs,
     );

@@ -113,6 +113,7 @@ export function parseQuery(text: string): ParsedQuery {
   let pos = 0;
   let openParentheses = 0;
   let unmatchedClose = false;
+  let balancedPair = false;
 
   const warn = (kind: QueryWarningKind, start: number) => {
     warnings.push({ kind, token: text.slice(start, pos) });
@@ -162,8 +163,12 @@ export function parseQuery(text: string): ParsedQuery {
     if (char === '(') {
       openParentheses++;
     } else if (char === ')') {
-      if (openParentheses > 0) openParentheses--;
-      else unmatchedClose = true;
+      if (openParentheses > 0) {
+        openParentheses--;
+        balancedPair = true;
+      } else {
+        unmatchedClose = true;
+      }
     }
   };
 
@@ -225,6 +230,9 @@ export function parseQuery(text: string): ParsedQuery {
   }
   if (openParentheses > 0) {
     warnings.push({ kind: 'unmatched-parenthesis', token: '(' });
+  }
+  if (balancedPair) {
+    warnings.push({ kind: 'balanced-parentheses', token: '()' });
   }
 
   return { ast: { clauses }, warnings };

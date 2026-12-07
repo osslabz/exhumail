@@ -291,6 +291,15 @@ test('warns about an unmatched parenthesis', async ({ page, appUrl }) => {
   );
 });
 
+test('warns that parentheses do not group terms', async ({ page, appUrl }) => {
+  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
+
+  await search(page, '(Stromrechnung OR showcase) report');
+  await expect(page.getByTestId('search-warning')).toHaveText(
+    'Parentheses do not group terms: ()',
+  );
+});
+
 test('warns about a folder that does not exist', async ({ page, appUrl }) => {
   await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
 

@@ -18,7 +18,9 @@ playwright.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk));
 
 // Playwright stops its web servers and fixtures on SIGINT; other signals kill it and leave the servers running.
 const stop = () => playwright.kill('SIGINT');
-process.on('SIGINT', stop);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const) {
+  process.on(signal, stop);
+}
 // The runner holds the other end of stdin, so its end means the runner is gone, even after a SIGKILL.
 process.stdin.on('close', stop);
 process.stdin.resume();

@@ -104,8 +104,13 @@ async function startRunner(): Promise<ChildProcess> {
 const exited = (child: ChildProcess) =>
   new Promise<number | null>((resolve) => child.once('exit', resolve));
 
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'SIGKILL'] as const;
-const TARGETS = ['runner', 'process group'] as const;
+const CATCHABLE = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
+const CASES = [
+  ...(['runner', 'process group'] as const).flatMap((target) =>
+    [...CATCHABLE, 'SIGKILL' as const].map((signal) => [signal, target]),
+  ),
+  ...CATCHABLE.map((signal) => [signal, 'supervisor']),
+] as [NodeJS.Signals, 'runner' | 'process group' | 'supervisor'][];
 
 describe('run-acceptance', () => {
   it('passes on Playwright output and exit code, then cleans up', async () => {
@@ -122,17 +127,16 @@ describe('run-acceptance', () => {
     expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
   });
 
-  it.each(
-    TARGETS.flatMap((target) => SIGNALS.map((signal) => [signal, target])),
-  )(
+  it.each(CASES)(
     'stops Playwright through SIGINT on %s to the %s and leaves nothing behind',
     async (signal, target) => {
       const child = await startRunner();
       const [fake = 0, supervisor = 0] = fakeAndSupervisor();
       const exit = exited(child);
       const pid = child.pid ?? 0;
+      const targets = { runner: pid, 'process group': -pid, supervisor };
 
-      process.kill(target === 'runner' ? pid : -pid, signal);
+      process.kill(targets[target], signal);
 
       await until(
         () =>

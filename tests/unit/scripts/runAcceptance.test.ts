@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,11 +10,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const SCRIPT = new URL('../../../scripts/run-acceptance.ts', import.meta.url)
-  .pathname;
+const SCRIPTS = fileURLToPath(new URL('../../../scripts/', import.meta.url));
+const SCRIPT = join(SCRIPTS, 'run-acceptance.ts');
 
 // Stands in for Playwright: records its pid, its parent's and the first signal it gets, then exits as Playwright does after its teardown.
 const FAKE_PLAYWRIGHT = `#!/usr/bin/env node
@@ -80,8 +82,11 @@ async function until(condition: () => boolean): Promise<void> {
   }
 }
 
-function spawnRunner(env: Record<string, string> = {}): ChildProcess {
-  runner = spawn(process.execPath, [SCRIPT], {
+function spawnRunner(
+  env: Record<string, string> = {},
+  script = SCRIPT,
+): ChildProcess {
+  runner = spawn(process.execPath, [script], {
     cwd: dir,
     env: {
       ...process.env,
@@ -125,6 +130,23 @@ describe('run-acceptance', () => {
     expect(output).toBe('fake output\n');
     expect(existsSync(join(dir, 'test-results'))).toBe(false);
     expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
+  });
+
+  it('starts from a checkout whose path needs percent-encoding in a URL', async () => {
+    const scripts = join(dir, 'check out ü', 'scripts');
+    for (const file of [
+      'run-acceptance.ts',
+      'acceptance/superviseAcceptance.ts',
+    ]) {
+      mkdirSync(dirname(join(scripts, file)), { recursive: true });
+      copyFileSync(join(SCRIPTS, file), join(scripts, file));
+    }
+    const child = spawnRunner(
+      { FAKE_EXIT_CODE: '3' },
+      join(scripts, 'run-acceptance.ts'),
+    );
+
+    expect(await exited(child)).toBe(3);
   });
 
   it.each(CASES)(

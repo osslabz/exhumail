@@ -61,7 +61,8 @@ const DATED_SEPARATOR = new RegExp(
 
 const HEADER_FIELD = /^[\x21-\x39\x3b-\x7e]+[ \t]*:/;
 const ESCAPED_FROM = /^>+From /;
-const MOZILLA_STATUS = /^x-mozilla-status:(.*)$/i;
+// dotAll, so the value takes every CR before the LF and `trim()` drops them, as the app does.
+const MOZILLA_STATUS = /^x-mozilla-status:(.*)$/is;
 const STATUS_HEX = /^[0-9a-f]{1,8}$/i;
 
 const BOOKKEEPING_FIELDS = new Set([
@@ -117,7 +118,7 @@ function identityOf(lines: readonly string[]): string {
 function isDeletedByMozillaStatus(lines: readonly string[]): boolean {
   for (const line of lines) {
     if (withoutCr(line) === '') return false;
-    const value = MOZILLA_STATUS.exec(withoutCr(line))?.[1]?.trim();
+    const value = MOZILLA_STATUS.exec(line)?.[1]?.trim();
     if (value !== undefined) {
       return (
         STATUS_HEX.test(value) &&

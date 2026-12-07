@@ -253,16 +253,22 @@ describe('readMboxMessages', () => {
     ).toEqual([false, false, true, false, false]);
   });
 
-  it('reads the deleted flag from a CRLF header', async () => {
-    const file = write(
-      'box',
-      mbox(message('a', LIVE), message('b', DELETED)).replaceAll('\n', '\r\n'),
-    );
+  it.each(['\r\n', '\r\r\n'])(
+    'reads the deleted flag from a header ending in %j',
+    async (lineEnd) => {
+      const file = write(
+        'box',
+        mbox(message('a', LIVE), message('b', DELETED)).replaceAll(
+          '\n',
+          lineEnd,
+        ),
+      );
 
-    expect(
-      (await readMboxMessages(file)).map(({ deleted }) => deleted),
-    ).toEqual([false, true]);
-  });
+      expect(
+        (await readMboxMessages(file)).map(({ deleted }) => deleted),
+      ).toEqual([false, true]);
+    },
+  );
 
   it('counts mixed separator dialects and CRLF', async () => {
     expect(await count(mboxCase('separator-mixed'))).toBe(4);

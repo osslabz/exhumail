@@ -790,6 +790,7 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
 
   const started = Date.now();
   await page.getByTestId('folder-input').setInputFiles(archive);
+  await waitForArchive(page);
   await waitForIndex(page);
   const indexSeconds = seconds(Date.now() - started);
 

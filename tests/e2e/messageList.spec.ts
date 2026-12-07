@@ -7,11 +7,13 @@ import {
   folderRow,
   openReaderCases,
   openViaInput,
-  READER_CASES_COUNT_TEXT,
-  READER_CASES_MESSAGES,
   readFolderOutline,
   waitForIndex,
 } from './helpers/archiveFixtures';
+import {
+  READER_CASES_COUNT_TEXT,
+  READER_CASES_MESSAGES,
+} from './helpers/readerCases';
 import { collectCspViolations } from './helpers/cspViolations';
 import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
 import { mkdtempSync, rmSync } from 'node:fs';

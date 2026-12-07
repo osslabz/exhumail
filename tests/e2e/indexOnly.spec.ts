@@ -3,10 +3,10 @@ import {
   FIXTURE_DIRS,
   openReaderCases,
   openViaInput,
-  READER_CASES_COUNT_TEXT,
   readFolderOutline,
   waitForIndex,
 } from './helpers/archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { expect, test } from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,

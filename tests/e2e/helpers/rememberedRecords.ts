@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { READER_CASES_COUNT_TEXT } from './archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './readerCases';
 import { expect } from './fixtures';
 
 /** The question asked before a folder that isn't the archive's own is bound to it. */

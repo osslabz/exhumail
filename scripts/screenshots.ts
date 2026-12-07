@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 import { preview } from 'vite';
+import { READER_CASES_COUNT_TEXT } from '../tests/e2e/helpers/readerCases.ts';
 
 const FIXTURE = fileURLToPath(
   new URL('../fixtures/reader-cases', import.meta.url),
@@ -57,7 +58,7 @@ try {
   await page.getByTestId('advanced-search-toggle').click();
   await page.getByTestId('advanced-search').waitFor();
   await expect(page.getByTestId('message-count')).not.toHaveText(
-    '1204 messages',
+    READER_CASES_COUNT_TEXT,
   );
   await page.screenshot({ path: `${OUTPUT}search.png` });
 } finally {

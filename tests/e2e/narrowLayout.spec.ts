@@ -9,9 +9,9 @@ import {
   openIndexDetails,
   openReaderCases,
   openViaInput,
-  READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { expect, test } from './helpers/fixtures';
 import {
   UNBROKEN_FOLDER_NAME,

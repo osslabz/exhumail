@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { control } from './controls';
+import { READER_CASES_COUNT_TEXT } from './readerCases';
 
 const fixtureDir = (name: string) =>
   fileURLToPath(new URL(`../../../fixtures/${name}`, import.meta.url));
@@ -62,10 +63,6 @@ export async function waitForIndex(page: Page): Promise<void> {
     timeout: INDEX_TIMEOUT_MS,
   });
 }
-
-/** Messages fixtures/reader-cases lists with deleted ones hidden. */
-export const READER_CASES_MESSAGES = 1204;
-export const READER_CASES_COUNT_TEXT = `${READER_CASES_MESSAGES} messages`;
 
 /** Noon on the day of the newest reader-cases message, so list dates read the same in every run. */
 export const FIXTURE_NOW = new Date('2020-03-13T12:00:00Z');

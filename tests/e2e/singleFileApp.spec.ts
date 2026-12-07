@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
-import {
-  openReaderCases,
-  READER_CASES_COUNT_TEXT,
-} from './helpers/archiveFixtures';
+import { openReaderCases } from './helpers/archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { collectCspViolations } from './helpers/cspViolations';
 import { keepsIndex, SKIP_REASON } from './helpers/engineSupport';
 import { expect, test } from './helpers/fixtures';

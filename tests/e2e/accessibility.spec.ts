@@ -8,9 +8,9 @@ import {
   openIndexDetails,
   openReaderCases,
   openViaInput,
-  READER_CASES_COUNT_TEXT,
   waitForIndex,
 } from './helpers/archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { SQLITE_WASM, WORKER_SCRIPT } from './helpers/buildOutput';
 import { collectCspViolations } from './helpers/cspViolations';
 import {

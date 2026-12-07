@@ -3,8 +3,8 @@ import {
   FIXTURE_NOW,
   folderItem,
   openReaderCases,
-  READER_CASES_COUNT_TEXT,
 } from './helpers/archiveFixtures';
+import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { collectCspViolations } from './helpers/cspViolations';
 import { expect, test } from './helpers/fixtures';
 import { rowAt, searchInput } from './helpers/messageList';

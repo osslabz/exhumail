@@ -4,15 +4,17 @@ import { rmSync } from 'node:fs';
 // The browser profile and Playwright's error context hold the archive's message text, so they go whatever the outcome.
 const OUTPUT_DIR = 'test-results';
 
+// Detached, so a signal to this script's process group reaches Playwright only as the SIGINT below.
 const playwright = spawn(
   'playwright',
   ['test', '--project=acceptance', ...process.argv.slice(2)],
-  { stdio: 'inherit' },
+  { stdio: 'inherit', detached: true },
 );
 
-// Ctrl+C reaches Playwright too; it tears down its fixtures, and this script cleans up once it has exited.
-process.on('SIGINT', () => {});
-process.on('SIGTERM', () => playwright.kill('SIGTERM'));
+// Playwright stops its web servers and fixtures on SIGINT; SIGTERM or SIGHUP kills it and leaves the servers running.
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+  process.on(signal, () => playwright.kill('SIGINT'));
+}
 
 playwright.on('exit', (code, signal) => {
   rmSync(OUTPUT_DIR, { recursive: true, force: true });

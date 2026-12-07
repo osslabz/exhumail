@@ -214,8 +214,8 @@
     >
       {#if kind === 'stale' && reindexNeedsFolder}
         <p>
-          The mailbox changed after it was indexed. Open the folder again to
-          index it and read this message.
+          The mailbox changed or is gone. Open the folder again to see it as it
+          is now.
         </p>
         <FolderPicker
           testId="reindex-folder"
@@ -224,8 +224,7 @@
         />
       {:else if kind === 'stale'}
         <p>
-          The mailbox changed after it was indexed. Index it again to read this
-          message.
+          The mailbox changed or is gone. Index again to see it as it is now.
         </p>
         <button type="button" data-testid="reindex" onclick={onReindex}>
           Index again

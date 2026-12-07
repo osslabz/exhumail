@@ -1073,7 +1073,7 @@ test.describe('after the mailbox changed', () => {
     await rowBySubject(page, 'HTML showcase').click();
 
     await expect(page.getByTestId('reader-error')).toContainText(
-      'The mailbox changed after it was indexed. Index it again to read this message.',
+      'The mailbox changed or is gone. Index again to see it as it is now.',
     );
     await expect(page.getByTestId('reader-error')).toHaveAttribute(
       'data-message-id',
@@ -1164,7 +1164,7 @@ test('asks for the folder again when a picked mailbox changed', async ({
   await rowBySubject(page, 'Doomed').click();
 
   await expect(page.getByTestId('reader-error')).toContainText(
-    'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
+    'The mailbox changed or is gone. Open the folder again to see it as it is now.',
   );
   await expect(control(page, 'reindex')).toHaveCount(0);
   await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);

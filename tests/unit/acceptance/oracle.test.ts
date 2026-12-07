@@ -12,6 +12,7 @@ import {
 } from '../../../scripts/fixtures/tbb';
 import {
   countFolders,
+  countMessages,
   readArchive,
   readMboxMessages,
   type OracleMailbox,
@@ -372,6 +373,29 @@ describe('countFolders', () => {
       { folderPath: 'Local Folders/Inbox', messages: 1 },
       { folderPath: 'Local Folders/Inbox/Archiv', messages: null },
     ]);
+  });
+});
+
+describe('countMessages', () => {
+  beforeEach(() => {
+    write('Inbox', mbox(message('a'), message('b', DELETED)));
+    write(
+      'Bat/Inbox/MESSAGES.tbb',
+      tbb(record(message('a'), TBB_DELETED), record(message('c'), TBB_DELETED)),
+    );
+  });
+
+  it('counts the distinct live messages, and all of them with deleted ones', async () => {
+    expect(countMessages(await readArchive(dir))).toEqual({
+      live: 1,
+      withDeleted: 3,
+    });
+  });
+
+  it('has no totals where a base it cannot follow may hold messages', async () => {
+    write('Damaged/MESSAGES.tbb', TBB_BASES['bad-record-magic']().bytes);
+
+    expect(countMessages(await readArchive(dir))).toBeNull();
   });
 });
 

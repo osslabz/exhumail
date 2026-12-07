@@ -19,7 +19,10 @@ function result(overrides: Partial<AcceptanceResult>): AcceptanceResult {
       mismatched: 0,
       withoutOracle: 0,
     },
-    distinctMessages: 8,
+    messages: {
+      app: { live: 7, withDeleted: 8 },
+      oracle: { live: 7, withDeleted: 8 },
+    },
     problems: {},
     sample: { opened: 20, sourceViews: 9, errors: {} },
     reopen: { indexSeconds: 0.4, progressTexts: 0 },
@@ -71,12 +74,31 @@ describe('renderAcceptance', () => {
 
     expect(markdown).toBe(
       [
-        '| Label | Ran at | Browser | Mailboxes (app/oracle) | Folders | Folder counts (folders app/oracle, compared, mismatched, no oracle) | Distinct messages | Problems | Sampled (opened, source views) | Sample errors | Copies checked/mismatched | CSP violations | Page errors | Console errors | Scan s | Index s | Reopen s | Reopen progress texts | Open p50/p95 ms | Folder open p50/p95 ms | Row scroll p50/p95 ms | Queries | Advanced round trip | Date sort | Keyboard steps | Last row reached | Axe violations |',
+        '| Label | Ran at | Browser | Mailboxes (app/oracle) | Folders | Folder counts (folders app/oracle, compared, mismatched, no oracle) | Messages live/with deleted (app, oracle) | Problems | Sampled (opened, source views) | Sample errors | Copies checked/mismatched | CSP violations | Page errors | Console errors | Scan s | Index s | Reopen s | Reopen progress texts | Open p50/p95 ms | Folder open p50/p95 ms | Row scroll p50/p95 ms | Queries | Advanced round trip | Date sort | Keyboard steps | Last row reached | Axe violations |',
         '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
-        '| a | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 18, 0, 0 | 8 | none | 20, 9 | none | 7/0 | 0 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `has:attachment=3` `is:unread=5` | yes | yes | 5 | yes | 0 |',
-        '| zeta | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 18, 0, 0 | 8 | `parse-failed=2` `stale-index=1` | 4, 2 | `read=1` | 7/0 | 1 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `is:flagged=0` | no | yes | 3 | no | 2 |',
+        '| a | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 18, 0, 0 | 7/8, 7/8 | none | 20, 9 | none | 7/0 | 0 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `has:attachment=3` `is:unread=5` | yes | yes | 5 | yes | 0 |',
+        '| zeta | 2026-12-01T10:00:00.000Z | chromium 140.0 | 6/6 | 9 | 9/9, 18, 0, 0 | 7/8, 7/8 | `parse-failed=2` `stale-index=1` | 4, 2 | `read=1` | 7/0 | 1 | 0 | 0 | 1.5 | 12 | 0.4 | 0 | 30/90 | 40/120 | 20/60 | `is:flagged=0` | no | yes | 3 | no | 2 |',
       ].join('\n'),
     );
+  });
+
+  it('renders the message totals, and an oracle without totals as n/a', () => {
+    const lines = renderAcceptance([
+      result({
+        messages: {
+          app: { live: 90, withDeleted: 95 },
+          oracle: null,
+        },
+      }),
+    ]).split('\n');
+    const header = elementAt(lines, 0);
+    const line = elementAt(lines, 2);
+
+    const cells = (text: string) => text.split(' | ');
+    const column = cells(header).indexOf(
+      'Messages live/with deleted (app, oracle)',
+    );
+    expect(cells(line)[column]).toBe('90/95, n/a');
   });
 
   it('renders the reopen and copy columns', () => {

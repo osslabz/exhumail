@@ -354,6 +354,27 @@ export async function readArchive(
   return mailboxes.sort((a, b) => (a.path < b.path ? -1 : +(a.path > b.path)));
 }
 
+export interface OracleTotals {
+  live: number;
+  withDeleted: number;
+}
+
+/** Distinct messages of the archive; `null` where a base the oracle cannot follow may hold more. */
+export function countMessages(
+  mailboxes: readonly OracleMailbox[],
+): OracleTotals | null {
+  if (mailboxes.some(({ messages }) => messages === null)) return null;
+  const live = new Set<string>();
+  const all = new Set<string>();
+  for (const { messages } of mailboxes) {
+    for (const { identity, deleted } of messages ?? []) {
+      all.add(identity);
+      if (!deleted) live.add(identity);
+    }
+  }
+  return { live: live.size, withDeleted: all.size };
+}
+
 /** Distinct messages per folder; with `includeDeleted`, a deleted copy counts when no copy of its message is live. */
 export function countFolders(
   mailboxes: readonly OracleMailbox[],

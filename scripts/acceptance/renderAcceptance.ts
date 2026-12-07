@@ -1,3 +1,8 @@
+export interface MessageTotals {
+  live: number;
+  withDeleted: number;
+}
+
 export interface AcceptanceResult {
   label: string;
   ranAt: string;
@@ -12,7 +17,8 @@ export interface AcceptanceResult {
     mismatched: number;
     withoutOracle: number;
   };
-  distinctMessages: number;
+  /** Distinct messages with deleted ones hidden and shown; the oracle has none where a base it cannot follow may hold more. */
+  messages: { app: MessageTotals; oracle: MessageTotals | null };
   problems: Record<string, number>;
   sample: {
     opened: number;
@@ -73,7 +79,11 @@ const COLUMNS: { header: string; cell: (r: AcceptanceResult) => string }[] = [
     cell: ({ folderCounts: l }) =>
       `${l.app}/${l.oracle}, ${l.compared}, ${l.mismatched}, ${l.withoutOracle}`,
   },
-  { header: 'Distinct messages', cell: (r) => String(r.distinctMessages) },
+  {
+    header: 'Messages live/with deleted (app, oracle)',
+    cell: ({ messages: { app, oracle } }) =>
+      `${totals(app)}, ${oracle === null ? 'n/a' : totals(oracle)}`,
+  },
   { header: 'Problems', cell: (r) => pairs(r.problems) },
   {
     header: 'Sampled (opened, source views)',
@@ -120,6 +130,9 @@ function pairs(counts: Record<string, number>): string {
     ? 'none'
     : entries.map(([name, count]) => `\`${name}=${count}\``).join(' ');
 }
+
+const totals = ({ live, withDeleted }: MessageTotals) =>
+  `${live}/${withDeleted}`;
 
 const yesNo = (value: boolean) => (value ? 'yes' : 'no');
 

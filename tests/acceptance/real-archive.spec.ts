@@ -31,7 +31,12 @@ import {
 } from './appOutcome';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
-import { countFolders, readArchive, type OracleFolder } from './oracle';
+import {
+  countFolders,
+  countMessages,
+  readArchive,
+  type OracleFolder,
+} from './oracle';
 import { progressCounts } from './progressCounts';
 
 const RESULTS_DIR = 'acceptance-results';
@@ -903,7 +908,10 @@ test('opens, indexes, samples and searches a real archive', async ({
     mailboxes: { app: mailboxesScanned, oracle: oracle.length },
     folders: sampling.foldersSampled,
     folderCounts,
-    distinctMessages,
+    messages: {
+      app: { live: total, withDeleted: distinctMessages },
+      oracle: countMessages(oracle),
+    },
     problems,
     reopen,
     dedup: sampling.dedup,

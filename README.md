@@ -44,7 +44,7 @@ Open https://osslabz.github.io/exhumail/ and pick the folder with the folder dia
 
 ### Browsers
 
-Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so you pick the folder again on each visit. Chromium and Firefox keep the index between visits; elsewhere indexing runs again. In Firefox, `Reopen` therefore lists the messages from the index until you open the folder again. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
+Chrome and Edge keep access to the folder, so a remembered archive reopens with one click. If the folder has moved or access is denied, the archive opens from its index, and `Open folder again` connects the folder at its new place. Firefox and Safari have no folder permission API, so you pick the folder again on each visit. Chromium and Firefox keep the index between visits. Playwright's WebKit keeps it in memory, so indexing runs again there. Safari was not tested. In Firefox, `Reopen` therefore lists the messages from the index until you open the folder again. [docs/browser-support.md](docs/browser-support.md) lists what was tested in each engine.
 
 ### Install and offline
 

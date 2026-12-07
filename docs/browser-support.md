@@ -8,7 +8,7 @@ Exhumail needs a Web Worker, WebAssembly, and SQLite with FTS5. Persistent stora
 
 Each run loads `probe.html?phase=1`, which writes a marker to storage. The probe keeps its data in a storage pool of its own, so it runs while Exhumail is open in another tab. It then loads `?phase=2` in the same page and records that report. The spec saves it as `test-results/probe/<engine>-<origin>.json`, and `npm run probe:render` rewrites the table below.
 
-The spec asserts the result of every check per engine and origin. A changed result fails it until this table and `ENGINE_SUPPORT` in `tests/e2e/helpers/engineSupport.ts` are updated together.
+The spec asserts the result of every check per engine and origin. A changed result fails it until `ENGINE_SUPPORT` in `tests/e2e/helpers/engineSupport.ts` is updated. Update this table with it.
 
 Playwright WebKit on Linux is not Safari. Its OPFS failures below do not say anything about Safari.
 

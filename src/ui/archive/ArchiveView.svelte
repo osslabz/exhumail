@@ -437,42 +437,47 @@
     </div>
   {/snippet}
   {#snippet banner()}
+    {#snippet folderBannerBlock(
+      testId: string,
+      text: string,
+      label: string,
+      role?: 'status',
+    )}
+      <div class="banner" data-testid={testId} {role}>
+        {text}
+        <FolderPicker
+          testId="open-folder-again"
+          {label}
+          onPick={onPickFolder}
+        />
+      </div>
+    {/snippet}
     {#if folderBanner?.kind === 'index-missing'}
-      <div class="banner" data-testid="index-missing">
-        The index for this archive is gone. Open the folder to index it again.
-        <FolderPicker
-          testId="open-folder-again"
-          label="Open folder"
-          onPick={onPickFolder}
-        />
-      </div>
+      {@render folderBannerBlock(
+        'index-missing',
+        'The index for this archive is gone. Open the folder to index it again.',
+        'Open folder',
+      )}
     {:else if folderBanner?.kind === 'folder-unavailable'}
-      <div class="banner" data-testid="folder-unavailable" role="status">
-        {describeFolderUnavailable(rootName, folderBanner.problem, indexShown)}
-        <FolderPicker
-          testId="open-folder-again"
-          label="Open folder again"
-          onPick={onPickFolder}
-        />
-      </div>
+      {@render folderBannerBlock(
+        'folder-unavailable',
+        describeFolderUnavailable(rootName, folderBanner.problem, indexShown),
+        'Open folder again',
+        'status',
+      )}
     {:else if folderBanner?.kind === 'index-incomplete'}
-      <div class="banner" data-testid="index-incomplete">
-        Indexing was not finished. Open the folder again to finish indexing.
-        <FolderPicker
-          testId="open-folder-again"
-          label="Open folder again"
-          onPick={onPickFolder}
-        />
-      </div>
+      {@render folderBannerBlock(
+        'index-incomplete',
+        'Indexing was not finished. Open the folder again to finish indexing.',
+        'Open folder again',
+      )}
     {:else if folderBanner?.kind === 'index-only'}
-      <div class="banner" data-testid="index-only" role="status">
-        {INDEX_ONLY}
-        <FolderPicker
-          testId="open-folder-again"
-          label="Open folder again"
-          onPick={onPickFolder}
-        />
-      </div>
+      {@render folderBannerBlock(
+        'index-only',
+        INDEX_ONLY,
+        'Open folder again',
+        'status',
+      )}
     {/if}
     {#if indexOnly && reportError}
       <div class="banner" data-testid="index-report-error" role="alert">

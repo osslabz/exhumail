@@ -692,8 +692,10 @@ test('runs the search after 200 ms, or at once on Enter', async ({
   page,
   appUrl,
 }) => {
-  await page.clock.install({ time: FIXTURE_NOW });
-  await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
+  await openReaderCases(page, appUrl, {
+    now: FIXTURE_NOW,
+    controlTimers: true,
+  });
   await page.clock.pauseAt(new Date('2020-03-13T13:00:00Z'));
   const count = page.getByTestId('message-count');
 

@@ -18,6 +18,7 @@ import {
 import {
   copyFixtureToOpfs,
   pickFromOpfs,
+  recordFolderAccess,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
@@ -401,6 +402,7 @@ test.describe('remembered with a directory handle', () => {
     appUrl,
   }) => {
     await pickFromOpfs(page, FIXTURE_DIRS.thunderbird);
+    const access = await recordFolderAccess(page);
 
     await gotoArchive(page, appUrl, 'unknown');
     await page
@@ -410,6 +412,9 @@ test.describe('remembered with a directory handle', () => {
     expect(await readFolderOutline(page)).toEqual(
       EXPECTED_OUTLINES.thunderbird,
     );
+    expect(access.filter(({ call }) => call.endsWith('Permission'))).toEqual([
+      { call: 'requestPermission', mode: 'read' },
+    ]);
   });
 
   test('Reopen without permission opens from the index', async ({

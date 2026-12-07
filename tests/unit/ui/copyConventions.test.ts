@@ -17,6 +17,8 @@ function sourceFiles(dir: string): string[] {
 const FILES = [
   ...sourceFiles('src/ui'),
   ...sourceFiles('src/probe'),
+  ...sourceFiles('src/core'),
+  ...sourceFiles('src/worker'),
   'index.html',
   'probe.html',
 ];
@@ -45,6 +47,8 @@ describe('UI copy conventions', () => {
   it('reads sources from every place it checks', () => {
     expect(FILES).toContain('src/ui/App.svelte');
     expect(FILES).toContain('src/probe/main.ts');
+    expect(FILES).toContain('src/core/index/indexer.ts');
+    expect(FILES).toContain('src/worker/indexSession.ts');
   });
 
   it('writes no contractions', () => {

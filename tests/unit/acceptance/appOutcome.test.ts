@@ -1,7 +1,11 @@
+import { stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   indexFailure,
   openFailure,
+  oracleFailure,
 } from '../../../tests/acceptance/appOutcome';
 
 describe('openFailure', () => {
@@ -30,6 +34,28 @@ describe('indexFailure', () => {
     );
     expect(indexFailure('index-error', 'Indexing failed: Mail/Secret')).toBe(
       'Indexing stopped with an error.',
+    );
+  });
+});
+
+describe('oracleFailure', () => {
+  it('names a file system error by its code only', async () => {
+    const error: unknown = await stat(join(tmpdir(), 'Mail', 'Secret')).catch(
+      (failure: unknown) => failure,
+    );
+    expect(String(error)).toContain('Secret');
+
+    expect(oracleFailure(error)).toBe(
+      'The oracle could not read the archive (ENOENT).',
+    );
+  });
+
+  it('names any other error by its class only', () => {
+    expect(oracleFailure(new TypeError('Mail/Secret'))).toBe(
+      'The oracle could not read the archive (TypeError).',
+    );
+    expect(oracleFailure('Mail/Secret')).toBe(
+      'The oracle could not read the archive (unknown error).',
     );
   });
 });

@@ -28,6 +28,7 @@ import {
   indexFailure,
   OPEN_OUTCOMES,
   openFailure,
+  oracleFailure,
 } from './appOutcome';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
@@ -830,7 +831,9 @@ test('opens, indexes, samples and searches a real archive', async ({
   baseURL,
 }) => {
   const { archive, label } = readEnv();
-  const oracle = await readArchive(archive);
+  const oracle = await readArchive(archive).catch((error: unknown) => {
+    throw new Error(oracleFailure(error));
+  });
 
   let pageErrors = 0;
   let consoleErrors = 0;

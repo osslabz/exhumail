@@ -25,3 +25,13 @@ export function indexFailure(testId: string, text: string): string | undefined {
   if (testId === 'index-error') return 'Indexing stopped with an error.';
   return text === 'Index complete.' ? undefined : 'Indexing was canceled.';
 }
+
+// Node puts the file or folder path into the message of every fs error.
+export function oracleFailure(error: unknown): string {
+  const code =
+    error instanceof Error && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : undefined;
+  const name = error instanceof Error ? error.name : 'unknown error';
+  return `The oracle could not read the archive (${code ?? name}).`;
+}

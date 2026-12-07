@@ -533,7 +533,7 @@ for (const [name, html] of Object.entries(SRCSET_PAYLOADS)) {
   }
 }
 
-// A CSS escape reads as `<` once the engine re-serialises the sheet, so the style element must not break out.
+// A CSS escape reads as `<` once the engine re-serializes the sheet, so the style element must not break out.
 const BREAKOUT = `\\3c /style>\\3c img src=${R}/vec-breakout.png>`;
 const BREAKOUT_STYLES = [
   [

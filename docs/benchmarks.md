@@ -106,7 +106,7 @@ Parsing took about 2.6 times as long as in Node. Writes to OPFS took about 1.2 t
 
 Candidates, none tried: splitting parsing across workers and cheaper attachment decoding.
 
-On Node, a reader-only pass runs at 62 MB/s, including 5.4 s to unescape and normalise each message for the hash. Messages with an attachment (10% of them) took 31.1 s to parse (3.2 ms each), the others 13.8 s (0.16 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.14 s per 1.33 M lines against 0.12 s for an inlined prefix test.
+On Node, a reader-only pass runs at 62 MB/s, including 5.4 s to unescape and normalize each message for the hash. Messages with an attachment (10% of them) took 31.1 s to parse (3.2 ms each), the others 13.8 s (0.16 ms each); postal-mime decodes every attachment only to get its size. The separator check costs 0.14 s per 1.33 M lines against 0.12 s for an inlined prefix test.
 
 ### Re-indexing a changed mailbox
 

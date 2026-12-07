@@ -295,7 +295,7 @@ describe('compileQuery', () => {
     expect(compile('𝒜𝒜𝒜').sql).toContain('fts_tri');
   });
 
-  it('normalises values to NFC', () => {
+  it('normalizes values to NFC', () => {
     expect(compile('Büro').params).toContain('"Büro"');
   });
 

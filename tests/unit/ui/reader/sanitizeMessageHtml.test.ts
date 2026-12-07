@@ -623,7 +623,7 @@ describe('sanitizeMessageHtml', () => {
       expect(sanitize(html).body).toBe('<p id="p">Hi</p>');
     });
 
-    it('accepts colours without a hash and by name', () => {
+    it('accepts colors without a hash and by name', () => {
       const style = bodyStyleOf(
         '<body bgcolor="ffffff" text="navy"><p>Hi</p></body>',
       );
@@ -631,7 +631,7 @@ describe('sanitizeMessageHtml', () => {
       expect(style.color).toBe('navy');
     });
 
-    it('ignores values that are not colours', () => {
+    it('ignores values that are not colors', () => {
       const result = sanitize(
         '<body bgcolor="red;background:url(x)" text="expression(1)"><p>Hi</p></body>',
       );

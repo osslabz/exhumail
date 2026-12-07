@@ -77,7 +77,7 @@ describe('tbbFile', () => {
     expect(at).toBe(bytes.length);
   });
 
-  it('sniffMailboxFormat recognises the output as tbb', () => {
+  it('sniffMailboxFormat recognizes the output as tbb', () => {
     expect(sniffMailboxFormat(bytes)).toBe('tbb');
   });
 });

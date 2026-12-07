@@ -27,7 +27,7 @@ const BOOKKEEPING_HEADERS = [
 ];
 
 describe('contentHash', () => {
-  it('hashes the normalised bytes', async () => {
+  it('hashes the normalized bytes', async () => {
     expect(
       await contentHash(utf8('Subject: a\r\n\r\nb \r\n\r\n'), sha256),
     ).toBe(createHash('sha256').update('Subject: a\n\nb').digest('hex'));
@@ -117,13 +117,13 @@ describe('contentHash', () => {
     expect(normalized).toContain(0x80);
   });
 
-  it('normalises a message without a header terminator', () => {
+  it('normalizes a message without a header terminator', () => {
     expect(normalizedText('Subject: s\r\nStatus: RO\r\nTo: a ')).toBe(
       'Subject: s\nTo: a',
     );
   });
 
-  it('hands the hash function exactly the normalised bytes', async () => {
+  it('hands the hash function exactly the normalized bytes', async () => {
     const input = plainMessage({
       subject: 's',
       extraHeaders: BOOKKEEPING_HEADERS,

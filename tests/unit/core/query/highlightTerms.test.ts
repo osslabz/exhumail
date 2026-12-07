@@ -17,7 +17,7 @@ describe('highlightTermsOf', () => {
     ]);
   });
 
-  it('normalises to NFC and drops duplicates', () => {
+  it('normalizes to NFC and drops duplicates', () => {
     const { ast } = parseQuery('Mu\u0308ller Müller');
     expect(highlightTermsOf(ast)).toEqual(['Müller']);
   });

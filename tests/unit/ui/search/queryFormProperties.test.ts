@@ -121,7 +121,7 @@ describe('queryForm properties', () => {
     );
   });
 
-  it('is stable once normalised', () => {
+  it('is stable once normalized', () => {
     fc.assert(
       fc.property(queryAstArbitrary, (ast) => {
         const form = astToForm(ast);

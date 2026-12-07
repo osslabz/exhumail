@@ -1,8 +1,8 @@
 import type { Page } from '@playwright/test';
 
 export interface DropResult {
-  dragoverCancelled: boolean;
-  dropCancelled: boolean;
+  dragoverCanceled: boolean;
+  dropCanceled: boolean;
   dropEffect: DataTransfer['dropEffect'];
 }
 
@@ -19,15 +19,15 @@ export function dropFileOn(page: Page, selector: string): Promise<DropResult> {
     dataTransfer.items.add(new File(['x'], 'note.txt'));
     // A desktop file drag reaches dragover with a copy effect.
     dataTransfer.dropEffect = 'copy';
-    const cancelled = (type: 'dragover' | 'drop') =>
+    const canceled = (type: 'dragover' | 'drop') =>
       !element.dispatchEvent(
         new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }),
       );
-    const dragoverCancelled = cancelled('dragover');
+    const dragoverCanceled = canceled('dragover');
     const { dropEffect } = dataTransfer;
     return {
-      dragoverCancelled,
-      dropCancelled: cancelled('drop'),
+      dragoverCanceled,
+      dropCanceled: canceled('drop'),
       dropEffect,
     };
   }, selector);

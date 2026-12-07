@@ -563,11 +563,11 @@ describe('IndexSession', () => {
     await session.open('archive');
     session.useScan(tree, detected, 'archive');
     const settled: string[] = [];
-    let cancelled: Promise<void> | undefined;
+    let canceled: Promise<void> | undefined;
 
     const started = session
       .startIndex(unconfirmed, () => {
-        cancelled ??= session.cancelIndex().then(() => {
+        canceled ??= session.cancelIndex().then(() => {
           settled.push('cancelIndex');
         });
       })
@@ -576,7 +576,7 @@ describe('IndexSession', () => {
         return outcome;
       });
     const outcome = await started;
-    await cancelled;
+    await canceled;
 
     expect(outcome).toMatchObject({
       kind: 'finished',
@@ -814,7 +814,7 @@ describe('IndexSession', () => {
     expect(second.kind === 'opened' && second.db.isOpen()).toBe(true);
   });
 
-  it('serialises concurrent opens so only the last database stays open', async () => {
+  it('serializes concurrent opens so only the last database stays open', async () => {
     const first = memoryDatabase();
     const second = memoryDatabase();
     const queue = [first, second];

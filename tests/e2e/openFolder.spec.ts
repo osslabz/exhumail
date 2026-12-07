@@ -120,11 +120,11 @@ test('keeps the archive open when a file is dropped on it', async ({
   await openViaInput(page, FIXTURE_DIRS.thunderbird);
   await expect(page.getByTestId('folder-tree')).toBeVisible();
 
-  const { dropEffect, ...cancelled } = await dropFileOn(
+  const { dropEffect, ...canceled } = await dropFileOn(
     page,
     '[data-testid="folder-tree"]',
   );
-  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  expect(canceled).toEqual({ dragoverCanceled: true, dropCanceled: true });
   if (reportsDropEffect(browserName)) expect(dropEffect).toBe('none');
   await expect(page.getByTestId('folder-tree')).toBeVisible();
   await expect(control(page, 'openFolder')).toHaveCount(0);

@@ -80,7 +80,7 @@ describe('mboxFile', () => {
     expect(text.endsWith('Line two\n\n')).toBe(true);
   });
 
-  it('sniffMailboxFormat recognises the output as mbox', () => {
+  it('sniffMailboxFormat recognizes the output as mbox', () => {
     expect(sniffMailboxFormat(mboxFile([entry()]))).toBe('mbox');
   });
 });

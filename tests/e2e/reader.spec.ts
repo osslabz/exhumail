@@ -655,7 +655,7 @@ test.describe('generated archives', () => {
     rmSync(tempDir, { recursive: true, force: true });
   });
 
-  test('keeps the background and text colours of a newsletter body', async ({
+  test('keeps the background and text colors of a newsletter body', async ({
     page,
     appUrl,
   }) => {

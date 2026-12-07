@@ -66,7 +66,7 @@ const violationsOfApp = async (page: Page): Promise<string[]> => {
   );
 };
 
-/** Opens reader-cases in this colour scheme with the HTML showcase in the reader. */
+/** Opens reader-cases in this color scheme with the HTML showcase in the reader. */
 async function openArchiveView(
   page: Page,
   appUrl: string,

@@ -158,8 +158,8 @@ test('keeps the app when a file is dropped beside the drop card', async ({
   await page.goto(appUrl);
   await expect(control(page, 'openFolder')).toBeVisible();
 
-  const { dropEffect, ...cancelled } = await dropFileOn(page, 'header');
-  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  const { dropEffect, ...canceled } = await dropFileOn(page, 'header');
+  expect(canceled).toEqual({ dragoverCanceled: true, dropCanceled: true });
   if (reportsDropEffect(browserName)) expect(dropEffect).toBe('none');
   await expect(page.getByTestId('start-notice')).toHaveCount(0);
 });
@@ -172,11 +172,11 @@ test('the drop card still takes a drop', async ({
   await page.goto(appUrl);
   await expect(page.getByTestId('drop-zone')).toBeVisible();
 
-  const { dropEffect, ...cancelled } = await dropFileOn(
+  const { dropEffect, ...canceled } = await dropFileOn(
     page,
     '[data-testid="drop-zone"]',
   );
-  expect(cancelled).toEqual({ dragoverCancelled: true, dropCancelled: true });
+  expect(canceled).toEqual({ dragoverCanceled: true, dropCanceled: true });
   if (reportsDropEffect(browserName)) expect(dropEffect).not.toBe('none');
   await expect(page.getByTestId('start-notice')).toHaveText(
     'Drop one folder. Exhumail opens the folder that holds your mail.',

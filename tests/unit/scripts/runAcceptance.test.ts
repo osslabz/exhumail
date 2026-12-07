@@ -15,16 +15,20 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const SCRIPT = new URL('../../../scripts/run-acceptance.ts', import.meta.url)
   .pathname;
 
-// Stands in for Playwright: records the first signal it gets, then exits like Playwright does after its teardown.
+// Stands in for Playwright: records its pid, its parent's and the first signal it gets, then exits as Playwright does after its teardown.
 const FAKE_PLAYWRIGHT = `#!/usr/bin/env node
 const { writeFileSync } = require('node:fs');
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) {
   process.on(signal, () => {
     writeFileSync('signal', signal, { flag: 'wx' });
     process.exit(130);
   });
 }
-writeFileSync('ready', String(process.pid));
+if (process.env.FAKE_EXIT_CODE) {
+  console.log('fake output');
+  process.exit(Number(process.env.FAKE_EXIT_CODE));
+}
+writeFileSync('pids', process.pid + ' ' + process.ppid);
 setInterval(() => undefined, 1000);
 `;
 
@@ -41,81 +45,104 @@ beforeEach(() => {
   mkdirSync(join(dir, 'playwright-report'));
 });
 
-function fakePid(): number | undefined {
-  const ready = join(dir, 'ready');
-  const pid = existsSync(ready) ? Number(readFileSync(ready, 'utf8')) : 0;
-  return pid > 0 ? pid : undefined;
+/** The fake and the supervisor that started it, once the fake runs. */
+function fakeAndSupervisor(): number[] {
+  const file = join(dir, 'pids');
+  const pids = existsSync(file)
+    ? readFileSync(file, 'utf8').split(' ').map(Number)
+    : [];
+  return pids.length === 2 && pids.every((pid) => pid > 0) ? pids : [];
 }
 
-// A failed test must not leave the fake running.
-function killQuietly(pid: number): void {
+function isRunning(pid: number): boolean {
   try {
-    process.kill(pid, 'SIGKILL');
+    process.kill(pid, 0);
+    return true;
   } catch {
-    // Already gone.
+    return false;
   }
 }
 
+// A failed test must not leave the fake running.
 afterEach(() => {
-  if (runner?.pid !== undefined) killQuietly(runner.pid);
+  for (const pid of [runner?.pid, ...fakeAndSupervisor()]) {
+    if (pid !== undefined && isRunning(pid)) process.kill(pid, 'SIGKILL');
+  }
   runner = undefined;
-  const fake = fakePid();
-  if (fake !== undefined) killQuietly(fake);
   rmSync(dir, { recursive: true, force: true });
 });
 
 async function until(condition: () => boolean): Promise<void> {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 4000;
   while (!condition()) {
     if (Date.now() > deadline) throw new Error('Timed out');
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
 
-async function startRunner(): Promise<ChildProcess> {
-  const child = spawn(process.execPath, [SCRIPT], {
+function spawnRunner(env: Record<string, string> = {}): ChildProcess {
+  runner = spawn(process.execPath, [SCRIPT], {
     cwd: dir,
     env: {
       ...process.env,
+      ...env,
       PATH: `${join(dir, 'bin')}${delimiter}${process.env.PATH ?? ''}`,
     },
     // Its own group, as under npm in a terminal, so the test can signal the whole group.
     detached: true,
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'ignore'],
   });
-  runner = child;
-  await until(() => fakePid() !== undefined);
+  return runner;
+}
+
+async function startRunner(): Promise<ChildProcess> {
+  const child = spawnRunner();
+  await until(() => fakeAndSupervisor().length === 2);
   return child;
 }
 
 const exited = (child: ChildProcess) =>
   new Promise<number | null>((resolve) => child.once('exit', resolve));
 
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'SIGKILL'] as const;
+const TARGETS = ['runner', 'process group'] as const;
+
 describe('run-acceptance', () => {
-  it.each(['SIGTERM', 'SIGHUP', 'SIGINT'] as const)(
-    'turns %s into the SIGINT Playwright tears down on, then cleans up',
-    async (signal) => {
+  it('passes on Playwright output and exit code, then cleans up', async () => {
+    const child = spawnRunner({ FAKE_EXIT_CODE: '3' });
+    let output = '';
+    child.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()));
+
+    // `close` waits for the output too, `exit` may not.
+    const code = await new Promise((resolve) => child.once('close', resolve));
+
+    expect(code).toBe(3);
+    expect(output).toBe('fake output\n');
+    expect(existsSync(join(dir, 'test-results'))).toBe(false);
+    expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
+  });
+
+  it.each(
+    TARGETS.flatMap((target) => SIGNALS.map((signal) => [signal, target])),
+  )(
+    'stops Playwright through SIGINT on %s to the %s and leaves nothing behind',
+    async (signal, target) => {
       const child = await startRunner();
+      const [fake = 0, supervisor = 0] = fakeAndSupervisor();
       const exit = exited(child);
+      const pid = child.pid ?? 0;
 
-      child.kill(signal);
+      process.kill(target === 'runner' ? pid : -pid, signal);
 
-      expect(await exit).toBe(130);
+      await until(
+        () =>
+          !existsSync(join(dir, 'test-results')) &&
+          !existsSync(join(dir, 'playwright-report')) &&
+          !isRunning(fake) &&
+          !isRunning(supervisor),
+      );
       expect(readFileSync(join(dir, 'signal'), 'utf8')).toBe('SIGINT');
-      expect(existsSync(join(dir, 'test-results'))).toBe(false);
-      expect(existsSync(join(dir, 'playwright-report'))).toBe(false);
+      expect(await exit).toBe(signal === 'SIGKILL' ? null : 130);
     },
   );
-
-  it('keeps a signal to its process group from reaching Playwright directly', async () => {
-    const child = await startRunner();
-    const exit = exited(child);
-    const pid = child.pid;
-    if (pid === undefined) throw new Error('The runner has no pid');
-
-    process.kill(-pid, 'SIGTERM');
-
-    expect(await exit).toBe(130);
-    expect(readFileSync(join(dir, 'signal'), 'utf8')).toBe('SIGINT');
-  });
 });

@@ -1,0 +1,29 @@
+import { spawn } from 'node:child_process';
+import { rmSync } from 'node:fs';
+
+// The browser profile, Playwright's error context and any HTML report hold the archive's message text, so they go whatever the outcome.
+const OUTPUT_DIRS = ['test-results', 'playwright-report'];
+
+// Piped, so a reader that died with the runner fails these writes instead of crashing Playwright before its teardown.
+const playwright = spawn(
+  'playwright',
+  ['test', '--project=acceptance', ...process.argv.slice(2)],
+  { stdio: ['ignore', 'pipe', 'pipe'] },
+);
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on('error', () => undefined);
+}
+playwright.stdout.on('data', (chunk: Buffer) => process.stdout.write(chunk));
+playwright.stderr.on('data', (chunk: Buffer) => process.stderr.write(chunk));
+
+// Playwright stops its web servers and fixtures on SIGINT; other signals kill it and leave the servers running.
+const stop = () => playwright.kill('SIGINT');
+process.on('SIGINT', stop);
+// The runner holds the other end of stdin, so its end means the runner is gone, even after a SIGKILL.
+process.stdin.on('close', stop);
+process.stdin.resume();
+
+playwright.on('exit', (code, signal) => {
+  for (const dir of OUTPUT_DIRS) rmSync(dir, { recursive: true, force: true });
+  process.exit(code ?? (signal ? 1 : 0));
+});

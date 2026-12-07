@@ -1,22 +1,19 @@
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
 
-// The browser profile and Playwright's error context hold the archive's message text, so they go whatever the outcome.
-const OUTPUT_DIRS = ['test-results', 'playwright-report'];
-
-// Detached, so a signal to this script's process group reaches Playwright only as the SIGINT below.
-const playwright = spawn(
-  'playwright',
-  ['test', '--project=acceptance', ...process.argv.slice(2)],
-  { stdio: 'inherit', detached: true },
+// Its own process group, so no signal to the runner's group reaches Playwright except as the SIGINT below.
+const supervisor = spawn(
+  process.execPath,
+  [
+    new URL('acceptance/superviseAcceptance.ts', import.meta.url).pathname,
+    ...process.argv.slice(2),
+  ],
+  { stdio: ['pipe', 'inherit', 'inherit'], detached: true },
 );
 
-// Playwright stops its web servers and fixtures on SIGINT; SIGTERM or SIGHUP kills it and leaves the servers running.
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.on(signal, () => playwright.kill('SIGINT'));
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const) {
+  process.on(signal, () => supervisor.kill('SIGINT'));
 }
 
-playwright.on('exit', (code, signal) => {
-  for (const dir of OUTPUT_DIRS) rmSync(dir, { recursive: true, force: true });
+supervisor.on('exit', (code, signal) => {
   process.exitCode = code ?? (signal ? 1 : 0);
 });

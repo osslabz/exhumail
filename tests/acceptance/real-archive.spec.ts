@@ -956,6 +956,11 @@ test('opens, indexes, samples and searches a real archive', async ({
   await removeArchive(page);
 
   expect.soft(result.mailboxes.app, 'mailboxes').toBe(result.mailboxes.oracle);
+  if (result.messages.oracle) {
+    expect
+      .soft(result.messages.app, 'message totals')
+      .toEqual(result.messages.oracle);
+  }
   expect
     .soft(result.folderCounts.mismatched, 'folder counts that disagree')
     .toBe(0);

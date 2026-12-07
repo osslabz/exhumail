@@ -384,6 +384,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
 
   /** Remembers the rows on screen and loads them once unchanged for SCROLL_LOAD_DELAY_MS. Publishes nothing. */
   showRows(visible: RenderedRows): void {
+    if (this.disposed) return;
     this.visible = visible;
     this.loadLater(visible);
   }

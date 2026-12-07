@@ -1071,6 +1071,7 @@ describe('ArchiveViewModel', () => {
     model.setIncludeDeleted(false);
     model.setSort('oldest');
     model.showRows({ start: 600, end: 630, firstInViewport: 600 });
+    expect(vi.getTimerCount()).toBe(0);
     model.startIndexing();
     model.confirmMemory();
     model.cancelIndexing();

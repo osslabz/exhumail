@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { elementAt } from '../../../../src/core/indexedAccess';
 import {
+  parseAcceptanceResult,
   renderAcceptance,
   type AcceptanceResult,
 } from '../../../../scripts/acceptance/renderAcceptance';
@@ -117,5 +118,24 @@ describe('renderAcceptance', () => {
     expect(cells(line)[column('Reopen s')]).toBe('2.5');
     expect(cells(line)[column('Reopen progress texts')]).toBe('3');
     expect(cells(line)[column('Copies checked/mismatched')]).toBe('40/2');
+  });
+});
+
+describe('parseAcceptanceResult', () => {
+  it('reads a result file', () => {
+    const current = result({});
+
+    expect(parseAcceptanceResult('a.json', JSON.stringify(current))).toEqual(
+      current,
+    );
+  });
+
+  it('names a file from before the message totals', () => {
+    const older: Partial<AcceptanceResult> = result({});
+    delete older.messages;
+
+    expect(() =>
+      parseAcceptanceResult('old.json', JSON.stringify(older)),
+    ).toThrow('old.json predates the message totals; run that label again');
   });
 });

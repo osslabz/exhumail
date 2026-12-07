@@ -52,6 +52,20 @@ export interface AcceptanceResult {
   };
 }
 
+/** `name` is the file's name; it holds a neutral label, never an archive's name. */
+export function parseAcceptanceResult(
+  name: string,
+  text: string,
+): AcceptanceResult {
+  const result = JSON.parse(text) as Partial<AcceptanceResult>;
+  if (result.messages === undefined) {
+    throw new Error(
+      `${name} predates the message totals; run that label again`,
+    );
+  }
+  return result as AcceptanceResult;
+}
+
 // Operators only, never message content.
 export const UX_QUERIES = [
   'has:attachment',

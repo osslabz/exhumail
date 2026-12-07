@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import {
   ACCEPTANCE_END,
   ACCEPTANCE_START,
+  parseAcceptanceResult,
   renderAcceptance,
-  type AcceptanceResult,
 } from './acceptance/renderAcceptance.ts';
 import { replaceBetweenMarkers } from './markdown/replaceBetweenMarkers.ts';
 
@@ -23,11 +23,8 @@ const files = existsSync(RESULTS_DIR)
       (name) => name.endsWith('.json') && !name.endsWith('.mismatches.json'),
     )
   : [];
-const results = files.map(
-  (name) =>
-    JSON.parse(
-      readFileSync(join(RESULTS_DIR, name), 'utf8'),
-    ) as AcceptanceResult,
+const results = files.map((name) =>
+  parseAcceptanceResult(name, readFileSync(join(RESULTS_DIR, name), 'utf8')),
 );
 
 mkdirSync(RESULTS_DIR, { recursive: true });

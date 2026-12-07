@@ -944,36 +944,48 @@ test('opens, indexes, samples and searches a real archive', async ({
 
   await removeArchive(page);
 
-  expect(result.mailboxes.app).toBe(result.mailboxes.oracle);
-  expect(result.folderCounts.mismatched).toBe(0);
-  expect(result.sample.errors).toEqual({});
-  expect(result.pageErrors).toBe(0);
-  expect(result.cspViolations).toBe(0);
-  expect(sameArchive, 'reopened the same archive').toBe(true);
-  expect(observedCompletion, 'the reopen observer saw the status').toBe(true);
-  expect(result.reopen.progressTexts, 'progress texts on reopen').toBe(0);
-  expect(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
+  expect.soft(result.mailboxes.app, 'mailboxes').toBe(result.mailboxes.oracle);
+  expect
+    .soft(result.folderCounts.mismatched, 'folder counts that disagree')
+    .toBe(0);
+  expect.soft(result.sample.errors, 'sample errors').toEqual({});
+  expect.soft(result.pageErrors, 'page errors').toBe(0);
+  expect.soft(result.cspViolations, 'CSP violations').toBe(0);
+  expect.soft(sameArchive, 'reopened the same archive').toBe(true);
+  expect
+    .soft(observedCompletion, 'the reopen observer saw the status')
+    .toBe(true);
+  expect.soft(result.reopen.progressTexts, 'progress texts on reopen').toBe(0);
+  expect.soft(result.dedup.mismatched, 'copy counts that disagree').toBe(0);
   const copies = oracle.reduce(
     (sum, { messages }) => sum + (messages?.length ?? 0),
     0,
   );
   if (copies > distinctMessages) {
-    expect(
-      result.dedup.checked,
-      'copies checked where the archive holds duplicates',
-    ).toBeGreaterThan(0);
+    expect
+      .soft(
+        result.dedup.checked,
+        'copies checked where the archive holds duplicates',
+      )
+      .toBeGreaterThan(0);
   }
-  expect(incompleteFolders.length, 'incomplete folders').toBe(0);
-  expect(
-    sampling.sourceViews + sampling.firstRowErrors + sampling.sourceViewErrors,
-    'folders with a source view or a classified error',
-  ).toBe(sampling.foldersSampled);
-  expect(flawedQueries).toEqual([]);
-  expect(result.ux.advancedRoundTrip).toBe(true);
-  expect(result.ux.dateSortOrdered).toBe(true);
-  expect(result.ux.lastRowReached).toBe(true);
-  expect(result.ux.keyboardSteps).toBe(
-    Math.max(0, Math.min(KEY_STEPS, total - 1)),
-  );
-  expect(result.ux.axeViolations).toBe(0);
+  expect.soft(incompleteFolders.length, 'incomplete folders').toBe(0);
+  expect
+    .soft(
+      sampling.sourceViews +
+        sampling.firstRowErrors +
+        sampling.sourceViewErrors,
+      'folders with a source view or a classified error',
+    )
+    .toBe(sampling.foldersSampled);
+  expect.soft(flawedQueries, 'queries with an error or a warning').toEqual([]);
+  expect
+    .soft(result.ux.advancedRoundTrip, 'advanced search round trip')
+    .toBe(true);
+  expect.soft(result.ux.dateSortOrdered, 'date sort ordered').toBe(true);
+  expect.soft(result.ux.lastRowReached, 'last row reached').toBe(true);
+  expect
+    .soft(result.ux.keyboardSteps, 'keyboard steps')
+    .toBe(Math.max(0, Math.min(KEY_STEPS, total - 1)));
+  expect.soft(result.ux.axeViolations, 'axe violations').toBe(0);
 });

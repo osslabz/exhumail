@@ -10,7 +10,7 @@ import { memberLocationCondition } from '../index/locationFlags';
 import { elementAt } from '../indexedAccess';
 import type { Atom, QueryAst, QueryWarning, SubstringField, Term } from './ast';
 import { startOfLocalDay } from './localDay';
-import { printQuery } from './printQuery';
+import { printTerm } from './printQuery';
 
 export type SearchSort =
   | 'relevance'
@@ -269,10 +269,7 @@ function unsearchableTermWarnings(ast: QueryAst): QueryWarning[] {
     .filter(
       ({ atom }) => atom.kind === 'text' && textSearchOfAtom(atom) === 'none',
     )
-    .map((term) => ({
-      kind: 'unsearchable-term',
-      token: printQuery({ clauses: [[term]] }),
-    }));
+    .map((term) => ({ kind: 'unsearchable-term', token: printTerm(term) }));
 }
 
 function joinFragments(fragments: Fragment[], operator: string): Fragment {

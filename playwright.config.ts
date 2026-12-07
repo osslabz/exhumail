@@ -10,6 +10,7 @@ const engines = {
 };
 
 const testsBuildOnDisk = process.env.EXHUMAIL_PREBUILT === '1';
+const realArchive = process.env.EXHUMAIL_ARCHIVE;
 
 if (testsBuildOnDisk) {
   for (const dir of [DIST, DIST_SINGLE]) {
@@ -24,7 +25,11 @@ if (testsBuildOnDisk) {
 export default defineConfig({
   testDir: 'tests/e2e',
   forbidOnly: !!process.env.CI,
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
+  // The HTML report copies error-context.md, whose page snapshot holds a real archive's mail.
+  reporter:
+    process.env.CI && !realArchive
+      ? [['list'], ['html', { open: 'never' }]]
+      : 'list',
   use: { baseURL: 'http://localhost:8088', trace: 'retain-on-failure' },
   projects: [
     ...Object.entries(engines).map(([name, device]) => ({
@@ -36,7 +41,7 @@ export default defineConfig({
       use: { ...device, origin: 'file' as const },
     })),
     // Local only: runs against a real archive and never in CI.
-    ...(process.env.EXHUMAIL_ARCHIVE
+    ...(realArchive
       ? [
           {
             name: 'acceptance',

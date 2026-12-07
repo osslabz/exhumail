@@ -22,6 +22,9 @@ export type LoadedMessageBytes =
   | { kind: 'stale' }
   | { kind: 'unreadable'; reason: string };
 
+// Chromium and WebKit fail a read of a changed picked file with these; a lock, a denial or a gone file fails alike.
+const CHANGED_FILE_ERRORS = new Set(['NotReadableError', 'NotFoundError']);
+
 type LocationOutcome =
   | Extract<LoadedMessageBytes, { kind: 'loaded' }>
   | { kind: 'unavailable' }
@@ -48,8 +51,7 @@ async function tryLocation(
     }
     return { kind: 'loaded', raw, bytes, location };
   } catch (error) {
-    // A changed file's snapshot fails with NotReadableError, as do lock and permission failures: all read as stale.
-    if (error instanceof Error && error.name === 'NotReadableError') {
+    if (error instanceof Error && CHANGED_FILE_ERRORS.has(error.name)) {
       return { kind: 'stale' };
     }
     return { kind: 'unreadable', reason: describeError(error) };

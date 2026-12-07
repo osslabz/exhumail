@@ -1156,33 +1156,33 @@ test.describe('after the mailbox changed', () => {
     );
     await removeOpfsFolder(page, folder);
   });
+});
 
-  test('asks for the folder again when a picked mailbox changed', async ({
-    page,
-    appUrl,
-    tempDir,
-  }) => {
-    const archiveDir = writeTwoMessageArchive(tempDir);
-    await page.goto(appUrl);
-    await openViaInput(page, archiveDir);
-    await waitForIndex(page);
-    const inbox = join(archiveDir, 'Inbox');
-    // A longer first body moves Doomed, and the file still starts as an mbox for the next scan.
-    writeFileSync(
-      inbox,
-      readFileSync(inbox, 'utf8').replace('Body.', 'A longer body.'),
-    );
+test('asks for the folder again when a picked mailbox changed', async ({
+  page,
+  appUrl,
+  tempDir,
+}) => {
+  const archiveDir = writeTwoMessageArchive(tempDir);
+  await page.goto(appUrl);
+  await openViaInput(page, archiveDir);
+  await waitForIndex(page);
+  const inbox = join(archiveDir, 'Inbox');
+  // A longer first body moves Doomed, and the file still starts as an mbox for the next scan.
+  writeFileSync(
+    inbox,
+    readFileSync(inbox, 'utf8').replace('Body.', 'A longer body.'),
+  );
 
-    await rowBySubject(page, 'Doomed').click();
+  await rowBySubject(page, 'Doomed').click();
 
-    await expect(page.getByTestId('reader-error')).toContainText(
-      'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
-    );
-    await expect(control(page, 'reindex')).toHaveCount(0);
-    await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
-    // The reopened view starts without a message, which tells it from the old one.
-    await expect(page.getByTestId('reader-placeholder')).toBeVisible();
-    await waitForIndex(page);
-    await openMessage(page, 'Doomed');
-  });
+  await expect(page.getByTestId('reader-error')).toContainText(
+    'The mailbox changed after it was indexed. Open the folder again to index it and read this message.',
+  );
+  await expect(control(page, 'reindex')).toHaveCount(0);
+  await page.getByTestId('reindex-folder-input').setInputFiles(archiveDir);
+  // The reopened view starts without a message, which tells it from the old one.
+  await expect(page.getByTestId('reader-placeholder')).toBeVisible();
+  await waitForIndex(page);
+  await openMessage(page, 'Doomed');
 });

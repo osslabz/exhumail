@@ -126,23 +126,26 @@ describe('loadMessageBytes', () => {
     expect(loaded).toMatchObject({ kind: 'loaded', location: second });
   });
 
-  it('treats a read the browser refuses as a changed file', async () => {
-    const stored = await storedOf([locationOf('a.mbox', raw)], content);
-    const changedFile: ByteSource = {
-      size: 1000,
-      slice: () => changedFile,
-      arrayBuffer: () =>
-        Promise.reject(new DOMException('changed', 'NotReadableError')),
-    };
+  it.each(['NotReadableError', 'NotFoundError'])(
+    'treats a read the browser refuses with %s as a changed file',
+    async (errorName) => {
+      const stored = await storedOf([locationOf('a.mbox', raw)], content);
+      const changedFile: ByteSource = {
+        size: 1000,
+        slice: () => changedFile,
+        arrayBuffer: () =>
+          Promise.reject(new DOMException('changed', errorName)),
+      };
 
-    const loaded = await loadMessageBytes(
-      stored,
-      opening({ 'a.mbox': changedFile }),
-      sha256,
-    );
+      const loaded = await loadMessageBytes(
+        stored,
+        opening({ 'a.mbox': changedFile }),
+        sha256,
+      );
 
-    expect(loaded).toEqual({ kind: 'stale' });
-  });
+      expect(loaded).toEqual({ kind: 'stale' });
+    },
+  );
 
   it('skips a location past the end of the file', async () => {
     const stored = await storedOf([locationOf('a.mbox', raw)], content);

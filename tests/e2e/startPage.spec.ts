@@ -77,11 +77,11 @@ test('says up front when this browser asks for the folder on each visit', async 
   support,
 }) => {
   await page.goto(appUrl);
-  const point = page
-    .getByTestId('start-points')
-    .getByText(
-      'This browser forgets the folder between visits, so you pick it again to read your messages.',
-    );
+  const points = page.getByTestId('start-points');
+  await expect(points).toBeVisible();
+  const point = points.getByText(
+    'This browser forgets the folder between visits, so you pick it again to read your messages.',
+  );
   await expect(point).toHaveCount(hasFolderPicker(support) ? 0 : 1);
 });
 
@@ -132,7 +132,9 @@ test('offers offline use only in the hosted build', async ({
   origin,
 }) => {
   await page.goto(appUrl);
-  const offline = page.getByTestId('start-footer').getByText('Works offline');
+  const footer = page.getByTestId('start-footer');
+  await expect(footer).toBeVisible();
+  const offline = footer.getByText('Works offline');
   if (origin === 'http') await expect(offline).toBeVisible();
   else await expect(offline).toHaveCount(0);
 });

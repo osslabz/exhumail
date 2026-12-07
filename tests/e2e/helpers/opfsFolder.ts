@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 import { expect, type Page } from '@playwright/test';
-import { defined } from '../../shared/defined';
 import { control } from './controls';
 
 interface FixtureFile {
@@ -48,27 +47,29 @@ function readFixtureFiles(dir: string): FixtureFile[] {
     });
 }
 
-/** Writes the fixture into an OPFS directory named `name`, the fixture's own name by default. */
-export async function copyFixtureToOpfs(
+/** The name a folder on disk gets in OPFS and in the stubbed picker. */
+export const folderName = (dir: string): string => basename(dir);
+
+/** Writes the files into the OPFS directory `name`; with `create`, missing directories and files are made. */
+async function writeOpfsFiles(
   page: Page,
-  fixtureDir: string,
-  name = defined(fixtureDir.split(/[\\/]/).pop(), 'a fixture folder name'),
+  name: string,
+  files: FixtureFile[],
+  create: boolean,
 ): Promise<void> {
   await page.evaluate(
-    async ({ name, files }) => {
+    async ({ name, files, create }) => {
       const root = await navigator.storage.getDirectory();
-      const target = await root.getDirectoryHandle(name, { create: true });
+      const target = await root.getDirectoryHandle(name, { create });
       for (const { path, base64 } of files) {
         const parts = path.split('/');
         const fileName = parts.pop();
         if (fileName === undefined) throw new Error(`${path} names no file.`);
         let directory = target;
         for (const part of parts) {
-          directory = await directory.getDirectoryHandle(part, {
-            create: true,
-          });
+          directory = await directory.getDirectoryHandle(part, { create });
         }
-        const file = await directory.getFileHandle(fileName, { create: true });
+        const file = await directory.getFileHandle(fileName, { create });
         const writable = await file.createWritable();
         await writable.write(
           Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
@@ -76,8 +77,17 @@ export async function copyFixtureToOpfs(
         await writable.close();
       }
     },
-    { name, files: readFixtureFiles(fixtureDir) },
+    { name, files, create },
   );
+}
+
+/** Writes the fixture into an OPFS directory named `name`, the fixture's own name by default. */
+export async function copyFixtureToOpfs(
+  page: Page,
+  fixtureDir: string,
+  name = folderName(fixtureDir),
+): Promise<void> {
+  await writeOpfsFiles(page, name, readFixtureFiles(fixtureDir), true);
 }
 
 export async function removeOpfsFolder(
@@ -180,10 +190,7 @@ export async function pickFromOpfs(
   fixtureDir: string,
 ): Promise<void> {
   await copyFixtureToOpfs(page, fixtureDir);
-  await setPickerTarget(
-    page,
-    defined(fixtureDir.split('/').pop(), 'a fixture folder name'),
-  );
+  await setPickerTarget(page, folderName(fixtureDir));
   await control(page, 'openFolder').click();
   await expect(page.getByTestId('folder-tree')).toBeVisible();
 }
@@ -191,32 +198,12 @@ export async function pickFromOpfs(
 /** Replaces the contents of a file inside an OPFS folder, as another program rewriting a mailbox would. */
 export async function writeOpfsFile(
   page: Page,
-  folderName: string,
+  name: string,
   path: string,
   bytes: Uint8Array,
 ): Promise<void> {
-  await page.evaluate(
-    async ({ folderName, parts, base64 }) => {
-      const root = await navigator.storage.getDirectory();
-      let directory = await root.getDirectoryHandle(folderName);
-      const fileName = parts.pop();
-      if (fileName === undefined) throw new Error('The path names no file.');
-      for (const part of parts) {
-        directory = await directory.getDirectoryHandle(part);
-      }
-      const handle = await directory.getFileHandle(fileName);
-      const writable = await handle.createWritable();
-      await writable.write(
-        Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)),
-      );
-      await writable.close();
-    },
-    {
-      folderName,
-      parts: path.split('/'),
-      base64: Buffer.from(bytes).toString('base64'),
-    },
-  );
+  const base64 = Buffer.from(bytes).toString('base64');
+  await writeOpfsFiles(page, name, [{ path, base64 }], false);
 }
 
 /** Every entry below the OPFS directory `name`, sorted by path. */

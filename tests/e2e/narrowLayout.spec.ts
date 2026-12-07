@@ -8,6 +8,7 @@ import {
   openIndexDetails,
   openReaderCases,
   openViaInput,
+  selectedFolder,
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
@@ -31,14 +32,8 @@ const sharedDir = sharedTempDir();
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-const back = (page: Page, label: string) =>
-  page.getByRole('button', { name: label, exact: true });
-
 const pageWidth = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth);
-
-const selectedFolder = (page: Page) =>
-  page.locator('[role="treeitem"][aria-selected="true"]');
 
 async function expectNoSidewaysScroll(locator: Locator) {
   const { scrollWidth, clientWidth } = await locator.evaluate((element) => ({
@@ -59,8 +54,8 @@ async function expectEveryScreenFits(page: Page, width: number) {
   expect(await pageWidth(page)).toBe(width);
   await expectNoSidewaysScroll(reader);
 
-  await back(page, 'Messages').click();
-  await back(page, 'Folders').click();
+  await control(page, 'backToMessages').click();
+  await control(page, 'backToFolders').click();
   await expect(folders).toBeVisible();
   expect(await pageWidth(page)).toBe(width);
   await expectNoSidewaysScroll(folders);
@@ -128,7 +123,7 @@ test('shows the message list alone, full width, under a top bar', async ({
   await expect(control(page, 'toggleFolders')).toHaveCount(0);
   await expect(control(page, 'toggleReader')).toHaveCount(0);
   await expect(searchInput(page)).toBeVisible();
-  await expect(back(page, 'Folders')).toBeVisible();
+  await expect(control(page, 'backToFolders')).toBeVisible();
   for (const [what, target] of [
     ['close-archive', control(page, 'closeArchive')],
     ['open-shortcuts', control(page, 'openShortcuts')],
@@ -146,7 +141,7 @@ test('goes back to the folders and into a chosen folder', async ({
 }) => {
   await openReaderCases(page, appUrl);
 
-  await back(page, 'Folders').click();
+  await control(page, 'backToFolders').click();
   const folders = page.getByTestId('folders-pane');
   await expect(folders).toBeVisible();
   const box = await boxOf(folders, 'the folders pane');
@@ -154,11 +149,9 @@ test('goes back to the folders and into a chosen folder', async ({
   expect(box.width).toBe(390);
   await expect(page.getByTestId('list-pane')).toBeHidden();
   await expect(searchInput(page)).toBeHidden();
-  await expect(back(page, 'Folders')).toHaveCount(0);
-  await expect(back(page, 'Messages')).toHaveCount(0);
-  await expect(
-    page.locator('[role="treeitem"][aria-selected="true"]'),
-  ).toBeFocused();
+  await expect(control(page, 'backToFolders')).toHaveCount(0);
+  await expect(control(page, 'backToMessages')).toHaveCount(0);
+  await expect(selectedFolder(page)).toBeFocused();
 
   await folderRow(page, 'Inbox').click();
   await expect(page.getByTestId('list-pane')).toBeVisible();
@@ -184,10 +177,10 @@ test('opens a message from the list and goes back to it', async ({
   );
   await expect(page.getByTestId('list-pane')).toBeHidden();
   await expect(searchInput(page)).toBeHidden();
-  await expect(back(page, 'Messages')).toBeVisible();
+  await expect(control(page, 'backToMessages')).toBeVisible();
   await expect(reader).toBeFocused();
 
-  await back(page, 'Messages').click();
+  await control(page, 'backToMessages').click();
   await expect(page.getByTestId('list-pane')).toBeVisible();
   await expect(row).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByTestId('message-list')).toBeFocused();
@@ -224,7 +217,7 @@ test('ignores the second click of a double-click that opened a message', async (
   const row = rowBySubject(page, 'Plain text note');
   await row.click();
   const link = await boxOf(control(page, 'downloadEml'), 'the download eml');
-  await back(page, 'Messages').click();
+  await control(page, 'backToMessages').click();
   const rowBox = await boxOf(row, 'the row');
   const top = Math.max(link.y, rowBox.y);
   const bottom = Math.min(link.y + link.height, rowBox.y + rowBox.height);
@@ -258,7 +251,7 @@ test('keeps the list where it was after reading a message', async ({
   await lastRow.click();
   await expect(page.getByTestId('reader-pane')).toBeVisible();
 
-  await back(page, 'Messages').click();
+  await control(page, 'backToMessages').click();
   await expect(lastRow).toBeInViewport();
 });
 
@@ -275,7 +268,7 @@ test('shows rows after going back when the list scrolled just before it hid', as
   });
   await expect(page.getByTestId('reader-pane')).toBeVisible();
 
-  await back(page, 'Messages').click();
+  await control(page, 'backToMessages').click();
   await expect(page.getByTestId('list-pane')).toBeVisible();
   await expect
     .poll(() =>
@@ -297,7 +290,7 @@ async function leaveScrolledList(page: Page) {
     list.scrollTop = 6000;
   });
   await expect(rowAt(page, 0)).not.toBeInViewport();
-  await back(page, 'Folders').click();
+  await control(page, 'backToFolders').click();
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
 
@@ -306,7 +299,7 @@ async function leaveListAtLastRow(page: Page) {
   await page.getByTestId('message-list').focus();
   await page.keyboard.press('End');
   await expect(rowAt(page, 1203)).toHaveAttribute('aria-selected', 'true');
-  await back(page, 'Folders').click();
+  await control(page, 'backToFolders').click();
   await expect(page.getByTestId('folders-pane')).toBeVisible();
 }
 
@@ -450,7 +443,7 @@ test('shortens long names instead of scrolling sideways', async ({
   await openViaInput(page, writeLongFolderNameArchive(sharedDir()));
   await waitForIndex(page);
 
-  await back(page, 'Folders').click();
+  await control(page, 'backToFolders').click();
   const folders = page.getByTestId('folders-pane');
   await expect(folders).toBeVisible();
   expect(await pageWidth(page)).toBe(390);
@@ -581,7 +574,7 @@ test.describe('by keyboard', () => {
     const list = page.getByTestId('message-list');
     const reader = page.getByTestId('reader-pane');
 
-    await back(page, 'Folders').click();
+    await control(page, 'backToFolders').click();
     await expect(selectedFolder(page)).toBeFocused();
     // Mail and Local Folders hold no messages of their own.
     for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
@@ -637,7 +630,7 @@ test.describe('by keyboard', () => {
     await expect(listPane).toBeVisible();
     await expect(search).toBeFocused();
 
-    await back(page, 'Folders').click();
+    await control(page, 'backToFolders').click();
     await expect(selectedFolder(page)).toBeFocused();
     await page.keyboard.press('Control+k');
     await expect(listPane).toBeVisible();
@@ -690,7 +683,7 @@ test.describe('by keyboard', () => {
     await expect(page.getByTestId('header-subject')).toHaveText(
       'Plain text note',
     );
-    await expect(back(page, 'Messages')).toBeVisible();
+    await expect(control(page, 'backToMessages')).toBeVisible();
   });
 
   test('keeps a dialog open and returns focus to a shown pane when the window narrows', async ({

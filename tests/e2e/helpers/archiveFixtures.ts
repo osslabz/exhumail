@@ -107,6 +107,9 @@ export const folderItem = (page: Page, name: string) =>
     `[data-testid="folder"]:has(> [data-testid="folder-select"] > [data-testid="folder-name"]:text-is("${name}"))`,
   );
 
+export const selectedFolder = (page: Page) =>
+  page.locator('[role="treeitem"][aria-selected="true"]');
+
 export const folderRow = (page: Page, name: string) =>
   folderItem(page, name).locator(':scope > [data-testid="folder-select"]');
 

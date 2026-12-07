@@ -14,6 +14,8 @@ export const CONTROLS = {
   reloadApp: { role: 'button', name: 'Reload' },
   toggleFolders: { role: 'button', name: 'Folder pane' },
   toggleReader: { role: 'button', name: 'Reading pane' },
+  backToFolders: { role: 'button', name: 'Folders' },
+  backToMessages: { role: 'button', name: 'Messages' },
   openShortcuts: { role: 'button', name: 'Keyboard shortcuts' },
   openIndexDetails: { role: 'button', name: 'Index details' },
   removeArchiveConfirm: { role: 'button', name: 'Remove' },

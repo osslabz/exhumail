@@ -1,5 +1,9 @@
 import type { Page } from '@playwright/test';
-import { FIXTURE_NOW, openReaderCases } from './helpers/archiveFixtures';
+import {
+  FIXTURE_NOW,
+  openReaderCases,
+  selectedFolder,
+} from './helpers/archiveFixtures';
 import { expect, test } from './helpers/fixtures';
 import { openMessage, rowAt, searchInput } from './helpers/messageList';
 import { control, type ControlName } from './helpers/controls';
@@ -312,7 +316,7 @@ test('moves between panes with Tab', async ({ page, appUrl }) => {
   await rowAt(page, 1).click();
   await expectSubject(page, 'Plain text note');
 
-  await page.locator('[role="treeitem"][aria-selected="true"]').focus();
+  await selectedFolder(page).focus();
   const visited: (string | null | undefined)[] = [];
   for (let step = 0; step < 8; step++) {
     await page.keyboard.press('Tab');
@@ -385,7 +389,7 @@ test.describe('when a pane collapses', () => {
     appUrl,
   }) => {
     await openReaderCases(page, appUrl, { now: FIXTURE_NOW });
-    await page.locator('[role="treeitem"][aria-selected="true"]').focus();
+    await selectedFolder(page).focus();
 
     await toggle(page, 'toggleFolders');
 

@@ -443,11 +443,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await openArchiveView(page, appUrl, colorScheme);
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page.getByRole('button', { name: 'Messages', exact: true }).click();
+    await control(page, 'backToMessages').click();
     await expect(page.getByTestId('list-pane')).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
 
-    await page.getByRole('button', { name: 'Folders', exact: true }).click();
+    await control(page, 'backToFolders').click();
     await expect(page.getByTestId('folders-pane')).toBeVisible();
     expect(await violationsOfApp(page)).toEqual([]);
   });

@@ -39,6 +39,7 @@ import {
 } from './helpers/generatedArchives';
 import {
   copyFixtureToOpfs,
+  folderName,
   removeOpfsFolder,
   setPickerTarget,
   stubDirectoryPicker,
@@ -1045,7 +1046,7 @@ test.describe('after the mailbox changed', () => {
     appUrl: string,
     dir: string,
   ): Promise<string> {
-    const name = defined(dir.split('/').pop(), 'a folder name');
+    const name = folderName(dir);
     await stubDirectoryPicker(page);
     await page.goto(appUrl);
     await copyFixtureToOpfs(page, dir);

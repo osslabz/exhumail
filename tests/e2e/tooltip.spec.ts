@@ -253,7 +253,7 @@ test('keeps a long folder name inside a narrow window', async ({
     appUrl,
     writeLongFolderNameArchive(mkdtempSync(join(sharedDir(), 'long-'))),
   );
-  await page.getByRole('button', { name: 'Folders', exact: true }).click();
+  await control(page, 'backToFolders').click();
 
   await folderName(page, LONG_FOLDER_NAME).hover();
   await page.clock.runFor(TOOLTIP_DELAY_MS);

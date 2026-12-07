@@ -25,7 +25,9 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const) {
 process.stdin.on('close', stop);
 process.stdin.resume();
 
-playwright.on('exit', (code, signal) => {
+// After `close`, once Playwright's output is all relayed; no `process.exit`, which could cut the writes still queued for a pipe.
+playwright.on('close', (code, signal) => {
   for (const dir of OUTPUT_DIRS) rmSync(dir, { recursive: true, force: true });
-  process.exit(code ?? (signal ? 1 : 0));
+  process.exitCode = code ?? (signal ? 1 : 0);
+  process.stdin.destroy();
 });

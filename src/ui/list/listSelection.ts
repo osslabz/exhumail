@@ -33,19 +33,18 @@ export class ListSelection {
     return this.lastIndex;
   }
 
+  /** The user picked this row; a pending move selects nothing. */
   select(id: number, index: number): void {
-    this.selectedId = id;
-    this.lastIndex = index;
-    this.indexStale = false;
+    this.cancelMove();
+    this.record(id, index);
   }
 
   /** Nothing is selected any more; a pending move selects nothing. */
   clear(): void {
+    this.cancelMove();
     this.selectedId = null;
     this.lastIndex = null;
     this.indexStale = false;
-    this.pendingTarget = null;
-    this.moveCount++;
   }
 
   /** The list shows another filter, so the selected row's index means nothing any more. */
@@ -73,7 +72,7 @@ export class ListSelection {
     if (thisMove !== this.moveCount) return undefined;
     this.pendingTarget = null;
     if (!row) return undefined;
-    this.select(row.id, target);
+    this.record(row.id, target);
     return target;
   }
 
@@ -106,6 +105,17 @@ export class ListSelection {
     } else {
       this.indexStale = false;
     }
+  }
+
+  private record(id: number, index: number): void {
+    this.selectedId = id;
+    this.lastIndex = index;
+    this.indexStale = false;
+  }
+
+  private cancelMove(): void {
+    this.pendingTarget = null;
+    this.moveCount++;
   }
 
   private indexOfSelected(visible: RowRange): number | null {

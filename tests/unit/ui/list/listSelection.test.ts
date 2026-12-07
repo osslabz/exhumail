@@ -184,7 +184,7 @@ describe('ListSelection', () => {
     expect(selection.id).toBe(72);
   });
 
-  it("selects the pending move's target over a row clicked before it loads", async () => {
+  it('keeps a row clicked while a move loads', async () => {
     const { rows, loads } = fakeRows(idsOf(30, 10));
     const selection = new ListSelection(rows);
     selection.select(1009, 9);
@@ -192,8 +192,23 @@ describe('ListSelection', () => {
     selection.select(1003, 3);
 
     elementAt(loads, 0).resolve({ 10: 77 });
-    await expect(moved).resolves.toBe(10);
-    expect(selection.id).toBe(77);
+    await expect(moved).resolves.toBeUndefined();
+    expect(selection.id).toBe(1003);
+    expect(selection.index).toBe(3);
+  });
+
+  it('continues the next move from a row clicked while a move loads', async () => {
+    const { rows, loads } = fakeRows(idsOf(30, 10));
+    const selection = new ListSelection(rows);
+    selection.select(1009, 9);
+    void selection.move('next-message', 10, NOTHING_VISIBLE);
+    selection.select(1003, 3);
+
+    await expect(
+      selection.move('next-message', 10, NOTHING_VISIBLE),
+    ).resolves.toBe(4);
+    expect(selection.id).toBe(1004);
+    expect(loads).toHaveLength(1);
   });
 
   it('selects nothing after clear', async () => {

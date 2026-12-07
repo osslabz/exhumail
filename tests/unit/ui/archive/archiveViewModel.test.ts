@@ -697,6 +697,18 @@ describe('ArchiveViewModel', () => {
     expect(model.state.selectedId).toBe(model.state.list.rowAt(0)?.id);
   });
 
+  it('reads a message clicked while a move loads', async () => {
+    const { model, worker } = await listedModel();
+    const moved = model.moveSelection('last-message', 10);
+    model.select(5, 5);
+    newest(worker.searches, 2).resolve();
+    await expect(moved).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(READER_SELECT_DELAY_MS);
+    expect(model.state.selectedId).toBe(5);
+    expect(model.reader.state.messageId).toBe(5);
+    expect(worker.messages.map(({ id }) => id)).toEqual([5]);
+  });
+
   it('starts without a reader row', () => {
     const { model } = modelWith();
     expect(model.state.readerRow).toBeUndefined();

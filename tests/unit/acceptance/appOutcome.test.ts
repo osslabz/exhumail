@@ -1,11 +1,13 @@
 import { stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { errors } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import {
   indexFailure,
   openFailure,
   oracleFailure,
+  uploadFailure,
 } from '../../../tests/acceptance/appOutcome';
 
 describe('openFailure', () => {
@@ -57,5 +59,24 @@ describe('oracleFailure', () => {
     expect(oracleFailure('Mail/Secret')).toBe(
       'The oracle could not read the archive (unknown error).',
     );
+  });
+});
+
+describe('uploadFailure', () => {
+  it('names a file system error by its code only', async () => {
+    const error: unknown = await stat(join(tmpdir(), 'Mail', 'Secret')).catch(
+      (failure: unknown) => failure,
+    );
+    expect(String(error)).toContain('Secret');
+
+    expect(uploadFailure(error)).toBe(
+      'Playwright could not hand the archive to the app (ENOENT).',
+    );
+  });
+
+  it('names any other error by its class only', () => {
+    expect(
+      uploadFailure(new errors.TimeoutError('setInputFiles: Mail/Secret')),
+    ).toBe('Playwright could not hand the archive to the app (TimeoutError).');
   });
 });

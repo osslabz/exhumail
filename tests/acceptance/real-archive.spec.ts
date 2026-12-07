@@ -29,6 +29,7 @@ import {
   OPEN_OUTCOMES,
   openFailure,
   oracleFailure,
+  uploadFailure,
 } from './appOutcome';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
@@ -781,6 +782,16 @@ interface Reopened {
   observedCompletion: boolean;
 }
 
+// A file that vanished since the oracle read it fails the upload with its path in the message.
+async function uploadArchive(page: Page, archive: string): Promise<void> {
+  await page
+    .getByTestId('folder-input')
+    .setInputFiles(archive)
+    .catch((error: unknown) => {
+      throw new Error(uploadFailure(error));
+    });
+}
+
 // Reports what it saw and leaves the assertions to the caller, which writes the results first.
 async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
   const firstId = archiveParam(page);
@@ -789,7 +800,7 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
   await page.evaluate(recordIndexProgress);
 
   const started = Date.now();
-  await page.getByTestId('folder-input').setInputFiles(archive);
+  await uploadArchive(page, archive);
   await waitForArchive(page);
   await waitForIndex(page);
   const indexSeconds = seconds(Date.now() - started);
@@ -846,7 +857,7 @@ test('opens, indexes, samples and searches a real archive', async ({
 
   await page.goto(`${baseURL}/`);
   const scanStarted = Date.now();
-  await page.getByTestId('folder-input').setInputFiles(archive);
+  await uploadArchive(page, archive);
   await waitForArchive(page);
   const scanSeconds = seconds(Date.now() - scanStarted);
 

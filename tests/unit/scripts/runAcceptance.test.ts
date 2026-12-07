@@ -17,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 const SCRIPTS = fileURLToPath(new URL('../../../scripts/', import.meta.url));
 const SCRIPT = join(SCRIPTS, 'run-acceptance.ts');
 
-// Stands in for Playwright: records its pid, its parent's and the first signal it gets, then exits as Playwright does after its teardown.
+// Stands in for Playwright: records its pid, its parent's and its first signal, then exits as Playwright does.
 const FAKE_PLAYWRIGHT = `#!/usr/bin/env node
 const { writeFileSync } = require('node:fs');
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) {

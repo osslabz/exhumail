@@ -639,7 +639,7 @@ describe('sanitizeMessageHtml', () => {
       expect(result.body).toBe('<p>Hi</p>');
     });
 
-    it('neutralises the body style like any other style', () => {
+    it('neutralizes the body style like any other style', () => {
       const result = sanitize(
         `<body style="background-image: url('${REMOTE}/bg.png'); color: red"><p>Hi</p></body>`,
       );

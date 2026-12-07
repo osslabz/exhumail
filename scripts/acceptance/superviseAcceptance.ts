@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process';
 import { rmSync } from 'node:fs';
 
-// Its own folder, so Playwright's clearing at the start and ours at the end spare the bench and probe results beside it.
+// Its own folder, so clearing it at the start and at the end spares the bench and probe results beside it.
 const OUTPUT_DIR = 'test-results/acceptance';
-// The browser profile, Playwright's error context and any HTML report hold the archive's message text, so they go whatever the outcome.
+// The profile, the error context and any HTML report hold message text, so they go whatever the outcome.
 const OUTPUT_DIRS = [OUTPUT_DIR, 'playwright-report'];
 
 // Piped, so a reader that died with the runner fails these writes instead of crashing Playwright before its teardown.
@@ -32,7 +32,7 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const) {
 process.stdin.on('close', stop);
 process.stdin.resume();
 
-// After `close`, once Playwright's output is all relayed; no `process.exit`, which could cut the writes still queued for a pipe.
+// On `close` all output is relayed; setting exitCode lets the writes still queued for a pipe finish.
 playwright.on('close', (code, signal) => {
   for (const dir of OUTPUT_DIRS) rmSync(dir, { recursive: true, force: true });
   process.exitCode = code ?? (signal ? 1 : 0);

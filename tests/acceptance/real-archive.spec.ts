@@ -23,6 +23,12 @@ import { control, CONTROLS } from '../e2e/helpers/controls';
 import { collectCspViolations } from '../e2e/helpers/cspViolations';
 import { rowAt, searchInput } from '../e2e/helpers/messageList';
 import { archiveParam } from '../e2e/helpers/rememberedRecords';
+import {
+  INDEX_OUTCOMES,
+  indexFailure,
+  OPEN_OUTCOMES,
+  openFailure,
+} from './appOutcome';
 import { copiesAgree } from './copies';
 import { isOldestFirst } from './dateOrder';
 import { countFolders, readArchive, type OracleFolder } from './oracle';
@@ -217,6 +223,32 @@ async function readFolderCounts(
     }
     await page.waitForTimeout(POLL_MS);
   }
+}
+
+// No timeout: scanning and indexing a real archive take as long as they take, but a refusal or an error ends the wait.
+async function firstShown(
+  page: Page,
+  testIds: readonly string[],
+): Promise<{ testId: string; text: string }> {
+  const outcome = page
+    .locator(testIds.map((id) => `[data-testid="${id}"]`).join(', '))
+    .first();
+  await outcome.waitFor({ timeout: 0 });
+  return outcome.evaluate((element) => ({
+    testId: (element as HTMLElement).dataset.testid ?? '',
+    text: element.textContent?.trim() ?? '',
+  }));
+}
+
+async function waitForArchive(page: Page): Promise<void> {
+  const failure = openFailure((await firstShown(page, OPEN_OUTCOMES)).testId);
+  if (failure !== undefined) throw new Error(failure);
+}
+
+async function waitForIndex(page: Page): Promise<void> {
+  const { testId, text } = await firstShown(page, INDEX_OUTCOMES);
+  const failure = indexFailure(testId, text);
+  if (failure !== undefined) throw new Error(failure);
 }
 
 async function closeIndexDetails(details: Locator): Promise<void> {
@@ -752,9 +784,7 @@ async function reopenArchive(page: Page, archive: string): Promise<Reopened> {
 
   const started = Date.now();
   await page.getByTestId('folder-input').setInputFiles(archive);
-  await expect(page.getByTestId('index-status')).toHaveText('Index complete.', {
-    timeout: 0,
-  });
+  await waitForIndex(page);
   const indexSeconds = seconds(Date.now() - started);
 
   const sameArchive = firstId !== null && archiveParam(page) === firstId;
@@ -808,7 +838,7 @@ test('opens, indexes, samples and searches a real archive', async ({
   await page.goto(`${baseURL}/`);
   const scanStarted = Date.now();
   await page.getByTestId('folder-input').setInputFiles(archive);
-  await page.getByTestId('archive-name').waitFor({ timeout: 0 });
+  await waitForArchive(page);
   const scanSeconds = seconds(Date.now() - scanStarted);
 
   const indexStarted = Date.now();
@@ -823,10 +853,7 @@ test('opens, indexes, samples and searches a real archive', async ({
       .catch(() => undefined);
   }, PROGRESS_INTERVAL_MS);
   try {
-    await expect(page.getByTestId('index-status')).toHaveText(
-      'Index complete.',
-      { timeout: 0 },
-    );
+    await waitForIndex(page);
   } finally {
     clearInterval(progress);
   }

@@ -555,7 +555,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     };
   }
 
-  /** The announcement for the first answer of a new filter and for the first answer after a run; none for other answers. */
+  /** The announcement for the first answer of a new filter or after a run; none for other answers. */
   private announcement(
     list: ListState,
   ): Pick<ArchiveViewState, 'listAnnouncement'> | undefined {
@@ -596,7 +596,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     };
   }
 
-  /** The parts derived from the rest of the state; an unchanged empty-list text, row words or warnings keep their identity. */
+  /** The parts derived from the rest of the state; an unchanged empty text, row words or warnings keep their identity. */
   private viewParts(
     state: Omit<ArchiveViewState, keyof ViewParts>,
     previous?: ViewParts,

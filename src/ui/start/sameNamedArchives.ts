@@ -3,7 +3,7 @@ import { formatDay, formatDayAndTime } from '../text/formatDate';
 
 type ListedArchive = Pick<ArchiveRecord, 'id' | 'rootName' | 'lastOpenedAt'>;
 
-/** When each archive whose shown folder name another one also has was last opened, by id; the time joins a shared day. */
+/** By id, when each archive that shares its shown folder name was last opened; the time joins a shared day. */
 export function lastOpenedLines(
   records: readonly ListedArchive[],
   locale?: string,

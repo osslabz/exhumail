@@ -52,7 +52,7 @@ export class IndexLifecycle {
     }
   }
 
-  /** Resolves true unless the worker refused to start a run, so what the index holds may have changed. */
+  /** Resolves false when no run started, here or in the worker; otherwise what the index holds may have changed. */
   async run(): Promise<boolean> {
     if (this.view.state.kind === 'running') return false;
     this.update({ state: { kind: 'running' }, progress: undefined });

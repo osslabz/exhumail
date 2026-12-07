@@ -18,7 +18,7 @@ const SORT_LABELS: Record<ColumnSort, string> = {
   oldest: 'sort oldest first',
 };
 
-/** Without ranked terms the search returns newest first whatever was asked for. */
+/** A relevance request without ranked terms returns newest first. */
 export function effectiveSort(choice: SearchSort, ranked: boolean): SearchSort {
   return choice === 'relevance' && !ranked ? 'newest' : choice;
 }

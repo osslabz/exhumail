@@ -114,7 +114,7 @@ export function nextTypedPrefix(
 // A name read from disk can be decomposed while a typed letter is composed.
 const comparable = (text: string) => text.normalize('NFC').toLowerCase();
 
-/** The folder to focus for a typed prefix: after `focused` for one letter or one letter repeated, from `focused` for more, wrapping; names compared in NFC lower case. */
+/** The folder a typed prefix leads to, searched from the focused one and wrapping; names compared in NFC lower case. */
 export function typeAheadTarget(
   nodes: readonly VisibleNode[],
   focused: string,

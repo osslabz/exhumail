@@ -86,7 +86,7 @@ export class ListSelection {
     return shift;
   }
 
-  /** After the rows changed under the selection: finds its row near where it was, loading those rows if needed; forgets the index when it is not there. */
+  /** After the rows changed, finds the selected row near where it was, loading rows if needed, or forgets its index. */
   async relocate(): Promise<void> {
     const relocation = ++this.relocations;
     const id = this.selectedId;

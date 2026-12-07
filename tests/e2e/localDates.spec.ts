@@ -64,6 +64,11 @@ test('the date fields of the search form pick local days', async ({
   await control(page, 'advDateFrom').fill('2020-01-01');
   await control(page, 'advDateTo').fill('2020-01-01');
   await expect(page.getByTestId('message-count')).toHaveText('2 messages');
+
+  await control(page, 'advDateFrom').fill('');
+  await control(page, 'advDateTo').fill('2019-12-31');
+  await expect(page.getByTestId('message-count')).toHaveText('1 message');
+  await expect(rowBySubject(page, "Late on New Year's Eve")).toBeVisible();
 });
 
 test('the list shows the day the filter uses', async ({ page, appUrl }) => {

@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -12,7 +11,7 @@ import {
   waitForIndex,
 } from './helpers/archiveFixtures';
 import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import {
   UNBROKEN_FOLDER_NAME,
   writeLargeMailboxArchive,
@@ -28,15 +27,7 @@ import { boxOf } from './helpers/boxes';
 import { dragBy, storedLayout } from './helpers/paneLayout';
 import { control } from './helpers/controls';
 
-let tempDir: string;
-
-test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-});
+const sharedDir = sharedTempDir();
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -456,7 +447,7 @@ test('shortens long names instead of scrolling sideways', async ({
   appUrl,
 }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeLongFolderNameArchive(tempDir));
+  await openViaInput(page, writeLongFolderNameArchive(sharedDir()));
   await waitForIndex(page);
 
   await back(page, 'Folders').click();
@@ -495,7 +486,7 @@ test('wraps a long folder name in the indexing status', async ({
   await openViaInput(
     page,
     writeLargeMailboxArchive(
-      mkdtempSync(join(tempDir, 'unbroken-')),
+      mkdtempSync(join(sharedDir(), 'unbroken-')),
       UNBROKEN_FOLDER_NAME,
       1000,
     ),
@@ -521,7 +512,7 @@ for (const { width, height } of [
     await openViaInput(
       page,
       writeLargeMailboxArchive(
-        mkdtempSync(join(tempDir, 'details-')),
+        mkdtempSync(join(sharedDir(), 'details-')),
         UNBROKEN_FOLDER_NAME,
         3,
       ),

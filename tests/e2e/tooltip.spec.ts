@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { TOOLTIP_DELAY_MS } from '../../src/ui/tooltip/tooltip.ts';
@@ -11,7 +10,7 @@ import {
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import {
   LONG_FOLDER_NAME,
   writeLargeMailboxArchive,
@@ -23,15 +22,7 @@ import { control } from './helpers/controls';
 
 const RTL_FOLDER_NAME = 'תיקייה עם שם ארוך מדי שלא נכנס ברוחב של עמודת התיקיות';
 
-let tempDir: string;
-
-test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-tooltip-e2e-'));
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-});
+const sharedDir = sharedTempDir();
 
 test.use({ viewport: { width: 1600, height: 900 } });
 
@@ -189,7 +180,7 @@ test('shows a truncated folder name on hover', async ({ page, appUrl }) => {
   await openWithHeldTimers(
     page,
     appUrl,
-    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+    writeLongFolderNameArchive(mkdtempSync(join(sharedDir(), 'long-'))),
   );
 
   await folderName(page, LONG_FOLDER_NAME).hover();
@@ -217,7 +208,7 @@ test('shows a truncated folder name on keyboard focus', async ({
   await openWithHeldTimers(
     page,
     appUrl,
-    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+    writeLongFolderNameArchive(mkdtempSync(join(sharedDir(), 'long-'))),
   );
   await page.getByRole('treeitem').first().focus();
   await expect(page.getByTestId('tooltip')).toBeHidden();
@@ -236,7 +227,7 @@ test('shows a right-to-left folder name in its direction', async ({
     page,
     appUrl,
     writeLargeMailboxArchive(
-      mkdtempSync(join(tempDir, 'rtl-')),
+      mkdtempSync(join(sharedDir(), 'rtl-')),
       RTL_FOLDER_NAME,
       1,
     ),
@@ -260,7 +251,7 @@ test('keeps a long folder name inside a narrow window', async ({
   await openWithHeldTimers(
     page,
     appUrl,
-    writeLongFolderNameArchive(mkdtempSync(join(tempDir, 'long-'))),
+    writeLongFolderNameArchive(mkdtempSync(join(sharedDir(), 'long-'))),
   );
   await page.getByRole('button', { name: 'Folders', exact: true }).click();
 

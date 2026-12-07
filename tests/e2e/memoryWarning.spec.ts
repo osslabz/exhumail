@@ -1,21 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { FIXTURE_DIRS, openViaInput } from './helpers/archiveFixtures';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import { writeLargeSparseArchive } from './helpers/generatedArchives';
 import { control } from './helpers/controls';
 
-let tempDir: string;
+const sharedDir = sharedTempDir();
 let largeArchiveDir: string;
 
 test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
-  largeArchiveDir = writeLargeSparseArchive(tempDir);
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
+  largeArchiveDir = writeLargeSparseArchive(sharedDir());
 });
 
 test('warns before indexing a large archive in memory mode', async ({

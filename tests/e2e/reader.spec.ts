@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { REPORT_PDF_BASE64 } from '../../scripts/fixtures/readerCases';
@@ -22,7 +21,7 @@ import {
 import { READER_CASES_COUNT_TEXT } from './helpers/readerCases';
 import { collectCspViolations } from './helpers/cspViolations';
 import { SKIP_REASON } from './helpers/engineSupport';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import {
   READER_EDGE_SUBJECTS,
   RTL_ATTACHMENT,
@@ -640,16 +639,11 @@ test('the reading pane is a focusable region', async ({ page, appUrl }) => {
 });
 
 test.describe('generated archives', () => {
-  let tempDir: string;
+  const sharedDir = sharedTempDir();
   let archiveDir: string;
 
   test.beforeAll(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-e2e-'));
-    archiveDir = writeNewsletterArchive(tempDir, REMOTE_ORIGIN);
-  });
-
-  test.afterAll(() => {
-    rmSync(tempDir, { recursive: true, force: true });
+    archiveDir = writeNewsletterArchive(sharedDir(), REMOTE_ORIGIN);
   });
 
   test('keeps the background and text colors of a newsletter body', async ({
@@ -692,7 +686,7 @@ test.describe('generated archives', () => {
   test('lists two copies in one folder', async ({ page, appUrl }) => {
     await routeRemoteContent(page);
     await page.goto(appUrl);
-    await openViaInput(page, writeDuplicateArchive(tempDir));
+    await openViaInput(page, writeDuplicateArchive(sharedDir()));
     await waitForIndex(page);
     await openMessage(page, 'Stored twice');
 
@@ -800,7 +794,7 @@ test.describe('generated archives', () => {
     appUrl,
   }) => {
     await page.goto(appUrl);
-    await openViaInput(page, writeProblemArchive(tempDir));
+    await openViaInput(page, writeProblemArchive(sharedDir()));
     await waitForIndex(page);
     await rowBySubject(page, '(no subject)').click();
 
@@ -816,7 +810,7 @@ test.describe('generated archives', () => {
     await page.goto(appUrl);
     await openViaInput(
       page,
-      writeProblemArchive(mkdtempSync(join(tempDir, 'sideways-'))),
+      writeProblemArchive(mkdtempSync(join(sharedDir(), 'sideways-'))),
     );
     await waitForIndex(page);
 
@@ -847,7 +841,7 @@ test.describe('generated archives', () => {
     appUrl,
   }) => {
     await page.goto(appUrl);
-    await openViaInput(page, writeHugeMessageArchive(tempDir));
+    await openViaInput(page, writeHugeMessageArchive(sharedDir()));
     await waitForIndex(page);
     await rowBySubject(page, 'Huge message').click();
     await expect(page.getByTestId('header-subject')).toHaveText(
@@ -887,16 +881,11 @@ test.describe('generated archives', () => {
 });
 
 test.describe('reader edge cases', () => {
-  let tempDir: string;
+  const sharedDir = sharedTempDir();
   let archiveDir: string;
 
   test.beforeAll(() => {
-    tempDir = mkdtempSync(join(tmpdir(), 'exhumail-reader-edge-'));
-    archiveDir = writeReaderEdgeArchive(tempDir);
-  });
-
-  test.afterAll(() => {
-    rmSync(tempDir, { recursive: true, force: true });
+    archiveDir = writeReaderEdgeArchive(sharedDir());
   });
 
   // No test clicks a link: following one would contact example.com.

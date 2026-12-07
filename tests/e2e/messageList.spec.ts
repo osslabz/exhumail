@@ -16,8 +16,7 @@ import {
 } from './helpers/readerCases';
 import { collectCspViolations } from './helpers/cspViolations';
 import { TYPE_AHEAD_RESET_MS } from '../../src/ui/archive/treeNavigation.ts';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LONG_FOLDER_NAME,
@@ -32,7 +31,7 @@ import {
   writeReaderEdgeArchive,
   writeUnreadDeletedArchive,
 } from './helpers/generatedArchives';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import { tokenColor } from './helpers/themeTokens';
 import {
   openMessage,
@@ -43,15 +42,7 @@ import {
 import { boxOf } from './helpers/boxes';
 import { control } from './helpers/controls';
 
-let tempDir: string;
-
-test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-list-e2e-'));
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-});
+const sharedDir = sharedTempDir();
 
 test.use({
   locale: 'de-DE',
@@ -171,7 +162,7 @@ test('names unread and deleted rows', async ({ page, appUrl }) => {
 
 test('names a row both unread and deleted', async ({ page, appUrl }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeUnreadDeletedArchive(tempDir));
+  await openViaInput(page, writeUnreadDeletedArchive(sharedDir()));
   await waitForIndex(page);
   await control(page, 'showDeleted').check();
 
@@ -740,7 +731,7 @@ test('counts copies, not folders, in the location marker', async ({
   appUrl,
 }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeDuplicateArchive(tempDir));
+  await openViaInput(page, writeDuplicateArchive(sharedDir()));
   await waitForIndex(page);
 
   const marker = rowAt(page, 0).getByTestId('row-locations');
@@ -750,7 +741,7 @@ test('counts copies, not folders, in the location marker', async ({
 
 test('keeps the copies beside a long subject', async ({ page, appUrl }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeLongSubjectCopyArchive(tempDir));
+  await openViaInput(page, writeLongSubjectCopyArchive(sharedDir()));
   await waitForIndex(page);
 
   const shared = rowBySubject(page, LONG_SUBJECT);
@@ -783,7 +774,7 @@ test('keeps the clear button of a long folder name visible', async ({
   appUrl,
 }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeLongFolderNameArchive(tempDir));
+  await openViaInput(page, writeLongFolderNameArchive(sharedDir()));
   await waitForIndex(page);
 
   await folderRow(page, LONG_FOLDER_NAME).click();
@@ -890,7 +881,7 @@ test('keeps ? for the shortcut sheet in the folder tree', async ({
   await openViaInput(
     page,
     writeLargeMailboxArchive(
-      mkdtempSync(join(tempDir, 'question-')),
+      mkdtempSync(join(sharedDir(), 'question-')),
       QUESTION_FOLDER,
       1,
     ),
@@ -972,7 +963,7 @@ test('sets the direction of each row from its text', async ({
   appUrl,
 }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeReaderEdgeArchive(tempDir));
+  await openViaInput(page, writeReaderEdgeArchive(sharedDir()));
   await waitForIndex(page);
 
   const rtlRow = rowBySubject(page, READER_EDGE_SUBJECTS.rtl);

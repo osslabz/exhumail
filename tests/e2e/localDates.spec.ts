@@ -1,27 +1,19 @@
 import type { Page } from '@playwright/test';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import {
   FIXTURE_NOW,
   openViaInput,
   waitForIndex,
 } from './helpers/archiveFixtures';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import { writeNewYearArchive } from './helpers/generatedArchives';
 import { rowBySubject, searchInput } from './helpers/messageList';
 import { control } from './helpers/controls';
 
-let tempDir: string;
+const sharedDir = sharedTempDir();
 let archiveDir: string;
 
 test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-local-dates-e2e-'));
-  archiveDir = writeNewYearArchive(tempDir);
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
+  archiveDir = writeNewYearArchive(sharedDir());
 });
 
 test.use({

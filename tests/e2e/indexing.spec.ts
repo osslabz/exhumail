@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { capture } from '../../src/core/indexedAccess.ts';
@@ -18,7 +17,7 @@ import {
   SKIP_REASON,
   STORAGE_LOCKED_TEXT,
 } from './helpers/engineSupport';
-import { expect, test } from './helpers/fixtures';
+import { expect, sharedTempDir, test } from './helpers/fixtures';
 import {
   copyFixtureToOpfs,
   setPickerTarget,
@@ -40,15 +39,7 @@ const RELOADS_WHILE_INDEXING = 5;
 
 type ProgressTexts = Window & { __progressTexts?: string[] };
 
-let tempDir: string;
-
-test.beforeAll(() => {
-  tempDir = mkdtempSync(join(tmpdir(), 'exhumail-e2e-'));
-});
-
-test.afterAll(() => {
-  rmSync(tempDir, { recursive: true, force: true });
-});
+const sharedDir = sharedTempDir();
 
 const folderRowIn = (dialog: Locator, folderPath: string) =>
   dialog.locator(
@@ -151,7 +142,7 @@ test('indexes the opened folder and reports completion', async ({
 
 test('reports problems per kind', async ({ page, appUrl }) => {
   await page.goto(appUrl);
-  await openViaInput(page, writeProblemArchive(tempDir));
+  await openViaInput(page, writeProblemArchive(sharedDir()));
   await waitForIndex(page);
 
   // No retrying: the details must already be those of the finished run.
@@ -195,7 +186,7 @@ test('shows the folder tree counts in index details', async ({
   await page.goto(appUrl);
   await openViaInput(
     page,
-    writeManyFolderArchive(mkdtempSync(join(tempDir, 'counts-')), 3),
+    writeManyFolderArchive(mkdtempSync(join(sharedDir(), 'counts-')), 3),
   );
   await waitForIndex(page);
   const messagesIn = (dialog: Locator) =>
@@ -231,7 +222,10 @@ test('opens index details at the top with many folders', async ({
   await page.goto(appUrl);
   await openViaInput(
     page,
-    writeManyFolderArchive(mkdtempSync(join(tempDir, 'many-')), MANY_FOLDERS),
+    writeManyFolderArchive(
+      mkdtempSync(join(sharedDir(), 'many-')),
+      MANY_FOLDERS,
+    ),
   );
   await waitForIndex(page);
 
@@ -253,7 +247,7 @@ test.describe('cancel and resume', () => {
     await openViaInput(
       page,
       writeLargeArchive(
-        mkdtempSync(join(tempDir, 'listing-')),
+        mkdtempSync(join(sharedDir(), 'listing-')),
         LARGE_ARCHIVE_MESSAGES,
       ),
     );
@@ -280,7 +274,7 @@ test.describe('cancel and resume', () => {
     await openViaInput(
       page,
       writeLargeArchive(
-        mkdtempSync(join(tempDir, 'announce-')),
+        mkdtempSync(join(sharedDir(), 'announce-')),
         LARGE_ARCHIVE_MESSAGES,
       ),
     );
@@ -299,7 +293,7 @@ test.describe('cancel and resume', () => {
     await openViaInput(
       page,
       writeLargeMailboxArchive(
-        mkdtempSync(join(tempDir, 'naming-')),
+        mkdtempSync(join(sharedDir(), 'naming-')),
         'Mail.sbd/Inbox',
         LARGE_ARCHIVE_MESSAGES,
       ),
@@ -319,7 +313,7 @@ test.describe('cancel and resume', () => {
     await openViaInput(
       page,
       writeLargeArchive(
-        mkdtempSync(join(tempDir, 'cancel-focus-')),
+        mkdtempSync(join(sharedDir(), 'cancel-focus-')),
         LARGE_ARCHIVE_MESSAGES,
       ),
     );
@@ -346,7 +340,7 @@ test.describe('cancel and resume', () => {
     await page.goto(appUrl);
     await openViaInput(
       page,
-      writeLargeArchive(tempDir, LARGE_ARCHIVE_MESSAGES),
+      writeLargeArchive(sharedDir(), LARGE_ARCHIVE_MESSAGES),
     );
 
     const progress = page.getByTestId('index-progress');
@@ -421,7 +415,7 @@ test.describe('storage usage', () => {
     await openViaInput(
       page,
       writeLargeArchive(
-        mkdtempSync(join(tempDir, 'estimate-')),
+        mkdtempSync(join(sharedDir(), 'estimate-')),
         LARGE_ARCHIVE_MESSAGES,
       ),
     );
@@ -442,7 +436,7 @@ test.describe('closing while indexing', () => {
     await openViaInput(
       page,
       writeLargeArchive(
-        mkdtempSync(join(tempDir, 'closing-')),
+        mkdtempSync(join(sharedDir(), 'closing-')),
         LARGE_ARCHIVE_MESSAGES,
       ),
     );
@@ -479,7 +473,7 @@ test.describe('reloading while indexing', () => {
   test('opens the archive again every time', async ({ page, appUrl }) => {
     test.setTimeout(180_000);
     const archiveDir = writeLargeArchive(
-      mkdtempSync(join(tempDir, 'reloading-')),
+      mkdtempSync(join(sharedDir(), 'reloading-')),
       LARGE_ARCHIVE_MESSAGES,
     );
     await stubDirectoryPicker(page);

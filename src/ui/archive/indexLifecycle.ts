@@ -20,6 +20,8 @@ export interface IndexLifecycleOptions {
   existingOnly?: boolean;
   indexInMemoryConfirmed(): boolean;
   progressIntervalMs: number;
+  /** Never rejects. */
+  reloadFolderCounts(): Promise<void>;
   onChange(view: IndexView): void;
 }
 
@@ -87,6 +89,7 @@ export class IndexLifecycle {
       }
     } catch (error) {
       this.fail('failed', error);
+      void this.options.reloadFolderCounts();
       return true;
     } finally {
       onProgress.cancel();
@@ -103,9 +106,9 @@ export class IndexLifecycle {
     this.disposed = true;
   }
 
-  // The state follows the report, so the details are never older than the status.
+  // The state follows the report and the counts, so neither is older than the status.
   private async finishWith(state: IndexState): Promise<void> {
-    await this.loadReport();
+    await Promise.all([this.loadReport(), this.options.reloadFolderCounts()]);
     this.update({ state });
   }
 

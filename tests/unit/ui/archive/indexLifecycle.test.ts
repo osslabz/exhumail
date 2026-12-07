@@ -62,13 +62,18 @@ function fakeWorker(
   };
 }
 
-function lifecycleFor(worker: IndexLifecycleWorker, existingOnly = false) {
+function lifecycleFor(
+  worker: IndexLifecycleWorker,
+  existingOnly = false,
+  reloadFolderCounts = () => Promise.resolve(),
+) {
   const views: IndexView[] = [];
   const lifecycle = new IndexLifecycle(worker, {
     archiveId: 'mail',
     existingOnly,
     indexInMemoryConfirmed: () => false,
     progressIntervalMs: 0,
+    reloadFolderCounts,
     onChange: (view) => views.push(view),
   });
   const last = () => views[views.length - 1];
@@ -183,6 +188,30 @@ describe('IndexLifecycle.run', () => {
     }
   });
 
+  it('shows a terminal state only after the folder counts reloaded', async () => {
+    let countsReloaded = () => {};
+    const reloadFolderCounts = vi.fn(
+      () => new Promise<void>((resolve) => (countsReloaded = resolve)),
+    );
+    const { lifecycle, last } = lifecycleFor(
+      fakeWorker(),
+      false,
+      reloadFolderCounts,
+    );
+    await lifecycle.open();
+
+    const run = lifecycle.run();
+    await vi.waitFor(() => expect(reloadFolderCounts).toHaveBeenCalledOnce());
+    expect(last()).toMatchObject({
+      state: { kind: 'running' },
+      report: EMPTY_REPORT,
+    });
+
+    countsReloaded();
+    await run;
+    expect(last()?.state).toEqual({ kind: 'complete' });
+  });
+
   it('reports a canceled run', async () => {
     const { lifecycle, last } = lifecycleFor(
       fakeWorker({ startIndex: () => Promise.resolve(CANCELED) }),
@@ -248,6 +277,36 @@ describe('IndexLifecycle.run', () => {
     expect(last()?.state).toEqual({ kind: 'failed', reason: 'boom' });
   });
 
+  it('reloads the folder counts after a run that rejects', async () => {
+    const reloadFolderCounts = vi.fn(() => Promise.resolve());
+    const { lifecycle } = lifecycleFor(
+      fakeWorker({ startIndex: () => Promise.reject(new Error('boom')) }),
+      false,
+      reloadFolderCounts,
+    );
+    await lifecycle.open();
+
+    await lifecycle.run();
+
+    expect(reloadFolderCounts).toHaveBeenCalledOnce();
+  });
+
+  it('reloads no folder counts for a run the worker refused', async () => {
+    const reloadFolderCounts = vi.fn(() => Promise.resolve());
+    const { lifecycle } = lifecycleFor(
+      fakeWorker({
+        startIndex: () => Promise.resolve({ kind: 'already-running' }),
+      }),
+      false,
+      reloadFolderCounts,
+    );
+    await lifecycle.open();
+
+    await lifecycle.run();
+
+    expect(reloadFolderCounts).not.toHaveBeenCalled();
+  });
+
   it('starts a new run after a failed one', async () => {
     const startIndex = vi
       .fn<IndexLifecycleWorker['startIndex']>(() => Promise.resolve(FINISHED))
@@ -288,6 +347,7 @@ describe('IndexLifecycle.run', () => {
       archiveId: 'mail',
       indexInMemoryConfirmed: () => true,
       progressIntervalMs: 0,
+      reloadFolderCounts: () => Promise.resolve(),
       onChange: () => undefined,
     });
     await lifecycle.open();

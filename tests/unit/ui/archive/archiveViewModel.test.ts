@@ -287,6 +287,8 @@ async function finishedRunListing(total: number, outcome = FINISHED) {
   await settle();
   elementAt(fixture.worker.runs, 0).resolve(outcome);
   await settle();
+  newest(fixture.worker.folderCalls, 2).resolve([]);
+  await settle();
   newest(fixture.worker.searches, 2).resolve({
     rows: rowsUpTo(total),
     total,
@@ -1208,6 +1210,8 @@ describe('ArchiveViewModel', () => {
     await model.open();
     elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
+    newest(worker.folderCalls, 2).resolve([]);
+    await settle();
     model.startIndexing();
     await settle();
     expect(worker.runs).toHaveLength(2);
@@ -1284,11 +1288,29 @@ describe('ArchiveViewModel', () => {
 
     elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
+    newest(worker.folderCalls, folderCalls + 1).resolve([]);
+    await settle();
 
     expect(model.state.index.state).toEqual({ kind: 'complete' });
     expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
     expect(worker.folderCalls).toHaveLength(folderCalls + 1);
     expect(worker.searches).toHaveLength(searches + 1);
+  });
+
+  it('says the index is complete only with the counts of the run', async () => {
+    const { model, worker } = await listedModel({ scan: scanWith() });
+    const folderCalls = worker.folderCalls.length;
+
+    elementAt(worker.runs, 0).resolve(FINISHED);
+    await settle();
+    expect(model.state.index.state).toEqual({ kind: 'running' });
+
+    newest(worker.folderCalls, folderCalls + 1).resolve([
+      { folderPath: 'Inbox', messages: 3 },
+    ]);
+    await settle();
+    expect(model.state.index.state).toEqual({ kind: 'complete' });
+    expect(model.state.folderCounts).toEqual(new Map([['Inbox', 3]]));
   });
 
   it('reloads nothing for a run that did not start', async () => {
@@ -1310,6 +1332,8 @@ describe('ArchiveViewModel', () => {
     expect(worker.searches).toHaveLength(searches);
 
     elementAt(worker.runs, 0).resolve(FINISHED);
+    await settle();
+    newest(worker.folderCalls, folderCalls + 1).resolve([]);
     await settle();
 
     expect(worker.messages.map(({ id }) => id)).toEqual([5, 5]);
@@ -1377,6 +1401,8 @@ describe('ArchiveViewModel', () => {
 
     elementAt(worker.runs, 1).resolve(FINISHED);
     await settle();
+    newest(worker.folderCalls, folderCalls + 1).resolve([]);
+    await settle();
 
     expect(worker.runs).toHaveLength(2);
     expect(model.state.index.state.kind).toBe('complete');
@@ -1413,6 +1439,8 @@ describe('ArchiveViewModel', () => {
 
     elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
+    newest(worker.folderCalls, 2).resolve([]);
+    await settle();
     expect(worker.searches).toHaveLength(searches + 1);
     newest(worker.searches, 3).resolve();
     await settle();
@@ -1428,8 +1456,9 @@ describe('ArchiveViewModel', () => {
     await settle();
     elementAt(worker.runs, 0).resolve(FINISHED);
     await settle();
-    newest(worker.searches, 3).resolve();
     newest(worker.folderCalls, 2).resolve([]);
+    await settle();
+    newest(worker.searches, 3).resolve();
     await settle();
     model.startIndexing();
     const searches = worker.searches.length;

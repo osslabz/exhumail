@@ -272,6 +272,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       existingOnly: scan === undefined,
       indexInMemoryConfirmed: () => this.memoryConfirmed,
       progressIntervalMs: PROGRESS_INTERVAL_MS,
+      reloadFolderCounts: () => this.reloadFolderCounts(),
       onChange: (index) => this.showIndex(index),
     });
     const rootName = record?.rootName ?? scan?.tree.name ?? archiveId;
@@ -319,7 +320,7 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
     this.indexWhenReady();
   }
 
-  /** Indexes the open folder, then, if the worker ran the index, reloads the open message, the counts and the list. */
+  /** Indexes the open folder; if the worker ran the index, reloads the open message and the list. */
   startIndexing(): void {
     if (this.disposed || this.options.scan === undefined) return;
     if (this.options.storageMode === 'opfs-sahpool') {
@@ -330,7 +331,6 @@ export class ArchiveViewModel implements StateSource<ArchiveViewState> {
       // This reload replaces a list refresh still queued by the run's progress.
       this.refreshWhileIndexing.cancel();
       this.reader.reload();
-      void this.reloadFolderCounts();
       this.announceNextAnswer = true;
       void this.refreshList();
     });

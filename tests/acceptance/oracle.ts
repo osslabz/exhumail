@@ -355,6 +355,16 @@ export async function readArchive(
   return mailboxes.sort((a, b) => (a.path < b.path ? -1 : +(a.path > b.path)));
 }
 
+function liveIdentities(mailboxes: readonly OracleMailbox[]): Set<string> {
+  const live = new Set<string>();
+  for (const { messages } of mailboxes) {
+    for (const { identity, deleted } of messages ?? []) {
+      if (!deleted) live.add(identity);
+    }
+  }
+  return live;
+}
+
 export interface OracleTotals {
   live: number;
   withDeleted: number;
@@ -365,15 +375,11 @@ export function countMessages(
   mailboxes: readonly OracleMailbox[],
 ): OracleTotals | null {
   if (mailboxes.some(({ messages }) => messages === null)) return null;
-  const live = new Set<string>();
   const all = new Set<string>();
   for (const { messages } of mailboxes) {
-    for (const { identity, deleted } of messages ?? []) {
-      all.add(identity);
-      if (!deleted) live.add(identity);
-    }
+    for (const { identity } of messages ?? []) all.add(identity);
   }
-  return { live: live.size, withDeleted: all.size };
+  return { live: liveIdentities(mailboxes).size, withDeleted: all.size };
 }
 
 /** Distinct messages per folder; with `includeDeleted`, a deleted copy counts when no copy of its message is live. */
@@ -381,12 +387,7 @@ export function countFolders(
   mailboxes: readonly OracleMailbox[],
   { includeDeleted }: { includeDeleted: boolean },
 ): OracleFolder[] {
-  const live = new Set<string>();
-  for (const { messages } of mailboxes) {
-    for (const { identity, deleted } of messages ?? []) {
-      if (!deleted) live.add(identity);
-    }
-  }
+  const live = liveIdentities(mailboxes);
   const hasUnreadBase = mailboxes.some(({ messages }) => messages === null);
   const folders = new Map<string, { members: Set<string>; known: boolean }>();
   for (const { folderPath, messages } of mailboxes) {

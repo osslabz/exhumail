@@ -117,7 +117,7 @@ function identityOf(lines: readonly string[]): string {
 function isDeletedByMozillaStatus(lines: readonly string[]): boolean {
   for (const line of lines) {
     if (withoutCr(line) === '') return false;
-    const value = MOZILLA_STATUS.exec(line)?.[1]?.trim();
+    const value = MOZILLA_STATUS.exec(withoutCr(line))?.[1]?.trim();
     if (value !== undefined) {
       return (
         STATUS_HEX.test(value) &&

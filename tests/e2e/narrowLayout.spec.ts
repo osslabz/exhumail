@@ -701,7 +701,8 @@ test.describe('by keyboard', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(shortcuts).toHaveJSProperty('open', true);
-    expect(await pageWidth(page)).toBe(390);
+    // The dialog is open before and after the resize, so only the width tells when the layout caught up.
+    await expect.poll(() => pageWidth(page)).toBe(390);
 
     await page.keyboard.press('Escape');
     await expect(shortcuts).toHaveJSProperty('open', false);

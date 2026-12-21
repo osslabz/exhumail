@@ -60,8 +60,8 @@ jobs:
     name: e2e (${{ matrix.project }})
     needs: build
     runs-on: ubuntu-latest
-    # The slowest project takes about 10 to 11 minutes; one job per project keeps the margin wide.
-    timeout-minutes: 20
+    # The slowest project takes about 14 minutes, and the apt install alone has taken 8 (run 50675521129).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

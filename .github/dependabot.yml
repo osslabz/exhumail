@@ -6,6 +6,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 5
+    ignore:
+      # typescript-eslint 8.76 accepts only typescript <6.1; drop this once it widens.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
     groups:
       development:
         dependency-type: development
